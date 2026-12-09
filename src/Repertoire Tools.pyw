@@ -1810,7 +1810,7 @@ async function abfragen(){{
     document.querySelectorAll('[data-sperre]').forEach(b=>b.disabled=s.belegt);
     const ab=document.getElementById('abbrechen'); if(ab)ab.hidden=!(s.laeuft&&s.abbrechbar);
     const hin=document.getElementById('belegt')||{{}}; hin.hidden=!(s.belegt&&!s.laeuft); hin.textContent=s.belegt_text;
-    const fehler=!s.laeuft&&s.ergebnis&&s.ergebnis!=='fertig';
+    const fehler=!s.laeuft&&s.ergebnis&&!s.ok;
     box.dataset.k=s.status||''; box.classList.toggle('mitfehler',!!fehler);
     const weg=sessionStorage.getItem('logzu_'+W)===box.dataset.k;
     if(s.laeuft)box.hidden=false;
@@ -15856,13 +15856,17 @@ class AppHandler(BasisHandler):
             belegt = bool(akt and akt.laeuft)
             with _log_lock:
                 text = text_aufbereiten(a.ausgabe) if a else ""
+            # Nutzer (2026-12-09): Titel einzeln übersetzen – im ganzen Satz griff „ Partien“ vor „Partien-Check“
+            # („– games-Check: finished“)
             if a and a.laeuft:
-                status = f"– {a.titel} läuft seit {int(time.time() - a.start)} s"
+                status = (f"– {ue(a.titel)} " + ("running for" if sprache() == "en" else "läuft seit")
+                          + f" {int(time.time() - a.start)} s")
             elif a:
-                status = f"– {a.titel}: {a.ergebnis}"
+                status = f"– {ue(a.titel)}: {ue(a.ergebnis)}"
             else:
                 status = ""
             return self.json({"text": text, "laeuft": bool(a and a.laeuft), "ergebnis": a.ergebnis if a else "",
+                              "ok": bool(a and a.ergebnis == "fertig"),   # Englisch: ergebnis wird übersetzt
                               "status": status, "abbrechbar": bool(a and a.abbrechbar), "belegt": belegt,
                               "belegt_text": f"Gerade läuft „{akt.titel}“ – warte, bis das fertig ist." if belegt else ""})
         if p.startswith("/app/bericht/"):
