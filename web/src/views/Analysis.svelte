@@ -9,6 +9,7 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
+  import Icon from '../lib/Icon.svelte';
   import type { EngineLine } from '../lib/engine';
   import EnginePanel from '../lib/EnginePanel.svelte';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
@@ -25,6 +26,7 @@
   let limit = $state<string | null>('frei');
   let lines = $state<EngineLine[]>([]);
   let hover = $state<string | null>(null);
+  let steuerEl = $state<HTMLDivElement | null>(null);
   let meldung = $state('');
 
   const tab = $derived(tabs[ti]);
@@ -372,24 +374,28 @@
           </div>
         {/each}
       </section>
+      <section class="panel steuer">
+        <div bind:this={steuerEl}></div>
+        <div class="nav">
+          <button class="ik" onclick={anfang} title={t('an.first')} aria-label={t('an.first')}><Icon name="first" /></button>
+          <button class="ik" onclick={zurueck} title={t('an.prev')} aria-label={t('an.prev')}><Icon name="prev" /></button>
+          <button class="ik" onclick={vor} title={t('an.next')} aria-label={t('an.next')}><Icon name="next" /></button>
+          <button class="ik" onclick={ende} title={t('an.last')} aria-label={t('an.last')}><Icon name="last" /></button>
+          <button class="ik" onclick={drehen} title={t('an.flipT')} aria-label={t('an.flipT')}><Icon name="flip" /></button>
+        </div>
+        <div class="nav">
+          <button class="ik" onclick={rueckgaengig} title={t('an.undo')} aria-label={t('an.undo')}><Icon name="undo" /></button>
+          <button class="ik" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" /></button>
+          <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" /></button>
+          <button class="ik" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')}><Icon name="del" /></button>
+        </div>
+        <div class="pfad muted small">{pfad}</div>
+        {#if meldung}<div class="error small">{meldung}</div>{/if}
+      </section>
     </div>
 
     <div class="mitte">
-      <Board {pos} {orientation} {lastMove} {shapes} onmove={onBoardMove} />
-      <div class="nav">
-        <button onclick={anfang} title={t('an.first')}>⏮</button>
-        <button onclick={zurueck} title={t('an.prev')}>◀</button>
-        <button onclick={vor} title={t('an.next')}>▶</button>
-        <button onclick={ende} title={t('an.last')}>⏭</button>
-        <button onclick={drehen} title={t('an.flipT')}>⇅</button>
-        <span class="trenn"></span>
-        <button onclick={rueckgaengig} title={t('an.undo')}>↶</button>
-        <button onclick={zurHauptlinie} title={t('an.mainT')}>{t('an.main')}</button>
-        <button onclick={hochstufen} title={t('an.upT')}>{t('an.up')}</button>
-        <button onclick={loeschen} title={t('an.delMoveT')}>{t('an.delMove')}</button>
-      </div>
-      <div class="pfad muted small">{pfad}</div>
-      {#if meldung}<div class="error small">{meldung}</div>{/if}
+      <Board {pos} {orientation} {lastMove} {shapes} onmove={onBoardMove} inputZiel={steuerEl} gross />
     </div>
 
     <div class="rechts" use:passHoehe>
@@ -491,7 +497,7 @@
   }
   .ed {
     display: grid;
-    grid-template-columns: minmax(200px, 260px) minmax(280px, 600px) minmax(300px, 1fr);
+    grid-template-columns: minmax(200px, 260px) minmax(280px, 760px) minmax(300px, 1fr);
     gap: 16px;
     align-items: start;
   }
@@ -499,7 +505,17 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    height: min(640px, calc(100vh - 110px));
+    height: min(760px, calc(100vh - 100px));
+  }
+  .steuer {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+  }
+  .ik {
+    padding: 5px 7px;
   }
   .baum {
     flex: 1;
@@ -582,8 +598,7 @@
   }
   .nav {
     display: flex;
-    gap: 6px;
-    margin-top: 8px;
+    gap: 4px;
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;

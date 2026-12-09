@@ -1,5 +1,4 @@
-// Pfeile wie im alten Programm (PANELE_JS): Stockfish-Züge blau, bis 3 Stück und höchstens 50 cp schlechter als der beste;
-// je kleiner der Verlust, desto kräftiger. Maus über einem Datenbank-Zug: nur dieser Zug als blauer Pfeil (Leon, 09.12.).
+// Stockfish-Pfeile wie bei Lichess (Leon, 09.12. 14:54): bester Zug blassblau, weitere blassgrau, Anzahl einstellbar. Maus über einem Datenbank-Zug: nur dieser Zug als blauer Pfeil (Leon, 09.12.).
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import type { EngineLine } from './engine';
@@ -7,16 +6,13 @@ import { opt } from './options.svelte';
 
 export const ARROW_COUNT = 3;
 export const ARROW_CP = 50;
-const BLUE = '#2f6fd6';
 
-/** Zusätzliche Pinsel fürs Brett: sf0 (blass) … sf4 (kräftig), hover. */
+/** Zusätzliche Pinsel fürs Brett. */
 export const BRUSHES = {
-  sf0: { key: 'sf0', color: BLUE, opacity: 0.3, lineWidth: 8 },
-  sf1: { key: 'sf1', color: BLUE, opacity: 0.44, lineWidth: 10 },
-  sf2: { key: 'sf2', color: BLUE, opacity: 0.58, lineWidth: 12 },
-  sf3: { key: 'sf3', color: BLUE, opacity: 0.72, lineWidth: 14 },
-  sf4: { key: 'sf4', color: BLUE, opacity: 0.85, lineWidth: 16 },
-  hover: { key: 'hov', color: BLUE, opacity: 0.85, lineWidth: 14 },
+  // wie Chessground paleBlue/paleGrey (Lichess)
+  lpBlue: { key: 'lpB', color: '#003088', opacity: 0.4, lineWidth: 15 },
+  lpGrey: { key: 'lpG', color: '#4a4a4a', opacity: 0.35, lineWidth: 15 },
+  hover: { key: 'hov', color: '#003088', opacity: 0.4, lineWidth: 15 },
   rep: { key: 'rep', color: '#15781B', opacity: 0.75, lineWidth: 5 },
   // Repertoire › Prüfen (PFEILFARBEN in repertoire_check.py, dazu grün/orange)
   rc0: { key: 'rc0', color: '#1565c0', opacity: 0.8, lineWidth: 13 },
@@ -47,23 +43,41 @@ const wert = (l: EngineLine, white: boolean) => {
 /** UCI-Zug (auch Stockfish-Rochade e1g1 oder chessops e1h1) als Pfeil. */
 const shape = (u: string, brush: string): DrawShape => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush });
 
+/** Gewinnchance −1 … 1 aus Sicht des Ziehenden wie Lichess (winningChances.povChances; Matt = 21 − min(10, n) Bauern). */
+function chance(l: EngineLine, white: boolean): number {
+  let cp: number;
+  if (l.mate !== undefined && l.mate !== null) cp = (21 - Math.min(10, Math.abs(l.mate))) * 100 * Math.sign(l.mate || 1);
+  else cp = Math.max(-1000, Math.min(1000, l.cp ?? 0));
+  if (!white) cp = -cp;
+  return 2 / (1 + Math.exp(-0.00368208 * cp)) - 1;
+}
+
+/** Stockfish-Pfeile wie im Lichess-Analysebrett (ui/analyse autoShape.ts): bester Zug blassblau, weitere Züge blassgrau,
+ *  nur bis 0,2 Gewinnchance schlechter, Breite 12 → 2 nach dem Abstand zum besten Zug (nicht nach der Rechentiefe, darum
+ *  springen die Pfeile beim Rechnen kaum). Dazu die eigenen Grenzen: höchstens `count` Pfeile und `maxCp` schlechter. */
 export function sfArrows(lines: EngineLine[], turn: 'white' | 'black', count = opt.ed_pfeile ?? ARROW_COUNT, maxCp = opt.ed_pfeile_cp ?? ARROW_CP): DrawShape[] {
   const ls = lines.filter((l) => l?.pv?.length);
   if (!count || !ls.length) return [];
-  const w = ls.map((l) => wert(l, turn === 'white'));
-  const best = Math.max(...w);
+  const white = turn === 'white';
+  const w = ls.map((l) => wert(l, white));
+  const c = ls.map((l) => chance(l, white));
+  const iBest = w.indexOf(Math.max(...w));
   const grenze = Math.max(1, maxCp);
   const out: DrawShape[] = [];
   const seen = new Set<string>();
-  ls.forEach((l, i) => {
-    const verlust = best - w[i];
-    const u = l.pv[0];
-    if (out.length < count && verlust <= grenze && !seen.has(u)) {
-      seen.add(u);
-      const g = Math.max(0, 1 - verlust / grenze);
-      out.push(shape(u, 'sf' + Math.min(4, Math.round(g * 4))));
+  const push = (i: number) => {
+    const u = ls[i].pv[0];
+    if (seen.has(u) || out.length >= count) return;
+    seen.add(u);
+    if (i === iBest) out.push(shape(u, 'lpBlue'));
+    else {
+      const shift = c[iBest] - c[i];
+      if (shift < 0 || shift >= 0.2 || w[iBest] - w[i] > grenze) return;
+      out.push({ ...shape(u, 'lpGrey'), modifiers: { lineWidth: Math.round(12 - shift * 50) } });
     }
-  });
+  };
+  push(iBest);
+  ls.forEach((_, i) => i !== iBest && push(i));
   return out;
 }
 

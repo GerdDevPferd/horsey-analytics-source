@@ -9,7 +9,7 @@
       if (!(e.target as HTMLElement)?.closest?.('input.brett-tasten')) typing.on = false;
     }, true);
     document.addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.altKey || e.metaKey || (e.key !== 'z' && e.key !== 'Z')) return;
+      if (e.ctrlKey || e.altKey || e.metaKey || (e.key !== 'm' && e.key !== 'M')) return;
       if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')) return;
       const f = [...document.querySelectorAll<HTMLInputElement>('input.brett-tasten')].find((x) => x.offsetParent !== null);
       if (f) {
@@ -52,8 +52,18 @@
     ontarget?: (square: string) => void;
     /** Feld „Zug eingeben (Z) …“ unter dem Brett (Standard: an, wenn man ziehen kann) */
     keyinput?: boolean;
+    /** Zug-Eingabefeld woanders hinsetzen (Leon: Steuerfelder links unter den anderen Elementen) */
+    inputZiel?: HTMLElement | null;
+    /** größeres Brett (Editor/Analyse, wenn die Steuerfelder links stehen) */
+    gross?: boolean;
   }
-  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true }: Props = $props();
+  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false }: Props = $props();
+  // Eingabefeld per „Portal“ ins Ziel verschieben
+  function portal(node: HTMLElement, ziel: HTMLElement | null) {
+    const setzen = (z: HTMLElement | null) => z && z.appendChild(node);
+    setzen(ziel);
+    return { update: setzen, destroy: () => node.remove() };
+  }
 
   let el: HTMLDivElement;
   let cg: Api | undefined;
@@ -184,7 +194,7 @@
   const promoTop = $derived(promo && (promo.dest[1] === '8') !== (orientation === 'black'));
 </script>
 
-<div class="board-wrap">
+<div class="board-wrap" class:gross>
   <div class="board" bind:this={el}></div>
   {#if promo}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -199,6 +209,7 @@
 </div>
 {#if showInput}
   <input
+    use:portal={inputZiel}
     class="brett-tasten"
     class:falsch={wrong}
     bind:this={inp}
@@ -234,6 +245,10 @@
     width: 100%;
     max-width: min(560px, calc(100vh - 182px));
     aspect-ratio: 1;
+  }
+  .board-wrap.gross {
+    max-width: min(760px, calc(100vh - 100px), calc(100vw - 820px));
+    min-width: 280px;
   }
   .board {
     width: 100%;

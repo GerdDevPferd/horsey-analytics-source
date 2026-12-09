@@ -8,7 +8,7 @@
   import { formatScore, type EngineLine } from './engine';
   import { getEngine } from './engineStore';
   import { t, zeigeSan } from './i18n.svelte';
-  import { sfGrenze } from './options.svelte';
+  import { sfGrenze, opt, saveOptionen } from './options.svelte';
 
   interface Props {
     pos: Position;
@@ -44,6 +44,7 @@
     lines = [];
     if (!ready) return;
     const lim = limit ?? 'frei';
+    engine.multiPv = Math.max(1, Math.min(5, opt.sf_linien || 3));
     if (on && !pos.isEnd()) {
       if (limit === null) {
         // Editor und Repertoire-Reiter halten an „Stockfish: begrenzen nach“ (Optionen); nur das Analysebrett rechnet frei
@@ -83,6 +84,9 @@
         {#each LIMITS as [v, k]}<option value={v}>{limLabel(v, k)}</option>{/each}
       </select>
     {/if}
+    <select class="small" title={t('an.linienT')} value={opt.sf_linien || 3} onchange={(e) => saveOptionen({ ...opt, sf_linien: +e.currentTarget.value })}>
+      {#each [1, 2, 3, 4, 5] as n}<option value={n}>{t(n === 1 ? 'an.linie1' : 'an.linienN', { n })}</option>{/each}
+    </select>
     {#if on && lines[0]}<span class="muted depth">{t('an.depth')} {lines[0].depth}</span>{/if}
   </header>
   {#if !ready}

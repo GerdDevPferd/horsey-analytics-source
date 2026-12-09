@@ -12,6 +12,7 @@
   import type { Move, NormalMove, Role } from 'chessops/types';
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import Board from '../lib/Board.svelte';
+  import Icon from '../lib/Icon.svelte';
   import EnginePanel from '../lib/EnginePanel.svelte';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
   import { sfArrows, hoverArrow, repArrows } from '../lib/arrows';
@@ -533,6 +534,7 @@
 
   // aktiven Zug im Baum sichtbar halten
   let baumEl: HTMLDivElement | undefined = $state();
+  let steuerEl = $state<HTMLDivElement | null>(null);
   $effect(() => {
     const k = selKey;
     void version;
@@ -724,22 +726,25 @@
           <div>{#if r.kom && zeigKom}<span class="kom">{r.kom}</span>{/if}{@render linie(r, true)}</div>
         {/each}
       </div>
+      <section class="panel steuer">
+        <div bind:this={steuerEl}></div>
+        <div class="nav">
+          <button class="ik" title={t('ed.anfangT')} aria-label={t('ed.anfangT')} onclick={anfang}><Icon name="first" /></button>
+          <button class="ik" title={t('ed.zurueckT')} aria-label={t('ed.zurueckT')} onclick={() => waehle(cur?.parent)}><Icon name="prev" /></button>
+          <button class="ik" title={t('ed.vorT')} aria-label={t('ed.vorT')} onclick={() => waehle(cur?.kids[0])}><Icon name="next" /></button>
+          <button class="ik" title={t('ed.endeT')} aria-label={t('ed.endeT')} onclick={ende}><Icon name="last" /></button>
+          <button class="ik" title={t('ed.drehT')} aria-label={t('ed.drehT')} onclick={() => (dreh = !dreh)}><Icon name="flip" /></button>
+          {#if trans && cur}<button class="ik trans" title={t('ed.transT')} onclick={() => naechsteUmstellung()}><Icon name="trans" /> {trans.indexOf(cur) + 1}/{trans.length}</button>{/if}
+        </div>
+        <div class="pfad muted">{pfad}</div>
+        <div class="meldung">{meldung}</div>
+      </section>
     </div>
 
     <div class="mitte">
       {#if cur}
-        <Board pos={cur.pos} {orientation} {lastMove} {shapes} onmove={onBoardMove} />
+        <Board pos={cur.pos} {orientation} {lastMove} {shapes} onmove={onBoardMove} inputZiel={steuerEl} gross />
       {/if}
-      <div class="nav">
-        <button title={t('ed.anfangT')} onclick={anfang}>⏮</button>
-        <button title={t('ed.zurueckT')} onclick={() => waehle(cur?.parent)}>◀</button>
-        <button title={t('ed.vorT')} onclick={() => waehle(cur?.kids[0])}>▶</button>
-        <button title={t('ed.endeT')} onclick={ende}>⏭</button>
-        <button title={t('ed.drehT')} onclick={() => (dreh = !dreh)}>⇅</button>
-        {#if trans && cur}<button title={t('ed.transT')} onclick={() => naechsteUmstellung()}>⇄ {trans.indexOf(cur) + 1}/{trans.length}</button>{/if}
-      </div>
-      <div class="pfad muted">{pfad}</div>
-      <div class="meldung">{meldung}</div>
     </div>
 
     <div class="rechts" use:passHoehe>
@@ -750,15 +755,17 @@
         </div>
       {/if}
       <section class="panel kombox">
-        <h2>{t('ed.comment')}</h2>
-        <textarea rows="3" placeholder={t('ed.komPlatz')} bind:value={komText} oninput={komInput} onblur={() => komSichern()}></textarea>
-        <div class="knoepfe">
-          <button title={t('ed.komSpT')} onclick={() => komSichern(true)}>{t('ed.komSp')}</button>
-          <span class="sep"></span>
-          <button title={t('ed.mainlineT')} onclick={() => aktion('haupt')}>{t('ed.mainline')}</button>
-          <button title={t('ed.promoteT')} onclick={() => aktion('hoch')}>{t('ed.promote')}</button>
-          <button title={t('ed.deleteT')} onclick={() => aktion('loeschen')}>{t('ed.delete')}</button>
+        <div class="kom-kopf">
+          <h2>{t('ed.comment')}</h2>
+          <span class="knoepfe">
+            <button class="ik" title={t('ed.komSp') + ': ' + t('ed.komSpT')} aria-label={t('ed.komSp')} onclick={() => komSichern(true)}><Icon name="save" /></button>
+            <span class="sep"></span>
+            <button class="ik" title={t('ed.mainline') + ': ' + t('ed.mainlineT')} aria-label={t('ed.mainline')} onclick={() => aktion('haupt')}><Icon name="main" /></button>
+            <button class="ik" title={t('ed.promote') + ': ' + t('ed.promoteT')} aria-label={t('ed.promote')} onclick={() => aktion('hoch')}><Icon name="up" /></button>
+            <button class="ik" title={t('ed.delete') + ': ' + t('ed.deleteT')} aria-label={t('ed.delete')} onclick={() => aktion('loeschen')}><Icon name="del" /></button>
+          </span>
         </div>
+        <textarea rows="2" placeholder={t('ed.komPlatz')} bind:value={komText} oninput={komInput} onblur={() => komSichern()}></textarea>
       </section>
     </div>
   </div>
@@ -939,7 +946,7 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    width: min(560px, calc(100vh - 182px), calc(100vw - 700px));
+    width: min(760px, calc(100vh - 100px), calc(100vw - 820px));
     min-width: 280px;
   }
   .nav {
@@ -992,14 +999,36 @@
     padding: 6px 8px;
     resize: vertical;
   }
+  .kom-kopf {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .kom-kopf h2 {
+    margin: 0;
+  }
   .knoepfe {
     display: flex;
-    gap: 6px;
-    margin-top: 6px;
-    flex-wrap: wrap;
+    gap: 4px;
+    margin-left: auto;
   }
   .sep {
-    flex: 1;
+    width: 8px;
+  }
+  .ik {
+    padding: 5px 7px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .steuer {
+    flex: none;
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
   }
   .kmenue {
     position: fixed;

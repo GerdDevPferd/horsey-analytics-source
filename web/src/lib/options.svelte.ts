@@ -13,6 +13,8 @@ export interface Optionen {
   rb_bewertung_tiefe: number;
   /** Editor: Stockfish-Pfeile (Anzahl) */
   ed_pfeile: number;
+  /** Stockfish: Zahl der Zugvorschläge (MultiPV, 1–5), im Stockfish-Kasten wählbar */
+  sf_linien: number;
   /** Repertoire: Pfeile bis Verlust (cp) – intern */
   ed_pfeile_cp: number;
   /** Partien-Check: Sekunden pro Stellung */
@@ -39,6 +41,7 @@ export const OPT_STANDARD: Optionen = {
   rb_bewertung_zeit: 1.5,
   rb_bewertung_tiefe: 22,
   ed_pfeile: 3,
+  sf_linien: 3,
   ed_pfeile_cp: 50,
   lc_analyse_zeit: 1,
   lc_tempo: 'bullet,blitz,rapid,classical,correspondence',
