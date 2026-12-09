@@ -44,14 +44,21 @@ export class RateLimited extends Error {}
 // Antworten bleiben auch über einen Neustart (Vorausschau und Prognose fragen sonst Tausende Stellungen neu ab).
 const STORE_DAYS = 30;
 
-export async function explore(fen: string, filter?: { db?: 'lichess' | 'masters'; speeds: string[]; ratings: number[] }): Promise<ExplorerResult> {
+type Filter = { db?: 'lichess' | 'masters'; speeds: string[]; ratings: number[] };
+
+function urlOf(fen: string, filter?: Filter): string {
   const f = { db: 'lichess' as 'lichess' | 'masters', ...(filter ?? explorerFilter) };
   const params = new URLSearchParams({ variant: 'standard', fen, moves: '20', topGames: '0', recentGames: '0' });
   if (f.db === 'lichess') {
     params.set('speeds', f.speeds.join(','));
     params.set('ratings', f.ratings.join(','));
   }
-  const url = `https://explorer.lichess.ovh/${f.db}?${params}`;
+  return `https://explorer.lichess.ovh/${f.db}?${params}`;
+}
+
+/** Nur aus dem Zwischenspeicher (holt nichts von Lichess). */
+export async function peek(fen: string, filter?: Filter): Promise<ExplorerResult | null> {
+  const url = urlOf(fen, filter);
   const hit = cache.get(url);
   if (hit) return hit;
   const stored = await get<{ t: number; r: ExplorerResult }>('ex|' + url);
@@ -59,6 +66,13 @@ export async function explore(fen: string, filter?: { db?: 'lichess' | 'masters'
     cache.set(url, stored.r);
     return stored.r;
   }
+  return null;
+}
+
+export async function explore(fen: string, filter?: Filter): Promise<ExplorerResult> {
+  const url = urlOf(fen, filter);
+  const known = await peek(fen, filter);
+  if (known) return known;
   if (!lichess.token) throw new NeedsLogin();
   const res = await fetch(url, { headers: { Authorization: `Bearer ${lichess.token}` } });
   if (res.status === 401) throw new NeedsLogin();
