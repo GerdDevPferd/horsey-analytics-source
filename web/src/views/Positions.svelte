@@ -31,7 +31,12 @@
   import * as FA from '../lib/traps';
   import * as B from '../lib/batch.svelte';
   import { loadAll } from '../lib/repertoires';
-  import type { Color } from '../lib/games';
+  import type { Color, RepIndex } from '../lib/games';
+  import { buildIndex } from '../lib/games';
+  import Menu from '../lib/Menu.svelte';
+  import { message as meldeDialog } from '../lib/dialog.svelte';
+  import { rbEinst, rbExtra, loadBuilder, saveBuilder, builderReps, ordnerDateien, extraHinzufuegen, extraEntfernen, importInfo, filterText, TEMPI, ELOS, type RbFilter } from '../lib/builder.svelte';
+  import type { LoadedRep } from '../lib/repertoires';
 
   type Kat = 'neu' | 'selten' | 'schwach' | 'fallen';
   const KATS: Kat[] = ['neu', 'selten', 'schwach', 'fallen'];
@@ -86,6 +91,82 @@
   let trapPos = $state.raw<FA.OppPos[]>([]);
   let faS = $state({ share: 10, loss: 15 });
 
+  // Repertoire des Builders (Repertoire-Dateien ▾) und seine Statistik-Grundlage ▾
+  let rbIdx = $state.raw<RepIndex | null>(null);
+  let rbReps = $state.raw<LoadedRep[]>([]);
+  let ordner = $state.raw<{ rep: LoadedRep; farbe: Color }[]>([]);
+  let wahl = $state<Record<string, boolean>>({});
+  let dateienOffen = $state(false);
+  let filterOffen = $state(false);
+  let ohneOffen = $state(false);
+  let fEingabe = $state<RbFilter>({ db: 'lichess', speeds: [], ratings: [], von: '', bis: '' });
+  let ohneErg = $state<{ farbe: Color; datei: string; ziel: string | null; entfernt: number; text: string }[] | null>(null);
+  let ohneLaeuft = $state(false);
+  async function bauIndex() {
+    await loadBuilder();
+    rbReps = await builderReps();
+    rbIdx = buildIndex(rbReps);
+    ordner = await ordnerDateien();
+    wahl = Object.fromEntries(ordner.map(({ rep, farbe }) => [rep.file.path, !rbEinst.dateien[farbe] || rbEinst.dateien[farbe]!.includes(rep.file.path)]));
+    fEingabe = { ...$state.snapshot(rbEinst.filter) } as RbFilter;
+  }
+  const eigeneZahl = (f: Color) => {
+    if (!rbIdx) return 0;
+    let n = 0;
+    for (const [e, z] of rbIdx[f]) if (z.size && e.split(' ')[1] === (f === 'white' ? 'w' : 'b')) n++;
+    return n;
+  };
+  async function auswahlUebernehmen() {
+    for (const f of ['white', 'black'] as Color[]) {
+      const alle = ordner.filter((x) => x.farbe === f).map((x) => x.rep.file.path);
+      const an = alle.filter((p) => wahl[p]);
+      rbEinst.dateien[f] = an.length === alle.length ? null : an;
+    }
+    await saveBuilder();
+    dateienOffen = false;
+    await neuRechnen();
+  }
+  async function farbeTauschen(r: LoadedRep, farbe: Color) {
+    const neu: Color = farbe === 'white' ? 'black' : 'white';
+    if (neu === r.color) delete rbEinst.farbe[r.file.path];
+    else rbEinst.farbe[r.file.path] = neu;
+    await saveBuilder();
+    await neuRechnen();
+  }
+  async function extraNeu(f: Color) {
+    const fehler = await extraHinzufuegen(f);
+    if (fehler) return meldeDialog(fehler);
+    await neuRechnen();
+  }
+  async function extraWeg(f: Color, i: number) {
+    await extraEntfernen(f, i);
+    await neuRechnen();
+  }
+  async function filterUebernehmen(e: Event) {
+    e.preventDefault();
+    rbEinst.filter = { ...fEingabe, speeds: fEingabe.speeds.length ? [...fEingabe.speeds] : rbEinst.filter.speeds, ratings: fEingabe.ratings.length ? [...fEingabe.ratings] : rbEinst.filter.ratings };
+    await saveBuilder();
+    filterOffen = false;
+    await neuRechnen();
+  }
+  async function neuRechnen() {
+    await bauIndex();
+    recount();
+    startAhead();
+  }
+  async function ohneSelteneErstellen() {
+    if (!rare) return;
+    ohneLaeuft = true;
+    try {
+      ohneErg = await RA.ohneSelteneErstellen(rare, rbReps);
+    } catch (e) {
+      ohneErg = [{ farbe: 'white', datei: '', ziel: null, entfernt: 0, text: String((e as Error).message ?? e) }];
+    } finally {
+      ohneLaeuft = false;
+    }
+  }
+  const umschalten = <T,>(l: T[], v: T) => (l.includes(v) ? l.filter((x) => x !== v) : [...l, v]);
+
   const ignoredSet = $derived(new Set(Object.keys(store.ignored)));
   const en = $derived(i18n.lang === 'en');
   const fmt1 = (x: number) => x.toLocaleString(navigator.language, { maximumFractionDigits: 1 });
@@ -117,8 +198,8 @@
   }
 
   function neuListe(): Entry[] {
-    if (!run.index) return [];
-    return PS.candidates(counted, ahead, run.index, new Set(), settings).map((c) => {
+    if (!rbIdx) return [];
+    return PS.candidates(counted, ahead, rbIdx, new Set(), settings).map((c) => {
       const gesp = [...c.zuege.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([u, n]) => `${sanNach(c.pfad, u)} (${n}×)`);
       return {
         key: c.key, farbe: c.farbe, weg: c.pfad, titel: text(c.pfad) || t('ed.grund'),
@@ -229,7 +310,10 @@
   });
   const pos = $derived(P[akt]?.pos ?? Chess.default());
   const epd = (p: Position) => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
-  const repZuege = $derived(ein && run.index ? [...(run.index[ein.farbe].get(epd(pos)) ?? [])] : []);
+  const repZuege = $derived.by(() => {
+    const idx = rbIdx ?? run.index;
+    return ein && idx ? [...(idx[ein.farbe].get(epd(pos)) ?? [])] : [];
+  });
   const known = $derived(
     repZuege.map((u) => {
       const m = parseUci(u);
@@ -413,6 +497,7 @@
       meldungOk = true;
       run.checkedFor = null;
       await recheck();
+      await bauIndex();
       recount();
       startAhead();
     } catch (e) {
@@ -574,7 +659,7 @@
     }
   });
   $effect(() => {
-    if (aheadState === 'done' && run.index) set('start-offen', PS.candidates(counted, ahead, run.index, ignoredSet, settings).length);
+    if (aheadState === 'done' && rbIdx) set('start-offen', PS.candidates(counted, ahead, rbIdx, ignoredSet, settings).length);
   });
   {
     const hk = /#positions\/(neu|selten|schwach|fallen)/.exec(location.hash);
@@ -634,12 +719,13 @@
 
   async function init() {
     await ensureLoaded();
+    await bauIndex();
     recount();
     startAhead();
   }
   function recount() {
-    if (!run.index) return;
-    counted = PS.countGames(run.data ? Object.values(run.data.partien) : [], run.index, ignoredSet);
+    if (!rbIdx) return;
+    counted = PS.countGames(run.data ? Object.values(run.data.partien) : [], rbIdx, ignoredSet);
   }
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const conv = (r: { white: number; draws: number; black: number; moves: { uci: string; white: number; draws: number; black: number }[] }) => ({
@@ -648,7 +734,7 @@
   });
 
   async function startAhead() {
-    if (!run.index) return;
+    if (!rbIdx) return;
     const my = ++gen;
     if (!lichess.token) {
       aheadState = 'login';
@@ -661,13 +747,13 @@
     let lastFlush = 0;
     try {
       await PS.lookahead(
-        run.index,
+        rbIdx,
         ignoredSet,
         $state.snapshot(settings),
         async (fen) => {
           for (;;) {
             try {
-              const r = await explore(fen);
+              const r = await explore(fen, $state.snapshot(rbEinst.filter) as RbFilter);
               requests++;
               aheadText = t('ps.requests', { n: requests });
               return conv(r);
@@ -712,7 +798,7 @@
   }
 
   async function startRare() {
-    if (!run.index || !lichess.token) return;
+    if (!rbIdx || !lichess.token) return;
     const my = ++rareGen;
     rareState = 'running';
     const n = Math.max(100, +rareEingabe.n || 10000);
@@ -732,10 +818,10 @@
     };
     try {
       const r = await RA.computeRare(
-        run.index,
+        rbIdx,
         n,
         s,
-        (fen) => withWait(async () => conv(await explore(fen))),
+        (fen) => withWait(async () => conv(await explore(fen, $state.snapshot(rbEinst.filter) as RbFilter))),
         (fen) => withWait(async () => conv(await explore(fen, { db: 'lichess', speeds: [...SPEEDS], ratings: [0, ...RATINGS] }))),
         (q) => {
           abfragen = q;
@@ -810,6 +896,40 @@
         {t('st.aufnehmen')} <input type="number" min="1" bind:value={sEingabe.schwelle} class="n" />× {t('st.gesehenVoraus')}
         <input type="number" min="0" step="100" bind:value={sEingabe.horizont} class="n w" /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
       </form>
+      <Menu label={t('st.dateien')} title={(['white', 'black'] as Color[]).map((f) => `${t(f === 'white' ? 'ed.white' : 'ed.black')}: ${rbReps.filter((r) => r.color === f).map((r) => r.name).join(', ') || '–'}`).join(' · ')} bind:open={dateienOffen}>
+        <div class="menue-breit">
+          <div class="klein">{t('st.dateienInfo', { o: folder.name })}</div>
+          {#each ['white', 'black'] as Color[] as f}
+            <div class="dzeile"><b class="fname">{t(f === 'white' ? 'ed.white' : 'ed.black')}</b>
+              {#each ordner.filter((x) => x.farbe === f) as x (x.rep.file.path)}
+                <label><input type="checkbox" bind:checked={wahl[x.rep.file.path]} /> {x.rep.name}</label><button class="tausch" title={t('st.tauschT')} onclick={() => farbeTauschen(x.rep, f)}>⇄</button>
+              {:else}<span class="klein">{t('st.keine')}</span>{/each}
+            </div>
+          {/each}
+          <div><button class="primary" onclick={auswahlUebernehmen}>{t('st.auswahlUebn')}</button></div>
+          {#each ['white', 'black'] as Color[] as f}
+            <div class="dzeile"><b class="fname">{t(f === 'white' ? 'ed.white' : 'ed.black')}</b>
+              {#each rbExtra[f] as h, i}<span class="klein">{h.name}</span> <button title={t('st.entfernen')} onclick={() => extraWeg(f, i)}>✕</button> {/each}
+              <button onclick={() => extraNeu(f)}>{t('op.browse')}</button>
+            </div>
+            <div class="klein einger">{importInfo(f, rbReps, eigeneZahl(f), en)}</div>
+          {/each}
+          <div class="klein">{t('st.dateienHinweis')}</div>
+        </div>
+      </Menu>
+      <Menu label={t('st.statistik')} title={filterText(rbEinst.filter, en)} bind:open={filterOffen}>
+        <form class="menue-breit" onsubmit={filterUebernehmen}>
+          <div><b>{t('st.datenbank')}</b> <label><input type="radio" bind:group={fEingabe.db} value="lichess" /> {t('st.lichessPartien')}</label> <label><input type="radio" bind:group={fEingabe.db} value="masters" /> {t('st.meisterPartien')}</label></div>
+          <div><b title={t('st.nurLichess')}>{t('st.tempo')}</b>
+            {#each TEMPI as x}<label><input type="checkbox" checked={fEingabe.speeds.includes(x)} onchange={() => (fEingabe.speeds = umschalten(fEingabe.speeds, x))} /> {t(`st.tempo.${x}` as never)}</label> {/each}
+            <button type="button" onclick={() => (fEingabe.speeds = [...TEMPI])}>{t('st.alleK')}</button></div>
+          <div><b title={t('st.eloT')}>Elo</b>
+            {#each ELOS as x}<label><input type="checkbox" checked={fEingabe.ratings.includes(x)} onchange={() => (fEingabe.ratings = umschalten(fEingabe.ratings, x))} /> {x === 0 ? '<1000' : x}</label> {/each}
+            <button type="button" onclick={() => (fEingabe.ratings = [...ELOS])}>{t('st.alleK')}</button></div>
+          <div><b title={t('st.zeitraumT')}>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" bind:value={fEingabe.von} /> {t('st.bis')} <input type="month" bind:value={fEingabe.bis} /></div>
+          <div><button class="primary" title={t('st.filterUebnT')}>{t('st.filterUebn')}</button></div>
+        </form>
+      </Menu>
       {#if aheadState === 'running'}<span class="klein">{t('st.vorausschau')}: {aheadText || '…'}</span>
       {:else if aheadState === 'login'}<span class="klein">{t('ps.login')}</span>
       {:else if aheadState === 'error'}<span class="fehler">{aheadText}</span>{/if}
@@ -818,6 +938,29 @@
         {t('st.seltenerAls')} <input bind:value={rareEingabe.s} inputmode="decimal" class="n" title={t('st.seltenerT')} />× {t('st.gesehenIn')}
         <input type="number" min="100" step="1000" bind:value={rareEingabe.n} class="n w" title={t('st.haelfte')} /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
       </form>
+      <Menu label={t('st.statistik')} title={filterText(rbEinst.filter, en)} bind:open={filterOffen}>
+        <form class="menue-breit" onsubmit={filterUebernehmen}>
+          <div><b>{t('st.datenbank')}</b> <label><input type="radio" bind:group={fEingabe.db} value="lichess" /> {t('st.lichessPartien')}</label> <label><input type="radio" bind:group={fEingabe.db} value="masters" /> {t('st.meisterPartien')}</label></div>
+          <div><b title={t('st.nurLichess')}>{t('st.tempo')}</b>
+            {#each TEMPI as x}<label><input type="checkbox" checked={fEingabe.speeds.includes(x)} onchange={() => (fEingabe.speeds = umschalten(fEingabe.speeds, x))} /> {t(`st.tempo.${x}` as never)}</label> {/each}
+            <button type="button" onclick={() => (fEingabe.speeds = [...TEMPI])}>{t('st.alleK')}</button></div>
+          <div><b title={t('st.eloT')}>Elo</b>
+            {#each ELOS as x}<label><input type="checkbox" checked={fEingabe.ratings.includes(x)} onchange={() => (fEingabe.ratings = umschalten(fEingabe.ratings, x))} /> {x === 0 ? '<1000' : x}</label> {/each}
+            <button type="button" onclick={() => (fEingabe.ratings = [...ELOS])}>{t('st.alleK')}</button></div>
+          <div><b title={t('st.zeitraumT')}>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" bind:value={fEingabe.von} /> {t('st.bis')} <input type="month" bind:value={fEingabe.bis} /></div>
+          <div><button class="primary" title={t('st.filterUebnT')}>{t('st.filterUebn')}</button></div>
+        </form>
+      </Menu>
+      <Menu label={t('st.ohne')} bind:open={ohneOffen}>
+        <div class="menue-breit">
+          <p class="ohne-p">{t('st.ohneText')} <span class="klein">{t('st.ohneHilfe')}</span></p>
+          <div><button class="primary" onclick={ohneSelteneErstellen} disabled={!rare || ohneLaeuft}>{t('st.ohneKnopf')}</button></div>
+          {#if ohneLaeuft}<div class="klein">{t('st.ohneLaeuft')}</div>{/if}
+          {#if ohneErg}
+            <ul class="ohne-l">{#each ohneErg as z}<li>{z.datei}: {#if z.ziel}<b>{z.ziel}</b> {t('st.ohneErstellt', { n: z.entfernt, l: t(z.entfernt === 1 ? 'ed.linie' : 'ed.linien') })}{:else}{z.text}{/if}</li>{/each}</ul>
+          {/if}
+        </div>
+      </Menu>
       <span class="rechtsbuendig"></span>
       <span class="klein">
         {#if rareState === 'running'}{t('st.rareLaeuft')} {rareText}
@@ -984,6 +1127,42 @@
   }
   .n.w {
     width: 80px;
+  }
+  .menue-breit {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    white-space: normal;
+    min-width: 520px;
+    font-size: 13px;
+  }
+  .menue-breit label {
+    white-space: nowrap;
+  }
+  .dzeile {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    align-items: center;
+  }
+  .fname {
+    display: inline-block;
+    width: 70px;
+  }
+  .tausch {
+    padding: 0 5px;
+    margin-right: 8px;
+  }
+  .einger {
+    margin-left: 76px;
+  }
+  .ohne-p {
+    margin: 0 0 4px;
+    max-width: 520px;
+  }
+  .ohne-l {
+    margin: 4px 0;
+    padding-left: 18px;
   }
   .rechtsbuendig {
     margin-left: auto;

@@ -44,15 +44,18 @@ export class RateLimited extends Error {}
 // Antworten bleiben auch über einen Neustart (Vorausschau und Prognose fragen sonst Tausende Stellungen neu ab).
 const STORE_DAYS = 30;
 
-type Filter = { db?: 'lichess' | 'masters'; speeds: string[]; ratings: number[] };
+export type Filter = { db?: 'lichess' | 'masters'; speeds: string[]; ratings: number[]; von?: string; bis?: string };
 
 function urlOf(fen: string, filter?: Filter): string {
-  const f = { db: 'lichess' as 'lichess' | 'masters', ...(filter ?? explorerFilter) };
+  const f: Filter = { db: 'lichess', ...(filter ?? explorerFilter) };
   const params = new URLSearchParams({ variant: 'standard', fen, moves: '20', topGames: '0', recentGames: '0' });
   if (f.db === 'lichess') {
     params.set('speeds', f.speeds.join(','));
     params.set('ratings', f.ratings.join(','));
   }
+  // Zeitraum (Statistik-Grundlage des Repertoire-Builders): Lichess nach Monat, Meister nur nach Jahr
+  if (f.von) params.set('since', f.db === 'masters' ? f.von.slice(0, 4) : f.von);
+  if (f.bis) params.set('until', f.db === 'masters' ? f.bis.slice(0, 4) : f.bis);
   return `https://explorer.lichess.ovh/${f.db}?${params}`;
 }
 

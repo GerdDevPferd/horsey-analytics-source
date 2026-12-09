@@ -4,7 +4,9 @@
 // Linien ohne verlässliche Statistik (meist nach einem seltenen eigenen Zug) werden als „ohne Daten“ gesammelt.
 import { Chess, type Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
-import { makeSan } from 'chessops/san';
+import { makeSan, parseSan } from 'chessops/san';
+import type { Node, PgnNodeData } from 'chessops/pgn';
+import { parseFile, writeFile, startPos } from './pgntree';
 import { parseUci } from 'chessops/util';
 import { epd } from './trainer';
 import type { Color, RepIndex } from './games';
@@ -258,3 +260,80 @@ export async function computeRare(
   return res;
 }
 
+
+/**
+ * „Ohne seltene Linien“ (selten_dateien_erstellen): je Repertoire-Datei eine Kopie „Name (without rare).pgn“ daneben,
+ * in der die Gegnerzüge zu den seltenen Stellungen samt allem danach fehlen. „Ohne Daten“-Linien bleiben, das Original
+ * bleibt unverändert; eine vorhandene Kopie (auch ältere „(ohne seltene)“) wird überschrieben.
+ */
+export async function ohneSelteneErstellen(
+  r: RareResult,
+  reps: { file: { name: string; handle: FileSystemFileHandle; dirHandle: FileSystemDirectoryHandle | null }; color: Color; name: string }[],
+): Promise<{ farbe: Color; datei: string; ziel: string | null; entfernt: number; text: string }[]> {
+  const zeilen: { farbe: Color; datei: string; ziel: string | null; entfernt: number; text: string }[] = [];
+  for (const farbe of ['white', 'black'] as Color[]) {
+    const schnitte = new Set<string>();
+    for (const c of r.farben[farbe]?.schnitte ?? []) {
+      if (!c.ucis.length) continue;
+      let pos: Position | null = Chess.default();
+      for (const u of c.ucis) pos = pos && play(pos, u);
+      if (pos) schnitte.add(epd(pos));
+    }
+    for (const rep of reps.filter((x) => x.color === farbe)) {
+      const stem = rep.file.name;
+      if (stem.endsWith(' (without rare)') || stem.endsWith(' (ohne seltene)')) continue;
+      const dir = rep.file.dirHandle;
+      if (!dir) {
+        zeilen.push({ farbe, datei: stem + '.pgn', ziel: null, entfernt: 0, text: 'nicht gefunden' });
+        continue;
+      }
+      const games = parseFile(await (await rep.file.handle.getFile()).text());
+      let entfernt = 0;
+      for (const g of games) {
+        const stack: [Node<PgnNodeData>, Position][] = [[g.moves, startPos(g)]];
+        while (stack.length) {
+          const [n, pos] = stack.pop()!;
+          n.children = n.children.filter((c) => {
+            const m = parseSan(pos, c.data.san);
+            if (!m) return true;
+            const nb = pos.clone();
+            nb.play(m);
+            if (pos.turn !== farbe && schnitte.has(epd(nb))) {
+              entfernt++;
+              return false;
+            }
+            stack.push([c, nb]);
+            return true;
+          });
+        }
+      }
+      if (!entfernt) {
+        zeilen.push({ farbe, datei: stem + '.pgn', ziel: null, entfernt: 0, text: 'keine seltenen Linien – keine neue Datei' });
+        continue;
+      }
+      let zielName = `${stem} (ohne seltene).pgn`;
+      try {
+        await dir.getFileHandle(zielName);
+      } catch {
+        zielName = `${stem} (without rare).pgn`;
+      }
+      const h = await dir.getFileHandle(zielName, { create: true });
+      const w = await h.createWritable();
+      await w.write(writeFile(games));
+      await w.close();
+      // .info (En Croissant) mitkopieren, Name angepasst
+      try {
+        const info = JSON.parse(await (await (await dir.getFileHandle(`${stem}.info`)).getFile()).text());
+        for (const k of ['name', 'title']) if (typeof info[k] === 'string') info[k] = zielName.slice(0, -4);
+        const ih = await dir.getFileHandle(zielName.slice(0, -4) + '.info', { create: true });
+        const iw = await ih.createWritable();
+        await iw.write(JSON.stringify(info));
+        await iw.close();
+      } catch {
+        /* keine .info */
+      }
+      zeilen.push({ farbe, datei: stem + '.pgn', ziel: zielName, entfernt, text: '' });
+    }
+  }
+  return zeilen;
+}
