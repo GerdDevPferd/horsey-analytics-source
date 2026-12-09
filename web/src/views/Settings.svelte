@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as TK from '../lib/tactics';
+  import * as ES from '../lib/endgames';
   import { onMount, onDestroy } from 'svelte';
   import Help from '../lib/Help.svelte';
   import { opt, saveOptionen, ladeFiguren, FIGUREN, type Optionen } from '../lib/options.svelte';
@@ -73,6 +74,27 @@
       importMsg = t('set.importDone', { added: r.added, updated: r.updated });
     } catch {
       importErr = t('set.importBad');
+    }
+  }
+
+  // Endspiele aus dem alten Programm (repertoire_endgames.json)
+  let esMsg = $state('');
+  let esErr = $state('');
+  async function importEndgames(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    esMsg = esErr = '';
+    if (!f) return;
+    try {
+      const old = JSON.parse(await f.text());
+      if (!old || typeof old.aufgaben !== 'object') throw new Error('format');
+      const d = await ES.loadEndgames();
+      const n = ES.importOld(d, old);
+      await ES.saveEndgames(d);
+      esMsg = t('set.importEsDone', { n });
+    } catch {
+      esErr = t('set.importBad');
     }
   }
 
@@ -437,6 +459,14 @@
         <input type="file" accept=".json,application/json" onchange={importTactics} />
         {#if tkMsg}<span>{tkMsg}</span>{/if}
         {#if tkErr}<span class="error">{tkErr}</span>{/if}
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('set.importEs')}<Help text={t('set.importEsHint')} /></span>
+      <span class="feld spalte">
+        <input type="file" accept=".json,application/json" onchange={importEndgames} />
+        {#if esMsg}<span>{esMsg}</span>{/if}
+        {#if esErr}<span class="error">{esErr}</span>{/if}
       </span>
     </div>
     <div class="zeile">

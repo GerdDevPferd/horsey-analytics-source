@@ -25,7 +25,7 @@ const rateMs = () => Math.max(100, (opt.lc_analyse_zeit || RATE_MS / 1000) * 100
 
 class Job {
   busy = $state(false);
-  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps' | 'critical' | 'tactics'>('');
+  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps' | 'critical' | 'tactics' | 'endgames'>('');
   text = $state('');
   error = $state('');
   abort = false;
@@ -426,6 +426,42 @@ export async function runTactics(onSaved: (d: TK.TacticsData) => void) {
     d.zeit = Date.now();
     await TK.saveTactics(d);
     onSaved({ ...d });
+    Object.assign(job, { busy: false, kind: '', text: '' });
+  }
+}
+
+// ---------------------------------------------------------------- Endspiele (endspiele_suchen)
+import * as ES from './endgames';
+
+export async function runEndgames(onSaved: (d: ES.EsData) => void) {
+  if (job.busy) return;
+  Object.assign(job, { busy: true, kind: 'endgames', text: t('es.vorb'), error: '', abort: false });
+  const d = await ES.loadEndgames();
+  const e = eng();
+  const sichern = async (x: ES.EsData, fertig: boolean) => {
+    ES.zusammenfuehren(x, await ES.loadEndgames());
+    if (fertig) {
+      for (const k of x.geloescht) delete x.aufgaben[k];
+      x.zeit = Date.now();
+    }
+    await ES.saveEndgames(x);
+    onSaved({ ...x });
+  };
+  try {
+    const g = await G.loadGames();
+    const partien = Object.values(g.partien);
+    if (!partien.length) throw new Error(t('tk.keinePartien'));
+    await e.whenReady();
+    await ES.search(partien, d, {
+      ev: (...a) => e.evalOnce(...a),
+      aborted: () => job.abort,
+      progress: ({ i, n, neu }) => (job.text = t('es.fortschritt', { i, n, neu })),
+      save: (x) => sichern(x, false),
+    });
+  } catch (err) {
+    job.error = String((err as Error).message ?? err);
+  } finally {
+    await sichern(d, true);
     Object.assign(job, { busy: false, kind: '', text: '' });
   }
 }

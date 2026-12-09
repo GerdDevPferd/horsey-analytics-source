@@ -19,6 +19,8 @@ export interface EngineLine {
   cp?: number;
   /** Matt in n aus Sicht von Weiß (negativ: Schwarz setzt matt). */
   mate?: number;
+  /** Gewinn/Remis/Verlust in Promille aus Sicht von Weiß (UCI_ShowWDL) */
+  wdl?: [number, number, number];
   pv: string[];
 }
 
@@ -61,6 +63,7 @@ export class Engine {
     this.send('uci');
     if (multi) this.send(`setoption name Threads value ${threads}`);
     this.send('setoption name Hash value 64');
+    this.send('setoption name UCI_ShowWDL value true');
     this.send(`setoption name MultiPV value ${this.multiPv}`);
     this.send('isready');
   }
@@ -100,7 +103,7 @@ export class Engine {
       // Rochade zurück in chessops-Schreibweise (König schlägt Turm), wie in den Repertoire-Zügen
       const byMove: Record<string, number> = {};
       for (const [u, cp] of Object.entries(r.byMove)) byMove[fromEngineUci(fen, u)] = cp;
-      return { ...r, best: r.best ? fromEngineUci(fen, r.best) : null, byMove };
+      return { ...r, best: r.best ? fromEngineUci(fen, r.best) : null, byMove, lines: r.lines.map((l) => ({ ...l, u: fromEngineUci(fen, l.u) })) };
     }
     );
     this.onceChain = job.catch(() => undefined);
@@ -142,7 +145,8 @@ export class Engine {
         const byMove: Record<string, number> = {};
         for (const l of o.lines) if (l?.pv[0]) byMove[l.pv[0]] = toCp(l);
         const top = o.lines[0];
-        o.resolve({ cp: top ? toCp(top) : 0, best: best && best !== '(none)' ? best : null, byMove });
+        const lines = o.lines.filter((l) => l?.pv[0]).map((l) => ({ u: l.pv[0], cp: toCp(l), mate: l.mate, wdl: l.wdl }));
+        o.resolve({ cp: top ? toCp(top) : 0, best: best && best !== '(none)' ? best : null, byMove, lines });
         return;
       }
       this.startPending();
@@ -166,6 +170,8 @@ export interface EvalResult {
   best: string | null;
   /** bei moves: Bewertung je Zug (UCI), Sicht von Weiß */
   byMove: Record<string, number>;
+  /** alle Linien (MultiPV), beste zuerst: erster Zug, Bewertung (Sicht Weiß), Matt, WDL (Sicht Weiß) */
+  lines: { u: string; cp: number; mate?: number; wdl?: [number, number, number] }[];
 }
 
 function toCp(l: EngineLine): number {
@@ -190,7 +196,14 @@ function parseInfo(line: string, fen: string): EngineLine | null {
   const sign = whiteToMove ? 1 : -1;
   const kind = tok[scoreAt + 1];
   const value = Number(tok[scoreAt + 2]) * sign;
+  const wi = at('wdl');
+  let wdl: [number, number, number] | undefined;
+  if (wi >= 0) {
+    const [a, b, c] = [Number(tok[wi + 1]), Number(tok[wi + 2]), Number(tok[wi + 3])];
+    wdl = whiteToMove ? [a, b, c] : [c, b, a];
+  }
   return {
+    wdl,
     multipv: num('multipv') ?? 1,
     depth,
     cp: kind === 'cp' ? value : undefined,
