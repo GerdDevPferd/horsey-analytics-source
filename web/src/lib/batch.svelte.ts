@@ -13,14 +13,16 @@ import * as G from './games';
 import * as P from './prognose';
 import { t } from './i18n.svelte';
 import * as FA from './traps';
-import { explore, RateLimited, NeedsLogin, type ExplorerResult } from './explorer.svelte';
+import * as KR from './critical';
+import type { Card } from './trainer';
+import { explore, peek, RateLimited, NeedsLogin, type ExplorerResult } from './explorer.svelte';
 import { parseUci } from 'chessops/util';
 
 export const RATE_MS = 1000; // wie lc_analyse_zeit im alten Programm (1 s je Stellung)
 
 class Job {
   busy = $state(false);
-  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps'>('');
+  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps' | 'critical'>('');
   text = $state('');
   error = $state('');
   abort = false;
@@ -301,6 +303,53 @@ export async function runTraps(reps: LoadedRep[], filterSig: string, onSaved: (d
     job.error = err instanceof NeedsLogin ? t('fa.needLogin') : String((err as Error).message ?? err);
   } finally {
     await FA.saveTraps(d);
+    onSaved({ ...d });
+    Object.assign(job, { busy: false, kind: '', text: '' });
+  }
+}
+
+// ------------------------------------------------------------------ Kritische Stellungen
+
+export async function runCritical(cards: Card[], onSaved: (d: KR.CriticalData) => void) {
+  if (job.busy) return;
+  Object.assign(job, { busy: true, kind: 'critical', error: '', abort: false });
+  const d = await KR.loadCritical();
+  // Datenbank-Anteil: nur für Stellungen, in denen dein Zug klar vorn liegt (wenige) – mit Anmeldung von Lichess, sonst aus dem Zwischenspeicher
+  const stat = async (fen: string): Promise<ExplorerResult | null> => {
+    if (!lichess.token) return peek(fen);
+    for (let tries = 0; tries < 10 && !job.abort; tries++) {
+      try {
+        return await explore(fen);
+      } catch (err) {
+        if (err instanceof NeedsLogin) return peek(fen);
+        if (!(err instanceof RateLimited)) throw err;
+        const before = job.text;
+        job.text = t('pg.wait');
+        for (let k = 0; k < 60 && !job.abort; k++) await sleep(1000);
+        job.text = before;
+      }
+    }
+    return null;
+  };
+  const list = cards.filter((c) => !(KR.sig(c) in d.geprueft)).sort((a, b) => a.weg.length - b.weg.length);
+  const e = eng();
+  await e.whenReady();
+  let saved = Date.now();
+  try {
+    for (let i = 0; i < list.length && !job.abort; i++) {
+      job.text = t('kr.progress', { i: i + 1, n: list.length });
+      d.geprueft[KR.sig(list[i])] = await KR.check(list[i], { evalOnce: (...a) => e.evalOnce(...a), stat });
+      if (Date.now() - saved > 30000) {
+        saved = Date.now();
+        await KR.saveCritical(d);
+        onSaved({ ...d });
+      }
+    }
+    if (!job.abort) d.zeit = Date.now();
+  } catch (err) {
+    job.error = String((err as Error).message ?? err);
+  } finally {
+    await KR.saveCritical(d);
     onSaved({ ...d });
     Object.assign(job, { busy: false, kind: '', text: '' });
   }

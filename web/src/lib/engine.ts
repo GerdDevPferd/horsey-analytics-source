@@ -76,7 +76,7 @@ export class Engine {
    * Bewertet eine Stellung mit fester Rechenzeit (für Rechnungen im Hintergrund, eigene Instanz verwenden).
    * moves: nur diese Züge betrachten (alle in einer Rechnung, also gleich tief).
    */
-  evalOnce(fen: string, movetime: number, moves?: string[], multipv = 1): Promise<EvalResult> {
+  evalOnce(fen: string, movetime: number, moves?: string[], multipv = 1, depth?: number): Promise<EvalResult> {
     const job = this.onceChain.then(
       () =>
         new Promise<EvalResult>((resolve) => {
@@ -86,7 +86,7 @@ export class Engine {
           const mpv = moves?.length ? moves.length : multipv;
           this.send(`setoption name MultiPV value ${mpv}`);
           this.send(`position fen ${fen}`);
-          this.send(`go movetime ${movetime}${moves?.length ? ' searchmoves ' + moves.map((u) => toEngineUci(fen, u)).join(' ') : ''}`);
+          this.send(`go ${depth ? 'depth ' + depth : 'movetime ' + movetime}${moves?.length ? ' searchmoves ' + moves.map((u) => toEngineUci(fen, u)).join(' ') : ''}`);
         }),
     ).then((r) => {
       // Rochade zurück in chessops-Schreibweise (König schlägt Turm), wie in den Repertoire-Zügen

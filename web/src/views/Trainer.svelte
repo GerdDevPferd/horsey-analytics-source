@@ -14,13 +14,18 @@
   import { loadAll, type LoadedRep } from '../lib/repertoires';
   import * as TR from '../lib/trainer';
   import * as FA from '../lib/traps';
+  import * as KR from '../lib/critical';
+  import * as B from '../lib/batch.svelte';
   import { buildIndex } from '../lib/games';
   import { get } from '../lib/db';
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
 
   type Phase = 'loading' | 'ask' | 'second' | 'correct' | 'wrong' | 'done' | 'empty';
 
-  let tab = $state<'openings' | 'traps' | 'progress'>('openings');
+  let tab = $state<'openings' | 'critical' | 'traps' | 'progress'>('openings');
+  let crit = $state.raw<KR.CriticalData>({ geprueft: {} });
+  let stufe = $state<KR.Stufe>('mittel');
+  let allCards = $state.raw<Map<string, TR.Card>>(new Map());
   let reps = $state.raw<LoadedRep[]>([]);
   let cards = $state.raw<Map<string, TR.Card>>(new Map());
   let data = $state<TR.TrainerData | null>(null);
@@ -57,6 +62,11 @@
       const fs = (await get<{ share: number; loss: number }>('traps-settings')) ?? { share: 10, loss: 15 };
       const list = FA.entries(FA.oppPositions(selected), await FA.loadTraps(), buildIndex(selected), fs.share, fs.loss);
       cards = FA.cards(list, (x) => t(x.antwort.length ? 'fa.cardText' : 'fa.cardTextSf', { mv: x.san, a: Math.round(x.m.anteil * 100), l: Math.round(x.m.verlust) }));
+    } else if (tab === 'critical') {
+      crit = await KR.loadCritical();
+      stufe = (await get<KR.Stufe>('kr-stufe')) ?? 'mittel';
+      allCards = TR.buildCards(reps.map((r) => ({ name: r.name, color: r.color, games: r.games })));
+      cards = KR.visible(TR.buildCards(selected.map((r) => ({ name: r.name, color: r.color, games: r.games }))), crit, stufe);
     } else cards = TR.buildCards(selected.map((r) => ({ name: r.name, color: r.color, games: r.games })));
     data = await TR.loadData();
     next();
@@ -208,6 +218,11 @@
     e.preventDefault();
   }
 
+  async function searchCritical() {
+    await B.runCritical([...allCards.values()], (d) => (crit = d));
+    rebuild();
+  }
+
   function toggleFile(path: string) {
     const all = reps.map((r) => r.file.path);
     const cur = trSettings.files.length ? trSettings.files : all;
@@ -232,6 +247,7 @@
 
 <div class="tabs">
   <button class:active={tab === 'openings'} onclick={() => { tab = 'openings'; rebuild(); }}>{t('tr.openings')}</button>
+  <button class:active={tab === 'critical'} onclick={() => { tab = 'critical'; rebuild(); }}>{t('tr.critical')}</button>
   <button class:active={tab === 'traps'} onclick={() => { tab = 'traps'; rebuild(); }}>{t('tr.traps')}</button>
   <button class:active={tab === 'progress'} onclick={() => (tab = 'progress')}>{t('tr.progress')}</button>
 </div>
@@ -253,7 +269,7 @@
       {:else}
         <div class="placeholder panel">
           {#if phase === 'loading'}<p class="muted">{t('tr.loading')}</p>
-          {:else if phase === 'empty'}<p>{tab === 'traps' ? t('fa.trEmpty') : t('tr.empty')}</p>
+          {:else if phase === 'empty'}<p>{tab === 'traps' ? t('fa.trEmpty') : tab === 'critical' ? t('kr.empty') : t('tr.empty')}</p>
           {:else if phase === 'done'}<p class="big">{t('tr.done')}</p>{/if}
         </div>
       {/if}
@@ -278,6 +294,19 @@
             <span class="stat muted">{c.learned} / {c.total} {t('tr.learned')}</span>
           {/if}
         </div>
+        {#if tab === 'critical'}
+          <div class="row switches">
+            <select bind:value={stufe} onchange={() => { set('kr-stufe', stufe); rebuild(); }} title={t('kr.stufeTip')}>
+              <option value="streng">{t('kr.streng')}</option>
+              <option value="mittel">{t('kr.mittel')}</option>
+              <option value="locker">{t('kr.locker')}</option>
+            </select>
+            {#if B.job.kind === 'critical'}<span class="muted">{B.job.text}</span> <button onclick={B.cancel}>{t('pg.cancel')}</button>
+            {:else}<button class:primary={!crit.zeit} onclick={searchCritical} disabled={B.job.busy} title={t('kr.searchTip')}>{crit.zeit ? t('kr.again') : t('kr.search')}</button>
+              <span class="muted">{crit.zeit ? t('kr.stand', { d: new Date(crit.zeit).toLocaleDateString(), n: cards.size, of: allCards.size }) : t('kr.never')}</span>{/if}
+            {#if B.job.error}<span class="error">{B.job.error}</span>{/if}
+          </div>
+        {/if}
         <div class="row switches">
           <label><input type="checkbox" bind:checked={trSettings.rating} onchange={saveTrSettings} /> {t('tr.rating')}</label>
           <label><input type="checkbox" bind:checked={trSettings.oneClick} onchange={saveTrSettings} /> {t('tr.oneClick')}</label>
@@ -437,6 +466,9 @@
     gap: 6px;
     margin-top: 12px;
     flex-wrap: wrap;
+  }
+  .error {
+    color: #c62828;
   }
   .trap {
     color: var(--muted);

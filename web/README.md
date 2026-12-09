@@ -6,6 +6,9 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 
 ## Stand
 
+**Etappe 6, Teil 1 (Kritische Stellungen):**
+- Trainer › Kritische Stellungen: Stockfish sucht Stellungen deines Repertoires, in denen nur dein Zug hält und er schwer zu finden ist (selten in der Datenbank oder eine flache Rechnung übersieht ihn); Strenge Streng/Mittel/Locker wirkt ohne neue Suche; geübt mit demselben Lernstand wie Eröffnungen
+
 **Etappe 5, Teil 6 (Fallen):**
 - Repertoire › Stellungen › Fallen: Gegner-Stellungen deines Repertoires, in denen laut Lichess-Datenbank oft ein Zug kommt, der laut Stockfish klar schlecht ist (Grenzen Anteil/Verlust einstellbar); Bestrafung übernehmen
 - Trainer › Fallen: die Bestrafung üben (Lösung = deine Repertoire-Antwort, sonst Stockfish)
