@@ -321,6 +321,7 @@ def sprache():
 _UEB = {"tab": None, "rx": None}
 _ATTR_RX = re.compile("(?<![\\w-])(?:value|name|id|class|for|action|href|src|data-[\\w-]+)\\s*=\\s*(\"[^\"]*\"|'[^']*')")
 _SKRIPT_RX = re.compile(r"<script\b[^>]*>.*?</script>", re.S | re.I)
+_STIL_RX = re.compile(r"<style\b[^>]*>.*?</style>", re.S | re.I)   # CSS nie übersetzen (Klassennamen!)
 _BUCHST = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZäöüÄÖÜß0123456789_")
 
 
@@ -393,7 +394,7 @@ def uebersetzen(text, html=True, immer=False):
     schluessel = None
     if len(text) > 200000:                           # große Berichte: Ergebnis merken (Übersetzen dauert ~1 s)
         import hashlib
-        schluessel = (hashlib.md5(text.encode("utf-8")).hexdigest(), html)
+        schluessel = (hashlib.md5(b"v2" + text.encode("utf-8")).hexdigest(), html)   # v2: CSS geschützt, alter Cache ungültig
         cache = _UEB.setdefault("cache", {})
         if schluessel in cache:
             return cache[schluessel]
@@ -459,7 +460,13 @@ def _ueb_durchgang(text, r, tab, html):
     if html:
         geschuetzt = [(m.start(1), m.end(1)) for m in _ATTR_RX.finditer(text)]
         skripte = [(m.start(), m.end()) for m in _SKRIPT_RX.finditer(text)]
+        # Nutzer (2026-12-09): „auf Englisch lädt Games nicht“ – im <style> wurde die Klasse lc-fertig zu lc-finished,
+        # der Bericht blieb unsichtbar. Stylesheets bleiben deshalb ganz unübersetzt.
+        stile = [(m.start(), m.end()) for m in _STIL_RX.finditer(text)]
+    else:
+        stile = []
     g_anf = [a for a, _ in geschuetzt]
+    st_anf = [a for a, _ in stile]
     s_anf = [a for a, _ in skripte]
 
     def drin(spannen, anf, a, e):
@@ -479,6 +486,8 @@ def _ueb_durchgang(text, r, tab, html):
             return de
         if html:
             if geschuetzt and drin(geschuetzt, g_anf, a, e):
+                return de
+            if stile and drin(stile, st_anf, a, e):
                 return de
             if eintrag[1] and skripte and drin(skripte, s_anf, a, e):
                 return de
