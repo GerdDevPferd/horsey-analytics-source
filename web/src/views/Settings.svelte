@@ -11,6 +11,8 @@
   import { loadGames, saveGames, importOld } from '../lib/games';
 
   let lichessName = $state('');
+  let wochenStart = $state('montag');
+  get<string>('wochen-start').then((v) => v && (wochenStart = v));
   let gamesMsg = $state('');
   let gamesErr = $state('');
 
@@ -132,6 +134,13 @@
       <input bind:value={lichessName} autocomplete="off" placeholder={lichess.username} />
       <button type="submit">{t('set.save')}</button>
     </form>
+    <label class="mt" title={t('set.weekStartHint')}>
+      {t('set.weekStart')}
+      <select bind:value={wochenStart} onchange={() => set('wochen-start', wochenStart)}>
+        <option value="montag">{t('lsv.monday')}</option>
+        <option value="sonntag">{t('lsv.sunday')}</option>
+      </select>
+    </label>
     <h2 class="mt">{t('set.importGames')}</h2>
     <p class="muted">{t('set.importGamesHint')}</p>
     <input type="file" accept=".json,application/json" onchange={importGames} />

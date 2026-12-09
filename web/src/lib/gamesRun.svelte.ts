@@ -156,6 +156,9 @@ export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?
         run.progress = t('gm.loadingEvals', { n: open.length });
         await G.fetchEvals(open, lichess.token, (i, k) => (run.progress = t('gm.loadingEvalsN', { i, n: k })));
       }
+      // Bedenkzeit und echte Spieldauer (Reiter Spielvolumen) für Partien, die das noch nicht haben
+      const ohne = Object.values(data.partien).filter((g) => g.plattform === 'lichess' && g.tc === undefined);
+      if (ohne.length) await G.fetchExtras(ohne, lichess.token, (i, k) => (run.progress = t('gm.loadingExtras', { i, n: k })), signal);
     }
     data.lauf = { zeit: Date.now(), neu: n, geaendert: changed };
     await G.saveGames(data);

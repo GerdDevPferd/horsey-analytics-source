@@ -257,3 +257,52 @@ export function monatKurz(k: string, en: boolean, langesJahr = false): string {
   const [y, mo] = k.split('-');
   return `${(en ? MONTHS_EN : MONATE)[+mo - 1]} ${langesJahr ? y : y.slice(2)}`;
 }
+
+// ------------------------------------------------------------------ Spielvolumen (spielvolumen_abschnitt im alten Programm)
+
+const TEMPI: [string, string][] = [
+  ['ultrabullet', 'UltraBullet'],
+  ['bullet', 'Bullet'],
+  ['blitz', 'Blitz'],
+  ['rapid', 'Rapid'],
+  ['classical', 'Classical'],
+  ['correspondence', 'Correspondence'],
+];
+export const TEMPO_REIHE: Record<string, number> = { UltraBullet: -1, Bullet: 0, Blitz: 1, Rapid: 2, Classical: 3, Correspondence: 4 };
+
+/** Tempo, wie die Plattform die Partie benannt hat; sonst aus der Bedenkzeit (Grundzeit + 40 × Inkrement) */
+export function tempoVon(g: GameEntry): string {
+  const t = (g.tempo ?? '').toLowerCase();
+  for (const [k, n] of TEMPI) if (t.includes(k)) return n;
+  const m = /^(\d+)\+(\d+)$/.exec(g.tc ?? '');
+  if (m) {
+    const d = +m[1] + 40 * +m[2];
+    return d < 30 ? 'UltraBullet' : d < 180 ? 'Bullet' : d < 480 ? 'Blitz' : d < 1500 ? 'Rapid' : 'Classical';
+  }
+  return g.tc === '-' ? 'Correspondence' : '?';
+}
+
+/** [Sekunden, geschätzt?]: echte Dauer von Lichess, sonst je Seite Grundzeit + Züge × Inkrement, davon 70 % */
+export function partieDauer(g: GameEntry): [number | null, boolean] {
+  if (g.dauer !== undefined) return [g.dauer, false];
+  const m = /^(\d+)\+(\d+)$/.exec(g.tc ?? '-');
+  if (!m) return [null, true];
+  const zuege = Math.max(1, Math.floor(plyCount(g) / 2));
+  return [2 * (+m[1] + zuege * +m[2]) * 0.7, true];
+}
+
+/** Die letzten n Kalenderwochen (älteste zuerst, die letzte ist die laufende): Beginn und Beschriftung „TT.MM.“ */
+export function wochenFenster(n: number, start: 'montag' | 'sonntag' = 'montag'): { ts: number; label: string }[] {
+  const heute = new Date();
+  const wd = (heute.getDay() + 6) % 7; // Montag = 0 wie Pythons weekday()
+  const versatz = start === 'sonntag' ? (wd + 1) % 7 : wd;
+  const out: { ts: number; label: string }[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() - versatz - 7 * i);
+    out.push({ ts: d.getTime(), label: `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.` });
+  }
+  return out;
+}
+
+/** Tausenderpunkt wie tsd_() im alten Programm */
+export const tsd = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');

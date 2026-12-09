@@ -25,14 +25,18 @@
   import Prognose from './Prognose.svelte';
   import LcRanks from './LcRanks.svelte';
   import LcStellungen from './LcStellungen.svelte';
+  import LcVerlauf from './LcVerlauf.svelte';
+  import LcVolumen from './LcVolumen.svelte';
 
-  type Tab = 'partien' | 'neu' | 'stell' | 'bew' | 'eroeff' | 'prog';
+  type Tab = 'partien' | 'neu' | 'stell' | 'bew' | 'eroeff' | 'verlauf' | 'vol' | 'prog';
   const TABS: [Tab, () => string][] = [
     ['partien', () => t('gm.tabList')],
     ['neu', () => t('gm.tabNov')],
     ['stell', () => t('gm.tabPos')],
     ['bew', () => t('gm.tabBew')],
     ['eroeff', () => t('gm.tabOpen')],
+    ['verlauf', () => t('gm.tabVerlauf')],
+    ['vol', () => t('gm.tabVol')],
     ['prog', () => t('gm.tabProg')],
   ];
   let tab = $state<Tab>((localStorage.getItem('lc-reiter') as Tab) || 'partien');
@@ -408,6 +412,10 @@
       <div class="lc-pane"><LcEroeffnungen onfilter={(f, n) => { showTab('partien'); fColor = f; fOpening = n; }} /></div>
     {:else if tab === 'bew'}
       <div class="lc-pane"><LcBewertung /></div>
+    {:else if tab === 'verlauf'}
+      <div class="lc-pane"><LcVerlauf /></div>
+    {:else if tab === 'vol'}
+      <div class="lc-pane"><LcVolumen /></div>
     {:else}
       <div class="filter">
         {t('gm.show')}

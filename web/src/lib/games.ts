@@ -48,6 +48,10 @@ export interface GameEntry {
   mittel?: number | null;
   /** eigene Stockfish-Bewertung (Sicht von Weiß, cp) je Halbzug, wo Lichess nicht analysiert hat */
   evals_lokal?: Record<number, number>;
+  /** Bedenkzeit wie im PGN-Kopf „TimeControl“ (z. B. "180+2", Fernschach "-") */
+  tc?: string;
+  /** echte Spieldauer in Sekunden laut Lichess (createdAt bis lastMoveAt) */
+  dauer?: number;
   check?: CheckResult;
   neu?: boolean;
   /** Status hat sich beim letzten Lauf geändert: vorheriger Status */
@@ -134,6 +138,8 @@ interface LichessGame {
   variant: string;
   speed: string;
   createdAt: number;
+  lastMoveAt?: number;
+  clock?: { initial: number; increment: number };
   status: string;
   winner?: Color;
   initialFen?: string;
@@ -142,6 +148,31 @@ interface LichessGame {
   moves: string;
   analysis?: { eval?: number; mate?: number }[];
   division?: { middle?: number; end?: number };
+}
+
+/** Bedenkzeit und echte Spieldauer aus einer Lichess-Partie (wie zusatzdaten_nachladen im alten Programm) */
+function extras(g: LichessGame): { tc: string; dauer?: number } {
+  const tc = g.clock ? `${g.clock.initial}+${g.clock.increment}` : '-';
+  return g.createdAt && g.lastMoveAt ? { tc, dauer: Math.max(0, (g.lastMoveAt - g.createdAt) / 1000) } : { tc };
+}
+
+/** Bedenkzeit und Spieldauer für gespeicherte Lichess-Partien nachholen, bis 300 je Anfrage. */
+export async function fetchExtras(games: GameEntry[], token: string, onProgress?: (done: number, total: number) => void, signal?: AbortSignal) {
+  for (let i = 0; i < games.length; i += 300) {
+    const part = games.slice(i, i + 300);
+    const headers: Record<string, string> = { Accept: 'application/x-ndjson', 'Content-Type': 'text/plain' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch('https://lichess.org/api/games/export/_ids?moves=false&tags=false', { method: 'POST', headers, body: part.map((g) => g.id).join(','), signal });
+    if (!res.ok) break;
+    const byId = new Map(part.map((g) => [g.id, g]));
+    for await (const raw of ndjson(res)) {
+      const j = raw as unknown as LichessGame;
+      const g = byId.get(j.id);
+      if (g) Object.assign(g, extras(j));
+    }
+    for (const g of part) if (g.tc === undefined) g.tc = '-';
+    onProgress?.(Math.min(i + 300, games.length), games.length);
+  }
 }
 
 export async function fetchLichess(
@@ -188,6 +219,7 @@ export async function fetchLichess(
       opening: g.opening ? `${g.opening.eco} ${g.opening.name}` : undefined,
       evals,
       mittel: g.division?.middle ?? null,
+      ...extras(g),
     });
     n++;
   }
@@ -241,6 +273,7 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
         plattform: 'chesscom',
         moves: sans.join(' '),
         opening: eco ? `${parsed.headers.get('ECO') ?? ''} ${eco}`.trim() : undefined,
+        tc: parsed.headers.get('TimeControl') ?? '-',
       });
     }
     if (!sinceMs && collected.length >= FIRST_RUN) break;
@@ -396,6 +429,7 @@ export function importOld(d: GamesData, old: { partien?: Record<string, OldEntry
       if (have.mittel === undefined && e.mittelspiel_ply !== undefined) have.mittel = (e.mittelspiel_ply as number | null) ?? null;
       const lok = oldLocal(e.evals_lokal);
       if (lok) have.evals_lokal = { ...lok, ...have.evals_lokal };
+      if (have.tc === undefined && /\[TimeControl "/.test(e.pgn)) have.tc = /\[TimeControl "([^"]*)"/.exec(e.pgn)![1];
       continue;
     }
     const parsed = parsePgn(e.pgn, emptyHeaders)[0];
@@ -422,6 +456,7 @@ export function importOld(d: GamesData, old: { partien?: Record<string, OldEntry
       evals: e.evals === undefined ? undefined : ((e.evals as (number | null)[] | null) ?? null),
       mittel: e.mittelspiel_ply === undefined ? undefined : ((e.mittelspiel_ply as number | null) ?? null),
       evals_lokal: oldLocal(e.evals_lokal),
+      tc: h.get('TimeControl'),
     };
     n++;
   }
