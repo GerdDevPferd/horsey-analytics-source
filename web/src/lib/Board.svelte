@@ -21,6 +21,7 @@
 </script>
 
 <script lang="ts">
+  import { opt } from './options.svelte';
   // Gemeinsames Brett für alle Ansichten: Chessground (das Brett von Lichess),
   // Zugregeln kommen von chessops. Rechte Maustaste zeichnet Pfeile und Kreise.
   import { onMount } from 'svelte';
@@ -69,7 +70,7 @@
         free: false,
         color: interactive ? pos.turn : undefined,
         dests: chessgroundDests(pos) as Map<Key, Key[]>,
-        showDests: true,
+        showDests: opt.brett_hinweise,
       },
     };
   }

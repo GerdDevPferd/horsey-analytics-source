@@ -10,6 +10,7 @@ import * as LC from './lc';
 import * as TR from './trainer';
 import { trSettings } from './trainerSettings.svelte';
 import { t } from './i18n.svelte';
+import { opt as optionen } from './options.svelte';
 
 // Klasse statt $state-Objekt: die Partien bleiben „roh“ (kein Proxy), damit sie
 // in IndexedDB gespeichert werden können und Tausende Partien schnell bleiben.
@@ -186,7 +187,7 @@ export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?
     run.version++;
   }
   // danach Stockfish für Partien ohne Lichess-Analyse (der Bericht ist schon fertig, Abbrechen schadet nicht)
-  if (mode === 'voll' && !opt.ohneStockfish && !run.error && afterwards) await afterwards();
+  if (mode === 'voll' && !opt.ohneStockfish && optionen.lc_lokale_analyse && !run.error && afterwards) await afterwards();
 }
 
 /** Für die Startseite (Autostart): wie „Prüfen“. */

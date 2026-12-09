@@ -4,6 +4,14 @@ import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
 
+import { opt } from './options.svelte';
+
+/** Stockfish: CPU-Kerne aus den Optionen (0 = automatisch: alle außer einem, höchstens 8) */
+export const kerne = () => {
+  const hw = navigator.hardwareConcurrency || 2;
+  return opt.threads > 0 ? Math.max(1, Math.min(opt.threads, hw)) : Math.max(1, Math.min(8, hw - 1));
+};
+
 export interface EngineLine {
   multipv: number;
   depth: number;
@@ -37,7 +45,7 @@ export class Engine {
   constructor() {
     const multi = globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer !== 'undefined';
     const file = multi ? 'stockfish-19-lite.js' : 'stockfish-19-lite-single.js';
-    const threads = multi ? Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+    const threads = multi ? kerne() : 1;
     this.info = { multiThreaded: multi, threads };
     this.worker = new Worker(`${import.meta.env.BASE_URL}engine/${file}`);
     this.worker.onmessage = (e: MessageEvent) => this.onLine(String(e.data));

@@ -9,9 +9,10 @@ import { loadLang } from './lib/i18n.svelte';
 import { loadTheme } from './lib/theme.svelte';
 import { initLichess } from './lib/lichess.svelte';
 import { requestPersistence } from './lib/db';
-import { initFolder } from './lib/files.svelte';
+import { initFolder, loadExtraOrdner, sichernAlle } from './lib/files.svelte';
 import { loadExplorerFilter } from './lib/explorer.svelte';
 import { loadTrSettings } from './lib/trainerSettings.svelte';
+import { loadOptionen, opt } from './lib/options.svelte';
 import { get } from './lib/db';
 import { pruefen, names } from './lib/gamesRun.svelte';
 import { rateGames } from './lib/batch.svelte';
@@ -19,7 +20,7 @@ import { rateGames } from './lib/batch.svelte';
 registerSW({ immediate: true });
 
 async function start() {
-  await Promise.all([loadLang(), loadTheme(), loadExplorerFilter(), loadTrSettings()]);
+  await Promise.all([loadLang(), loadTheme(), loadExplorerFilter(), loadTrSettings(), loadOptionen()]);
   const ordner = initFolder();
   mount(App, { target: document.getElementById('app')! });
   // im Hintergrund: Lichess-Anmeldung abschließen/prüfen, Speicher dauerhaft machen
@@ -27,6 +28,11 @@ async function start() {
   requestPersistence();
   // „Beim Programmstart prüfen“ (lc_autostart, Standard an): einmal den vollen Partien-Check laufen lassen
   await Promise.allSettled([ordner, li]);
+  // Sicherungskopien: beim Start und danach stündlich (Optionen › Automatisch sichern)
+  loadExtraOrdner();
+  const sichern = () => opt.sich_aktiv && sichernAlle(opt).catch(() => {});
+  setTimeout(sichern, 15000);
+  setInterval(sichern, 3600 * 1000);
   if ((await get<boolean>('lc-autostart')) === false) return;
   const n = await names();
   if (n.lichess || n.chesscom) await pruefen('voll', () => rateGames());

@@ -5,6 +5,7 @@
 //     Häufigkeit laut Lichess-Datenbank). Wirst du eine Lücke in den nächsten `horizont` Partien voraussichtlich
 //     mindestens `schwelle`-mal sehen („≈× erwartet“), kommt sie auf die Liste.
 //   * „Übernehmen“ schreibt den Zug in die Datei, die den längsten Anfang der Linie schon kennt.
+import { opt, tempoErlaubt } from './options.svelte';
 import { Chess, type Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
@@ -58,6 +59,7 @@ export function countGames(games: GameEntry[], idx: RepIndex, ignored: Set<strin
   const out = new Map<string, Counted>();
   for (const g of games) {
     if (!g.check || g.check.status === 'nicht_im_rep') continue;
+    if (!tempoErlaubt(g, opt.rb_tempo)) continue; // Optionen › Eigene Partien: Zeitformate
     const pos = Chess.default();
     const ucis: string[] = [];
     const sans = g.moves.split(' ').filter(Boolean).slice(0, MAX_PLIES);

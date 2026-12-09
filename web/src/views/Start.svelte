@@ -18,6 +18,7 @@
   import { pathText } from '../lib/report';
   import { UNSICHER_MIN } from '../lib/unsicher';
   import MiniLines from '../lib/charts/MiniLines.svelte';
+  import { opt } from '../lib/options.svelte';
 
   const en = $derived(i18n.lang === 'en');
   const fmt1 = (v: number) => (en ? LC.fx(v, 1) : LC.fx(v, 1).replace('.', ','));
@@ -341,7 +342,7 @@
     <div class="zustand-k">
       <span title={zt(laufZeit)}>{t('sx.lcAt', { z: kurz(laufZeit) })}</span>
       <span title={zt(rcZeit)}>{t('sx.rcAt', { z: kurz(rcZeit) })}</span>
-      <span>{t('sx.backupAt', { z: kurz(sichZeit) })}</span>
+      <span>{t('sx.backupAt', { z: kurz(sichZeit) })}{#if !opt.sich_aktiv} <b style="color:#c62828">{t('sx.autoOff')}</b>{/if}</span>
       {#if !lichess.token}<span><b style="color:#c62828">{t('sx.noToken')}</b></span>{/if}
     </div>
   </h1>

@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
+  import Help from '../lib/Help.svelte';
+  import { opt, saveOptionen, ladeFiguren, FIGUREN, type Optionen } from '../lib/options.svelte';
+  import { kerne } from '../lib/engine';
+  import { extraOrdner, chooseExtraOrdner, extraZugriff, sicherung, sichernAlle } from '../lib/files.svelte';
   import { t, i18n, setLang, type Lang } from '../lib/i18n.svelte';
   import { lichess, login, logout } from '../lib/lichess.svelte';
   import { get, set, storageInfo, requestPersistence, type StorageInfo } from '../lib/db';
@@ -86,7 +90,6 @@
   let savedNote = $state(false);
   let storage = $state<StorageInfo | null>(null);
   const multi = globalThis.crossOriginIsolated === true;
-  const threads = multi ? Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1)) : 1;
 
   onMount(async () => {
     chesscom = (await get<string>('chesscom-name')) ?? '';
@@ -106,147 +109,464 @@
   }
 
   const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(1)} MB`);
+
+  // ------------------------------------------------------------ Formular wie im alten Programm (Speichern-Knopf)
+  let f = $state<Optionen>({ ...$state.snapshot(opt) });
+  let autostart = $state(true);
+  let startWochen = $state(12);
+  let neuProTag = $state(trSettings.newPerDay);
+  let sprache = $state<Lang | 'auto'>(i18n.auto ? 'auto' : i18n.lang);
+  let design = $state<Theme>(theme.value);
+  let gespeichert = $state(false);
+  const hwKerne = navigator.hardwareConcurrency || 2;
+  onMount(async () => {
+    autostart = (await get<boolean>('lc-autostart')) !== false;
+    startWochen = (await get<number>('start-wochen')) || 12;
+    if (!f.threads) f.threads = kerne();
+  });
+  // Figuren-Vorschau beim Auswählen; ohne Speichern gilt beim Verlassen wieder der gespeicherte Satz
+  $effect(() => ladeFiguren(f.figuren));
+  onDestroy(() => ladeFiguren(opt.figuren));
+
+  async function speichern() {
+    await saveOptionen({ ...$state.snapshot(f), threads: f.threads === kerne() && !opt.threads ? 0 : f.threads });
+    await set('lichess-name', lichessName.trim());
+    await set('chesscom-name', chesscom.trim());
+    await set('lc-autostart', autostart);
+    await set('wochen-start', wochenStart);
+    await set('start-wochen', Math.max(4, Math.min(104, startWochen || 12)));
+    trSettings.newPerDay = neuProTag;
+    await saveTrSettings();
+    await setLang(sprache);
+    await setTheme(design);
+    gespeichert = true;
+    setTimeout(() => (gespeichert = false), 2500);
+  }
+
+  let sichernLaeuft = $state(false);
+  async function jetztSichern() {
+    sichernLaeuft = true;
+    await sichernAlle(f).catch(() => null);
+    sichernLaeuft = false;
+  }
+  const sichText = $derived.by(() => {
+    if (!sicherung.zeit) return t('op.sichNoch');
+    const [n, w] = sicherung.stand.split('|').map(Number);
+    const d = new Date(sicherung.zeit);
+    const p = (x: number) => String(x).padStart(2, '0');
+    const z = `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    return t('op.sichStand', { z, n }) + (w ? t('op.sichWeg', { n: w }) : '');
+  });
+  const GRUPPEN: [string, string][] = [
+    ['allg', 'op.g.allg'],
+    ['sf', 'op.g.sf'],
+    ['lc', 'op.g.lc'],
+    ['rb', 'op.g.rb'],
+    ['dar', 'op.g.dar'],
+    ['sich', 'op.g.sich'],
+    ['web', 'op.g.web'],
+  ];
+  const springe = (id: string) => document.getElementById('g-' + id)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  const VORSCHAU = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
 </script>
 
-<div class="settings">
-  <section class="panel">
-    <h2>{t('set.lichess')}</h2>
-    {#if lichess.username}
-      <p>{t('set.loggedIn')} <strong>{lichess.username}</strong></p>
-      <button onclick={logout}>{t('set.logout')}</button>
-    {:else}
-      <button class="primary" onclick={login}>{t('set.login')}</button>
-      <p class="muted">{t('set.loginWhy')}</p>
-    {/if}
-    {#if lichess.error}<p class="error">{lichess.error}</p>{/if}
-  </section>
+<div class="einst">
+  <div class="kopf">
+    {#each GRUPPEN as [id, k]}<button type="button" class="chip" onclick={() => springe(id)}>{t(k as never)}</button>{/each}
+    <span class="luecke"></span>
+    {#if gespeichert}<span class="muted">{t('op.saved')}</span>{/if}
+    <button class="primary" onclick={speichern}>{t('op.save')}</button>
+  </div>
 
-  <section class="panel">
-    <h2>{t('ed.folder')}</h2>
-    {#if !folder.supported}
-      <p>{t('ed.noSupport')}</p>
-    {:else}
-      {#if folder.name}<p><strong>{folder.name}</strong> · {folder.files.length} PGN</p>{/if}
-      {#if folder.status === 'needs-permission'}<button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button>{/if}
-      <button onclick={chooseFolder}>{folder.name ? t('ed.change') : t('ed.choose')}</button>
-      {#if folder.name}<button onclick={forgetFolder}>×</button>{/if}
-    {/if}
-  </section>
-
-  <section class="panel">
-    <h2>{t('set.trainer')}</h2>
-    <label>{t('set.newPerDay')} <input type="number" min="0" max="500" bind:value={trSettings.newPerDay} onchange={saveTrSettings} class="num" /></label>
-    <h2 class="mt">{t('set.import')}</h2>
-    <p class="muted">{t('set.importHint')}</p>
-    <input type="file" accept=".json,application/json" onchange={importTrainer} />
-    {#if importMsg}<p>{importMsg}</p>{/if}
-    {#if importErr}<p class="error">{importErr}</p>{/if}
-    <p><button onclick={exportTrainer}>{t('set.exportTr')}</button></p>
-  </section>
-
-  <section class="panel">
-    <h2>{t('set.lichessName')}</h2>
-    <form onsubmit={(e) => { e.preventDefault(); set('lichess-name', lichessName.trim()); }}>
-      <input bind:value={lichessName} autocomplete="off" placeholder={lichess.username} />
-      <button type="submit">{t('set.save')}</button>
-    </form>
-    <label class="mt" title={t('set.weekStartHint')}>
-      {t('set.weekStart')}
-      <select bind:value={wochenStart} onchange={() => set('wochen-start', wochenStart)}>
-        <option value="montag">{t('lsv.monday')}</option>
-        <option value="sonntag">{t('lsv.sunday')}</option>
-      </select>
-    </label>
-    <h2 class="mt">{t('set.importGames')}</h2>
-    <p class="muted">{t('set.importGamesHint')}</p>
-    <input type="file" accept=".json,application/json" onchange={importGames} />
-    {#if gamesMsg}<p>{gamesMsg}</p>{/if}
-    {#if gamesErr}<p class="error">{gamesErr}</p>{/if}
-  </section>
-
-  <section class="panel">
-    <h2>{t('set.chesscom')}</h2>
-    <form onsubmit={(e) => { e.preventDefault(); saveChesscom(); }}>
-      <input bind:value={chesscom} autocomplete="off" />
-      <button type="submit">{t('set.save')}</button>
-      {#if savedNote}<span class="muted">{t('set.saved')}</span>{/if}
-    </form>
-  </section>
-
-  <section class="panel">
-    <h2>{t('set.design')}</h2>
-    <div class="seg">
-      {#each [['system', t('set.system')], ['light', t('set.light')], ['dark', t('set.dark')]] as [v, label]}
-        <button class:active={theme.value === v} onclick={() => setTheme(v as Theme)}>{label}</button>
-      {/each}
+  <!-- Allgemein -->
+  <section class="gruppe" id="g-allg">
+    <h2>{t('op.g.allg')}</h2>
+    <div class="zeile">
+      <span class="lab">{t('op.lichessName')}</span>
+      <span class="feld"><input bind:value={lichessName} autocomplete="off" placeholder={lichess.username} /></span>
     </div>
-    <h2 class="mt">{t('set.lang')}</h2>
-    <div class="seg">
-      {#each [['auto', 'Auto'], ['de', 'Deutsch'], ['en', 'English']] as [v, label]}
-        <button class:active={(v === 'auto' && i18n.auto) || (!i18n.auto && i18n.lang === v)} onclick={() => setLang(v as Lang | 'auto')}>{label}</button>
-      {/each}
+    <div class="zeile">
+      <span class="lab">{t('op.ccName')}<Help text={t('op.ccNameH')} /></span>
+      <span class="feld"><input bind:value={chesscom} autocomplete="off" /></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.token')}<Help text={t('op.tokenH')} /></span>
+      <span class="feld">
+        {#if lichess.username}
+          <span>{t('set.loggedIn')} <strong>{lichess.username}</strong></span>
+          <button type="button" onclick={logout}>{t('set.logout')}</button>
+        {:else}
+          <button type="button" onclick={login}>{t('set.login')}</button>
+        {/if}
+        {#if lichess.error}<span class="error">{lichess.error}</span>{/if}
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.haupt')}<Help text={t('op.hauptH')} /></span>
+      <span class="feld">
+        {#if !folder.supported}
+          <span class="muted">{t('op.noOrdner')}</span>
+        {:else}
+          <input readonly value={extraOrdner.haupt} />
+          <button type="button" onclick={() => chooseExtraOrdner('haupt')}>{t('op.browse')}</button>
+          {#if extraOrdner.haupt}<button type="button" onclick={() => chooseExtraOrdner('haupt', true)} title={t('op.clear')}>×</button>{/if}
+          {#if !extraOrdner.hauptZugriff}<button type="button" class="primary" onclick={extraZugriff}>{t('op.zugriff')}</button>{/if}
+        {/if}
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.repOrdner')}<Help text={t('op.repOrdnerH')} /></span>
+      <span class="feld">
+        {#if !folder.supported}
+          <span class="muted">{t('op.noOrdner')}</span>
+        {:else}
+          <input readonly value={folder.name ? `${folder.name} · ${folder.files.length} PGN` : ''} />
+          <button type="button" onclick={chooseFolder}>{t('op.browse')}</button>
+          {#if folder.name}<button type="button" onclick={forgetFolder} title={t('op.clear')}>×</button>{/if}
+          {#if folder.status === 'needs-permission'}<button type="button" class="primary" onclick={regrant}>{t('op.zugriff')}</button>{/if}
+        {/if}
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.daten')}<Help text={t('op.datenH')} /></span>
+      <span class="feld">
+        {#if storage}
+          <span>{t('op.datenText', { used: mb(storage.usage) })} · {storage.persisted ? t('set.persisted') : t('set.notPersisted')}</span>
+          {#if !storage.persisted}<button type="button" onclick={persist}>{t('set.persist')}</button>{/if}
+        {/if}
+      </span>
     </div>
   </section>
 
-  <section class="panel">
-    <h2>{t('set.engine')}</h2>
-    <p>{multi ? t('set.engineMulti', { n: threads }) : t('set.engineSingle')}</p>
+  <!-- Stockfish -->
+  <section class="gruppe" id="g-sf">
+    <h2>{t('op.g.sf')}</h2>
+    <div class="zeile">
+      <span class="lab">{t('op.sf')}<Help text={t('op.sfH')} /></span>
+      <span class="feld muted">{multi ? t('op.sfMulti', { n: hwKerne }) : t('op.sfSingle')}</span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.threads')}<Help text={t('op.threadsH')} /></span>
+      <span class="feld"><input class="zahl" type="number" min="1" max={hwKerne} bind:value={f.threads} disabled={!multi} /></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.modus')}<Help text={t('op.modusH')} /></span>
+      <span class="feld"
+        ><select bind:value={f.rb_bewertung_modus}><option value="zeit">{t('op.zeit')}</option><option value="tiefe">{t('op.tiefe')}</option></select></span
+      >
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.sek')}<Help text={t('op.sekH')} /></span>
+      <span class="feld"><input class="zahl" type="number" min="0.1" step="0.1" bind:value={f.rb_bewertung_zeit} /></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.tief')}<Help text={t('op.tiefH')} /></span>
+      <span class="feld"><input class="zahl" type="number" min="1" max="60" bind:value={f.rb_bewertung_tiefe} /></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.pfeile')}<Help text={t('op.pfeileH')} /></span>
+      <span class="feld"><input class="zahl" type="number" min="0" max="5" bind:value={f.ed_pfeile} /></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.lcZeit')}<Help text={t('op.lcZeitH')} /></span>
+      <span class="feld"><input class="zahl" type="number" min="0.1" step="0.1" bind:value={f.lc_analyse_zeit} /></span>
+    </div>
   </section>
 
-  <section class="panel">
-    <h2>{t('set.storage')}</h2>
-    {#if storage}
-      <p>{storage.persisted ? t('set.persisted') : t('set.notPersisted')}</p>
-      {#if !storage.persisted}<button onclick={persist}>{t('set.persist')}</button>{/if}
-      <p class="muted">{t('set.usage', { used: mb(storage.usage), quota: mb(storage.quota) })}</p>
-    {/if}
-    <p class="muted">
-      {#if standalone}
-        {t('start.installed')}
-      {:else if installEvent}
-        <button onclick={install}>{t('start.install')}</button>
-      {:else}
-        {t('start.installHint')}
-      {/if}
-    </p>
+  <!-- Partien-Check -->
+  <section class="gruppe" id="g-lc">
+    <h2>{t('op.g.lc')}</h2>
+    <div class="zeile">
+      <span class="lab">{t('op.lcTempo')}<Help text={t('op.lcTempoH')} /></span>
+      <span class="feld"><input bind:value={f.lc_tempo} /></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.gewertet')}</span>
+      <span class="feld"><label><input type="checkbox" bind:checked={f.lc_nur_gewertet} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.autostart')}<Help text={t('op.autostartH')} /></span>
+      <span class="feld"><label><input type="checkbox" bind:checked={autostart} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.wochenStart')}<Help text={t('op.wochenStartH')} /></span>
+      <span class="feld"
+        ><select bind:value={wochenStart}><option value="montag">{t('lsv.monday')}</option><option value="sonntag">{t('lsv.sunday')}</option></select></span
+      >
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.startWochen')}<Help text={t('op.startWochenH')} /></span>
+      <span class="feld"><input class="zahl" type="number" min="4" max="104" bind:value={startWochen} /></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.lokal')}</span>
+      <span class="feld"><label><input type="checkbox" bind:checked={f.lc_lokale_analyse} /> {t('op.ja')}</label></span>
+    </div>
   </section>
+
+  <!-- Repertoire-Builder -->
+  <section class="gruppe" id="g-rb">
+    <h2>{t('op.g.rb')}</h2>
+    <div class="zeile">
+      <span class="lab">{t('op.rbTempo')}<Help text={t('op.rbTempoH')} /></span>
+      <span class="feld"><input bind:value={f.rb_tempo} /></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.neuProTag')}<Help text={t('op.neuProTagH')} /></span>
+      <span class="feld"><input class="zahl" type="number" min="0" max="500" bind:value={neuProTag} /></span>
+    </div>
+  </section>
+
+  <!-- Darstellung -->
+  <section class="gruppe" id="g-dar">
+    <h2>{t('op.g.dar')}</h2>
+    <div class="zeile">
+      <span class="lab">{t('op.sprache')}<Help text={t('op.spracheH')} /></span>
+      <span class="feld"
+        ><select bind:value={sprache}><option value="auto">{t('op.auto')}</option><option value="de">Deutsch</option><option value="en">English</option></select></span
+      >
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.design')}<Help text={t('op.designH')} /></span>
+      <span class="feld"
+        ><select bind:value={design}
+          ><option value="system">{t('op.wieWin')}</option><option value="light">{t('op.hell')}</option><option value="dark">{t('op.dunkel')}</option></select
+        ></span
+      >
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.brett')}</span>
+      <span class="feld"
+        ><select bind:value={f.brett}>
+          {#each ['braun', 'blau', 'gruen', 'grau', 'lila'] as b}<option value={b}>{t(('op.' + b) as never)}</option>{/each}
+        </select></span
+      >
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.hinweise')}<Help text={t('op.hinweiseH')} /></span>
+      <span class="feld"><label><input type="checkbox" bind:checked={f.brett_hinweise} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">
+        {t('op.figuren')}<Help text={t('op.figurenH')} />
+        <span class="fig-vorschau cg-wrap brett-{f.brett}">
+          {#each ['black', 'white'] as farbe, r}
+            {#each VORSCHAU as fig, c}
+              <span class="feld-v" class:dunkel={(r + c) % 2 === 1}><piece class="{fig} {farbe}"></piece></span>
+            {/each}
+          {/each}
+        </span>
+      </span>
+      <span class="feld"
+        ><select bind:value={f.figuren}>
+          {#each FIGUREN as [k, n]}<option value={k}>{n}</option>{/each}
+        </select></span
+      >
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.unsicher')}<Help text={t('op.unsicherH')} /></span>
+      <span class="feld"
+        ><select bind:value={f.unsicher}><option value="grau">{t('op.grauZeigen')}</option><option value="aus">{t('op.ausblenden')}</option></select></span
+      >
+    </div>
+  </section>
+
+  <!-- Sicherungskopien -->
+  <section class="gruppe" id="g-sich">
+    <h2>{t('op.g.sich')}</h2>
+    <div class="zeile">
+      <span class="lab">{t('op.sichOrdner')}<Help text={t('op.sichOrdnerH')} /></span>
+      <span class="feld spalte">
+        <span class="reihe">
+          {#if !folder.supported}
+            <span class="muted">{t('op.noOrdner')}</span>
+          {:else}
+            <input readonly value={extraOrdner.sich} />
+            <button type="button" onclick={() => chooseExtraOrdner('sich')}>{t('op.browse')}</button>
+            {#if extraOrdner.sich}<button type="button" onclick={() => chooseExtraOrdner('sich', true)} title={t('op.clear')}>×</button>{/if}
+            {#if !extraOrdner.sichZugriff}<button type="button" class="primary" onclick={extraZugriff}>{t('op.zugriff')}</button>{/if}
+          {/if}
+        </span>
+        <span class="klein">{sichText} · <button type="button" class="klein-btn" disabled={sichernLaeuft || folder.status !== 'ready'} onclick={jetztSichern}>{t('op.sichJetzt')}</button></span>
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.sichAktiv')}<Help text={t('op.sichAktivH')} /></span>
+      <span class="feld"><label><input type="checkbox" bind:checked={f.sich_aktiv} /> {t('op.ja')}</label></span>
+    </div>
+  </section>
+
+  <!-- nur Web-App: Daten aus dem alten Programm übernehmen, als App installieren -->
+  <section class="gruppe" id="g-web">
+    <h2>{t('op.g.web')}</h2>
+    <div class="zeile">
+      <span class="lab">{t('set.import')}<Help text={t('set.importHint')} /></span>
+      <span class="feld spalte">
+        <input type="file" accept=".json,application/json" onchange={importTrainer} />
+        {#if importMsg}<span>{importMsg}</span>{/if}
+        {#if importErr}<span class="error">{importErr}</span>{/if}
+        <span><button type="button" onclick={exportTrainer}>{t('set.exportTr')}</button></span>
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('set.importGames')}<Help text={t('set.importGamesHint')} /></span>
+      <span class="feld spalte">
+        <input type="file" accept=".json,application/json" onchange={importGames} />
+        {#if gamesMsg}<span>{gamesMsg}</span>{/if}
+        {#if gamesErr}<span class="error">{gamesErr}</span>{/if}
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('start.install')}</span>
+      <span class="feld">
+        {#if standalone}
+          {t('start.installed')}
+        {:else if installEvent}
+          <button type="button" onclick={install}>{t('start.install')}</button>
+        {:else}
+          <span class="muted">{t('start.installHint')}</span>
+        {/if}
+      </span>
+    </div>
+  </section>
+
+  <div class="fuss"><button class="primary" onclick={speichern}>{t('op.save')}</button>{#if gespeichert}<span class="muted">{t('op.saved')}</span>{/if}</div>
 </div>
 
 <style>
-  .settings {
-    max-width: 640px;
+  .einst {
+    max-width: 940px;
+    margin: 0 auto;
+  }
+  .kopf {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--bg);
+    padding: 6px 0;
+  }
+  .chip {
+    border: 0;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 13px;
+    background: color-mix(in srgb, currentColor 8%, transparent);
+  }
+  .luecke {
+    flex: 1;
+  }
+  .gruppe {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 20px;
+    scroll-margin-top: 50px;
+  }
+  .gruppe h2 {
+    margin: 0;
+    padding: 9px 16px;
+    font-size: 16px;
+    background: #2b2b2b;
+    color: #fff;
+  }
+  .zeile {
+    display: grid;
+    grid-template-columns: 280px 1fr;
     gap: 16px;
+    padding: 9px 16px;
+    border-top: 1px solid var(--line);
+    align-items: start;
   }
-  h2 {
-    font-size: 15px;
-    margin: 0 0 10px;
+  .gruppe h2 + .zeile {
+    border-top: 0;
   }
-  .num {
-    width: 80px;
-    margin-left: 8px;
+  .lab {
+    font-weight: 600;
+    font-size: 14px;
+    padding-top: 4px;
   }
-  .mt {
-    margin-top: 18px;
+  .feld {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    min-width: 0;
   }
-  form {
+  .feld.spalte {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .reihe {
     display: flex;
     gap: 8px;
     align-items: center;
   }
-  .seg {
-    display: inline-flex;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    overflow: hidden;
+  .feld input:not([type='checkbox']):not([type='file']):not(.zahl),
+  .reihe input {
+    flex: 1;
+    min-width: 0;
   }
-  .seg button {
-    border: none;
-    border-radius: 0;
+  .zahl {
+    width: 110px;
   }
-  .seg button.active {
-    background: var(--accent-soft);
-    font-weight: 600;
+  .feld select {
+    min-width: 160px;
+  }
+  .klein {
+    font-size: 12px;
+    opacity: 0.75;
+  }
+  .klein-btn {
+    font-size: 12px;
+    padding: 2px 10px;
+  }
+  .fuss {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 30px;
+  }
+  .fig-vorschau {
+    display: grid;
+    grid-template-columns: repeat(6, 45px);
+    margin-top: 12px;
+    font-weight: 400;
+  }
+  .feld-v {
+    width: 45px;
+    height: 45px;
+    background: #f0d9b5;
+    position: relative;
+  }
+  .feld-v.dunkel {
+    background: #b58863;
+  }
+  .brett-blau .feld-v { background: #dee3e6; }
+  .brett-blau .feld-v.dunkel { background: #8ca2ad; }
+  .brett-gruen .feld-v { background: #ffffdd; }
+  .brett-gruen .feld-v.dunkel { background: #86a666; }
+  .brett-grau .feld-v { background: #e3e3e3; }
+  .brett-grau .feld-v.dunkel { background: #a6a6a6; }
+  .brett-lila .feld-v { background: #ece6f2; }
+  .brett-lila .feld-v.dunkel { background: #9f90b0; }
+  .fig-vorschau :global(piece) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: none;
+    background-size: cover;
+  }
+  @media (max-width: 700px) {
+    .zeile {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
   }
 </style>

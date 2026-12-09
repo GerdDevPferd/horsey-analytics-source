@@ -129,9 +129,9 @@ export class ChangedOutside extends Error {}
 export async function writeFile(f: RepFile, text: string, expectedModified: number): Promise<number> {
   const current = await f.handle.getFile();
   if (current.lastModified !== expectedModified) throw new ChangedOutside(f.path);
-  if (dir && !backedUp.has(f.path)) {
-    const root = await dir.getDirectoryHandle(BACKUP_DIR, { create: true });
-    const sub = await root.getDirectoryHandle(f.name, { create: true });
+  const root = !backedUp.has(f.path) ? await backupRoot() : null;
+  if (root) {
+    const sub = await root.getDirectoryHandle(safeName(f.name), { create: true });
     const bak = await sub.getFileHandle(`${f.name} ${stamp()}.pgn.bak`, { create: true });
     const w = await bak.createWritable();
     await w.write(await current.arrayBuffer());
@@ -149,7 +149,8 @@ export async function newestBackup(): Promise<number> {
   if (!dir || folder.status !== 'ready') return 0;
   let neu = 0;
   try {
-    const root = await dir.getDirectoryHandle(BACKUP_DIR);
+    const root = await backupRoot(false);
+    if (!root) return 0;
     const walk = async (d: FileSystemDirectoryHandle) => {
       for await (const [, h] of (d as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
         if (h.kind === 'directory') await walk(h as FileSystemDirectoryHandle);
@@ -161,4 +162,182 @@ export async function newestBackup(): Promise<number> {
     /* noch keine Sicherung */
   }
   return neu;
+}
+
+// ---------------------------------------------------------------- Ordner und Sicherungskopien (Optionen)
+// „Ordner für deine Dateien“ (haupt-ordner) und „Ordner für Sicherungen“ (sich-ordner) wie im alten Programm.
+// Sicherungen: eigener Ordner, sonst „Repertoire Backups“ im Ordner für deine Dateien, sonst „Web-Backups“ im Repertoire-Ordner.
+
+export const extraOrdner = $state({ haupt: '', sich: '', hauptZugriff: true, sichZugriff: true });
+
+async function erlaubt(h: FileSystemDirectoryHandle, fragen: boolean): Promise<boolean> {
+  const p = h as unknown as Partial<PermHandle>;
+  if (!p.queryPermission) return true;
+  if ((await p.queryPermission({ mode: 'readwrite' })) === 'granted') return true;
+  return fragen && p.requestPermission ? (await p.requestPermission({ mode: 'readwrite' })) === 'granted' : false;
+}
+
+export async function loadExtraOrdner() {
+  const h = await get<FileSystemDirectoryHandle>('haupt-ordner');
+  const s = await get<FileSystemDirectoryHandle>('sich-ordner');
+  extraOrdner.haupt = h?.name ?? '';
+  extraOrdner.sich = s?.name ?? '';
+  extraOrdner.hauptZugriff = !h || (await erlaubt(h, false));
+  extraOrdner.sichZugriff = !s || (await erlaubt(s, false));
+}
+
+/** Ordner wählen (art „haupt“ oder „sich“); leer lassen = zurücksetzen */
+export async function chooseExtraOrdner(art: 'haupt' | 'sich', leeren = false) {
+  const key = art === 'haupt' ? 'haupt-ordner' : 'sich-ordner';
+  if (leeren) await del(key);
+  else {
+    if (!window.showDirectoryPicker) return;
+    const h = await window.showDirectoryPicker({ id: key, mode: 'readwrite' });
+    await set(key, h);
+  }
+  await loadExtraOrdner();
+}
+
+export async function extraZugriff() {
+  for (const key of ['haupt-ordner', 'sich-ordner']) {
+    const h = await get<FileSystemDirectoryHandle>(key);
+    if (h) await erlaubt(h, true);
+  }
+  await loadExtraOrdner();
+}
+
+/** Ordner für deine Dateien (null = keiner gewählt oder kein Zugriff) */
+export async function hauptOrdner(fragen = false): Promise<FileSystemDirectoryHandle | null> {
+  const h = await get<FileSystemDirectoryHandle>('haupt-ordner');
+  return h && (await erlaubt(h, fragen)) ? h : null;
+}
+
+async function backupRoot(anlegen = true): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    const s = await get<FileSystemDirectoryHandle>('sich-ordner');
+    if (s) return (await erlaubt(s, false)) ? s : null;
+    const h = await hauptOrdner();
+    if (h) return await h.getDirectoryHandle('Repertoire Backups', { create: anlegen });
+    return dir ? await dir.getDirectoryHandle(BACKUP_DIR, { create: anlegen }) : null;
+  } catch {
+    return null;
+  }
+}
+
+const safeName = (n: string) => n.replace(/[<>:"/\\|?*]/g, '_').trim() || 'Repertoire';
+
+/** Zeit aus „Name JJJJ-MM-TT HH-MM[-SS].pgn[.bak]“ */
+function zeitAusName(n: string): Date | null {
+  const m = /(\d{4})-(\d{2})-(\d{2}) (\d{2})-(\d{2})(?:-(\d{2}))?\.pgn(\.bak)?$/.exec(n);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)) : null;
+}
+
+function isoWoche(d: Date): string {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const wd = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - wd);
+  const j = t.getUTCFullYear();
+  return `${j}-${Math.ceil(((t.getTime() - Date.UTC(j, 0, 1)) / 86400000 + 1) / 7)}`;
+}
+
+export interface Aufheben {
+  sich_jahre: number;
+  sich_monate: number;
+  sich_wochen: number;
+  sich_tage: number;
+}
+
+/** Großvater-Vater-Sohn wie _aufraeumen: je die neueste Sicherung pro Tag/Woche/Monat/Jahr in den Zeiträumen.
+ *  Gelöscht werden nur Sicherungen der Web-App (.pgn.bak), nie die des alten Programms. */
+async function aufraeumen(unter: FileSystemDirectoryHandle, jetzt: Date, a: Aufheben): Promise<number> {
+  const sich: [Date, string][] = [];
+  for await (const [n, h] of (unter as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
+    const t = h.kind === 'file' ? zeitAusName(n) : null;
+    if (t) sich.push([t, n]);
+  }
+  sich.sort((x, y) => y[0].getTime() - x[0].getTime());
+  if (!sich.length) return 0;
+  const behalten = new Set([sich[0][1]]);
+  const tag = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const heute = new Date(jetzt.getFullYear(), jetzt.getMonth(), jetzt.getDate());
+  const okTag = new Set(Array.from({ length: Math.max(0, a.sich_tage) }, (_, i) => tag(new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() - i))));
+  const okWoche = new Set(Array.from({ length: Math.max(0, a.sich_wochen) }, (_, i) => isoWoche(new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() - 7 * i))));
+  const okMonat = new Set<string>();
+  let j = heute.getFullYear();
+  let m = heute.getMonth();
+  for (let i = 0; i < a.sich_monate; i++) {
+    okMonat.add(`${j}-${m}`);
+    if (m > 0) m--;
+    else {
+      j--;
+      m = 11;
+    }
+  }
+  const okJahr = a.sich_jahre <= 0 ? null : new Set(Array.from({ length: a.sich_jahre }, (_, i) => heute.getFullYear() - i));
+  const gesehen: Record<string, Set<string | number>> = { t: new Set(), w: new Set(), m: new Set(), j: new Set() };
+  for (const [t, n] of sich) {
+    const arten: [string, string | number, boolean][] = [
+      ['t', tag(t), okTag.has(tag(t))],
+      ['w', isoWoche(t), okWoche.has(isoWoche(t))],
+      ['m', `${t.getFullYear()}-${t.getMonth()}`, okMonat.has(`${t.getFullYear()}-${t.getMonth()}`)],
+      ['j', t.getFullYear(), okJahr === null || okJahr.has(t.getFullYear())],
+    ];
+    for (const [art, k, ok] of arten)
+      if (ok && !gesehen[art].has(k)) {
+        gesehen[art].add(k);
+        behalten.add(n);
+      }
+  }
+  let weg = 0;
+  for (const [, n] of sich)
+    if (!behalten.has(n) && n.endsWith('.pgn.bak')) {
+      try {
+        await unter.removeEntry(n);
+        weg++;
+      } catch {
+        /* weiter */
+      }
+    }
+  return weg;
+}
+
+export const sicherung = $state({ stand: '', zeit: 0 });
+
+/** Fällige Sicherungen anlegen (nur geänderte Repertoires) und alte aufräumen – wie sichern() im alten Programm. */
+export async function sichernAlle(a: Aufheben): Promise<{ neu: number; weg: number } | null> {
+  if (folder.status !== 'ready') return null;
+  const root = await backupRoot();
+  if (!root) return null;
+  const jetzt = new Date();
+  let neu = 0;
+  let weg = 0;
+  for (const f of folder.files) {
+    try {
+      const name = safeName(f.name);
+      const unter = await root.getDirectoryHandle(name, { create: true });
+      let letzte: [Date, FileSystemFileHandle] | null = null;
+      for await (const [n, h] of (unter as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
+        const t = h.kind === 'file' ? zeitAusName(n) : null;
+        if (t && (!letzte || t > letzte[0])) letzte = [t, h as FileSystemFileHandle];
+      }
+      const text = await (await f.handle.getFile()).text();
+      if (!letzte || (await (await letzte[1].getFile()).text()) !== text) {
+        const p = (n: number) => String(n).padStart(2, '0');
+        const kopie = await unter.getFileHandle(
+          `${name} ${jetzt.getFullYear()}-${p(jetzt.getMonth() + 1)}-${p(jetzt.getDate())} ${p(jetzt.getHours())}-${p(jetzt.getMinutes())}.pgn.bak`,
+          { create: true },
+        );
+        const w = await kopie.createWritable();
+        await w.write(text);
+        await w.close();
+        neu++;
+      }
+      weg += await aufraeumen(unter, jetzt, a);
+    } catch {
+      /* Datei überspringen */
+    }
+  }
+  sicherung.zeit = jetzt.getTime();
+  sicherung.stand = `${neu}|${weg}`;
+  return { neu, weg };
 }

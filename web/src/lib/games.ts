@@ -4,6 +4,7 @@
 //   abweichung  – du hast einen anderen Zug gespielt als im Repertoire
 //   neuerung    – der Gegner hat einen Zug gespielt, den dein Repertoire nicht kennt
 //   nicht_im_rep – Startstellung nicht im Repertoire (z. B. Farbe ohne Repertoire)
+import { opt } from './options.svelte';
 import { Chess, normalizeMove, type Position } from 'chessops/chess';
 import { parsePgn, emptyHeaders, type ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
 import { parseSan, makeSan } from 'chessops/san';
@@ -183,7 +184,8 @@ export async function fetchLichess(
   signal?: AbortSignal,
   untilMs?: number,
 ): Promise<number> {
-  const params = new URLSearchParams({ moves: 'true', evals: 'true', opening: 'true', division: 'true', clocks: 'false', pgnInJson: 'false', perfType: TEMPO });
+  const params = new URLSearchParams({ moves: 'true', evals: 'true', opening: 'true', division: 'true', clocks: 'false', pgnInJson: 'false', perfType: opt.lc_tempo || TEMPO });
+  if (opt.lc_nur_gewertet) params.set('rated', 'true');
   if (sinceMs) params.set('since', String(sinceMs));
   else params.set('max', String(FIRST_RUN));
   if (untilMs) params.set('until', String(untilMs));
@@ -248,6 +250,8 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
     const games = ((await r.json()).games ?? []) as Record<string, any>[];
     for (const g of games) {
       if ((g.rules ?? 'chess') !== 'chess' || !CC_CLASS[g.time_class] || !g.pgn) continue;
+      // Optionen › Zeitformate (wie lade_chesscom: Chess.com-Klasse muss in der Liste stehen)
+      if (opt.lc_tempo && !opt.lc_tempo.toLowerCase().includes(CC_CLASS[g.time_class].toLowerCase())) continue;
       if (sinceMs && g.end_time * 1000 <= sinceMs) continue;
       const parsed = parsePgn(g.pgn, emptyHeaders)[0];
       if (!parsed || parsed.headers.has('FEN') && parsed.headers.get('SetUp') === '1') continue;

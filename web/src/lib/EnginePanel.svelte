@@ -8,6 +8,7 @@
   import { formatScore, type EngineLine } from './engine';
   import { getEngine } from './engineStore';
   import { t } from './i18n.svelte';
+  import { sfGrenze } from './options.svelte';
 
   interface Props {
     pos: Position;
@@ -44,7 +45,12 @@
     if (!ready) return;
     const lim = limit ?? 'frei';
     if (on && !pos.isEnd()) {
-      if (lim.startsWith('d')) engine.analyse(f, +lim.slice(1));
+      if (limit === null) {
+        // Editor und Repertoire-Reiter halten an „Stockfish: begrenzen nach“ (Optionen); nur das Analysebrett rechnet frei
+        const g = sfGrenze();
+        if (g.depth) engine.analyse(f, g.depth);
+        else engine.analyse(f, 99, g.ms);
+      } else if (lim.startsWith('d')) engine.analyse(f, +lim.slice(1));
       else if (lim.startsWith('t')) engine.analyse(f, 99, +lim.slice(1) * 1000);
       else engine.analyse(f);
     } else engine.stop();

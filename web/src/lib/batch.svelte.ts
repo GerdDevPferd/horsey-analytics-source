@@ -1,6 +1,7 @@
 // Längere Stockfish-Rechnungen im Hintergrund (eigene Engine, damit Editor/Analyse frei bleiben):
 //   rateGames  – Bewertung am Repertoire-Ende für Partien ohne Lichess-Analyse
 //   runPrognosis – Prognose „fehlerfreies Repertoire“
+import { opt } from './options.svelte';
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeFen, parseFen } from 'chessops/fen';
@@ -19,6 +20,7 @@ import { explore, peek, RateLimited, NeedsLogin, type ExplorerResult } from './e
 import { parseUci } from 'chessops/util';
 
 export const RATE_MS = 1000; // wie lc_analyse_zeit im alten Programm (1 s je Stellung)
+const rateMs = () => Math.max(100, (opt.lc_analyse_zeit || RATE_MS / 1000) * 1000); // Optionen: Partien-Check: Sekunden pro Stellung
 
 class Job {
   busy = $state(false);
@@ -70,7 +72,7 @@ export async function rateGames() {
     for (let i = 0; i < todo.length && !job.abort; i++) {
       const g = todo[i];
       const plies = openPlies(g);
-      job.text = t('pg.rating', { i: i + 1, n: todo.length, min: Math.max(0, Math.round((rest * RATE_MS) / 60000)) });
+      job.text = t('pg.rating', { i: i + 1, n: todo.length, min: Math.max(0, Math.round((rest * rateMs()) / 60000)) });
       const pos = Chess.default();
       const sans = g.moves.split(' ').filter(Boolean);
       const lokal = (g.evals_lokal ??= {});
@@ -82,7 +84,7 @@ export async function rateGames() {
         let cp: number;
         if (pos.isCheckmate()) cp = pos.turn === 'white' ? -G.KAPPE : G.KAPPE;
         else if (pos.isEnd()) cp = 0;
-        else cp = G.clampCp((await e.evalOnce(makeFen(pos.toSetup()), RATE_MS)).cp);
+        else cp = G.clampCp((await e.evalOnce(makeFen(pos.toSetup()), rateMs())).cp);
         lokal[ply] = cp;
         rest--;
       }

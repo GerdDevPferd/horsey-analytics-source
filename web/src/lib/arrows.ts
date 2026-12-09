@@ -3,6 +3,7 @@
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
 import type { EngineLine } from './engine';
+import { opt } from './options.svelte';
 
 export const ARROW_COUNT = 3;
 export const ARROW_CP = 50;
@@ -27,7 +28,7 @@ const wert = (l: EngineLine, white: boolean) => {
 /** UCI-Zug (auch Stockfish-Rochade e1g1 oder chessops e1h1) als Pfeil. */
 const shape = (u: string, brush: string): DrawShape => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush });
 
-export function sfArrows(lines: EngineLine[], turn: 'white' | 'black', count = ARROW_COUNT, maxCp = ARROW_CP): DrawShape[] {
+export function sfArrows(lines: EngineLine[], turn: 'white' | 'black', count = opt.ed_pfeile ?? ARROW_COUNT, maxCp = opt.ed_pfeile_cp ?? ARROW_CP): DrawShape[] {
   const ls = lines.filter((l) => l?.pv?.length);
   if (!count || !ls.length) return [];
   const w = ls.map((l) => wert(l, turn === 'white'));
