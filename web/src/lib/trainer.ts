@@ -236,3 +236,74 @@ export function mergeImport(d: TrainerData, old: TrainerData): { added: number; 
   for (const [k, v] of Object.entries(old)) if (!(k in d)) d[k] = v;
   return { added, updated };
 }
+
+/**
+ * Echte Partien als Wiederholung (wie im alten Programm): Repertoire-Zug gespielt = „Gut“, wenn die Karte neu oder
+ * fällig war; abgewichen = zurückgesetzt und sofort fällig. Jede Partie einmal, in zeitlicher Reihenfolge, und nur,
+ * wenn sie neuer ist als die letzte Wiederholung der Karte. Erledigte Partien stehen in d.partien_sr.
+ */
+export function applyGames(
+  d: TrainerData,
+  cards: Map<string, Card>,
+  games: { id: string; zeit_ms: number; farbe: 'white' | 'black'; moves: string; link: string; check?: { status: string; halbzuege: number } }[],
+): number {
+  const done = (d.partien_sr ??= {}) as Record<string, number>;
+  const todo = games
+    .filter((g) => g.id && !done[g.id] && g.check && ['abweichung', 'neuerung', 'ende'].includes(g.check.status))
+    .sort((a, b) => a.zeit_ms - b.zeit_ms);
+  let n = 0;
+  for (const g of todo) {
+    done[g.id] = 1;
+    const t = g.zeit_ms / 1000 || now();
+    const sans = g.moves.split(' ').filter(Boolean);
+    const r = Math.min(g.check!.halbzuege, sans.length);
+    const pos = Chess.default();
+    for (let i = 0; i < Math.min(r + 1, sans.length); i++) {
+      const m = parseSan(pos, sans[i]);
+      if (!m) break;
+      if (pos.turn === g.farbe) {
+        const key = `${g.farbe}|${epd(pos)}`;
+        const card = cards.get(key);
+        if (card) {
+          let x = d.karten[key];
+          const u = makeUci(normalizeMove(pos, m));
+          if (x && (x.zuletzt ?? 0) > t) {
+            // im Trainer schon später geübt
+          } else if (i < r && card.loesung.includes(u)) {
+            x ??= d.karten[key] = { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 };
+            if ((x.faellig ?? 0) <= t) {
+              const days = preview(x)[3];
+              x.intervall = days;
+              x.faellig = t + days * 86400;
+              x.richtig = (x.richtig ?? 0) + 1;
+              x.zuletzt = t;
+              x.partie = { t, link: g.link, ok: true, halbzug: i };
+              logAt(d, 'partie', true, t);
+              n++;
+            }
+          } else if (i === r && g.check!.status === 'abweichung' && !card.loesung.includes(u)) {
+            x ??= d.karten[key] = { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 };
+            x.intervall = 0;
+            x.ease = Math.max(1.3, (x.ease ?? 2.5) - 0.2);
+            x.faellig = t;
+            x.falsch = (x.falsch ?? 0) + 1;
+            x.zuletzt = t;
+            x.partie = { t, link: g.link, ok: false, halbzug: i, zug: sans[i] };
+            logAt(d, 'partie', false, t);
+            n++;
+          }
+        }
+      }
+      pos.play(m);
+    }
+  }
+  return n;
+}
+
+function logAt(d: TrainerData, art: string, ok: boolean, t: number) {
+  const dt = new Date(t * 1000);
+  const day = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  const v = ((d.verlauf ??= {})[day] ??= {});
+  v[art] = (v[art] ?? 0) + 1;
+  if (!ok) v[`${art}_f`] = (v[`${art}_f`] ?? 0) + 1;
+}

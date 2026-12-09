@@ -6,6 +6,7 @@ export const trSettings = $state({
   oneClick: false,
   commentMode: 'nachher' as 'nachher' | 'vorher' | 'falsch',
   files: [] as string[], // leer = alle
+  fromGames: true, // Partien zählen als Wiederholung
 });
 
 export async function loadTrSettings() {

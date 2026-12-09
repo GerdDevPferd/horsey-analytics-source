@@ -6,6 +6,15 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 
 ## Stand
 
+**Etappe 4, Teil 1 (Partien-Check):**
+- Reiter „Partien“: neue Partien von Lichess (NDJSON-Export inkl. Lichess-Bewertungen und Eröffnung) und Chess.com
+  (Monatsarchive) laden; erster Lauf die letzten 100
+- Abgleich mit dem Repertoire wie im alten Programm: Abweichung, Neuerung, Repertoire-Ende, nicht im Repertoire;
+  Zähler, wie oft dieselbe Stelle schon vorkam; Filter nach Farbe, Status, Tempo und Zugfolge (deutsche Buchstaben erlaubt)
+- Aufklappen zeigt die Stellung mit gespieltem (rot/gelb) und Repertoire-Zug (grün), Link zur Stelle, Analysebrett
+- „Partien zählen als Wiederholung“ im Trainer (gleiche Regeln und `partien_sr` wie im alten Programm)
+- Einstellungen: Lichess-Name, Übernahme von `lichess_check_<Name>_data.json`
+
 **Etappe 3 (Trainer):**
 - Trainer „Eröffnungen“: Spaced Repetition über alle Stellungen, in denen du am Zug bist, Linie für Linie;
   Bewertung 1–4 (abschaltbar), 1 Klick, Kommentar nach der Antwort / vor dem Zug / nach erstem Fehler,
@@ -32,7 +41,7 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 - Hell/Dunkel/System, Deutsch/Englisch
 - Installierbar als App (PWA)
 
-Noch nicht: Partien-Check, Kritische Stellungen, Taktik, Endspiele usw. (Etappen 4–7).
+Noch nicht: Auswertungen/Berichte und Startseite (Etappe 4 Teil 2), Kritische Stellungen, Taktik, Endspiele usw.
 
 ## Technik
 

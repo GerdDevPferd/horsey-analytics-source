@@ -8,6 +8,30 @@
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
   import { loadData, saveData, mergeImport, type TrainerData } from '../lib/trainer';
 
+  import { loadGames, saveGames, importOld } from '../lib/games';
+
+  let lichessName = $state('');
+  let gamesMsg = $state('');
+  let gamesErr = $state('');
+
+  async function importGames(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    gamesMsg = gamesErr = '';
+    if (!f) return;
+    try {
+      const old = JSON.parse(await f.text());
+      if (!old || typeof old.partien !== 'object') throw new Error('format');
+      const d = await loadGames();
+      const n = importOld(d, old);
+      await saveGames(d);
+      gamesMsg = t('set.importGamesDone', { n });
+    } catch {
+      gamesErr = t('set.importBad');
+    }
+  }
+
   let importMsg = $state('');
   let importErr = $state('');
 
@@ -48,6 +72,7 @@
 
   onMount(async () => {
     chesscom = (await get<string>('chesscom-name')) ?? '';
+    lichessName = (await get<string>('lichess-name')) ?? '';
     storage = await storageInfo();
   });
 
@@ -99,6 +124,19 @@
     {#if importMsg}<p>{importMsg}</p>{/if}
     {#if importErr}<p class="error">{importErr}</p>{/if}
     <p><button onclick={exportTrainer}>{t('set.exportTr')}</button></p>
+  </section>
+
+  <section class="panel">
+    <h2>{t('set.lichessName')}</h2>
+    <form onsubmit={(e) => { e.preventDefault(); set('lichess-name', lichessName.trim()); }}>
+      <input bind:value={lichessName} autocomplete="off" placeholder={lichess.username} />
+      <button type="submit">{t('set.save')}</button>
+    </form>
+    <h2 class="mt">{t('set.importGames')}</h2>
+    <p class="muted">{t('set.importGamesHint')}</p>
+    <input type="file" accept=".json,application/json" onchange={importGames} />
+    {#if gamesMsg}<p>{gamesMsg}</p>{/if}
+    {#if gamesErr}<p class="error">{gamesErr}</p>{/if}
   </section>
 
   <section class="panel">
