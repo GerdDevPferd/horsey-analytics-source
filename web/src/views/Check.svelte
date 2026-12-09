@@ -8,7 +8,7 @@
   import Board from '../lib/Board.svelte';
   import Menu from '../lib/Menu.svelte';
   import KzCard from '../lib/charts/KzCard.svelte';
-  import { t, i18n } from '../lib/i18n.svelte';
+  import { t, i18n, zeigeZuege as zz, zeigeSan } from '../lib/i18n.svelte';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
   import { run, ensureLoaded, recheck } from '../lib/gamesRun.svelte';
@@ -208,8 +208,8 @@
     if (d.fehler) return fertig(k, d);
     if (!d.zuege) return fertig(k, {});
     const text = en
-      ? `Add ${d.namen!.join(', ')} to ${d.linien} line(s), with their continuations (${d.zuege} moves)?`
-      : `${d.namen!.join(', ')} in ${d.linien} ${d.linien === 1 ? 'Linie' : 'Linien'} eintragen, samt Fortsetzung (${d.zuege} Züge)?`;
+      ? `Add ${zz(d.namen!.join(', '))} to ${d.linien} line(s), with their continuations (${d.zuege} moves)?`
+      : `${zz(d.namen!.join(', '))} in ${d.linien} ${d.linien === 1 ? 'Linie' : 'Linien'} eintragen, samt Fortsetzung (${d.zuege} Züge)?`;
     if (!(await ask(text, t('rc.eintragen')))) return;
     fertig(k, await C.verteiltAngleichen(g[0].fen, c, g[0].file, false));
   }
@@ -230,7 +230,7 @@
   const kuerzeste = (g: C.Occ[]) => g.reduce((a, b) => (b.pfad.length < a.pfad.length ? b : a));
   const zugNr = (fen: string, san: string) => {
     const p = posOf(fen);
-    return p.turn === 'white' ? `${p.fullmoves}.${san}` : `${p.fullmoves}...${san}`;
+    return p.turn === 'white' ? `${p.fullmoves}.${zeigeSan(san)}` : `${p.fullmoves}...${zeigeSan(san)}`;
   };
   const datum = (ms: number) => {
     const d = new Date(ms);
@@ -279,8 +279,8 @@
       <ul>
         {#each g as o}
           <li>
-            <span class="pfad">{o.pfad}</span> →
-            {#if o.next.size}{#each [...o.next.values()].sort() as s, i}{#if i}{' / '}{/if}<b style="color:{lg.farben.get(s)}">{s}</b>{/each}
+            <span class="pfad">{zz(o.pfad)}</span> →
+            {#if o.next.size}{#each [...o.next.values()].sort() as s, i}{#if i}{' / '}{/if}<b style="color:{lg.farben.get(s)}">{zeigeSan(s)}</b>{/each}
             {:else}<span class="endet">{t('rc.endet')}</span>{/if}
             <span class="quelle">{o.file} · {o.chapter}</span>
           </li>
@@ -314,8 +314,8 @@
         <button class="rc-ign" title={ign ? t('rc.wieder') : t('rc.ignA')} onclick={() => ignorieren([...f.missing.values()].map((s) => `${fa(c)}|${f.epd}|${s}`), f.pathThis, ign)}>{ign ? '↺' : '×'}</button>
       </div>
       <ul>
-        <li><span class="pfad">{f.pathOther}</span> → <b style="color:#e65100">{fehlend}</b><span class="quelle">{t('rc.soSpielst', { f: andere })}</span></li>
-        <li><span class="pfad">{f.pathThis}</span> → <b style="color:#15781B">{bekannt}</b><span class="quelle">{t('ck.prepared', { file: f.file })}</span></li>
+        <li><span class="pfad">{zz(f.pathOther)}</span> → <b style="color:#e65100">{fehlend}</b><span class="quelle">{t('rc.soSpielst', { f: andere })}</span></li>
+        <li><span class="pfad">{zz(f.pathThis)}</span> → <b style="color:#15781B">{bekannt}</b><span class="quelle">{t('ck.prepared', { file: f.file })}</span></li>
       </ul>
     </div>
   </div>
@@ -333,8 +333,8 @@
         {#if f.attachable && !ign}<button class="rc-ueb" disabled={erledigt[k] === 'ok'} title={erledigt[k]?.startsWith('!') ? erledigt[k].slice(1) : t('rc.uebT')} onclick={() => zugUeb(f, c)}>{erledigt[k] === 'ok' ? t('rc.ok') : erledigt[k] ? '!' : t('rc.ueb')}</button>{/if}
       </div>
       <ul>
-        <li><span class="pfad">{f.pathGame} <b>{zt}</b></span><span class="quelle">{t('ck.inGames')}</span></li>
-        <li><span class="pfad">{f.pathRep}</span><span class="quelle">{t('ck.inRep')}</span></li>
+        <li><span class="pfad">{zz(f.pathGame)} <b>{zt}</b></span><span class="quelle">{t('ck.inGames')}</span></li>
+        <li><span class="pfad">{zz(f.pathRep)}</span><span class="quelle">{t('ck.inRep')}</span></li>
       </ul>
       {#if !f.attachable}<div class="quelle">{t('ck.notAttachable')}</div>{/if}
       <div class="quelle">{t('rc.partien')}: {#each ps.slice(0, 6).filter((x) => x.g.link && x.g.zeit_ms) as x, i}{#if i}{' · '}{/if}<a href={link(x.g.link, c, x.ply)} target="_blank" rel="noreferrer">{datum(x.g.zeit_ms)}</a>{/each}{ps.length > 6 ? ' …' : ''}</div>
@@ -390,14 +390,14 @@
         <details class="abschnitt gefuellt" open>
           <summary>{t('rc.geradeGefuellt')} <span class="anz ok">{bericht.gefuellt.length}</span></summary>
           <p class="hinweis">{t('rc.geradeGefuelltH')}</p>
-          <ul>{#each bericht.gefuellt as g}<li><span class="pfad">{g.pfad}</span> <span class="plus">+{g.n} {t('rc.halbzuege')}</span><span class="quelle">{g.datei} · {t('rc.ausQuelle')}: {g.qpfad}{g.qdatei === g.datei ? '' : ` (${g.qdatei})`}</span></li>{/each}</ul>
+          <ul>{#each bericht.gefuellt as g}<li><span class="pfad">{zz(g.pfad)}</span> <span class="plus">+{g.n} {t('rc.halbzuege')}</span><span class="quelle">{g.datei} · {t('rc.ausQuelle')}: {zz(g.qpfad)}{g.qdatei === g.datei ? '' : ` (${g.qdatei})`}</span></li>{/each}</ul>
         </details>
       {/if}
       {#if bericht.uebernommen.length}
         <details class="abschnitt gefuellt" open>
           <summary>{t('rc.geradeUeb')} <span class="anz ok">{bericht.uebernommen.length}</span></summary>
           <p class="hinweis">{t('rc.geradeUebH')}</p>
-          <ul>{#each bericht.uebernommen as u}<li><span class="pfad">{u.pfad} <b>{u.san}</b></span><span class="quelle">{u.datei}</span></li>{/each}</ul>
+          <ul>{#each bericht.uebernommen as u}<li><span class="pfad">{zz(u.pfad)} <b>{zeigeSan(u.san)}</b></span><span class="quelle">{u.datei}</span></li>{/each}</ul>
         </details>
       {/if}
 

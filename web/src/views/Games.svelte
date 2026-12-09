@@ -12,7 +12,7 @@
   import Board from '../lib/Board.svelte';
   import Menu from '../lib/Menu.svelte';
   import Help from '../lib/Help.svelte';
-  import { t } from '../lib/i18n.svelte';
+  import { t, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
   import * as G from '../lib/games';
   import * as LC from '../lib/lc';
@@ -499,11 +499,11 @@
             </div>
             <div class="detail">
               {#if st === 'abweichung' && c}
-                {verlauf(g, c.halbzuege)} → <b>{zugnr(c.halbzuege)} {c.gespielt}</b> {t('gm.played')}
-                <span class="soll">({t('gm.repIs')}: {(c.erwartet ?? []).join(', ')})</span>
+                {zz(verlauf(g, c.halbzuege))} → <b>{zugnr(c.halbzuege)} {zz(c.gespielt ?? '')}</b> {t('gm.played')}
+                <span class="soll">({t('gm.repIs')}: {zz((c.erwartet ?? []).join(', '))})</span>
               {:else if st === 'neuerung' && c}
-                {verlauf(g, c.halbzuege)} → {t('gm.oppPlayed')} <b>{zugnr(c.halbzuege)} {c.gespielt}</b>
-                <span class="soll">({t('gm.repKnows')}: {(c.erwartet ?? []).join(', ')})</span>
+                {zz(verlauf(g, c.halbzuege))} → {t('gm.oppPlayed')} <b>{zugnr(c.halbzuege)} {zz(c.gespielt ?? '')}</b>
+                <span class="soll">({t('gm.repKnows')}: {zz((c.erwartet ?? []).join(', '))})</span>
               {:else if st === 'ende' && c}
                 {t('gm.okDetail', { n: c.halbzuege, h: c.halbzuege >= LC.plyCount(g) ? t('gm.okEnded') : t('gm.okPrep') })}
               {:else}

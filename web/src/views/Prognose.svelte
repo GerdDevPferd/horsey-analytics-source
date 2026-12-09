@@ -2,7 +2,7 @@
   // Reiter „Prognose“ wie im alten Bericht (prognose_abschnitt): Teil 1 Gewinnchance am Repertoire-Ende und Punkte
   // mit Kalibrierung, Teil 2 „fehlerfreies Repertoire“ mit Menü „Datenbank ▾“.
   import { onMount } from 'svelte';
-  import { t, i18n } from '../lib/i18n.svelte';
+  import { t, i18n, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
   import { run } from '../lib/gamesRun.svelte';
   import * as P from '../lib/prognose';
@@ -307,12 +307,12 @@
         <tbody>
           {#each p2.costly as c}
             <tr>
-              <td style="text-align:left">{c.stellung || t('pg.start')}</td>
+              <td style="text-align:left">{zz(c.stellung) || t('pg.start')}</td>
               <td>{c.farbe === 'white' ? '♔' : '♚'}</td>
               <td>{c.rep}</td>
               <td>
                 {c.played.map(([m, n]) => m + (n > 1 ? ` (${n}×)` : '')).join(', ')}<br />
-                <span class="klein">{#each c.games as g, i}{i ? ' ' : ''}<a href={g.link} target="_blank" rel="noreferrer">{g.san}</a>{/each}</span>
+                <span class="klein">{#each c.games as g, i}{i ? ' ' : ''}<a href={g.link} target="_blank" rel="noreferrer">{zz(g.san)}</a>{/each}</span>
               </td>
               <td>{c.n}</td>
               <td>{s1(c.d)}</td>

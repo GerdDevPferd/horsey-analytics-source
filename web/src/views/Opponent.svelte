@@ -8,7 +8,7 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
-  import { t, i18n } from '../lib/i18n.svelte';
+  import { t, i18n, zeigeZuege as zz, zeigeSan } from '../lib/i18n.svelte';
   import { lichess } from '../lib/lichess.svelte';
   import { folder, chooseFolder } from '../lib/files.svelte';
   import { loadAll } from '../lib/repertoires';
@@ -263,7 +263,7 @@
             <svg viewBox="0 0 24 24"><path d="M4 5h10v2H4zm0 4h10v2H4zm0 4h6v2H4zm11.5-1.5 2 2L13 19h-2v-2zm3-3 2 2-1.5 1.5-2-2z" fill="currentColor" /></svg>
           </button>
         </div>
-        <div class="pfad">{pfad}</div>
+        <div class="pfad">{zz(pfad)}</div>
       </div>
       <div class="panel gx-r">
         <div class="gx-tabs">
@@ -287,7 +287,7 @@
             <tbody>
               {#each ex.zeilen as z}
                 <tr onclick={() => zug(z.u)}>
-                  <td class={z.rep ? 'in-rep' : 'fehlt'}>{z.s}</td>
+                  <td class={z.rep ? 'in-rep' : 'fehlt'}>{zeigeSan(z.s)}</td>
                   <td class="n">{z.n}</td>
                   <td class="n">{z.a} %</td>
                   <td class="n">{z.p === null ? '–' : z.p + ' %'}</td>
@@ -319,10 +319,10 @@
                 {#each st.slice(0, 40) as x}
                   {@const ws = O.wahrsch(acc, sek.unser === 'black', x.weg, w)}
                   <tr>
-                    <td><a href="#opponent" title={t('gg.imExplorer')} onclick={(e) => { e.preventDefault(); oeffne(sek.unser === 'black' ? 'white' : 'black', x.weg); }}>{x.sans.length ? moveText(x.sans) : t('gg.grund')}</a></td>
+                    <td><a href="#opponent" title={t('gg.imExplorer')} onclick={(e) => { e.preventDefault(); oeffne(sek.unser === 'black' ? 'white' : 'black', x.weg); }}>{x.sans.length ? zz(moveText(x.sans)) : t('gg.grund')}</a></td>
                     <td>{x.n}</td>
                     {#if ws !== null}<td data-s={ws.toFixed(4)}>{D.prozText(ws, en)}</td>{:else}<td>–</td>{/if}
-                    <td>{#each x.zuege as z, i}{#if i}{', '}{/if}<span class={z.gedeckt ? 'ok' : 'luecke'} title={z.gedeckt ? t('gg.ja') : t('gg.nein')}>{z.san} ({z.n}×)</span>{/each}</td>
+                    <td>{#each x.zuege as z, i}{#if i}{', '}{/if}<span class={z.gedeckt ? 'ok' : 'luecke'} title={z.gedeckt ? t('gg.ja') : t('gg.nein')}>{zeigeSan(z.san)} ({z.n}×)</span>{/each}</td>
                   </tr>
                 {/each}
               </tbody>

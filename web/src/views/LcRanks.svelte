@@ -6,7 +6,7 @@
   import { makeSquare } from 'chessops/util';
   import Board from '../lib/Board.svelte';
   import Help from '../lib/Help.svelte';
-  import { t } from '../lib/i18n.svelte';
+  import { t, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { run, saveLc } from '../lib/gamesRun.svelte';
   import { imZeitraum } from '../lib/lc';
   import { linkAt } from '../lib/games';
@@ -87,8 +87,8 @@
             <b>{gr.games.length}×</b> · {gr.farbe === 'white' ? t('ed.white') : t('ed.black')} · {t('lr.points')} <b>{gr.points ?? 0} %</b> · {t('lr.last')}
             {fmtD(gr.last, 'numeric')}
           </div>
-          <div class="detail">{gr.path}</div>
-          {#if gr.answers.size}<div class="weiter">{t('lr.answers')} {answers(gr)}</div>{/if}
+          <div class="detail">{zz(gr.path)}</div>
+          {#if gr.answers.size}<div class="weiter">{t('lr.answers')} {zz(answers(gr))}</div>{/if}
           <div class="meta">
             {t('lr.games')}
             {#each gr.games.slice(0, 6) as x, j}{#if j}{' · '}{/if}<a href={linkAt(x.g, x.ply)} target="_blank" rel="noopener">{fmtD(x.g.zeit_ms, '2-digit')}</a>{/each}{gr.games.length > 6 ? ' …' : ''}

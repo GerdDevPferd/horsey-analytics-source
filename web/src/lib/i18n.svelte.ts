@@ -2963,3 +2963,10 @@ export function zeigeSan(san: string): string {
   if (i18n.lang !== 'de') return san;
   return san.replace(/^[NBRQK]/, (c) => DE_FIG[c]).replace(/=([NBRQ])/, (_, c) => '=' + DE_FIG[c]);
 }
+/** Ganze Zugfolge („1.Nf3 d5 2.Bg5“) zum Anzeigen übersetzen; Daten bleiben englisch (PGN). */
+export function zeigeZuege(text: string): string {
+  if (i18n.lang !== 'de' || !text) return text;
+  return text
+    .replace(/(^|[\s.…(,;:\/–-])([NBRQK])(?=[a-h1-8x])/g, (_, a, c) => a + DE_FIG[c])
+    .replace(/=([NBRQ])/g, (_, c) => '=' + DE_FIG[c]);
+}

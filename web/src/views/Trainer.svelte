@@ -14,7 +14,7 @@
   import Menu from '../lib/Menu.svelte';
   import Help from '../lib/Help.svelte';
   import Progress from './Progress.svelte';
-  import { t, i18n } from '../lib/i18n.svelte';
+  import { t, i18n, zeigeZuege as zz, zeigeSan } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
@@ -97,7 +97,7 @@
       fallenZeit = td.zeit;
       const list = FA.entries(FA.oppPositions(reps), td, buildIndex(reps), fs.share, fs.loss);
       zKarten = TR.buildCards(files(selected), cuts);
-      cards = FA.cards(list, (x) => t(x.antwort.length ? 'fa.cardText' : 'fa.cardTextSf', { mv: x.san, a: Math.round(x.m.anteil * 100), l: Math.round(x.m.verlust) }));
+      cards = FA.cards(list, (x) => t(x.antwort.length ? 'fa.cardText' : 'fa.cardTextSf', { mv: zeigeSan(x.san), a: Math.round(x.m.anteil * 100), l: Math.round(x.m.verlust) }));
     } else if (modus === 'kritisch') {
       crit = await KR.loadCritical();
       stufe = (await get<KR.Stufe>('kr-stufe')) ?? 'mittel';
@@ -202,7 +202,7 @@
         esc(t('tr.partieP')) +
         (p.link ? `<a href="${esc(p.link)}${p.halbzug ? '#' + p.halbzug : ''}" target="_blank" rel="noopener">${dt}</a>` : dt) +
         ': ' +
-        (p.ok ? esc(t('tr.partieOk')) : esc(t('tr.partieAb')) + (p.zug ? ` (${esc(p.zug)})` : ''));
+        (p.ok ? esc(t('tr.partieOk')) : esc(t('tr.partieAb')) + (p.zug ? ` (${esc(zz(p.zug))})` : ''));
     }
     if (c.kom && trSettings.commentMode === 'vorher') inf += (inf ? '<br>' : '') + `<i>${esc(c.kom)}</i>`;
     info = inf;
@@ -254,7 +254,7 @@
 
   function loesungText(c: TR.Card): string {
     const p = TR.positionOf(c);
-    return c.loesung.map((u) => esc(makeSan(p, parseUci(u)!))).join(', ');
+    return c.loesung.map((u) => esc(zeigeSan(makeSan(p, parseUci(u)!)))).join(', ');
   }
 
   async function antworten(uci: string, aufgeben: boolean) {
@@ -492,7 +492,7 @@
           <div class="leer-brett"></div>
         {/if}
       </div>
-      <div class="pfad">{pfad}</div>
+      <div class="pfad">{zz(pfad)}</div>
     </div>
     <div class="tr-r">
       <div class="kasten zahlen">

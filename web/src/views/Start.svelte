@@ -4,7 +4,7 @@
   import { parseSan, makeSan } from 'chessops/san';
   import { Chess } from 'chessops/chess';
   import type { ChildNode, PgnNodeData } from 'chessops/pgn';
-  import { t, i18n } from '../lib/i18n.svelte';
+  import { t, i18n, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
   import { folder, newestBackup } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
@@ -404,7 +404,7 @@
               <li onclick={() => geh(`#games/partie-${g.id}`)} title={t('sx.showGame')}>
                 <span class="s {g.kl}">{g.sym}</span><span class="klein">{g.datum}</span>
                 <span>{g.farbe === 'white' ? '♔' : '♚'} {t('sx.vs')} <b>{g.gegner}</b> · {g.ergebnis} <span class="klein">{g.tempo}</span></span>
-                <span class="klein">{g.zug}</span>
+                <span class="klein">{zz(g.zug)}</span>
               </li>
             {/if}
           {/each}
@@ -434,7 +434,7 @@
           {#each dateien as d (d.r.file.path)}
             <tr>
               <td>{d.r.color === 'white' ? '♔' : '♚'} {d.r.name}</td>
-              <td class="klein">{d.stamm}</td>
+              <td class="klein">{zz(d.stamm)}</td>
               <td>{t('sx.withMove', { n: LC.tsd(d.n) })}</td>
             </tr>
           {:else}

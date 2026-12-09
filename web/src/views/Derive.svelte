@@ -1,7 +1,7 @@
 <script lang="ts">
   // Repertoire › Ableiten wie seite_ableiten + ab_html im alten Programm.
   import { onMount } from 'svelte';
-  import { t, i18n } from '../lib/i18n.svelte';
+  import { t, i18n, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
   import { lichess } from '../lib/lichess.svelte';
   import { folder, exportSchreiben } from '../lib/files.svelte';
@@ -252,7 +252,7 @@
               <tbody>
                 {#each sortiert(f.lines, so) as l}
                   <tr class="klick" onclick={() => openInAnalysis(START, l.weg.map((c) => c.u), l.weg.length, '', !f.white)}>
-                    <td class="linie">{#each zuege(l) as z, i}{#if i}{' '}{/if}<span title={z.tip}>{#if z.eigen}<b>{z.s}</b>{:else}{z.s}{/if}</span>{/each}</td>
+                    <td class="linie">{#each zuege(l) as z, i}{#if i}{' '}{/if}<span title={z.tip}>{#if z.eigen}<b>{zz(z.s)}</b>{:else}{zz(z.s)}{/if}</span>{/each}</td>
                     <td class="num">{l.n}</td>
                     <td class="num">{D.prozText(l.w, en)}</td>
                     <td class="num">{l.p === null ? '–' : D.rund(l.p * 100) + ' %'}</td>

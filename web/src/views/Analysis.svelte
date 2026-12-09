@@ -13,7 +13,7 @@
   import type { EngineLine } from '../lib/engine';
   import EnginePanel from '../lib/EnginePanel.svelte';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
-  import { t } from '../lib/i18n.svelte';
+  import { t, zeigeSan, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { ask, promptText } from '../lib/dialog.svelte';
   import { sfArrows, hoverArrow } from '../lib/arrows';
   import * as A from '../lib/analysis';
@@ -318,7 +318,7 @@
   {@const n = N[id]!}
   {@const p = N[n.p!]!}
   {@const w = p.f.split(' ')[1] === 'w'}
-  <button class="z" class:akt={id === akt} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{n.s}</button>{' '}
+  <button class="z" class:akt={id === akt} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}</button>{' '}
 {/snippet}
 
 {#snippet linie(id: number, erste: boolean)}
@@ -339,7 +339,7 @@
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="tab" class:akt={i === ti} onclick={() => tabWahl(i)} onauxclick={(e) => { if (e.button === 1) { e.preventDefault(); tabZu(i); } }}>
           {#if tt.geaendert && tt.id}<span class="mod" title={t('an.unsaved')}>●</span>{/if}
-          <span class="nm" title={A.tabName(tt, t('an.start'))}>{A.tabName(tt, t('an.start'))}</span>
+          <span class="nm" title={zz(A.tabName(tt, t('an.start')))}>{zz(A.tabName(tt, t('an.start')))}</span>
           <button class="x" title={t('an.closeTab')} onclick={(e) => { e.stopPropagation(); tabZu(i); }}>×</button>
         </div>
       {/each}
@@ -389,7 +389,7 @@
           <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" /></button>
           <button class="ik" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')}><Icon name="del" /></button>
         </div>
-        <div class="pfad muted small">{pfad}</div>
+        <div class="pfad muted small">{zz(pfad)}</div>
         {#if meldung}<div class="error small">{meldung}</div>{/if}
       </section>
     </div>
