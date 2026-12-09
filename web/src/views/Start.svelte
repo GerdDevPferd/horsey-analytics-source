@@ -12,6 +12,7 @@
   import { run, ensureLoaded, names } from '../lib/gamesRun.svelte';
   import * as G from '../lib/games';
   import * as LC from '../lib/lc';
+  import * as TR from '../lib/trainer';
   import * as C from '../lib/check';
   import * as PS from '../lib/positions';
   import type { RareResult } from '../lib/rare';
@@ -26,6 +27,8 @@
   // ------------------------------------------------------------ Einstellungen und gespeicherte Daten
   let nw = $state(12);
   let wochenStart = $state<'montag' | 'sonntag'>('montag');
+  let volArt = $state<'spiel' | 'training'>('spiel');
+  let trVerlauf = $state.raw<Record<string, Record<string, number>>>({});
   let plattformWahl = $state('lichess');
   let tempiWahl = $state<string[]>([]);
   let lichessName = $state('');
@@ -41,6 +44,8 @@
   (async () => {
     nw = Math.max(4, Math.min(104, (await get<number>('start-wochen')) || 12));
     wochenStart = (await get<'montag' | 'sonntag'>('wochen-start')) ?? 'montag';
+    volArt = (await get<'spiel' | 'training'>('start-volart')) ?? 'spiel';
+    trVerlauf = (await TR.loadData()).verlauf ?? {};
     plattformWahl = (await get<string>('start-plattform')) ?? 'lichess';
     tempiWahl = (await get<string[]>('start-tempi')) ?? [];
     const n = await names();
@@ -226,6 +231,25 @@
     if ((e.target as HTMLElement).closest('button,details,input,label,a')) return;
     window.open(profil, '_blank', 'noopener');
   }
+
+  function setVolArt(a: 'spiel' | 'training') {
+    volArt = a;
+    set('start-volart', a);
+  }
+  // Trainingsvolumen: Wiederholungen im Trainer je Woche (Eröffnungen/Kritisch/Fallen und Taktik, ohne Partien)
+  const training = $derived.by(() => {
+    const werte = fenster.map(() => 0);
+    for (const [tag, v] of Object.entries(trVerlauf)) {
+      const [y, m, d] = tag.split('-').map(Number);
+      const ts = new Date(y, m - 1, d).getTime();
+      for (let i = fenster.length - 1; i >= 0; i--)
+        if (ts >= fenster[i].ts) {
+          werte[i] += (v.rep ?? 0) + (v.tk ?? 0);
+          break;
+        }
+    }
+    return { werte, summe: werte.reduce((a, b) => a + b, 0) };
+  });
 
   // Spielvolumen
   const volumen = $derived.by(() => {
@@ -425,7 +449,7 @@
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="gk k-rat rt-ganz" title={t('sx.profile', { p: plattform === 'chesscom' ? 'Chess.com' : 'Lichess' })} onclick={profilOeffnen}>
         <div class="t">
-          <b>{t('sx.rating')}</b>
+          <b title={t('sx.change', { n: nw })}>{t('sx.rating')}</b>
           {#if ccName}
             <span class="fseg" title={t('sx.ratingPf')}>
               <button type="button" class:akt={plattform === 'lichess'} onclick={() => setPlattform('lichess')}>Lichess</button>
@@ -434,7 +458,7 @@
           {/if}
           {#if rating.alle.length}
             <details class="rt-menue" bind:open={tempiOffen}>
-              <summary title={t('sx.tempiT')}>{t('sx.tempi')}</summary>
+              <summary class="ik-sum" title={t('sx.tempiT')} aria-label={t('sx.tempiT')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5l3 2M9 2h6M12 2v3M5 13a7 7 0 1 0 14 0 7 7 0 0 0-14 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
               <div class="rt-panel">
                 {#each rating.alle as x}
                   <label><input type="checkbox" value={x} bind:group={tempiAuswahl} /> {tempoName(x)}</label>
@@ -443,7 +467,6 @@
               </div>
             </details>
           {/if}
-          <span class="rechts">{t('sx.change', { n: nw })}</span>
         </div>
         <div class="ratings">
           {#each rating.reihen as r}
@@ -459,33 +482,40 @@
         </div>
       </div>
 
-      <!-- Spielvolumen -->
-      <a class="gk k-vol" href="#games/tab-vol" title={t('sx.volT')}>
+      <!-- Spielvolumen ⇄ Trainingsvolumen (Leon, 09.12.) -->
+      <a class="gk k-vol" href={volArt === 'training' ? '#trainer/fortschritt' : '#games/tab-vol'} title={volArt === 'training' ? t('sx.trVolT') : t('sx.volT')}>
         <div class="t">
-          <b>{t('sx.vol')}</b>
-          <span class="rechts"
-            >{t('sx.volText', { h: volumen.summe >= 10 ? LC.fx(volumen.summe, 0) : fmt1(volumen.summe), n: volumen.n })}{volumen.geschaetzt
-              ? t('sx.estimated', { n: volumen.geschaetzt })
-              : ''}</span
-          >
+          {#if volArt === 'training'}
+            <b title={t('sx.trVolText', { n: training.summe })}>{t('sx.trVol')}</b>
+          {:else}
+            <b title={t('sx.volText', { h: volumen.summe >= 10 ? LC.fx(volumen.summe, 0) : fmt1(volumen.summe), n: volumen.n }) + (volumen.geschaetzt ? t('sx.estimated', { n: volumen.geschaetzt }) : '')}>{t('sx.vol')}</b>
+          {/if}
+          <span class="fseg" title={t('sx.volArtT')}>
+            <button type="button" class:akt={volArt === 'spiel'} onclick={(e) => { e.preventDefault(); setVolArt('spiel'); }}>{t('sx.volSpiel')}</button>
+            <button type="button" class:akt={volArt === 'training'} onclick={(e) => { e.preventDefault(); setVolArt('training'); }}>{t('sx.volTraining')}</button>
+          </span>
         </div>
-        <MiniLines
-          serien={[{ name: '', color: '#2f6fd6', werte: volumen.std }]}
-          labels={lab}
-          einheit={t('sx.hours')}
-          balken
-          breite={360}
-          hoehe={150}
-          meet
-          fmt={fmt1}
-          leer={t('sx.noData')}
-        />
+        {#if volArt === 'training'}
+          <MiniLines serien={[{ name: '', color: '#2e7d32', werte: training.summe ? training.werte : training.werte.map(() => null) }]} labels={lab} einheit={t('sx.wdh')} balken breite={360} hoehe={150} meet fmt={(v) => LC.fx(v, 0)} leer={t('sx.noData')} />
+        {:else}
+          <MiniLines
+            serien={[{ name: '', color: '#2f6fd6', werte: volumen.std }]}
+            labels={lab}
+            einheit={t('sx.hours')}
+            balken
+            breite={360}
+            hoehe={150}
+            meet
+            fmt={fmt1}
+            leer={t('sx.noData')}
+          />
+        {/if}
       </a>
 
       <!-- Wie die Partien das Repertoire verlassen -->
       <a class="gk k-verl" href="#games/tab-verlauf" title={t('sx.toVerlauf')}>
         <div class="t">
-          <b>{t('sx.leave')}</b><span class="rechts" title={t('sx.smoothT')}>{t('sx.share', { n: nw })}</span>
+          <b title={t('sx.share', { n: nw }) + ' – ' + t('sx.smoothT')}>{t('sx.leave')}</b>
         </div>
         <MiniLines serien={verlassen} labels={lab} einheit="%" yNull breite={360} hoehe={150} meet fmt={(v) => LC.fx(v, 0) + ' %'} leer={t('sx.noData')} />
       </a>
@@ -493,9 +523,7 @@
       <!-- Repertoire-Tiefe -->
       <a class="gk k-tief" href="#games/tab-verlauf" title={t('sx.toVerlauf')}>
         <div class="t">
-          <b>{t('sx.depth')}</b><span class="rechts" title={t('sx.smoothT')}
-            >{t('sx.depthSub', { m: run.lc.bewMass === 'median' ? 'Median' : 'Ø', n: nw })}</span
-          >
+          <b title={t('sx.depthSub', { m: run.lc.bewMass === 'median' ? 'Median' : 'Ø', n: nw }) + ' – ' + t('sx.smoothT')}>{t('sx.depth')}</b>
         </div>
         <MiniLines
           serien={[{ name: '', color: '#6a4fb3', werte: tiefe }]}
@@ -519,12 +547,11 @@
           onclick={(e) => !(e.target as HTMLElement).closest('tr[data-n],button') && geh('#games/tab-eroeff')}
         >
           <div class="t">
-            <b>{titel}</b>
+            <b title={einheitKurz + ' – ' + t('sx.openHint', { n: nw })}>{titel}</b>
             <span class="fseg">
               <button type="button" class:akt={erFarbe === 'w'} onclick={() => setErFarbe('w')}>♔ {t('ed.white')}</button>
               <button type="button" class:akt={erFarbe === 's'} onclick={() => setErFarbe('s')}>♚ {t('ed.black')}</button>
             </span>
-            <span class="rechts" title={t('sx.openHint', { n: nw })}>ⓘ {einheitKurz}</span>
           </div>
           <div class="eroeff-roll">
             <table class="eroeff">
@@ -665,6 +692,7 @@
     text-align: right;
     opacity: 0.7;
   }
+  .ik-sum svg { width: 15px; height: 15px; display: block; }
   .rt-menue {
     position: relative;
     font-size: 12px;
