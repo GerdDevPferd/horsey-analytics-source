@@ -1,12 +1,15 @@
 <script lang="ts">
   // Repertoire › Auswertung (wie seite_repstat im alten Programm).
   import { onMount, onDestroy } from 'svelte';
-  import { t } from '../lib/i18n.svelte';
-  import { get, set } from '../lib/db';
+  import { t, zeigeSan } from '../lib/i18n.svelte';
+  import FilterMenu from '../lib/FilterMenu.svelte';
+  import { rbEinst, loadBuilder, filterText as rbFilterText, type RbFilter } from '../lib/builder.svelte';
+  import { i18n } from '../lib/i18n.svelte';
+  import { get, set, del } from '../lib/db';
   import { folder, chooseFolder } from '../lib/files.svelte';
   import { loadAll } from '../lib/repertoires';
   import { lichess, login } from '../lib/lichess.svelte';
-  import { explore, peek, explorerFilter, NeedsLogin, RateLimited, type ExplorerResult } from '../lib/explorer.svelte';
+  import { explore, peek, NeedsLogin, RateLimited, type ExplorerResult } from '../lib/explorer.svelte';
   import { openInEditor } from '../lib/nav';
   import { moveText } from '../lib/check';
   import * as S from '../lib/stats';
@@ -28,14 +31,18 @@
   let error = $state('');
   let fileSel = $state('');
   let gen = 0;
-  let filterSig = '';
+  // eigener Filter der Auswertung (EINST rs_db_filter); ohne eigene Wahl wie unter „Neue Stellungen“
+  let rsFilter = $state<RbFilter | null>(null);
+  const filt = (): RbFilter => $state.snapshot(rsFilter ?? rbEinst.filter) as RbFilter;
+  let zEin = $state({ ziel: 80, zug: 10 });
 
   const saveSt = () => set('stats-settings', $state.snapshot(st));
 
   async function prepare() {
     loading = true;
     error = '';
-    bs = S.basis(await loadAll());
+    const reps = await loadAll();
+    bs = S.basis([...reps.filter((r) => r.color === 'white'), ...reps.filter((r) => r.color === 'black')]);
     await refreshStats();
     loading = false;
   }
@@ -45,29 +52,33 @@
     const miss: string[] = [];
     await Promise.all(
       need.map(async (fen) => {
-        const r = await peek(fen);
+        const r = await peek(fen, filt());
         if (r) m.set(fen, r);
         else miss.push(fen);
       }),
     );
     stats = m;
     missing = miss;
-    filterSig = JSON.stringify($state.snapshot(explorerFilter));
   }
   onMount(async () => {
     const s = await get<Partial<Settings>>('stats-settings');
     if (s) Object.assign(st, s);
+    zEin = { ziel: st.ziel, zug: st.zielZug };
+    await loadBuilder();
+    rsFilter = (await get<RbFilter>('rs-filter')) ?? null;
     if (folder.status === 'ready') prepare();
     else loading = false;
   });
   $effect(() => {
     if (folder.status === 'ready' && !bs.length && !loading) prepare();
   });
-  // Explorer-Filter geändert (z. B. im Editor): Zahlen passend neu lesen
-  $effect(() => {
-    const sig = JSON.stringify(explorerFilter);
-    if (bs.length && filterSig && sig !== filterSig && !fetching) refreshStats();
-  });
+  async function filterSetzen(f: RbFilter | null) {
+    cancel();
+    rsFilter = f;
+    if (f) await set('rs-filter', f);
+    else await del('rs-filter');
+    await refreshStats();
+  }
   onDestroy(() => gen++);
 
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -82,7 +93,7 @@
         fetchText = t('rs.fetching', { i: i + 1, n: todo.length });
         for (;;) {
           try {
-            m.set(todo[i], await explore(todo[i]));
+            m.set(todo[i], await explore(todo[i], filt()));
             break;
           } catch (e) {
             if (!(e instanceof RateLimited)) throw e;
@@ -170,8 +181,9 @@
   const dec = (v: number) => v.toLocaleString(loc(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const icon = (c: Color) => (c === 'white' ? '♔' : '♚');
   const open = (c: Color, weg: string[]) => openInEditor(c, S.sansOf(weg));
+  const deText = (weg: string[]) => moveText(S.sansOf(weg).map(zeigeSan));
   function lineHtml(weg: string[], mark: number | null) {
-    const sans = S.sansOf(weg);
+    const sans = S.sansOf(weg).map(zeigeSan);
     return moveText(sans)
       .split(' ')
       .map((x, i) => {
@@ -180,13 +192,16 @@
       })
       .join(' ');
   }
-  function filterText() {
-    const f = explorerFilter;
-    return f.db === 'masters' ? 'Masters' : `Lichess · ${f.speeds.join(', ')} · ${f.ratings.join(', ')}`;
-  }
   async function setZiel() {
     saveSt();
     await refreshStats();
+  }
+  async function zielAnwenden(e: SubmitEvent) {
+    e.preventDefault();
+    st.ziel = Math.max(1, Math.min(100, Math.round(zEin.ziel || 80)));
+    st.zielZug = Math.max(2, Math.min(30, Math.round(zEin.zug || 10)));
+    zEin = { ziel: st.ziel, zug: st.zielZug };
+    await setZiel();
   }
 </script>
 
@@ -198,6 +213,7 @@
   <p class="muted">{t('rs.noFiles')}</p>
 {:else}
   <section class="panel head">
+    <FilterMenu filter={rsFilter ?? rbEinst.filter} onapply={(f) => filterSetzen(f)} onstd={() => filterSetzen(null)} />
     {#if fetching}
       <button onclick={cancel}>{t('pg.cancel')}</button> <span class="muted small">{fetchText}</span>
     {:else if missing.length}
@@ -211,7 +227,6 @@
       <span class="muted small">{t('rs.complete')}</span>
     {/if}
     {#if error}<span class="error small">{error}</span>{/if}
-    <span class="muted small grow">{t('rs.basis', { f: filterText(), n: S.MIN_GAMES })}</span>
   </section>
 
   <h3>{t('rs.overview')}</h3>
@@ -245,13 +260,15 @@
       </tbody>
     </table>
   </div>
+  <div class="muted small basis">{t('rs.basis', { f: rbFilterText(rsFilter ?? rbEinst.filter, i18n.lang === 'en'), n: S.MIN_GAMES })}</div>
 
   <h3>
     {t('rs.cover')}
-    <span class="form small">
-      {t('rs.target')} <input type="number" min="1" max="100" bind:value={st.ziel} onchange={saveSt} class="n" /> %
-      {t('rs.toMove')} <input type="number" min="2" max="30" bind:value={st.zielZug} onchange={setZiel} class="n" />
-    </span>
+    <form class="form small" onsubmit={zielAnwenden}>
+      {t('rs.target')} <input type="number" min="1" max="100" bind:value={zEin.ziel} class="n" /> %
+      {t('rs.toMove')} <input type="number" min="2" max="30" bind:value={zEin.zug} class="n" />
+      <button>{t('rs.anwenden')}</button>
+    </form>
   </h3>
   <div class="wrap">
     <table>
@@ -265,8 +282,8 @@
             {@const g0 = z.cov.gaps[0]}
             <tr>
               <td>{icon(z.color)} {#if z.all}<b>{z.name}</b>{:else}{z.name}{/if}
-                {#if z.cov.entry.length}<span class="muted small" title={t('rs.entryTip')}>{t('rs.from')} {moveText(S.sansOf(z.cov.entry))}</span>{/if}</td>
-              <td class="num"><b>{pz(z.cov.value)}</b>{#if z.cov.noDb}<span class="muted small" title={t('rs.noDbTip')}> ({t('rs.noDb', { n: z.cov.noDb })})</span>{/if}</td>
+                {#if z.cov.entry.length}<span class="muted small" title={t('rs.entryTip')}>{t('rs.from')} {deText(z.cov.entry)}</span>{/if}</td>
+              <td class="num"><b>{pz(z.cov.value)}</b>{#if z.cov.noDb}<span class="muted small" title={t('rs.noDbTip')}>{' '}({t('rs.noDb', { n: z.cov.noDb })})</span>{/if}</td>
               <td class="num">{st.ziel} % {ok ? '✓' : ''}</td>
               <td class="bar-h"><div class="bar"><div class="fill" class:ok style:width="{Math.min(100, z.cov.value * 100)}%"></div><div class="mark" style:left="{st.ziel}%"></div></div></td>
               <td class="line">
@@ -323,14 +340,28 @@
       {#each files as f, i}<span><i style:background={COLORS[i % COLORS.length]}></i>{icon(f.b.color)} {f.b.name}{#if hover}: <b>{f.b.perMove.get(hover) ?? 0}</b>{/if}</span>{/each}
       {#if hover}<span class="muted">{t('rs.move')} {hover}</span>{/if}
     </div>
+    <details class="tab">
+      <summary class="small">{t('rs.alsTabelle')}</summary>
+      <table class="klein-t">
+        <thead><tr><th class="num">{t('rs.move')}</th>{#each files as f}<th class="num">{icon(f.b.color)} {f.b.name}</th>{/each}</tr></thead>
+        <tbody>
+          {#each Array.from({ length: maxMove }, (_, i) => i + 1) as n}
+            <tr><td class="num">{n}</td>{#each files as f}<td class="num">{f.b.perMove.get(n) || ''}</td>{/each}</tr>
+          {/each}
+        </tbody>
+      </table>
+    </details>
   </div>
 
   <details open>
     <summary><b>{t('rs.lines')}</b> <span class="muted small">{t('rs.sortHint')}</span></summary>
     <div class="form small bar-row">
-      <select bind:value={fileSel}>
+      <select bind:value={fileSel} title={t('rs.dateiT')}>
         <option value="">{t('rs.allFiles')}</option>
-        {#each files as f}<option value={f.b.name}>{icon(f.b.color)} {f.b.name}</option>{/each}
+        {#each ['white', 'black'] as const as c}
+          {@const fs = files.filter((f) => f.b.color === c)}
+          {#if fs.length}<optgroup label={t(c === 'white' ? 'ed.white' : 'ed.black')}>{#each fs as f}<option value={f.b.name}>{f.b.name}</option>{/each}</optgroup>{/if}
+        {/each}
       </select>
       <select bind:value={st.nZug} onchange={setZiel} title={t('rs.afterNTip2')}>
         {#each [4, 5, 6, 8, 10, 12, 15] as n}<option value={n}>{t('rs.afterMove', { n })}</option>{/each}
@@ -370,9 +401,12 @@
   <details>
     <summary><b>{t('rs.ownMoves')}</b> <span class="muted small">{t('rs.ownMovesHint')}</span></summary>
     <div class="form small bar-row">
-      <select bind:value={fileSel}>
+      <select bind:value={fileSel} title={t('rs.dateiT')}>
         <option value="">{t('rs.allFiles')}</option>
-        {#each files as f}<option value={f.b.name}>{icon(f.b.color)} {f.b.name}</option>{/each}
+        {#each ['white', 'black'] as const as c}
+          {@const fs = files.filter((f) => f.b.color === c)}
+          {#if fs.length}<optgroup label={t(c === 'white' ? 'ed.white' : 'ed.black')}>{#each fs as f}<option value={f.b.name}>{f.b.name}</option>{/each}</optgroup>{/if}
+        {/each}
       </select>
     </div>
     <div class="wrap">
@@ -392,12 +426,12 @@
         <tbody>
           {#each moves as m}
             <tr class="click" onclick={() => open(m.color, m.weg)}>
-              <td class="line">{moveText(S.sansOf(m.weg)) || t('rs.startPos')}</td>
-              <td><b>{m.san}</b></td>
+              <td class="line">{deText(m.weg) || t('rs.startPos')}</td>
+              <td><b>{zeigeSan(m.san)}</b></td>
               <td class="num">{pz(m.share)}</td>
               <td class="num">{pz(m.typical)}</td>
               <td class="num">{m.rank}</td>
-              <td>{m.best} <span class="muted small">{pz(m.bestShare)}</span></td>
+              <td>{zeigeSan(m.best)} <span class="muted small">{pz(m.bestShare)}</span></td>
               <td class="num">{num(m.total)}</td>
               <td>{icon(m.color)} {m.file}</td>
             </tr>
@@ -410,7 +444,6 @@
 
 <style>
   .head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .grow { margin-left: auto; }
   h3 { font-size: 15px; margin: 18px 0 8px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   h3 .small { font-weight: 400; }
   .form { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -443,4 +476,7 @@
   .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
   .error { color: #c62828; }
+  .basis { margin-top: 4px; }
+  .tab { margin-top: 6px; }
+  .klein-t { width: auto; margin-top: 6px; }
 </style>
