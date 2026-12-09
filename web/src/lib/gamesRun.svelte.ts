@@ -1,7 +1,7 @@
 // Gemeinsamer Zustand des Partien-Checks (Reiter Partien, Startseite).
 // „Prüfen“ läuft wie im alten Programm: neue Partien laden (Lichess, Chess.com, ggf. ältere für den Zeitraum),
 // mit dem Repertoire abgleichen, Lichess-Analysen nachholen, dann Stockfish für Partien ohne Lichess-Analyse.
-import { get } from './db';
+import { get, set } from './db';
 import { lichess } from './lichess.svelte';
 import { folder } from './files.svelte';
 import { loadAll, type LoadedRep } from './repertoires';
@@ -159,6 +159,18 @@ export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?
       // Bedenkzeit und echte Spieldauer (Reiter Spielvolumen) für Partien, die das noch nicht haben
       const ohne = Object.values(data.partien).filter((g) => g.plattform === 'lichess' && g.tc === undefined);
       if (ohne.length) await G.fetchExtras(ohne, lichess.token, (i, k) => (run.progress = t('gm.loadingExtras', { i, n: k })), signal);
+      // Rating-Verlauf je Tempo (Startseite „Rating je Tempo“), wie zusatzdaten_nachladen im alten Programm
+      if (ln) {
+        try {
+          const r = await fetch(`https://lichess.org/api/user/${encodeURIComponent(ln)}/rating-history`, {
+            headers: lichess.token ? { Authorization: `Bearer ${lichess.token}` } : {},
+            signal,
+          });
+          if (r.ok) await set('rating-history', { stand: Date.now(), verlauf: await r.json() });
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') throw e;
+        }
+      }
     }
     data.lauf = { zeit: Date.now(), neu: n, geaendert: changed };
     await G.saveGames(data);

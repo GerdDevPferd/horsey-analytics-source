@@ -179,6 +179,15 @@
     // Sprung von der Startseite: #games/partie-<id>
     const m = /partie-([\w-]+)/.exec(location.hash);
     if (m) jumpTo(m[1]);
+    // Sprung von der Startseite: #games/tab-vol, #games/filter-w-<Eröffnung>
+    const tb = /#games\/tab-(\w+)/.exec(location.hash);
+    if (tb && TABS.some(([k]) => k === tb[1])) showTab(tb[1] as Tab);
+    const fl = /#games\/filter-([ws])-(.+)$/.exec(location.hash);
+    if (fl) {
+      showTab('partien');
+      fColor = fl[1] === 'w' ? 'white' : 'black';
+      fOpening = decodeURIComponent(fl[2]);
+    }
   });
   $effect(() => {
     if (folder.status === 'ready') ensureLoaded();

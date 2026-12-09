@@ -11,7 +11,10 @@
 
   const TABS = ['editor', 'positions', 'check', 'merger', 'stats', 'derive', 'opponent'] as const;
   type Tab = (typeof TABS)[number];
-  const fromHash = (): Tab => (TABS as readonly string[]).includes(location.hash.slice(1)) ? (location.hash.slice(1) as Tab) : 'editor';
+  const fromHash = (): Tab => {
+    const h = location.hash.slice(1).split('/')[0];
+    return (TABS as readonly string[]).includes(h) ? (h as Tab) : 'editor';
+  };
   let tab = $state<Tab>(fromHash());
   function go(v: Tab) {
     tab = v;

@@ -420,6 +420,8 @@ function oldLocal(v: unknown): Record<number, number> | undefined {
 /** lichess_check_<Name>_data.json des alten Programms einlesen. */
 export function importOld(d: GamesData, old: { partien?: Record<string, OldEntry>; letzte_partie_ms?: number; letzte_cc_ms?: number }): number {
   let n = 0;
+  // letzter Lauf des alten Programms: dessen Partien gelten als „neu“ (Startseite „Seit dem letzten Abgleich“)
+  const lauf = Object.values(old.partien ?? {}).reduce((m, e) => (String(e?.neu_in_lauf ?? '') > m ? String(e.neu_in_lauf) : m), '');
   for (const e of Object.values(old.partien ?? {})) {
     if (!e?.id || !e.pgn) continue;
     const have = d.partien[e.id];
@@ -457,10 +459,13 @@ export function importOld(d: GamesData, old: { partien?: Record<string, OldEntry
       mittel: e.mittelspiel_ply === undefined ? undefined : ((e.mittelspiel_ply as number | null) ?? null),
       evals_lokal: oldLocal(e.evals_lokal),
       tc: h.get('TimeControl'),
+      neu: !d.lauf && !!lauf && e.neu_in_lauf === lauf,
     };
     n++;
   }
   d.letzte_partie_ms = Math.max(d.letzte_partie_ms, old.letzte_partie_ms ?? 0);
   d.letzte_cc_ms = Math.max(d.letzte_cc_ms, old.letzte_cc_ms ?? 0);
+  const m = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/.exec(lauf);
+  if (!d.lauf && m) d.lauf = { zeit: new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime(), neu: n };
   return n;
 }

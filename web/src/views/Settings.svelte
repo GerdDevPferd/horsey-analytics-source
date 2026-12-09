@@ -10,6 +10,22 @@
 
   import { loadGames, saveGames, importOld } from '../lib/games';
 
+  // Als App installieren (Chromium bietet das über dieses Ereignis an)
+  let installEvent = $state<(Event & { prompt: () => Promise<void> }) | null>(null);
+  const standalone = matchMedia('(display-mode: standalone)').matches;
+  onMount(() => {
+    const h = (e: Event) => {
+      e.preventDefault();
+      installEvent = e as Event & { prompt: () => Promise<void> };
+    };
+    window.addEventListener('beforeinstallprompt', h);
+    return () => window.removeEventListener('beforeinstallprompt', h);
+  });
+  async function install() {
+    await installEvent?.prompt();
+    installEvent = null;
+  }
+
   let lichessName = $state('');
   let wochenStart = $state('montag');
   get<string>('wochen-start').then((v) => v && (wochenStart = v));
@@ -184,6 +200,15 @@
       {#if !storage.persisted}<button onclick={persist}>{t('set.persist')}</button>{/if}
       <p class="muted">{t('set.usage', { used: mb(storage.usage), quota: mb(storage.quota) })}</p>
     {/if}
+    <p class="muted">
+      {#if standalone}
+        {t('start.installed')}
+      {:else if installEvent}
+        <button onclick={install}>{t('start.install')}</button>
+      {:else}
+        {t('start.installHint')}
+      {/if}
+    </p>
   </section>
 </div>
 

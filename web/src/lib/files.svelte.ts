@@ -143,3 +143,22 @@ export async function writeFile(f: RepFile, text: string, expectedModified: numb
   await w.close();
   return (await f.handle.getFile()).lastModified;
 }
+
+/** Zeitpunkt der neuesten Sicherung im Unterordner „Web-Backups“ (0 = keine) – für die Startseite. */
+export async function newestBackup(): Promise<number> {
+  if (!dir || folder.status !== 'ready') return 0;
+  let neu = 0;
+  try {
+    const root = await dir.getDirectoryHandle(BACKUP_DIR);
+    const walk = async (d: FileSystemDirectoryHandle) => {
+      for await (const [, h] of (d as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
+        if (h.kind === 'directory') await walk(h as FileSystemDirectoryHandle);
+        else neu = Math.max(neu, (await (h as FileSystemFileHandle).getFile()).lastModified);
+      }
+    };
+    await walk(root);
+  } catch {
+    /* noch keine Sicherung */
+  }
+  return neu;
+}

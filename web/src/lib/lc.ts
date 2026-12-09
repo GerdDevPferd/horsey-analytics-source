@@ -306,3 +306,34 @@ export function wochenFenster(n: number, start: 'montag' | 'sonntag' = 'montag')
 
 /** Tausenderpunkt wie tsd_() im alten Programm */
 export const tsd = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+/** Startseite „Stärkste/Schwächste Eröffnungen“ (eroeffnungen_bewertung_ranking): Bewertung am Ende des Repertoires
+ *  je Eröffnung (Gruppen aus allen Partien, gezählt nur Partien ab abMs), gezeigt ab 5 bewerteten Partien.
+ *  Rangwert = (Kennzahl·n + k·Schnitt der Farbe) / (n + k). Sortiert absteigend nach Rangwert. */
+export function eroeffnungenRanking(
+  games: GameEntry[],
+  einheit: 'gewinn' | 'cp',
+  mass: 'mittel' | 'median',
+  abMs: number,
+  mindest = 10,
+  k = 10,
+): { farbe: Color; name: string; n: number; anzeige: number; wert: number }[] {
+  const gruppen: { farbe: Color; name: string; w: number[] }[] = [];
+  for (const gr of eroeffnungenZuordnen(games, mindest).values()) {
+    if (gr.name === EROEFFNUNG_UNBEKANNT || gr.name === '?') continue;
+    const w: number[] = [];
+    for (const g of gr.games) {
+      if ((g.zeit_ms || 0) < abMs) continue;
+      const b = bewertung(g, 'rep');
+      if (b) w.push(einheitWert(b.w, einheit));
+    }
+    if (w.length >= 5) gruppen.push({ farbe: gr.farbe, name: gr.name, w });
+  }
+  const out = gruppen.map((gr) => {
+    const alle = gruppen.filter((x) => x.farbe === gr.farbe).flatMap((x) => x.w);
+    const schnitt = mitte(alle, mass)!;
+    const anzeige = mitte(gr.w, mass)!;
+    return { farbe: gr.farbe, name: gr.name, n: gr.w.length, anzeige, wert: (anzeige * gr.w.length + k * schnitt) / (gr.w.length + k) };
+  });
+  return out.sort((a, b) => b.wert - a.wert);
+}

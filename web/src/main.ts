@@ -12,16 +12,24 @@ import { requestPersistence } from './lib/db';
 import { initFolder } from './lib/files.svelte';
 import { loadExplorerFilter } from './lib/explorer.svelte';
 import { loadTrSettings } from './lib/trainerSettings.svelte';
+import { get } from './lib/db';
+import { pruefen, names } from './lib/gamesRun.svelte';
+import { rateGames } from './lib/batch.svelte';
 
 registerSW({ immediate: true });
 
 async function start() {
   await Promise.all([loadLang(), loadTheme(), loadExplorerFilter(), loadTrSettings()]);
-  initFolder();
+  const ordner = initFolder();
   mount(App, { target: document.getElementById('app')! });
   // im Hintergrund: Lichess-Anmeldung abschließen/prüfen, Speicher dauerhaft machen
-  initLichess();
+  const li = initLichess();
   requestPersistence();
+  // „Beim Programmstart prüfen“ (lc_autostart, Standard an): einmal den vollen Partien-Check laufen lassen
+  await Promise.allSettled([ordner, li]);
+  if ((await get<boolean>('lc-autostart')) === false) return;
+  const n = await names();
+  if (n.lichess || n.chesscom) await pruefen('voll', () => rateGames());
 }
 
 start();

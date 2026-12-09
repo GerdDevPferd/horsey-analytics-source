@@ -130,6 +130,15 @@
       init();
     }
   });
+  // Startseite: Zahl der offenen Stellungen merken, sobald die Vorausschau fertig ist
+  $effect(() => {
+    if (aheadState === 'done' && run.index) set('start-offen', PS.candidates(counted, ahead, run.index, ignoredSet, settings).length);
+  });
+  // Sprung von der Startseite: #positions/selten
+  {
+    const hk = /#positions\/(neu|selten|schwach|fallen)/.exec(location.hash);
+    if (hk) kat = hk[1] as Kat;
+  }
   // anderer Eintrag gewählt → Entwurf verwerfen
   $effect(() => {
     void cur?.key;

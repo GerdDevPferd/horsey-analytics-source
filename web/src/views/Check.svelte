@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { set } from '../lib/db';
   import { parseFen } from 'chessops/fen';
   import { Chess, type Position } from 'chessops/chess';
   import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -32,6 +33,7 @@
     const reps = await loadAll();
     st = { white: C.collect(reps.filter((r) => r.color === 'white')), black: C.collect(reps.filter((r) => r.color === 'black')) };
     await ensureLoaded();
+    await set('rc-zeit', Date.now()); // Startseite: „Repertoire-Check …“
   }
 
   const other = $derived<Color>(color === 'white' ? 'black' : 'white');
