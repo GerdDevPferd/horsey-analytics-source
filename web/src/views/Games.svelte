@@ -22,11 +22,14 @@
   import { openInEditor } from '../lib/nav';
   import Report from './Report.svelte';
   import Prognose from './Prognose.svelte';
+  import LcRanks from './LcRanks.svelte';
+  import LcStellungen from './LcStellungen.svelte';
 
-  type Tab = 'partien' | 'neu' | 'eroeff' | 'prog';
+  type Tab = 'partien' | 'neu' | 'stell' | 'eroeff' | 'prog';
   const TABS: [Tab, () => string][] = [
     ['partien', () => t('gm.tabList')],
     ['neu', () => t('gm.tabNov')],
+    ['stell', () => t('gm.tabPos')],
     ['eroeff', () => t('gm.tabOpen')],
     ['prog', () => t('gm.tabProg')],
   ];
@@ -388,7 +391,9 @@
     {#if tab === 'prog'}
       <div class="lc-pane"><Prognose /></div>
     {:else if tab === 'neu'}
-      <div class="lc-pane"><Report tab="nov" /></div>
+      <div class="lc-pane"><LcRanks /></div>
+    {:else if tab === 'stell'}
+      <div class="lc-pane"><LcStellungen /></div>
     {:else if tab === 'eroeff'}
       <div class="lc-pane"><Report tab="open" /></div>
     {:else}
@@ -567,7 +572,10 @@
     color: var(--text);
   }
   .lc-pane {
-    padding-top: 8px;
+    background: var(--panel);
+    border-radius: 0 0 6px 6px;
+    padding: 0.4rem 1rem 1rem;
+    margin-bottom: 1rem;
   }
   .filter {
     margin: 12px 0;

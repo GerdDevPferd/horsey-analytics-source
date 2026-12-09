@@ -1,6 +1,7 @@
 // Auswertungen des Partien-Checks (wie die Ranglisten im alten Bericht).
 import { Chess, type Position } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
+import { parseUci } from 'chessops/util';
 import { epd } from './trainer';
 import { clampCp, ownResult, type Color, type GameEntry, type RepIndex } from './games';
 
@@ -42,7 +43,7 @@ function finish(groups: Map<string, Group>): Group[] {
     gr.last = Math.max(...gr.games.map(({ g }) => g.zeit_ms));
     gr.games.sort((a, b) => b.g.zeit_ms - a.g.zeit_ms);
   }
-  return [...groups.values()].sort((a, b) => b.games.length - a.games.length || b.last - a.last);
+  return [...groups.values()].sort((a, b) => b.games.length - a.games.length || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 /** Häufigste Neuerungen: Stellungen nach einem Gegnerzug, den dein Repertoire nicht kennt.
@@ -218,5 +219,106 @@ export function counters(games: GameEntry[], idx: RepIndex): Map<string, Counter
     l.push(g);
   }
   put('abweichung', [...dev.values()]);
+  return out;
+}
+
+// ------------------------------------------------------------------ Reiter „Stellungen“
+
+export const STUFEN: [string, number, number][] = [
+  ['nie', 0, 0],
+  ['1×', 1, 1],
+  ['2–4×', 2, 4],
+  ['5–9×', 5, 9],
+  ['10–19×', 10, 19],
+  ['20–49×', 20, 49],
+  ['50+', 50, 1e9],
+];
+export const BEREICHE: [string, number, number][] = [
+  ['1–5', 1, 10],
+  ['6–10', 11, 20],
+  ['11–15', 21, 30],
+  ['16–20', 31, 40],
+  ['21+', 41, 1e9],
+];
+
+export interface StellFarbe {
+  farbe: Color;
+  /** Stellungen, in denen du am Zug bist und einen Zug vorbereitet hast */
+  gesamt: number;
+  alle: number;
+  partien: number;
+  erreicht: number;
+  stufen: { key: string; anz: number; anteil: number }[];
+  tiefe: { key: string; n: number; ein: number; fuenf: number }[];
+}
+
+/** Wie oft jede Stellung deines Repertoires in deinen Partien erreicht wurde (je Partie einmal, Zugumstellungen
+ *  eingeschlossen, die ersten 40 Züge) – wie stellungs_haeufigkeit im alten Programm. */
+export function stellungsHaeufigkeit(games: GameEntry[], idx: RepIndex): StellFarbe[] {
+  const out: StellFarbe[] = [];
+  for (const farbe of ['white', 'black'] as Color[]) {
+    const rep = idx[farbe];
+    if (!rep.size || !rep.get(epd(Chess.default()))?.size) continue;
+    const zaehler = new Map<string, number>();
+    let partien = 0;
+    for (const g of games) {
+      if (g.farbe !== farbe) continue;
+      partien++;
+      const pos = Chess.default();
+      const seen = new Set<string>();
+      const sans = g.moves.split(' ').filter(Boolean);
+      for (let i = 0; i < sans.length && i < 80; i++) {
+        const m = parseSan(pos, sans[i]);
+        if (!m) break;
+        pos.play(m);
+        const k = epd(pos);
+        if (rep.has(k)) seen.add(k);
+      }
+      for (const k of seen) zaehler.set(k, (zaehler.get(k) ?? 0) + 1);
+    }
+    // kürzester Weg (Halbzüge) zu jeder Stellung des Repertoires
+    const start = Chess.default();
+    const tiefe = new Map<string, number>([[epd(start), 0]]);
+    let welle: Position[] = [start];
+    while (welle.length) {
+      const neu: Position[] = [];
+      for (const b of welle) {
+        const kb = epd(b);
+        for (const u of rep.get(kb) ?? []) {
+          const m = parseUci(u);
+          if (!m) continue;
+          const nb = b.clone();
+          nb.play(m);
+          const k = epd(nb);
+          if (rep.has(k) && !tiefe.has(k)) {
+            tiefe.set(k, tiefe.get(kb)! + 1);
+            neu.push(nb);
+          }
+        }
+      }
+      welle = neu;
+    }
+    const amZug = farbe === 'white' ? 'w' : 'b';
+    const stellungen = [...tiefe.entries()].filter(([k, d]) => d > 0 && k.split(' ')[1] === amZug && rep.get(k)?.size).map(([k]) => k);
+    const alle = [...tiefe.values()].filter((d) => d > 0).length;
+    const gesamt = stellungen.length;
+    if (!gesamt) continue;
+    const z = (k: string) => zaehler.get(k) ?? 0;
+    out.push({
+      farbe,
+      gesamt,
+      alle,
+      partien,
+      erreicht: stellungen.filter((k) => z(k) > 0).length,
+      stufen: STUFEN.map(([key, lo, hi]) => {
+        const anz = stellungen.filter((k) => z(k) >= lo && z(k) <= hi).length;
+        return { key, anz, anteil: (anz / gesamt) * 100 };
+      }),
+      tiefe: BEREICHE.map(([key, lo, hi]) => {
+        const ks = stellungen.filter((k) => tiefe.get(k)! >= lo && tiefe.get(k)! <= hi);
+        return { key, n: ks.length, ein: ks.filter((k) => z(k) >= 1).length, fuenf: ks.filter((k) => z(k) >= 5).length };
+      }).filter((r) => r.n > 0),
+    });
+  }
   return out;
 }
