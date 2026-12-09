@@ -1,103 +1,240 @@
 <script lang="ts">
+  // Reiter „Partien“ (Partien-Check) wie im alten Programm: Kopfleiste mit Prüfen, Optionen ▾, Repertoires ▾,
+  // Zeitraum ▾, Abbrechen und Zugfolgen-Suche; darunter der Bericht mit seinen Reitern.
   import { openInAnalysis as openAnalysisTab } from '../lib/analysis';
   import { onMount } from 'svelte';
   import { Chess } from 'chessops/chess';
   import { parseSan } from 'chessops/san';
-  import { makeSquare } from 'chessops/util';
+  import { makeSquare, makeUci } from 'chessops/util';
   import type { NormalMove } from 'chessops/types';
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
+  import Menu from '../lib/Menu.svelte';
+  import Help from '../lib/Help.svelte';
   import { t } from '../lib/i18n.svelte';
-  import { get, set } from '../lib/db';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
   import * as G from '../lib/games';
-  import { run, ensureLoaded, fetchNew, names } from '../lib/gamesRun.svelte';
-  import { trSettings } from '../lib/trainerSettings.svelte';
+  import * as LC from '../lib/lc';
+  import * as R from '../lib/report';
+  import * as B from '../lib/batch.svelte';
+  import { run, ensureLoaded, pruefen, saveLc, names, cancel } from '../lib/gamesRun.svelte';
+  import { openInEditor } from '../lib/nav';
   import Report from './Report.svelte';
   import Prognose from './Prognose.svelte';
 
-  let tab = $state<'list' | 'nov' | 'dev' | 'open' | 'prog'>('list');
+  type Tab = 'partien' | 'neu' | 'eroeff' | 'prog';
+  const TABS: [Tab, () => string][] = [
+    ['partien', () => t('gm.tabList')],
+    ['neu', () => t('gm.tabNov')],
+    ['eroeff', () => t('gm.tabOpen')],
+    ['prog', () => t('gm.tabProg')],
+  ];
+  let tab = $state<Tab>((localStorage.getItem('lc-reiter') as Tab) || 'partien');
+  if (!TABS.some(([k]) => k === tab)) tab = 'partien';
+  function showTab(k: Tab) {
+    tab = k;
+    localStorage.setItem('lc-reiter', k);
+  }
 
-  let open = $state<string | null>(null);
-  let limit = $state(100);
+  let user = $state('');
+  let optOpen = $state(false);
+  let repOpen = $state(false);
+  let zrOpen = $state(false);
 
-  let fColor = $state<'all' | 'white' | 'black'>('all');
-  let fStatus = $state<'all' | G.Status>('all');
-  let fTempo = $state('all');
-  let fMoves = $state('');
-
-  let lichessName = $state('');
+  // Filter der Partienliste
+  let show = $state<Record<string, boolean>>({ abweichung: true, neuerung: true, ende: true, nicht_im_rep: true });
+  let fColor = $state<'' | G.Color>('');
+  let fOpening = $state('');
+  let zf = $state('');
+  let limit = $state(60);
 
   const list = $derived.by(() => {
     void run.version;
     const data = run.data;
     return data ? Object.values(data.partien).sort((a, b) => b.zeit_ms - a.zeit_ms) : [];
   });
-  const repeats = $derived(G.repeatCounts(list));
-  const tempos = $derived([...new Set(list.map((g) => g.tempo))].sort());
-  const movePrefix = $derived(normalizeMoves(fMoves));
+  const lauf = $derived.by(() => {
+    void run.version;
+    return run.data?.lauf;
+  });
+  const counters = $derived(run.index ? R.counters(list, run.index) : new Map<string, R.Counter>());
+  const groups = $derived(LC.eroeffnungenZuordnen(list));
+  const groupOf = $derived.by(() => {
+    const m = new Map<string, string>();
+    for (const gr of groups.values()) for (const g of gr.games) m.set(g.id, gr.name);
+    return m;
+  });
+  /** Auswahlliste „Eröffnung“: Gruppen der gewählten Farbe (bzw. beider) mit Zahl */
+  const openingOptions = $derived.by(() => {
+    const sum = new Map<string, number>();
+    for (const gr of groups.values()) if (!fColor || gr.farbe === fColor) sum.set(gr.name, (sum.get(gr.name) ?? 0) + gr.games.length);
+    return [...sum.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  });
+  $effect(() => {
+    if (fOpening && !openingOptions.some(([n]) => n === fOpening)) fOpening = '';
+  });
+  function passtOpening(g: G.GameEntry): boolean {
+    if (!fOpening) return true;
+    if (groupOf.get(g.id) === fOpening) return true;
+    // Rückfall: Name beginnt so (Gruppe gibt es in dieser Farbe nicht)
+    if (groups.has(`${g.farbe}|${fOpening}`)) return false;
+    const basis = fOpening.replace(/ \(übrige\)$/, '');
+    const op = LC.eroeffnungName(g);
+    return op === basis || op.startsWith(basis + ':') || op.startsWith(basis + ',');
+  }
+  const zfTokens = $derived(LC.zfNorm(zf));
   const filtered = $derived(
     list.filter(
       (g) =>
-        (fColor === 'all' || g.farbe === fColor) &&
-        (fStatus === 'all' || g.check?.status === fStatus) &&
-        (fTempo === 'all' || g.tempo === fTempo) &&
-        (!movePrefix || g.moves.startsWith(movePrefix)),
+        show[g.check?.status ?? 'nicht_im_rep'] !== false &&
+        (!fColor || g.farbe === fColor) &&
+        passtOpening(g) &&
+        (!zfTokens.length || LC.zfMatch(LC.zugKette(g), zfTokens)),
     ),
   );
-  const summary = $derived.by(() => {
-    const s = { ende: 0, abweichung: 0, neuerung: 0, nicht_im_rep: 0 } as Record<G.Status, number>;
-    for (const g of filtered) if (g.check) s[g.check.status]++;
-    return s;
+  const zfCount = $derived(zfTokens.length ? list.filter((g) => LC.zfMatch(LC.zugKette(g), zfTokens)).length : null);
+  $effect(() => {
+    void filtered;
+    limit = 60;
   });
 
-  /** Eingabe wie „1.e4 c5 2.Sf3“ → „e4 c5 Nf3“ (deutsche Figurenbuchstaben erlaubt) */
-  function normalizeMoves(s: string): string {
-    const de: Record<string, string> = { S: 'N', L: 'B', T: 'R', D: 'Q', K: 'K' };
-    return s
-      .replace(/\d+\.(\.\.)?/g, ' ')
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((m) => m.replace(/^[SLTDK]/, (c) => de[c]).replace(/=([SLTD])/, (_, c) => `=${de[c]}`))
-      .join(' ');
+  // Kopfleiste
+  const allReps = $derived(run.reps);
+  let repSel = $state<string[]>([]);
+  $effect(() => {
+    if (repOpen) repSel = run.lc.repertoires.length ? [...run.lc.repertoires] : allReps.map((r) => r.file.path);
+  });
+  const repLabel = $derived.by(() => {
+    const sel = run.lc.repertoires.filter((p) => allReps.some((r) => r.file.path === p));
+    return !sel.length || sel.length === allReps.length ? t('gm.all') : t('gm.nOf', { n: sel.length, m: allReps.length });
+  });
+  async function applyReps() {
+    repOpen = false;
+    run.lc.repertoires = repSel.length === allReps.length ? [] : [...repSel];
+    await saveLc();
+    await pruefen('repertoires');
   }
 
-  onMount(async () => {
-    lichessName = (await names()).lichess;
-    await ensureLoaded();
+  let zrVon = $state('');
+  let zrBis = $state('');
+  $effect(() => {
+    if (zrOpen) {
+      zrVon = run.lc.von;
+      zrBis = run.lc.bis;
+    }
   });
+  function quick(n: number) {
+    if (!n) {
+      zrVon = zrBis = '';
+      return;
+    }
+    const d = new Date();
+    d.setMonth(d.getMonth() - n + 1);
+    zrVon = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    zrBis = '';
+  }
+  async function applyZr() {
+    zrOpen = false;
+    run.lc.von = zrVon;
+    run.lc.bis = zrBis;
+    await saveLc();
+    // „von“ vor der ältesten geladenen Lichess-Partie: ältere Partien nachladen
+    const lich = list.filter((g) => g.plattform === 'lichess' && g.zeit_ms);
+    const oldest = run.data?.aeltestes_ms || lich[lich.length - 1]?.zeit_ms || 0;
+    if (zrVon && oldest && new Date(+zrVon.slice(0, 4), +zrVon.slice(5, 7) - 1, 1).getTime() < oldest - 1000) {
+      const off = run.lc.offline;
+      run.lc.offline = false;
+      await pruefen('voll', afterRun);
+      run.lc.offline = off;
+    }
+  }
+  const zrShort = $derived(
+    run.lc.von || run.lc.bis ? `: ${LC.monatText(run.lc.von, navigator.language) || t('gm.start')} – ${LC.monatText(run.lc.bis, navigator.language) || t('gm.today')}` : '',
+  );
 
+  const afterRun = () => B.rateGames();
+  async function check() {
+    optOpen = false;
+    await pruefen('voll', afterRun);
+  }
+  function abort() {
+    cancel();
+    B.cancel();
+  }
+  const working = $derived(run.busy || B.job.kind === 'rate');
+
+  onMount(async () => {
+    user = (await names()).lichess;
+    await ensureLoaded();
+    // Sprung von der Startseite: #games/partie-<id>
+    const m = /partie-([\w-]+)/.exec(location.hash);
+    if (m) jumpTo(m[1]);
+  });
   $effect(() => {
     if (folder.status === 'ready') ensureLoaded();
   });
 
-  function saveName() {
-    set('lichess-name', lichessName.trim());
+  function jumpTo(id: string) {
+    showTab('partien');
+    const i = filtered.findIndex((g) => g.id === id);
+    if (i < 0) return;
+    limit = Math.max(limit, i + 20);
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-k="${CSS.escape(id)}"]`) as HTMLElement | null;
+      if (!el) return;
+      el.scrollIntoView({ block: 'center' });
+      el.classList.add('flash');
+      setTimeout(() => el.classList.remove('flash'), 2500);
+    });
+  }
+  function filterOpening(g: G.GameEntry) {
+    fColor = g.farbe;
+    fOpening = groupOf.get(g.id) ?? '';
+    document.querySelector('.pfilter')?.scrollIntoView({ block: 'start' });
   }
 
-  const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(navigator.language, { day: '2-digit', month: '2-digit', year: '2-digit' });
+  // ------------------------------------------------------------------ Karten
 
-  function moveNo(ply: number) {
-    return `${Math.floor(ply / 2) + 1}.${ply % 2 ? '..' : ''}`;
+  const fmtDate = (ms: number) =>
+    ms ? new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '?';
+  const zugnr = (ply: number) => `${Math.floor(ply / 2) + 1}.${ply % 2 ? '..' : ''}`;
+  function verlauf(g: G.GameEntry, n: number): string {
+    return R.pathText(g.moves.split(' ').filter(Boolean), n);
+  }
+  const SYM: Record<G.Status, string> = { abweichung: '✗', neuerung: '?', ende: '✓', nicht_im_rep: '–' };
+  const statusName = (s: G.Status) => ({ abweichung: t('gm.dev'), neuerung: t('gm.nov'), ende: t('gm.end'), nicht_im_rep: t('gm.notInRep') })[s];
+
+  function zugInfo(c: G.CheckResult): string {
+    const n = c.halbzuege;
+    if (c.status === 'abweichung' || c.status === 'neuerung') return t('gm.move', { n: Math.floor(n / 2) + 1 });
+    if (c.status === 'ende' && n > 0) return t('gm.uptoMove', { n: Math.floor((n - 1) / 2) + 1 });
+    return '';
+  }
+  function link(g: G.GameEntry, c: G.CheckResult | undefined): string {
+    if (!c || c.status === 'nicht_im_rep') return g.link;
+    return G.linkAt(g, c.status === 'neuerung' ? c.halbzuege + 1 : c.halbzuege);
+  }
+  /** Halbzug, bis zu dem die Stelle reicht (Editor, Analysebrett): bei Neuerungen einschließlich des neuen Gegnerzugs */
+  const bis = (g: G.GameEntry) => Math.min(LC.plyCount(g), (g.check?.halbzuege ?? 0) + (g.check?.status === 'neuerung' ? 1 : 0));
+
+  /** Pfeilziel; Rochade (chessops: König schlägt Turm) zeigt wie üblich auf das Zielfeld des Königs */
+  function arrowDest(pos: Chess, m: NormalMove): Key {
+    const p = pos.board.get(m.from);
+    const r = pos.board.get(m.to);
+    if (p?.role === 'king' && r?.role === 'rook' && r.color === p.color) return makeSquare(((m.to & 7) > (m.from & 7) ? 6 : 2) + (m.from & ~7)) as Key;
+    return makeSquare(m.to) as Key;
   }
 
-  function statusText(g: G.GameEntry): string {
-    const c = g.check;
-    if (!c) return '';
-    const n = repeats.get(g.id) ?? 1;
-    const times = n > 1 ? ` (${n}×)` : '';
-    if (c.status === 'abweichung') return t('gm.devText', { mv: moveNo(c.halbzuege) + c.gespielt, exp: (c.erwartet ?? []).join(', ') }) + times;
-    if (c.status === 'neuerung') return t('gm.novText', { mv: moveNo(c.halbzuege) + c.gespielt }) + times;
-    if (c.status === 'ende') return t('gm.endText', { n: Math.ceil(c.halbzuege / 2) }) + times;
-    return t('gm.notInRep');
+  /** Momentaufnahme einer Karte: die Partien sind „roh“ (ohne Proxy), deshalb hängt die Anzeige an run.version */
+  function card(g: G.GameEntry, _v: number) {
+    return { c: g.check ? { ...g.check } : undefined, neu: g.neu, vorher: g.vorher, bew: g.check && g.check.status !== 'nicht_im_rep' ? bewText(g) : [] };
   }
 
-  function boardFor(g: G.GameEntry) {
+  function diagram(g: G.GameEntry, c: G.CheckResult) {
+    const sans = g.moves.split(' ').filter(Boolean);
     const pos = Chess.default();
-    const sans = g.moves.split(' ');
-    const c = g.check!;
-    const upto = c.status === 'abweichung' || c.status === 'neuerung' ? c.halbzuege : c.halbzuege;
+    const upto = c.status === 'neuerung' ? c.halbzuege + 1 : c.halbzuege;
     let last: [string, string] | undefined;
     for (let i = 0; i < upto && i < sans.length; i++) {
       const m = parseSan(pos, sans[i]) as NormalMove | undefined;
@@ -106,30 +243,74 @@
       pos.play(m);
     }
     const shapes: DrawShape[] = [];
-    if (c.gespielt) {
-      const m = parseSan(pos, c.gespielt) as NormalMove | undefined;
-      if (m) shapes.push({ orig: makeSquare(m.from) as Key, dest: makeSquare(m.to) as Key, brush: c.status === 'abweichung' ? 'red' : 'yellow' });
+    if (c.status === 'abweichung') {
+      last = undefined; // Stellung VOR deinem Zug: grüne Pfeile = Repertoire, roter Pfeil = gespielt
       for (const e of c.erwartet ?? []) {
         const mm = parseSan(pos, e) as NormalMove | undefined;
-        if (mm) shapes.push({ orig: makeSquare(mm.from) as Key, dest: makeSquare(mm.to) as Key, brush: 'green' });
+        if (mm) shapes.push({ orig: makeSquare(mm.from) as Key, dest: arrowDest(pos, mm), brush: 'green' });
       }
+      const m = parseSan(pos, c.gespielt ?? '') as NormalMove | undefined;
+      if (m) shapes.push({ orig: makeSquare(m.from) as Key, dest: arrowDest(pos, m), brush: 'red' });
     }
     return { pos, last, shapes };
   }
 
-  async function openInAnalysis(g: G.GameEntry) {
-    const sans = g.moves.split(' ');
+  function bewText(g: G.GameEntry) {
+    return LC.MESSPUNKTE.map((mp) => {
+      const ply = LC.messPly(g, mp);
+      let kurz = mp === 'rep' ? t('gm.mpRep') : mp === 'z10' ? t('gm.mpZ10') : t('gm.mpLi');
+      if (ply > 0 && mp !== 'z10') kurz += ` (${Math.floor((ply + 1) / 2)}.)`;
+      const b = LC.bewertung(g, mp);
+      if (!b) return { kurz, w: null as string | null, cls: 'leer', lokal: false };
+      const w = Math.round(b.w * 100) === 0 ? 0 : b.w;
+      return { kurz, w: (w >= 0 ? '+' : '') + w.toFixed(2), cls: w >= 0 ? 'plus' : 'minus', lokal: b.lokal };
+    });
+  }
+
+  function ucis(g: G.GameEntry): string[] {
     const pos = Chess.default();
-    const ucis: string[] = [];
-    for (const s of sans) {
-      const m = parseSan(pos, s) as NormalMove | undefined;
+    const out: string[] = [];
+    for (const s of g.moves.split(' ').filter(Boolean)) {
+      const m = parseSan(pos, s);
       if (!m) break;
-      ucis.push(makeSquare(m.from) + makeSquare(m.to) + (m.promotion ? m.promotion[0] : ''));
+      out.push(makeUci(m));
       pos.play(m);
     }
-    const cursor = Math.min(ucis.length, (g.check?.halbzuege ?? 0) + 1);
-    await openAnalysisTab('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ucis, cursor, '', g.farbe === 'black');
+    return out;
   }
+  async function toAnalysis(g: G.GameEntry) {
+    const ich = user || t('gm.you');
+    const [w, s] = g.farbe === 'white' ? [ich, g.gegner] : [g.gegner, ich];
+    const d = g.zeit_ms ? new Date(g.zeit_ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+    await openAnalysisTab('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ucis(g), bis(g), `${w} – ${s}${d ? ', ' + d : ''}`, g.farbe === 'black');
+  }
+  function toEditor(g: G.GameEntry) {
+    openInEditor(g.farbe, g.moves.split(' ').filter(Boolean).slice(0, bis(g)));
+  }
+
+  // Diagramme erst zeichnen, wenn die Karte ins Bild kommt
+  let visible = $state(new Set<string>());
+  function lazy(node: HTMLElement, id: string) {
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting)) {
+          visible = new Set(visible).add(id);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '600px 0px' },
+    );
+    io.observe(node);
+    return { destroy: () => io.disconnect() };
+  }
+  function more(node: HTMLElement) {
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) limit += 60;
+    }, { rootMargin: '800px 0px' });
+    io.observe(node);
+    return { destroy: () => io.disconnect() };
+  }
+  const PLATTFORM = (g: G.GameEntry) => (g.plattform === 'chesscom' ? 'Chess.com' : 'Lichess');
 </script>
 
 {#if folder.status === 'none'}
@@ -140,82 +321,174 @@
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else}
-  <div class="games">
-    <section class="panel bar">
-      <label>Lichess <input bind:value={lichessName} onchange={saveName} placeholder={t('gm.name')} size="14" /></label>
-      <button class="primary" onclick={fetchNew} disabled={run.busy}>{t('gm.fetch')}</button>
-      <label class="small"><input type="checkbox" bind:checked={trSettings.fromGames} onchange={() => set('trainer-settings', $state.snapshot(trSettings))} /> {t('gm.asReview')}</label>
-      <span class="muted">{run.progress}</span>
-      {#if run.data?.zuletzt_geladen && !run.busy}<span class="muted small">{t('gm.last')} {new Date(run.data.zuletzt_geladen).toLocaleString(navigator.language, { dateStyle: 'short', timeStyle: 'short' })}</span>{/if}
+  <div class="leiste">
+    <button class="primary" onclick={check} disabled={working} title={t('gm.checkT')}>{t('gm.check')}</button>
+    <Menu label={t('gm.options')} bind:open={optOpen}>
+      <label><input type="checkbox" bind:checked={run.lc.ohneStockfish} /> {t('gm.optNoSf')}</label>
+      <label><input type="checkbox" bind:checked={run.lc.bewertungenNeu} /> {t('gm.optEvalsNew')}</label>
+      <label><input type="checkbox" bind:checked={run.lc.offline} /> {t('gm.optOffline')}</label>
+    </Menu>
+    <Menu label={t('gm.reps', { x: repLabel })} title={t('gm.repsT')} bind:open={repOpen}>
+      {#each [['white', t('ed.white')], ['black', t('ed.black')]] as [c, title]}
+        {@const rs = allReps.filter((r) => r.color === c)}
+        {#if rs.length}
+          <b class="small">{title}</b>
+          {#each rs as r}
+            <label><input type="checkbox" checked={repSel.includes(r.file.path)} onchange={(e) => (repSel = e.currentTarget.checked ? [...repSel, r.file.path] : repSel.filter((p) => p !== r.file.path))} /> {r.file.path.replace(/\.pgn$/i, '')}</label>
+          {/each}
+        {/if}
+      {/each}
+      {#if !allReps.length}<span class="small muted">{t('gm.noReps')}</span>{/if}
+      <span class="small">
+        <a href="#games" onclick={(e) => { e.preventDefault(); repSel = allReps.map((r) => r.file.path); }}>{t('gm.all')}</a> ·
+        <a href="#games" onclick={(e) => { e.preventDefault(); repSel = []; }}>{t('gm.none2')}</a>
+      </span>
+      <div><button onclick={applyReps} disabled={working || !repSel.length} title={t('gm.applyRepT')}>{t('gm.apply')}</button></div>
+    </Menu>
+    <Menu label={t('gm.period') + zrShort} title={t('gm.periodT')} bind:open={zrOpen}>
+      <div class="zeile" title={t('gm.emptyNoLimit')}>
+        {t('gm.from')} <input type="month" bind:value={zrVon} />
+        {t('gm.to')} <input type="month" bind:value={zrBis} />
+      </div>
+      <span class="small">{t('gm.quick')}
+        <a href="#games" onclick={(e) => { e.preventDefault(); quick(12); }}>{t('gm.m12')}</a> ·
+        <a href="#games" onclick={(e) => { e.preventDefault(); quick(6); }}>{t('gm.m6')}</a> ·
+        <a href="#games" onclick={(e) => { e.preventDefault(); quick(0); }}>{t('gm.allTime')}</a>
+      </span>
+      <div><button onclick={applyZr} disabled={working} title={t('gm.applyZrT')}>{t('gm.apply')}</button></div>
+    </Menu>
+    {#if working}<button class="warn" onclick={abort} title={t('gm.cancelT')}>{t('gm.cancel')}</button>{/if}
+    <input type="search" class="zf" bind:value={zf} placeholder={t('gm.zf')} title={t('gm.zfT')} oninput={() => zf && showTab('partien')} />
+    {#if zfCount !== null}<span class="small muted">{t('gm.count', { n: zfCount })}</span>{/if}
+    <Help text={t('gm.help')} />
+  </div>
+  {#if run.progress || B.job.kind === 'rate' || run.error || B.job.error}
+    <div class="log small">
+      {#if run.progress}<span>{run.progress}</span>{/if}
+      {#if B.job.kind === 'rate'}<span>{B.job.text}</span>{/if}
       {#if run.error}<span class="error">{run.error}</span>{/if}
-    </section>
+      {#if B.job.error}<span class="error">{B.job.error}</span>{/if}
+    </div>
+  {/if}
 
-    <div class="tabs">
-      {#each [['list', t('gm.tabList')], ['nov', t('gm.tabNov')], ['dev', t('gm.tabDev')], ['open', t('gm.tabOpen')], ['prog', t('gm.tabProg')]] as [id, label]}
-        <button class:active={tab === id} onclick={() => (tab = id as typeof tab)}>{label}</button>
+  <div class="bericht">
+    <h1>{t('gm.title', { name: user || '–' })}</h1>
+    {#if lauf}
+      <div class="stand">
+        {t('gm.lastRun', { d: fmtDate(lauf.zeit), n: lauf.neu })}{lauf.geaendert ? t('gm.changedN', { n: lauf.geaendert }) : ''}
+      </div>
+    {/if}
+
+    <div class="lc-tabs">
+      {#each TABS as [k, label]}
+        <button class:akt={tab === k} onclick={() => showTab(k)}>{label()}</button>
       {/each}
     </div>
 
     {#if tab === 'prog'}
-      <Prognose />
-    {:else if tab !== 'list'}
-      <Report tab={tab as 'nov' | 'dev' | 'open'} />
+      <div class="lc-pane"><Prognose /></div>
+    {:else if tab === 'neu'}
+      <div class="lc-pane"><Report tab="nov" /></div>
+    {:else if tab === 'eroeff'}
+      <div class="lc-pane"><Report tab="open" /></div>
     {:else}
-    <section class="panel filters">
-      <select bind:value={fColor}>
-        <option value="all">{t('gm.allColors')}</option>
-        <option value="white">♔ {t('ed.white')}</option>
-        <option value="black">♚ {t('ed.black')}</option>
-      </select>
-      <select bind:value={fStatus}>
-        <option value="all">{t('gm.allStatus')}</option>
-        <option value="abweichung">{t('gm.dev')} ({summary.abweichung})</option>
-        <option value="neuerung">{t('gm.nov')} ({summary.neuerung})</option>
-        <option value="ende">{t('gm.end')} ({summary.ende})</option>
-        <option value="nicht_im_rep">{t('gm.notInRep')} ({summary.nicht_im_rep})</option>
-      </select>
-      <select bind:value={fTempo}>
-        <option value="all">{t('gm.allTempo')}</option>
-        {#each tempos as tp}<option value={tp}>{tp}</option>{/each}
-      </select>
-      <input bind:value={fMoves} placeholder={t('gm.movesFilter')} size="24" />
-      <span class="muted">{t('gm.count', { n: filtered.length })}</span>
-    </section>
+      <div class="filter">
+        {t('gm.show')}
+        {#each [['abweichung', '✗ ' + t('gm.fDev')], ['neuerung', '? ' + t('gm.fNov')], ['ende', '✓ ' + t('gm.fEnd')], ['nicht_im_rep', '– ' + t('gm.fNa')]] as [k, label]}
+          <label><input type="checkbox" bind:checked={show[k]} /> {label}</label>
+        {/each}
+        <Help text={t('gm.legend')} />
+      </div>
+      <div class="filter pfilter">
+        {t('gm.color')}
+        <span class="seg">
+          <button class:akt={fColor === ''} onclick={() => (fColor = '')}>{t('gm.both')}</button>
+          <button class:akt={fColor === 'white'} onclick={() => (fColor = 'white')}>♔ {t('ed.white')}</button>
+          <button class:akt={fColor === 'black'} onclick={() => (fColor = 'black')}>♚ {t('ed.black')}</button>
+        </span>
+        &nbsp; {t('gm.opening')}
+        <select bind:value={fOpening}>
+          <option value="">{t('gm.allOpenings')}</option>
+          {#each openingOptions as [n, k]}
+            <option value={n}>{n === LC.EROEFFNUNG_UNBEKANNT ? t('gm.other') : n.replace(/ \(übrige\)$/, ' ' + t('gm.rest'))} ({k})</option>
+          {/each}
+        </select>
+        {#if fColor || fOpening}<span class="n">{t('gm.nOfGames', { n: filtered.length, m: list.length })}</span>{/if}
+      </div>
 
-    {#if !list.length}
-      <div class="panel"><p class="muted">{t('gm.none')}</p></div>
-    {:else}
-      <div class="panel list">
-        {#each filtered.slice(0, limit) as g (g.id)}
-          {@const r = G.ownResult(g)}
-          <div class="row" class:open={open === g.id}>
-            <button class="line" onclick={() => (open = open === g.id ? null : g.id)}>
-              <span class="date">{fmtDate(g.zeit_ms)}</span>
-              <span class="res {r}">{r === 'S' ? '1' : r === 'N' ? '0' : r === 'R' ? '½' : '–'}</span>
-              <span class="who">{g.farbe === 'white' ? '♔' : '♚'} {g.gegner}{g.gegnerElo ? ` (${g.gegnerElo})` : ''}</span>
-              <span class="tempo muted">{g.tempo}</span>
-              <span class="status {g.check?.status}">{statusText(g)}</span>
-              {#if g.neu}<span class="badge">{t('gm.new')}</span>{/if}
-            </button>
-            {#if open === g.id && g.check}
-              {@const b = boardFor(g)}
-              <div class="detail">
-                <div class="mini"><Board pos={b.pos} orientation={g.farbe} lastMove={b.last} shapes={b.shapes} interactive={false} /></div>
-                <div class="info">
-                  {#if g.opening}<p>{g.opening}</p>{/if}
-                  {#if g.check.linie}<p class="muted">{g.check.linie}</p>{/if}
-                  <p class="links">
-                    <a class="button" href={G.linkAt(g, g.check.halbzuege + 1)} target="_blank" rel="noopener">{g.plattform === 'lichess' ? 'Lichess' : 'Chess.com'}</a>
-                    <button onclick={() => openInAnalysis(g)}>{t('tr.analysis')}</button>
-                  </p>
-                </div>
+      {#if !list.length}
+        <p class="muted">{t('gm.none')}</p>
+      {/if}
+      {#each filtered.slice(0, limit) as g (g.id)}
+        {@const vm = card(g, run.version)}
+        {@const c = vm.c}
+        {@const st = c?.status ?? 'nicht_im_rep'}
+        {@const cnt = counters.get(g.id)}
+        {@const hasBild = st !== 'nicht_im_rep' && !!c}
+        <div class="partie {st}" data-k={g.id}>
+          {#if hasBild}
+            <a class="bild" href={link(g, c)} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })} use:lazy={g.id}>
+              {#if visible.has(g.id)}
+                {@const b = diagram(g, c!)}
+                <Board pos={b.pos} orientation={g.farbe} lastMove={b.last} shapes={b.shapes} interactive={false} keyinput={false} coords={false} />
+              {/if}
+            </a>
+          {/if}
+          <div class="text">
+            <div class="kopf">
+              <span class="sym" title={c ? statusName(st) : ''}>{SYM[st]}</span>
+              {#if c && zugInfo(c)}<span class="zugnr">{zugInfo(c)}</span>{/if}
+              {fmtDate(g.zeit_ms)} · {g.farbe === 'white' ? t('ed.white') : t('ed.black')} vs <b>{g.gegner}</b> · {g.ergebnis} · {g.tempo}
+              {#if vm.neu}<span class="badge neu">{t('gm.new')}</span>{/if}
+              {#if vm.vorher}<span class="badge geaendert">{t('gm.changed', { s: statusName(vm.vorher) })}</span>{/if}
+              <span class="pk">
+                <button title={t('gm.anT')} onclick={() => toAnalysis(g)} aria-label={t('gm.anT')}>
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="2" /><path d="M3.5 12h17M12 3.5v17" /><path d="M5 5h7v7H5zM12 12h7v7h-7z" fill="currentColor" stroke="none" opacity=".45" /></svg>
+                </button>
+                <button title={t('gm.edT')} onclick={() => toEditor(g)} aria-label={t('gm.edT')}>
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5.5" r="2.2" /><circle cx="19" cy="5.5" r="2.2" /><circle cx="19" cy="12" r="2.2" /><circle cx="19" cy="18.5" r="2.2" /><path d="M7.2 5.5h9.6M10.5 5.5v10.5c0 1.5 1 2.5 2.5 2.5h3.8M10.5 9.5c0 1.5 1 2.5 2.5 2.5h3.8" /></svg>
+                </button>
+                {#if !hasBild}
+                  <a class="li" href={link(g, c)} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })}>
+                    <svg viewBox="0 0 24 24" width="14" height="14"><path fill="none" stroke="currentColor" stroke-width="2" d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+                  </a>
+                {/if}
+              </span>
+            </div>
+            {#if cnt}
+              <div class="wdh" class:oft={cnt.ges >= run.lc.schwelle} title={t(cnt.art === 'neuerung' ? 'gm.cNovT' : cnt.art === 'abweichung' ? 'gm.cDevT' : 'gm.cEndT')}>
+                {t(cnt.art === 'neuerung' ? 'gm.cNov' : cnt.art === 'abweichung' ? 'gm.cDev' : 'gm.cEnd')} {cnt.n}×
+              </div>
+            {/if}
+            <div class="oplabel">
+              <button class="op" title={t('gm.opT')} onclick={() => filterOpening(g)}>{LC.eroeffnungName(g) === LC.EROEFFNUNG_UNBEKANNT ? t('gm.other') : LC.eroeffnungName(g)}</button>
+            </div>
+            <div class="detail">
+              {#if st === 'abweichung' && c}
+                {verlauf(g, c.halbzuege)} → <b>{zugnr(c.halbzuege)} {c.gespielt}</b> {t('gm.played')}
+                <span class="soll">({t('gm.repIs')}: {(c.erwartet ?? []).join(', ')})</span>
+              {:else if st === 'neuerung' && c}
+                {verlauf(g, c.halbzuege)} → {t('gm.oppPlayed')} <b>{zugnr(c.halbzuege)} {c.gespielt}</b>
+                <span class="soll">({t('gm.repKnows')}: {(c.erwartet ?? []).join(', ')})</span>
+              {:else if st === 'ende' && c}
+                {t('gm.okDetail', { n: c.halbzuege, h: c.halbzuege >= LC.plyCount(g) ? t('gm.okEnded') : t('gm.okPrep') })}
+              {:else}
+                {t('gm.naDetail')}
+              {/if}
+            </div>
+            {#if hasBild}
+              <div class="bewertungen">
+                {#each vm.bew as b, i}
+                  {#if i}{' · '}{/if}
+                  {#if b.w === null}<span class="leer">{b.kurz}: –</span>
+                  {:else}<span title={b.lokal ? t('gm.srcSf') : t('gm.srcLi')}>{b.kurz}: <b class={b.cls}>{b.w}</b>{b.lokal ? '*' : ''}</span>{/if}
+                {/each}
               </div>
             {/if}
           </div>
-        {/each}
-        {#if filtered.length > limit}<button class="more" onclick={() => (limit += 200)}>{t('gm.more')}</button>{/if}
-      </div>
-    {/if}
+        </div>
+      {/each}
+      {#if filtered.length > limit}<div class="sentinel" use:more></div>{/if}
     {/if}
   </div>
 {/if}
@@ -224,38 +497,93 @@
   .narrow {
     max-width: 560px;
   }
-  .tabs {
+  .leiste {
+    position: sticky;
+    top: 0;
+    z-index: 20;
     display: flex;
-    gap: 4px;
-  }
-  .tabs button {
-    border: none;
-    background: none;
-    padding: 6px 12px;
-    border-radius: 6px;
-    font-weight: 500;
-    color: var(--muted);
-  }
-  .tabs button.active {
-    background: var(--panel);
-    color: var(--text);
-    box-shadow: 0 0 0 1px var(--line);
-  }
-  .games {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    max-width: 1100px;
-  }
-  .bar,
-  .filters {
-    display: flex;
-    gap: 12px;
+    gap: 8px;
     align-items: center;
     flex-wrap: wrap;
+    padding: 8px 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .leiste .zf {
+    width: 210px;
+    margin-left: 6px;
+    padding: 4px 7px;
+  }
+  .zeile {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .warn {
+    background: #c62828;
+    color: #fff;
+    border-color: #c62828;
+  }
+  .log {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 4px 0;
+    color: var(--muted);
   }
   .small {
     font-size: 12px;
+  }
+  .bericht {
+    max-width: 1000px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: 1.3rem;
+    margin: 14px 0 2px;
+  }
+  .stand {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .lc-tabs {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    border-bottom: 2px solid var(--line);
+    margin: 12px 0 0;
+    padding-top: 6px;
+  }
+  .lc-tabs button {
+    border: 0;
+    background: var(--line);
+    padding: 5px 12px;
+    border-radius: 7px 7px 0 0;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .lc-tabs button.akt {
+    background: var(--panel);
+    color: var(--text);
+  }
+  .lc-pane {
+    padding-top: 8px;
+  }
+  .filter {
+    margin: 12px 0;
+    padding: 8px 10px;
+    background: var(--panel);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px 14px;
+    flex-wrap: wrap;
+  }
+  .filter label {
+    cursor: pointer;
+  }
+  .pfilter select {
+    max-width: 420px;
   }
   select {
     font: inherit;
@@ -263,93 +591,166 @@
     border-radius: 6px;
     background: var(--panel);
     color: var(--text);
-    padding: 4px 6px;
+    padding: 3px 6px;
   }
-  .list {
-    padding: 4px 0;
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
   }
-  .row {
-    border-bottom: 1px solid var(--line);
-  }
-  .row:last-child {
-    border-bottom: none;
-  }
-  .line {
-    width: 100%;
-    display: flex;
-    gap: 12px;
-    align-items: baseline;
-    border: none;
-    background: none;
+  .seg button {
+    border: 0;
     border-radius: 0;
-    padding: 7px 14px;
-    text-align: left;
+    padding: 3px 10px;
+    background: var(--panel);
   }
-  .line:hover {
-    background: var(--accent-soft);
+  .seg button + button {
+    border-left: 1px solid var(--line);
   }
-  .date {
-    width: 70px;
+  .seg button.akt {
+    background: #1565c0;
+    color: #fff;
+  }
+  .n {
     color: var(--muted);
-    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
   }
-  .res {
-    width: 18px;
-    text-align: center;
-    font-weight: 700;
+  .partie {
+    display: flex;
+    gap: 16px;
+    background: var(--panel);
+    border-left: 5px solid #bbb;
+    border-radius: 4px;
+    padding: 10px 13px;
+    margin: 8px 0;
+    transition: box-shadow 0.4s;
   }
-  .res.S {
+  .partie:global(.flash) {
+    box-shadow: 0 0 0 3px #f0b400;
+  }
+  .partie.abweichung {
+    border-color: #c62828;
+  }
+  .partie.abweichung .sym {
+    color: #c62828;
+  }
+  .partie.neuerung {
+    border-color: #2e7d32;
+  }
+  .partie.neuerung .sym {
     color: #2e7d32;
   }
-  .res.N {
-    color: var(--error);
+  .partie.ende {
+    border-color: #1565c0;
   }
-  .who {
-    width: 220px;
+  .partie.ende .sym {
+    color: #1565c0;
+  }
+  .bild {
+    flex: 0 0 340px;
+    width: 340px;
+    height: 340px;
+    border-radius: 4px;
+    background: var(--line);
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  .tempo {
-    width: 80px;
-  }
-  .status {
+  .text {
     flex: 1;
+    min-width: 0;
   }
-  .status.abweichung {
-    color: var(--error);
+  .sym {
+    font-weight: bold;
+    font-size: 1.1rem;
   }
-  .status.neuerung {
-    color: #b26a00;
-  }
-  .status.nicht_im_rep {
-    color: var(--muted);
+  .zugnr {
+    font-weight: 600;
+    margin: 0 0.2rem;
   }
   .badge {
-    font-size: 11px;
-    background: var(--accent);
-    color: #fff;
-    border-radius: 8px;
-    padding: 0 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-left: 0.3rem;
+  }
+  .badge.neu {
+    color: #1565c0;
+  }
+  .badge.geaendert {
+    color: #6a1b9a;
+  }
+  .pk {
+    float: right;
+    display: inline-flex;
+    gap: 2px;
+    margin-left: 6px;
+    align-items: center;
+  }
+  .pk button,
+  .pk a {
+    border: 0;
+    background: none;
+    padding: 2px 3px;
+    color: inherit;
+    opacity: 0.65;
+    line-height: 0;
+  }
+  .pk button:hover,
+  .pk a:hover {
+    opacity: 1;
+    background: rgba(128, 128, 128, 0.15);
+    border-radius: 4px;
+  }
+  .pk a {
+    color: #1565c0;
+    opacity: 1;
+  }
+  .wdh {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-top: 0.25rem;
+  }
+  .wdh.oft {
+    color: #c62828;
+    font-weight: 600;
+  }
+  .oplabel {
+    margin: 0.25rem 0 0.1rem;
+  }
+  .op {
+    font-size: 0.85rem;
+    color: var(--muted);
+    border: 0;
+    border-bottom: 1px dotted #aaa;
+    border-radius: 0;
+    background: none;
+    padding: 0;
+  }
+  .op:hover {
+    color: #1565c0;
+    border-bottom-color: #1565c0;
   }
   .detail {
-    display: flex;
-    gap: 18px;
-    padding: 8px 14px 14px;
-    flex-wrap: wrap;
+    font-size: 0.9rem;
+    margin-top: 0.25rem;
   }
-  .mini {
-    width: 300px;
+  .soll {
+    color: var(--muted);
   }
-  .info {
-    flex: 1;
-    min-width: 200px;
+  .bewertungen {
+    font-size: 0.85rem;
+    margin-top: 0.35rem;
+    color: var(--muted);
   }
-  .links {
-    display: flex;
-    gap: 8px;
+  .bewertungen .plus {
+    color: #00897b;
   }
-  .more {
-    margin: 8px 14px;
+  .bewertungen .minus {
+    color: #e65100;
+  }
+  .bewertungen .leer {
+    color: #aaa;
+  }
+  .sentinel {
+    height: 40px;
   }
 </style>

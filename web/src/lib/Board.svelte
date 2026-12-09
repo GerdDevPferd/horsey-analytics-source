@@ -45,12 +45,14 @@
     onmove?: (orig: string, dest: string, promotion?: Role) => void;
     /** false: nur anschauen, keine Züge */
     interactive?: boolean;
+    /** Koordinaten am Rand (Diagramme im Bericht ohne, wie im alten Programm) */
+    coords?: boolean;
     /** Klick auf ein Feld, auf dem keine eigene Figur steht und nichts ausgewählt ist („1 Klick“) */
     ontarget?: (square: string) => void;
     /** Feld „Zug eingeben (Z) …“ unter dem Brett (Standard: an, wenn man ziehen kann) */
     keyinput?: boolean;
   }
-  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true }: Props = $props();
+  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true }: Props = $props();
 
   let el: HTMLDivElement;
   let cg: Api | undefined;
@@ -91,7 +93,7 @@
   onMount(() => {
     cg = Chessground(el, {
       ...config(),
-      coordinates: true,
+      coordinates: coords,
       animation: { enabled: true, duration: 150 },
       highlight: { lastMove: true, check: true },
       premovable: { enabled: false },

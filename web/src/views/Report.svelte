@@ -1,17 +1,18 @@
 <script lang="ts">
   import { t } from '../lib/i18n.svelte';
-  import { run } from '../lib/gamesRun.svelte';
+  import { run, saveLc } from '../lib/gamesRun.svelte';
   import RankList from '../lib/RankList.svelte';
   import * as R from '../lib/report';
+  import { imZeitraum } from '../lib/lc';
 
   let { tab }: { tab: 'nov' | 'dev' | 'open' } = $props();
-  let min = $state(2);
+  const min = $derived(run.lc.schwelle);
   let fColor = $state<'all' | 'white' | 'black'>('all');
   let sortKey = $state<'n' | 'points' | 'evalRep'>('n');
 
   const games = $derived.by(() => {
     void run.version;
-    return run.data ? Object.values(run.data.partien).filter((g) => fColor === 'all' || g.farbe === fColor) : [];
+    return run.data ? Object.values(run.data.partien).filter((g) => (fColor === 'all' || g.farbe === fColor) && imZeitraum(g, run.lc.von, run.lc.bis)) : [];
   });
   const nov = $derived(run.index && tab === 'nov' ? R.novelties(games, run.index) : []);
   const end = $derived(run.index && tab === 'nov' ? R.ends(games, run.index) : []);
@@ -33,7 +34,7 @@
     <option value="black">♚ {t('ed.black')}</option>
   </select>
   {#if tab !== 'open'}
-    <label>{t('rp.min')} <input type="number" min="1" max="50" bind:value={min} class="num" />×</label>
+    <label>{t('rp.min')} <input type="number" min="2" max="99" bind:value={run.lc.schwelle} onchange={saveLc} class="num" />×</label>
   {/if}
 </section>
 

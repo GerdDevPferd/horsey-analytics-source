@@ -8,8 +8,8 @@ import { Engine } from './engine';
 import { get, set } from './db';
 import { lichess } from './lichess.svelte';
 import { run } from './gamesRun.svelte';
-import { cpAt } from './report';
 import * as G from './games';
+import * as LC from './lc';
 import * as P from './prognose';
 import { t } from './i18n.svelte';
 import * as FA from './traps';
@@ -41,43 +41,53 @@ export function cancel() {
 
 // ------------------------------------------------------------------ Partien bewerten
 
-export function unrated(games: G.GameEntry[]): G.GameEntry[] {
-  return games.filter((g) => g.check && g.check.status !== 'nicht_im_rep' && cpAt(g, g.check.halbzuege) === null);
+/** Halbzüge, die dein Stockfish bei dieser Partie noch bewerten muss (wie lokale_analyse(genau="beide") im alten
+ *  Programm): nur Partien ohne Lichess-Analyse, die drei Messpunkte und die Stellung 5 Züge nach dem Repertoire-Ende. */
+export function openPlies(g: G.GameEntry): number[] {
+  if (g.evals?.length || !g.check || g.check.status === 'nicht_im_rep') return [];
+  const n = LC.plyCount(g);
+  const have = g.evals_lokal ?? {};
+  const want = new Set(LC.MESSPUNKTE.map((mp) => LC.messPly(g, mp)));
+  const ende = LC.genauEndPly(g);
+  if (ende > LC.messPly(g, 'rep')) want.add(ende);
+  return [...want].filter((p) => p > 0 && p <= n && have[p] === undefined).sort((a, b) => a - b);
 }
 
+export function unrated(games: G.GameEntry[]): G.GameEntry[] {
+  return games.filter((g) => openPlies(g).length > 0);
+}
+
+/** Stockfish bewertet die offenen Stellungen, neue Partien zuerst, dann die neuesten. Abbrechen schadet nicht. */
 export async function rateGames() {
   if (job.busy || !run.data) return;
-  const todo = unrated(Object.values(run.data.partien)).sort((a, b) => b.zeit_ms - a.zeit_ms);
+  const todo = unrated(Object.values(run.data.partien)).sort((a, b) => Number(!!b.neu) - Number(!!a.neu) || b.zeit_ms - a.zeit_ms);
   if (!todo.length) return;
   Object.assign(job, { busy: true, kind: 'rate', error: '', abort: false });
   const e = eng();
   await e.whenReady();
+  let rest = todo.reduce((a, g) => a + openPlies(g).length, 0);
   try {
     for (let i = 0; i < todo.length && !job.abort; i++) {
       const g = todo[i];
-      const ply = g.check!.halbzuege;
-      job.text = t('pg.rating', { i: i + 1, n: todo.length });
+      const plies = openPlies(g);
+      job.text = t('pg.rating', { i: i + 1, n: todo.length, min: Math.max(0, Math.round((rest * RATE_MS) / 60000)) });
       const pos = Chess.default();
-      let ok = true;
-      for (const s of g.moves.split(' ').filter(Boolean).slice(0, ply)) {
-        const m = parseSan(pos, s);
-        if (!m) {
-          ok = false;
-          break;
-        }
+      const sans = g.moves.split(' ').filter(Boolean);
+      const lokal = (g.evals_lokal ??= {});
+      for (let ply = 1; ply <= plies[plies.length - 1] && !job.abort; ply++) {
+        const m = parseSan(pos, sans[ply - 1]);
+        if (!m) break;
         pos.play(m);
+        if (!plies.includes(ply)) continue;
+        let cp: number;
+        if (pos.isCheckmate()) cp = pos.turn === 'white' ? -G.KAPPE : G.KAPPE;
+        else if (pos.isEnd()) cp = 0;
+        else cp = G.clampCp((await e.evalOnce(makeFen(pos.toSetup()), RATE_MS)).cp);
+        lokal[ply] = cp;
+        rest--;
       }
-      if (!ok) continue;
-      let cp: number;
-      if (pos.isEnd()) {
-        const o = pos.outcome();
-        cp = o?.winner === 'white' ? 10000 : o?.winner === 'black' ? -10000 : 0;
-      } else cp = (await e.evalOnce(makeFen(pos.toSetup()), RATE_MS)).cp;
-      (g.evals_lokal ??= {})[ply] = cp;
-      if (i % 20 === 19) {
-        await G.saveGames(run.data);
-        run.version++;
-      }
+      if (i % 5 === 4) run.version++;
+      if (i % 20 === 19) await G.saveGames(run.data);
     }
   } catch (err) {
     job.error = String((err as Error).message ?? err);

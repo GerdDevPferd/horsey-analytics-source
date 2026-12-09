@@ -2,7 +2,7 @@
 import { Chess, type Position } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { epd } from './trainer';
-import { ownResult, type Color, type GameEntry, type RepIndex } from './games';
+import { clampCp, ownResult, type Color, type GameEntry, type RepIndex } from './games';
 
 export interface Group {
   key: string;
@@ -113,8 +113,9 @@ export function deviations(games: GameEntry[]): Group[] {
 export function cpAt(g: GameEntry, ply: number): number | null {
   if (ply <= 0) return 15; // Grundstellung
   const v = g.evals?.[ply - 1];
-  if (v !== undefined && v !== null) return v;
-  return g.evals_lokal?.[ply] ?? null;
+  if (v !== undefined && v !== null) return clampCp(v);
+  const l = g.evals_lokal?.[ply];
+  return l === undefined || l === null ? null : clampCp(l);
 }
 
 /** Bewertung in Bauern aus deiner Sicht nach `ply` Halbzügen, gekappt auf ±10. */
@@ -186,4 +187,36 @@ export function form(games: GameEntry[], weeks = 12) {
     }
   }
   return { perWeek, ratings: [...ratings.entries()].map(([tempo, r]) => ({ tempo, rating: r.last, delta: r.last - r.first })) };
+}
+
+export interface Counter {
+  art: 'neuerung' | 'abweichung' | 'ende';
+  /** das wievielte Mal bis einschließlich dieser Partie */
+  n: number;
+  /** wie oft insgesamt */
+  ges: number;
+}
+
+/** Zähler je Partie wie im alten Bericht: Neuerung und Repertoire-Ende genau wie in den Ranglisten gruppiert
+ *  (gleiche Stellung, Aufgenommenes fällt weg), Abweichung je Stellung. Immer über alle Partien. */
+export function counters(games: GameEntry[], idx: RepIndex): Map<string, Counter> {
+  const out = new Map<string, Counter>();
+  const put = (art: Counter['art'], lists: GameEntry[][]) => {
+    for (const l of lists) {
+      const s = [...l].sort((a, b) => a.zeit_ms - b.zeit_ms);
+      s.forEach((g, i) => out.set(g.id, { art, n: i + 1, ges: s.length }));
+    }
+  };
+  put('neuerung', novelties(games, idx).map((gr) => gr.games.map((x) => x.g)));
+  put('ende', ends(games, idx).map((gr) => gr.games.map((x) => x.g)));
+  const dev = new Map<string, GameEntry[]>();
+  for (const g of games) {
+    if (g.check?.status !== 'abweichung' || !g.check.epd) continue;
+    const k = `${g.farbe}|${g.check.epd}`;
+    let l = dev.get(k);
+    if (!l) dev.set(k, (l = []));
+    l.push(g);
+  }
+  put('abweichung', [...dev.values()]);
+  return out;
 }

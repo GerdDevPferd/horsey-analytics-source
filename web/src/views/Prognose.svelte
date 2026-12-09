@@ -6,6 +6,7 @@
   import { lichess } from '../lib/lichess.svelte';
   import * as P from '../lib/prognose';
   import * as B from '../lib/batch.svelte';
+  import { imZeitraum } from '../lib/lc';
 
   let data = $state.raw<P.ProgData | null>(null);
   let filter = $state<B.ProgFilter>({ speeds: ['blitz', 'rapid'], ratings: B.RATINGS_ALL });
@@ -13,7 +14,8 @@
 
   const games = $derived.by(() => {
     void run.version;
-    return run.data ? Object.values(run.data.partien) : [];
+    // nur Partien im Zeitraum der Kopfleiste (wie im alten Programm)
+    return run.data ? Object.values(run.data.partien).filter((g) => imZeitraum(g, run.lc.von, run.lc.bis)) : [];
   });
   const p1 = $derived(P.part1(games));
   const p2 = $derived(data?.spiele ? P.part2(p1, data, quelle) : null);

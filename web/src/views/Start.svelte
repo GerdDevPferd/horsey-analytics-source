@@ -129,14 +129,14 @@
           {#if hasName}
             <button onclick={update} disabled={run.busy}>{t('gm.fetch')}</button>
           {:else}
-            <a href="#games">{t('start.enterName')}</a>
+            <a href="#settings">{t('start.enterName')}</a>
           {/if}
           <span class="muted small">{run.progress}</span>
         </div>
         {#if run.error}<p class="error">{run.error}</p>{/if}
         {#each recent as g (g.id)}
           {@const r = G.ownResult(g)}
-          <a class="game" href="#games">
+          <a class="game" href={`#games/partie-${g.id}`}>
             <span class="res {r}">{r === 'S' ? '1' : r === 'N' ? '0' : r === 'R' ? '½' : '–'}</span>
             <span>{g.farbe === 'white' ? '♔' : '♚'} {g.gegner}</span>
             <span class="muted">{g.tempo}</span>

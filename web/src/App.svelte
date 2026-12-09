@@ -14,7 +14,7 @@
   const views: View[] = ['trainer', 'editor', 'analysis', 'games', 'settings'];
 
   function fromHash(): View {
-    const h = location.hash.slice(1) as View;
+    const h = location.hash.slice(1).split('/')[0] as View;
     if (['positions', 'check', 'merger', 'derive', 'opponent', 'stats'].includes(h)) return 'editor';
     return all.includes(h) ? h : 'start';
   }

@@ -41,12 +41,24 @@ export interface GameEntry {
   /** Züge in SAN, durch Leerzeichen getrennt */
   moves: string;
   opening?: string;
-  /** Bewertung je Halbzug aus Sicht von Weiß in Centipawns (Matt = ±10000), soweit Lichess analysiert hat */
-  evals?: (number | null)[];
+  /** Bewertung je Halbzug aus Sicht von Weiß in Centipawns, gekappt auf ±1000 (Matt = ±1000), soweit Lichess analysiert hat.
+   *  undefined = noch nicht nachgefragt, null = Lichess hat keine Analyse */
+  evals?: (number | null)[] | null;
+  /** Halbzug, ab dem laut Lichess das Mittelspiel beginnt (Messpunkt „Ende der Eröffnung“) */
+  mittel?: number | null;
   /** eigene Stockfish-Bewertung (Sicht von Weiß, cp) je Halbzug, wo Lichess nicht analysiert hat */
   evals_lokal?: Record<number, number>;
   check?: CheckResult;
   neu?: boolean;
+  /** Status hat sich beim letzten Lauf geändert: vorheriger Status */
+  vorher?: Status;
+}
+
+export interface RunInfo {
+  zeit: number;
+  neu: number;
+  geprueft?: number;
+  geaendert?: number;
 }
 
 export interface GamesData {
@@ -54,6 +66,19 @@ export interface GamesData {
   letzte_partie_ms: number;
   letzte_cc_ms: number;
   zuletzt_geladen?: number;
+  /** ältester Zeitpunkt, ab dem Lichess-Partien geladen sind (nach „Zeitraum“ nachgeladen) */
+  aeltestes_ms?: number;
+  lauf?: RunInfo;
+}
+
+/** wie BEWERTUNG_KAPPE im alten Programm: Matt und Ausreißer auf ±10 Bauern */
+export const KAPPE = 1000;
+export const clampCp = (cp: number) => Math.max(-KAPPE, Math.min(KAPPE, cp));
+export const TEMPO = 'bullet,blitz,rapid,classical,correspondence';
+
+function evalCurve(analysis?: { eval?: number; mate?: number }[]): (number | null)[] | null {
+  if (!analysis?.length) return null;
+  return analysis.map((a) => (a.eval !== undefined ? clampCp(a.eval) : a.mate !== undefined ? (a.mate > 0 ? KAPPE : -KAPPE) : null));
 }
 
 export const FIRST_RUN = 100;
@@ -116,6 +141,7 @@ interface LichessGame {
   opening?: { eco: string; name: string };
   moves: string;
   analysis?: { eval?: number; mate?: number }[];
+  division?: { middle?: number; end?: number };
 }
 
 export async function fetchLichess(
@@ -124,10 +150,12 @@ export async function fetchLichess(
   token: string,
   onGame: (g: GameEntry) => void,
   signal?: AbortSignal,
+  untilMs?: number,
 ): Promise<number> {
-  const params = new URLSearchParams({ moves: 'true', evals: 'true', opening: 'true', clocks: 'false', pgnInJson: 'false' });
+  const params = new URLSearchParams({ moves: 'true', evals: 'true', opening: 'true', division: 'true', clocks: 'false', pgnInJson: 'false', perfType: TEMPO });
   if (sinceMs) params.set('since', String(sinceMs));
   else params.set('max', String(FIRST_RUN));
+  if (untilMs) params.set('until', String(untilMs));
   const headers: Record<string, string> = { Accept: 'application/x-ndjson' };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?${params}`, { headers, signal });
@@ -143,7 +171,7 @@ export async function fetchLichess(
       g.players.white.user?.name.toLowerCase() === me ? 'white' : g.players.black.user?.name.toLowerCase() === me ? 'black' : null;
     if (!farbe) continue;
     const opp = farbe === 'white' ? g.players.black : g.players.white;
-    const evals = g.analysis?.map((a) => (a.mate !== undefined ? Math.sign(a.mate) * 10000 : a.eval ?? null));
+    const evals = evalCurve(g.analysis);
     onGame({
       id: g.id,
       link: `https://lichess.org/${g.id}`,
@@ -159,6 +187,7 @@ export async function fetchLichess(
       moves: g.moves,
       opening: g.opening ? `${g.opening.eco} ${g.opening.name}` : undefined,
       evals,
+      mittel: g.division?.middle ?? null,
     });
     n++;
   }
@@ -220,6 +249,32 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
   const keep = sinceMs ? collected : collected.sort((a, b) => a.zeit_ms - b.zeit_ms).slice(-FIRST_RUN);
   keep.forEach(onGame);
   return keep.length;
+}
+
+/** Lichess-Analysen (Bewertungskurve + Beginn des Mittelspiels) für gespeicherte Partien nachholen,
+ *  bis 300 Partien je Anfrage (wie lade_bewertungen im alten Programm). Liefert die Zahl der analysierten Partien. */
+export async function fetchEvals(games: GameEntry[], token: string, onProgress?: (done: number, total: number) => void): Promise<number> {
+  let found = 0;
+  for (let i = 0; i < games.length; i += 300) {
+    const part = games.slice(i, i + 300);
+    const params = new URLSearchParams({ moves: 'false', tags: 'false', evals: 'true', division: 'true', clocks: 'false', opening: 'false' });
+    const headers: Record<string, string> = { Accept: 'application/x-ndjson', 'Content-Type': 'text/plain' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`https://lichess.org/api/games/export/_ids?${params}`, { method: 'POST', headers, body: part.map((g) => g.id).join(',') });
+    if (!res.ok) break; // Rest beim nächsten Lauf
+    const byId = new Map(part.map((g) => [g.id, g]));
+    for await (const raw of ndjson(res)) {
+      const j = raw as unknown as LichessGame;
+      const g = byId.get(j.id);
+      if (!g) continue;
+      g.evals = evalCurve(j.analysis);
+      if (g.evals) found++;
+      g.mittel = j.division?.middle ?? null;
+    }
+    for (const g of part) if (g.evals === undefined) g.evals = null; // nicht endlos neu anfragen
+    onProgress?.(Math.min(i + 300, games.length), games.length);
+  }
+  return found;
 }
 
 // ------------------------------------------------------------------ Abgleich
@@ -322,11 +377,27 @@ interface OldEntry {
   [k: string]: unknown;
 }
 
+function oldLocal(v: unknown): Record<number, number> | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const out: Record<number, number> = {};
+  for (const [k, x] of Object.entries(v as Record<string, number>)) if (typeof x === 'number') out[Number(k)] = clampCp(x);
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** lichess_check_<Name>_data.json des alten Programms einlesen. */
 export function importOld(d: GamesData, old: { partien?: Record<string, OldEntry>; letzte_partie_ms?: number; letzte_cc_ms?: number }): number {
   let n = 0;
   for (const e of Object.values(old.partien ?? {})) {
-    if (!e?.id || !e.pgn || d.partien[e.id]) continue;
+    if (!e?.id || !e.pgn) continue;
+    const have = d.partien[e.id];
+    if (have) {
+      // schon übernommen: fehlende Bewertungen aus der alten Datei ergänzen
+      if (have.evals === undefined && e.evals !== undefined) have.evals = (e.evals as (number | null)[] | null) ?? null;
+      if (have.mittel === undefined && e.mittelspiel_ply !== undefined) have.mittel = (e.mittelspiel_ply as number | null) ?? null;
+      const lok = oldLocal(e.evals_lokal);
+      if (lok) have.evals_lokal = { ...lok, ...have.evals_lokal };
+      continue;
+    }
     const parsed = parsePgn(e.pgn, emptyHeaders)[0];
     if (!parsed) continue;
     const sans: string[] = [];
@@ -348,6 +419,9 @@ export function importOld(d: GamesData, old: { partien?: Record<string, OldEntry
       plattform: e.plattform === 'chesscom' ? 'chesscom' : 'lichess',
       moves: sans.join(' '),
       opening: h.get('Opening') ? `${h.get('ECO') ?? ''} ${h.get('Opening')}`.trim() : (e.eroeffnung as string | undefined),
+      evals: e.evals === undefined ? undefined : ((e.evals as (number | null)[] | null) ?? null),
+      mittel: e.mittelspiel_ply === undefined ? undefined : ((e.mittelspiel_ply as number | null) ?? null),
+      evals_lokal: oldLocal(e.evals_lokal),
     };
     n++;
   }

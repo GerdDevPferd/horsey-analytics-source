@@ -1,9 +1,12 @@
 // Gemeinsamer Zustand des Partien-Checks (Reiter Partien, Startseite).
+// „Prüfen“ läuft wie im alten Programm: neue Partien laden (Lichess, Chess.com, ggf. ältere für den Zeitraum),
+// mit dem Repertoire abgleichen, Lichess-Analysen nachholen, dann Stockfish für Partien ohne Lichess-Analyse.
 import { get } from './db';
 import { lichess } from './lichess.svelte';
 import { folder } from './files.svelte';
-import { loadAll } from './repertoires';
+import { loadAll, type LoadedRep } from './repertoires';
 import * as G from './games';
+import * as LC from './lc';
 import * as TR from './trainer';
 import { trSettings } from './trainerSettings.svelte';
 import { t } from './i18n.svelte';
@@ -18,11 +21,28 @@ class Run {
   progress = $state('');
   error = $state('');
   index = $state.raw<G.RepIndex | null>(null);
+  /** alle Repertoire-Dateien (für „Repertoires ▾“) */
+  reps = $state.raw<LoadedRep[]>([]);
+  lc = $state<LC.LcSettings>(LC.lcDefaults());
   checkedFor: string | null = null;
+  abort: AbortController | null = null;
 }
 export const run = new Run();
 
+let lcLoaded = false;
+async function ensureLc() {
+  if (lcLoaded) return;
+  lcLoaded = true;
+  run.lc = await LC.loadLc();
+}
+
+export function saveLc() {
+  // Optionen ▾ gelten nur für den nächsten Lauf (wie im alten Programm) und werden nicht gespeichert
+  return LC.saveLc({ ...($state.snapshot(run.lc) as LC.LcSettings), ohneStockfish: false, bewertungenNeu: false, offline: false });
+}
+
 export async function ensureLoaded() {
+  await ensureLc();
   run.data ??= await G.loadGames();
   if (folder.status === 'ready' && run.checkedFor !== folder.name + ':' + folder.files.length) {
     run.checkedFor = folder.name + ':' + folder.files.length;
@@ -31,11 +51,30 @@ export async function ensureLoaded() {
   return run.data;
 }
 
+/** gewählte Repertoire-Dateien (leer = alle) */
+export function selectedReps(reps = run.reps): LoadedRep[] {
+  const sel = run.lc.repertoires;
+  const s = reps.filter((r) => !sel.length || sel.includes(r.file.path));
+  return s.length ? s : reps;
+}
+
+/** Alle Partien neu gegen das Repertoire prüfen. Ändert sich ein Ergebnis, steht bei der Partie „geändert“. */
 export async function recheck() {
-  if (!run.data) return;
-  run.index = G.buildIndex(await loadAll());
-  for (const g of Object.values(run.data.partien)) g.check = G.checkGame(g, run.index);
+  if (!run.data) return 0;
+  await ensureLc();
+  run.reps = await loadAll();
+  run.index = G.buildIndex(selectedReps());
+  let changed = 0;
+  for (const g of Object.values(run.data.partien)) {
+    const before = g.check?.status;
+    g.check = G.checkGame(g, run.index);
+    if (before && before !== g.check.status) {
+      g.vorher = before;
+      changed++;
+    }
+  }
   run.version++;
+  return changed;
 }
 
 export async function names() {
@@ -56,44 +95,84 @@ async function countInTrainer() {
   return n;
 }
 
-export async function fetchNew() {
+function monthStart(m: string): number {
+  const [y, mo] = m.split('-').map(Number);
+  return new Date(y, mo - 1, 1).getTime();
+}
+
+export function cancel() {
+  run.abort?.abort();
+}
+
+/** „Prüfen“: voller Lauf. mode „repertoires“ prüft nur die gespeicherten Partien neu (Repertoires ▾ › Übernehmen). */
+export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?: () => Promise<unknown>) {
   const data = await ensureLoaded();
   if (run.busy) return;
-  const { lichess: ln, chesscom: cn } = await names();
-  if (!ln && !cn) return;
   run.busy = true;
   run.error = '';
+  run.abort = new AbortController();
+  const signal = run.abort.signal;
+  const opt = run.lc;
   let n = 0;
-  const add = (g: G.GameEntry) => {
+  const add = (neu: boolean) => (g: G.GameEntry) => {
+    if (g.plattform === 'lichess') {
+      if (neu) data.letzte_partie_ms = Math.max(data.letzte_partie_ms, g.zeit_ms);
+    } else data.letzte_cc_ms = Math.max(data.letzte_cc_ms, g.zeit_ms);
     if (data.partien[g.id]) return;
-    g.neu = true;
+    g.neu = neu;
     if (run.index) g.check = G.checkGame(g, run.index);
     data.partien[g.id] = g;
     n++;
     run.progress = t('gm.loaded', { n });
-    if (g.plattform === 'lichess') data.letzte_partie_ms = Math.max(data.letzte_partie_ms, g.zeit_ms);
-    else data.letzte_cc_ms = Math.max(data.letzte_cc_ms, g.zeit_ms);
   };
   try {
-    if (!run.index && folder.status === 'ready') await recheck();
-    for (const g of Object.values(data.partien)) g.neu = false;
-    if (ln) {
-      run.progress = t('gm.loadingLichess');
-      await G.fetchLichess(ln, data.letzte_partie_ms ? data.letzte_partie_ms + 1000 : 0, lichess.token, add);
+    for (const g of Object.values(data.partien)) g.vorher = undefined;
+    const changed = folder.status === 'ready' ? await recheck() : 0;
+    if (mode === 'voll' && !opt.offline) {
+      for (const g of Object.values(data.partien)) g.neu = false;
+      const { lichess: ln, chesscom: cn } = await names();
+      if (!ln && !cn) throw new Error(t('gm.noName'));
+      if (ln) {
+        run.progress = t('gm.loadingLichess');
+        await G.fetchLichess(ln, data.letzte_partie_ms ? data.letzte_partie_ms + 1000 : 0, lichess.token, add(true), signal);
+        // Zeitraum ▾ „von“ vor der ältesten Partie: ältere Partien nachladen (gelten nicht als neu)
+        const oldest = data.aeltestes_ms || Math.min(...Object.values(data.partien).filter((g) => g.plattform === 'lichess' && g.zeit_ms).map((g) => g.zeit_ms));
+        if (opt.von && Number.isFinite(oldest) && monthStart(opt.von) < oldest - 1000) {
+          run.progress = t('gm.loadingOlder');
+          await G.fetchLichess(ln, monthStart(opt.von), lichess.token, add(false), signal, oldest - 1);
+          data.aeltestes_ms = monthStart(opt.von);
+        }
+      }
+      if (cn) {
+        run.progress = t('gm.loadingChesscom');
+        await G.fetchChesscom(cn, data.letzte_cc_ms, add(true), signal);
+      }
+      data.zuletzt_geladen = Date.now();
+      // Lichess-Analysen nachholen (Partien, bei denen noch nicht gefragt wurde; mit Option auch die ohne Analyse)
+      const open = Object.values(data.partien).filter(
+        (g) => g.plattform === 'lichess' && (g.evals === undefined || (opt.bewertungenNeu && g.evals === null)),
+      );
+      if (open.length) {
+        run.progress = t('gm.loadingEvals', { n: open.length });
+        await G.fetchEvals(open, lichess.token, (i, k) => (run.progress = t('gm.loadingEvalsN', { i, n: k })));
+      }
     }
-    if (cn) {
-      run.progress = t('gm.loadingChesscom');
-      await G.fetchChesscom(cn, data.letzte_cc_ms, add);
-    }
-    data.zuletzt_geladen = Date.now();
+    data.lauf = { zeit: Date.now(), neu: n, geaendert: changed };
     await G.saveGames(data);
-    const counted = await countInTrainer();
-    run.progress = t('gm.done', { n }) + (counted ? ' ' + t('gm.counted', { n: counted }) : '');
+    const counted = mode === 'voll' ? await countInTrainer() : 0;
+    run.progress = (mode === 'voll' ? t('gm.done', { n }) : t('gm.rechecked', { n: changed })) + (counted ? ' ' + t('gm.counted', { n: counted }) : '');
   } catch (e) {
-    run.error = String((e as Error).message ?? e);
+    if ((e as Error).name !== 'AbortError') run.error = String((e as Error).message ?? e);
+    else run.progress = t('gm.aborted');
     await G.saveGames(data);
   } finally {
     run.busy = false;
+    run.abort = null;
     run.version++;
   }
+  // danach Stockfish für Partien ohne Lichess-Analyse (der Bericht ist schon fertig, Abbrechen schadet nicht)
+  if (mode === 'voll' && !opt.ohneStockfish && !run.error && afterwards) await afterwards();
 }
+
+/** Für die Startseite (Autostart): wie „Prüfen“. */
+export const fetchNew = () => pruefen('voll');

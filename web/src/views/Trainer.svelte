@@ -310,6 +310,7 @@
         <div class="row switches">
           <label><input type="checkbox" bind:checked={trSettings.rating} onchange={saveTrSettings} /> {t('tr.rating')}</label>
           <label><input type="checkbox" bind:checked={trSettings.oneClick} onchange={saveTrSettings} /> {t('tr.oneClick')}</label>
+          <label><input type="checkbox" bind:checked={trSettings.fromGames} onchange={saveTrSettings} /> {t('gm.asReview')}</label>
           <label>{t('ed.comment')}
             <select bind:value={trSettings.commentMode} onchange={saveTrSettings}>
               <option value="nachher">{t('tr.comAfter')}</option>
