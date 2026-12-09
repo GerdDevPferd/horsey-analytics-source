@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../lib/Icon.svelte';
   // Repertoire › Stellungen wie im alten Programm (seite_stellungen/ST_JS): Kategorien Neue | Seltene | Schwache | Fallen
   // mit Zahlen, Kopfzeile je Kategorie, Liste links (× ignorieren, ✎ Entwurf), Brett in der Mitte, rechts Stockfish,
   // Datenbank und Info mit dem Entwurf. Was man auf dem Brett zieht, wird zum Entwurf; ins Repertoire kommt erst
@@ -1030,20 +1031,20 @@
     <div class="mitte">
       <Board {pos} orientation={dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} interactive={!!ein} />
       <div class="nav">
-        <button title={t('ed.anfangT')} onclick={anfang}>⏮</button>
-        <button title={t('ed.zurueckT')} onclick={zurueck}>◀</button>
-        <button title={t('ed.vorT')} onclick={vor}>▶</button>
-        <button title={t('ed.endeT')} onclick={ende}>⏭</button>
-        <button title={t('ed.drehT')} onclick={() => (dreh = !dreh)}>⇅</button>
+        <button class="ik" title={t('ed.anfangT')} onclick={anfang}><Icon name="first" /></button>
+        <button class="ik" title={t('ed.zurueckT')} onclick={zurueck}><Icon name="prev" /></button>
+        <button class="ik" title={t('ed.vorT')} onclick={vor}><Icon name="next" /></button>
+        <button class="ik" title={t('ed.endeT')} onclick={ende}><Icon name="last" /></button>
+        <button class="ik" title={t('ed.drehT')} onclick={() => (dreh = !dreh)}><Icon name="flip" /></button>
         <span class="trenn"></span>
-        <button title={t('st.undoT')} onclick={undo}>↶</button>
+        <button class="ik" title={t('st.undoT')} onclick={undo}><Icon name="undo" /></button>
         <button title={t('ed.promoteT')} onclick={hochstufen}>{t('ed.promote')}</button>
         <button title={t('ed.deleteT')} onclick={loeschen}>{t('ed.delete')}</button>
         <button class="ikon" title={t('st.anT')} aria-label={t('st.anT')} onclick={zurAnalyse}>
-          <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>
+          <Icon name="brett" />
         </button>
         <button class="ikon" title={t('st.edT')} aria-label={t('st.edT')} onclick={zumEditor}>
-          <svg viewBox="0 0 24 24"><path d="M5 5v14M5 7h6v4h6M11 11v6h6M5 19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><circle cx="18" cy="11" r="1.6" fill="currentColor" /><circle cx="18" cy="17" r="1.6" fill="currentColor" /></svg>
+          <Icon name="baum" />
         </button>
       </div>
       <div class="pfad muted">{wegText(akt) || t('ed.grund')}</div>
@@ -1267,7 +1268,7 @@
     justify-content: center;
     padding: 3px 6px;
   }
-  .ikon svg {
+  .ikon :global(svg) {
     width: 18px;
     height: 18px;
   }

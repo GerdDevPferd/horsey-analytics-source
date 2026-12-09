@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../lib/Icon.svelte';
   // Startseite wie im alten Programm (seite_start): 3 × 3 Kacheln – Seit dem letzten Abgleich, Rating je Tempo,
   // Spielvolumen, Wie die Partien das Repertoire verlassen, Repertoire-Tiefe, Repertoire, Stärkste/Schwächste Eröffnungen.
   import { parseSan, makeSan } from 'chessops/san';
@@ -458,7 +459,7 @@
           {/if}
           {#if rating.alle.length}
             <details class="rt-menue" bind:open={tempiOffen}>
-              <summary class="ik-sum" title={t('sx.tempiT')} aria-label={t('sx.tempiT')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5l3 2M9 2h6M12 2v3M5 13a7 7 0 1 0 14 0 7 7 0 0 0-14 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg></summary>
+              <summary class="ik-sum" title={t('sx.tempiT')} aria-label={t('sx.tempiT')}><Icon name="stopwatch" /></summary>
               <div class="rt-panel">
                 {#each rating.alle as x}
                   <label><input type="checkbox" value={x} bind:group={tempiAuswahl} /> {tempoName(x)}</label>
@@ -692,7 +693,7 @@
     text-align: right;
     opacity: 0.7;
   }
-  .ik-sum svg { width: 15px; height: 15px; display: block; }
+  .ik-sum :global(svg) { width: 15px; height: 15px; display: block; }
   .rt-menue {
     position: relative;
     font-size: 12px;

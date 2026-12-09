@@ -210,3 +210,6 @@ th .pfeil {
 .brett-lila cg-board square.last-move {
   background-color: color-mix(in srgb, #d9cff0 70%, transparent);
 }
+
+/* Symbolknöpfe (Tabler-Icons über lib/Icon.svelte) */
+button.ik { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 5px 7px; line-height: 1; }

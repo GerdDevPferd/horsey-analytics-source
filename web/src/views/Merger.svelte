@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../lib/Icon.svelte';
   // Repertoire › Merger wie seite_merger + MERGER_JS im alten Programm: links die Unterschiede, in der Mitte das Brett,
   // rechts die Entscheidung. Tasten ↑/↓, M/T/B bzw. 1–3, N, F.
   import { parseFen } from 'chessops/fen';
@@ -277,9 +278,9 @@
     <div class="mitte">
       <Board {pos} orientation={dreh ? 'black' : 'white'} {shapes} interactive={false} keyinput={false} />
       <div class="nav">
-        <button title={t('mg.zurT')} onclick={() => geh(-1)}>◀</button>
-        <button title={t('mg.vorT')} onclick={() => geh(1)}>▶</button>
-        <button title={t('mg.drehT')} onclick={() => (dreh = !dreh)}>⇅</button>
+        <button class="ik" title={t('mg.zurT')} onclick={() => geh(-1)}><Icon name="prev" /></button>
+        <button class="ik" title={t('mg.vorT')} onclick={() => geh(1)}><Icon name="next" /></button>
+        <button class="ik" title={t('mg.drehT')} onclick={() => (dreh = !dreh)}><Icon name="flip" /></button>
       </div>
       <div class="pfad muted">{e ? deZeile(e.weg) || t('mg.start') : ''}</div>
       <div class="meldung" class:ok={meldungOk}>{fehler || meldung}</div>

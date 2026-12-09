@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../lib/Icon.svelte';
   // Trainer wie seite_trainer im alten Programm: Unterreiter Eröffnungen, Kritische Stellungen, Fallen, Fortschritt.
   // Ablauf wie TRAINER_JS (Züge davor vorspielen, Antwort, Bewertung 1–4 oder „Kommt wieder“, Hinweis in drei Stufen),
   // Rechnung wie tr_naechste/tr_antwort/tr_bewerten/tr_partien_einarbeiten.
@@ -526,10 +527,10 @@
             <span style="flex:1"></span>
             {#if card}
               <button class="ikon" title={t('tr.anT')} aria-label={t('tr.anT')} onclick={zurAnalyse}>
-                <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM4 13h7v7H4z" fill="currentColor" /></svg>
+                <Icon name="brett" />
               </button>
               <button class="ikon" title={t('tr.edT')} aria-label={t('tr.edT')} onclick={zumEditor}>
-                <svg viewBox="0 0 24 24"><path d="M4 5h10v2H4zm0 4h10v2H4zm0 4h6v2H4zm11.5-1.5 2 2L13 19h-2v-2zm3-3 2 2-1.5 1.5-2-2z" fill="currentColor" /></svg>
+                <Icon name="baum" />
               </button>
             {/if}
           </div>
@@ -576,6 +577,6 @@
   .note2 { border-color: #ef6c00 !important; }
   .note4 { border-color: #2e7d32 !important; }
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
-  .ikon svg { width: 16px; height: 16px; display: block; }
+  .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   @media (max-width: 900px) { .tr { flex-direction: column; } .brett { width: min(560px, 92vw); } }
 </style>

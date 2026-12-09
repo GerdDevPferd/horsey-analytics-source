@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../lib/Icon.svelte';
   // Reiter „Partien“ (Partien-Check) wie im alten Programm: Kopfleiste mit Prüfen, Optionen ▾, Repertoires ▾,
   // Zeitraum ▾, Abbrechen und Zugfolgen-Suche; darunter der Bericht mit seinen Reitern.
   import { openInAnalysis as openAnalysisTab } from '../lib/analysis';
@@ -477,14 +478,14 @@
               {#if vm.vorher}<span class="badge geaendert">{t('gm.changed', { s: statusName(vm.vorher) })}</span>{/if}
               <span class="pk">
                 <button title={t('gm.anT')} onclick={() => toAnalysis(g)} aria-label={t('gm.anT')}>
-                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="2" /><path d="M3.5 12h17M12 3.5v17" /><path d="M5 5h7v7H5zM12 12h7v7h-7z" fill="currentColor" stroke="none" opacity=".45" /></svg>
+                  <Icon name="brett" size={17} />
                 </button>
                 <button title={t('gm.edT')} onclick={() => toEditor(g)} aria-label={t('gm.edT')}>
-                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5.5" r="2.2" /><circle cx="19" cy="5.5" r="2.2" /><circle cx="19" cy="12" r="2.2" /><circle cx="19" cy="18.5" r="2.2" /><path d="M7.2 5.5h9.6M10.5 5.5v10.5c0 1.5 1 2.5 2.5 2.5h3.8M10.5 9.5c0 1.5 1 2.5 2.5 2.5h3.8" /></svg>
+                  <Icon name="baum" size={17} />
                 </button>
                 {#if !hasBild}
                   <a class="li" href={link(g, c)} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })}>
-                    <svg viewBox="0 0 24 24" width="14" height="14"><path fill="none" stroke="currentColor" stroke-width="2" d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+                    <Icon name="ext" size={14} />
                   </a>
                 {/if}
               </span>

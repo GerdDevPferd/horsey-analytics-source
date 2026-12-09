@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../lib/Icon.svelte';
   // Repertoire › Gegner wie seite_gegner/gegner_html im alten Programm: Kopfzeile (Name, letzte n Partien, Auswerten),
   // gespeicherte Auswertungen, Explorer über seine Partien (GEGNER_EXPLORER_*) und darunter dieselben Stellungen als Liste.
   import { onMount, tick } from 'svelte';
@@ -257,10 +258,10 @@
       <div class="links" bind:this={brettEl}>
         <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} />
         <div class="nav">
-          <button title={t('gg.anfT')} onclick={anfang}>⏮</button>
-          <button title={t('gg.zurT')} onclick={zurueck}>◀</button>
+          <button class="ik" title={t('gg.anfT')} onclick={anfang}><Icon name="first" /></button>
+          <button class="ik" title={t('gg.zurT')} onclick={zurueck}><Icon name="prev" /></button>
           <button class="ikon" title={t('gg.repT')} aria-label={t('gg.repT')} onclick={zumEditor}>
-            <svg viewBox="0 0 24 24"><path d="M4 5h10v2H4zm0 4h10v2H4zm0 4h6v2H4zm11.5-1.5 2 2L13 19h-2v-2zm3-3 2 2-1.5 1.5-2-2z" fill="currentColor" /></svg>
+            <Icon name="baum" />
           </button>
         </div>
         <div class="pfad">{zz(pfad)}</div>
@@ -351,7 +352,7 @@
   .gx { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
   .links { width: min(440px, calc(100vh - 200px)); min-width: 260px; }
   .nav { display: flex; gap: 6px; margin-top: 8px; justify-content: center; align-items: center; }
-  .ikon svg { width: 16px; height: 16px; display: block; }
+  .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   .pfad { margin-top: 6px; font-size: 13px; text-align: center; }
   .gx-r { flex: 1; min-width: 320px; }
   .gx-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

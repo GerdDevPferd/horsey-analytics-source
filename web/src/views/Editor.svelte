@@ -745,7 +745,7 @@
     </label>
     <button title={t('ed.neuRepT')} onclick={neueDatei}>{t('ed.neuRep')}</button>
     <button class="ikon" title={t('ed.wegRepT')} aria-label={t('ed.wegRepT')} onclick={dateiLoeschen} disabled={!file}>
-      <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <Icon name="del" />
     </button>
     <button title={t('ed.neuKapT')} onclick={neuesKapitel} disabled={!file}>{t('ed.neuKapK')}</button>
     <label class="schalter" title={t('ed.showEvalT')}><input type="checkbox" bind:checked={zeigEv} onchange={() => lsSet('ed-ev2', zeigEv ? '1' : '0')} /> {t('ed.showEval')}</label>
@@ -902,7 +902,7 @@
     align-items: center;
     justify-content: center;
   }
-  .ikon svg {
+  .ikon :global(svg) {
     width: 18px;
     height: 18px;
   }

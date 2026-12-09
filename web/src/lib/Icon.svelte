@@ -1,23 +1,36 @@
 <script lang="ts">
-  // Symbole für Steuerknöpfe (Leon, 09.12.: Steuerknöpfe nur als Symbole, Text im Tooltip).
-  const P: Record<string, string> = {
-    first: 'M6 5v14M18 6l-8 6 8 6z',
-    prev: 'M16 6l-8 6 8 6z',
-    next: 'M8 6l8 6-8 6z',
-    last: 'M18 5v14M6 6l8 6-8 6z',
-    flip: 'M7 20V4M4 7l3-3 3 3M17 4v16M14 17l3 3 3-3',
-    undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
-    main: 'M12 3.5l2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.4l-5.1 2.8 1.1-5.7-4.3-4 5.8-.7z',
-    up: 'M12 19V5M5 12l7-7 7 7',
-    del: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
-    save: 'M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 0v5h8V3M7 21v-7h10v7',
-    trans: 'M4 8h14l-3-3M20 16H6l3 3',
+  // Symbole im Stil der Tabler-Icons (MIT, https://tabler.io/icons – wie in En Croissant).
+  // baum (Repertoire) und brett (Analyse) sind eigene Symbole, an den Tabler-Stil angepasst
+  // (24er-Raster, Strich 2, runde Enden).
+  const I: Record<string, string> = {
+    first: '<path d="M11 7l-5 5l5 5" /><path d="M17 7l-5 5l5 5" />',
+    prev: '<path d="M15 6l-6 6l6 6" />',
+    next: '<path d="M9 6l6 6l-6 6" />',
+    last: '<path d="M7 7l5 5l-5 5" /><path d="M13 7l5 5l-5 5" />',
+    flip: '<path d="M7 3l0 18" /><path d="M10 6l-3 -3l-3 3" /><path d="M20 18l-3 3l-3 -3" /><path d="M17 21l0 -18" />',
+    undo: '<path d="M9 14l-4 -4l4 -4" /><path d="M5 10h11a4 4 0 1 1 0 8h-1" />',
+    main: '<path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245" />',
+    up: '<path d="M12 5l0 14" /><path d="M18 11l-6 -6" /><path d="M6 11l6 -6" />',
+    del: '<path d="M4 7l16 0" /><path d="M10 11l0 6" /><path d="M14 11l0 6" /><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" /><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" />',
+    save: '<path d="M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2" /><path d="M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M14 4l0 4l-6 0l0 -4" />',
+    trans: '<path d="M7 10h14l-4 -4" /><path d="M17 14h-14l4 4" />',
+    ext: '<path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6" /><path d="M11 13l9 -9" /><path d="M15 4h5v5" />',
+    stopwatch: '<path d="M5 13a7 7 0 1 0 14 0a7 7 0 0 0 -14 0" /><path d="M14.5 10.5l-2.5 2.5" /><path d="M17 8l1 -1" /><path d="M14 3h-4" />',
+    trainer: '<path d="M22 9l-10 -4l-10 4l10 4l10 -4v6" /><path d="M6 10.6v5.4a6 3 0 0 0 12 0v-5.4" />',
+    games: '<path d="M3.5 5.5l1.5 1.5l2.5 -2.5" /><path d="M3.5 11.5l1.5 1.5l2.5 -2.5" /><path d="M3.5 17.5l1.5 1.5l2.5 -2.5" /><path d="M11 6l9 0" /><path d="M11 12l9 0" /><path d="M11 18l9 0" />',
+    settings: '<path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065" /><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" />',
+    system: '<path d="M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10" /><path d="M7 20h10" /><path d="M9 16v4" /><path d="M15 16v4" />',
+    light: '<path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" /><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7" />',
+    dark: '<path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008" />',
+    home: '<path d="M5 12l-2 0l9 -9l9 9l-2 0" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7" /><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6" />',
+    baum: '<circle cx="5" cy="6" r="2" /><circle cx="19" cy="6" r="2" /><circle cx="19" cy="12" r="2" /><circle cx="19" cy="18" r="2" /><path d="M7 6h10" /><path d="M10 6v10a2 2 0 0 0 2 2h5" /><path d="M10 10a2 2 0 0 0 2 2h5" />',
+    brett: '<path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" /><path d="M4 12h16" /><path d="M12 4v16" /><path d="M6 6h6v6h-6zM12 12h6v6h-6z" fill="currentColor" stroke="none" opacity=".35" />',
   };
-  let { name }: { name: string } = $props();
+  let { name, size = 16, stroke = 2 }: { name: string; size?: number; stroke?: number } = $props();
 </script>
 
-<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={P[name] ?? ''} fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>
+<svg class="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={stroke} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html I[name] ?? ''}</svg>
 
 <style>
-  .icon { width: 16px; height: 16px; display: block; }
+  .icon { display: block; flex: none; }
 </style>

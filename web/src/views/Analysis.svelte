@@ -348,10 +348,10 @@
     <div class="kopf-r">
       <span class="muted small">{status}</span>
       <button class="ikon primary" title={t('an.save')} aria-label={t('an.save')} onclick={speichern}>
-        <svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 0v5h8V3M7 21v-7h10v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
+        <Icon name="save" />
       </button>
       <button class="ikon" title={t('an.lichessT')} aria-label={t('an.lichessT')} onclick={lichess}>
-        <svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <Icon name="ext" />
       </button>
     </div>
   </div>
@@ -370,7 +370,7 @@
           <div class="an-e" class:akt={a.id === tab.id} onclick={() => oeffnen(a)}>
             <span class="nm" title={a.name}>{a.name}</span><span class="muted small">{datum(a.zeit)}</span>
             <button title={t('an.rename')} onclick={(e) => { e.stopPropagation(); umbenennen(a); }}>✎</button>
-            <button title={t('an.del')} onclick={(e) => { e.stopPropagation(); loeschenGespeichert(a); }}>🗑</button>
+            <button class="ik" title={t('an.del')} onclick={(e) => { e.stopPropagation(); loeschenGespeichert(a); }}><Icon name="del" size={14} /></button>
           </div>
         {/each}
       </section>
@@ -491,7 +491,7 @@
     align-items: center;
     justify-content: center;
   }
-  .ikon svg {
+  .ikon :global(svg) {
     width: 20px;
     height: 20px;
   }
