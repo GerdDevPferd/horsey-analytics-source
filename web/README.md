@@ -6,6 +6,11 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 
 ## Stand
 
+**Etappe 5, Teil 1 (Neue Stellungen):**
+- Seitenleiste „Repertoire“ mit den Unterreitern Editor und Neue Stellungen
+- Neue Stellungen wie im alten Builder: Lücken aus deinen Partien („× gesehen“) und aus der Vorausschau mit der Lichess-Datenbank („≈× erwartet“, Schwelle und Horizont einstellbar), Brett mit Stockfish und Datenbank, Zug ziehen oder anklicken → „übernehmen“ schreibt ihn in die passende Datei; × ignoriert (↺ holt zurück); Tasten ↑/↓, Enter, Esc
+- Datenbank-Antworten bleiben 30 Tage in der Browser-Datenbank (weniger Abfragen bei Lichess)
+
 **Etappe 4, Rest (Stockfish-Bewertung, Prognose):**
 - Partien ohne Lichess-Analyse: „Mit Stockfish bewerten“ (1 s je Partie, Stellung am Repertoire-Ende, eigene Engine im Hintergrund)
 - Reiter Partien › „Prognose“: Gewinnchance am Repertoire-Ende ↔ Punkte (Tabelle, Steigung je Tiefe, Diagramm) und „fehlerfreies Repertoire“ wie im alten Programm (Fassung 2: Gegner nach Lichess-Statistik auf beiden Seiten, Stockfish 0,2 s, Datenbank ▾, Gewinnchance aus Datenbank/Stockfish, teuerste Abweichungen). Braucht Lichess-Anmeldung; Zwischenstände bleiben gespeichert.

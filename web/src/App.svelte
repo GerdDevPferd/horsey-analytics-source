@@ -1,6 +1,6 @@
 <script lang="ts">
   import Start from './views/Start.svelte';
-  import Editor from './views/Editor.svelte';
+  import Repertoire from './views/Repertoire.svelte';
   import Trainer from './views/Trainer.svelte';
   import Games from './views/Games.svelte';
   import Analysis from './views/Analysis.svelte';
@@ -14,6 +14,7 @@
 
   function fromHash(): View {
     const h = location.hash.slice(1) as View;
+    if ((h as string) === 'positions') return 'editor';
     return all.includes(h) ? h : 'start';
   }
 
@@ -37,6 +38,7 @@
   };
 
   function goTo(v: View) {
+    if (v === view && v === 'editor') return; // Unterreiter behalten
     view = v;
     history.replaceState(null, '', `#${v}`);
   }
@@ -71,7 +73,7 @@
     {:else if view === 'trainer'}
       <Trainer />
     {:else if view === 'editor'}
-      <Editor />
+      <Repertoire />
     {:else if view === 'analysis'}
       <Analysis />
     {:else if view === 'games'}

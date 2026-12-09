@@ -39,9 +39,13 @@ export function saveExplorerFilter() {
 const cache = new Map<string, ExplorerResult>();
 
 export class NeedsLogin extends Error {}
+export class RateLimited extends Error {}
 
-export async function explore(fen: string): Promise<ExplorerResult> {
-  const f = explorerFilter;
+// Antworten bleiben auch über einen Neustart (Vorausschau und Prognose fragen sonst Tausende Stellungen neu ab).
+const STORE_DAYS = 30;
+
+export async function explore(fen: string, filter?: { db?: 'lichess' | 'masters'; speeds: string[]; ratings: number[] }): Promise<ExplorerResult> {
+  const f = { db: 'lichess' as 'lichess' | 'masters', ...(filter ?? explorerFilter) };
   const params = new URLSearchParams({ variant: 'standard', fen, moves: '20', topGames: '0', recentGames: '0' });
   if (f.db === 'lichess') {
     params.set('speeds', f.speeds.join(','));
@@ -50,12 +54,18 @@ export async function explore(fen: string): Promise<ExplorerResult> {
   const url = `https://explorer.lichess.ovh/${f.db}?${params}`;
   const hit = cache.get(url);
   if (hit) return hit;
+  const stored = await get<{ t: number; r: ExplorerResult }>('ex|' + url);
+  if (stored && Date.now() - stored.t < STORE_DAYS * 86400000) {
+    cache.set(url, stored.r);
+    return stored.r;
+  }
   if (!lichess.token) throw new NeedsLogin();
   const res = await fetch(url, { headers: { Authorization: `Bearer ${lichess.token}` } });
   if (res.status === 401) throw new NeedsLogin();
-  if (res.status === 429) throw new Error('Lichess: zu viele Anfragen, bitte kurz warten');
+  if (res.status === 429) throw new RateLimited('Lichess: zu viele Anfragen, bitte kurz warten');
   if (!res.ok) throw new Error(`Lichess: ${res.status}`);
   const data = (await res.json()) as ExplorerResult;
   cache.set(url, data);
+  set('ex|' + url, { t: Date.now(), r: data });
   return data;
 }
