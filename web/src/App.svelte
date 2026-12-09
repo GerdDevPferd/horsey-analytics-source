@@ -7,18 +7,19 @@
   import Settings from './views/Settings.svelte';
   import Export from './views/Export.svelte';
   import Protocol from './views/Protocol.svelte';
+  import Hilfe from './views/Hilfe.svelte';
   import Report from './views/Report.svelte';
   import Dialog from './lib/Dialog.svelte';
   import Icon from './lib/Icon.svelte';
   import { t } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
 
-  type View = 'start' | 'trainer' | 'editor' | 'analysis' | 'games' | 'export' | 'settings' | 'log';
-  const all: View[] = ['start', 'trainer', 'editor', 'analysis', 'games', 'export', 'settings', 'log'];
+  type View = 'start' | 'trainer' | 'editor' | 'analysis' | 'games' | 'export' | 'settings' | 'log' | 'hilfe';
+  const all: View[] = ['start', 'trainer', 'editor', 'analysis', 'games', 'export', 'settings', 'log', 'hilfe'];
   // in der Leiste; die Startseite öffnet das Logo
   // Reihenfolge wie im Original (tr, rb, lc, an, ex); unten Optionen und Protokoll
   const views: View[] = ['trainer', 'editor', 'games', 'analysis', 'export'];
-  const unten: View[] = ['settings', 'log'];
+  const unten: View[] = ['settings', 'log', 'hilfe'];
   const druck = location.hash.startsWith('#report');
 
   // Design-Knopf unten: System → Hell → Dunkel (wie Original)
@@ -35,7 +36,7 @@
   let view = $state<View>(fromHash());
 
   // Tabler-Icons (lib/Icon.svelte); Repertoire = eigener Zugbaum, Analyse = Brett
-  const icons: Record<View, string> = { start: 'home', trainer: 'trainer', editor: 'baum', analysis: 'brett', games: 'games', export: 'export', settings: 'settings', log: 'log' };
+  const icons: Record<View, string> = { start: 'home', trainer: 'trainer', editor: 'baum', analysis: 'brett', games: 'games', export: 'export', settings: 'settings', log: 'log', hilfe: 'help' };
   const labels: Record<View, () => string> = {
     start: () => t('nav.start'),
     trainer: () => t('nav.trainer'),
@@ -45,6 +46,7 @@
     export: () => t('nav.export'),
     settings: () => t('nav.settings'),
     log: () => t('nav.log'),
+    hilfe: () => t('nav.help'),
   };
 
   function goTo(v: View) {
@@ -54,6 +56,11 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (e.key === 'F1') {
+      e.preventDefault();
+      goTo('hilfe');
+      return;
+    }
     if (!e.ctrlKey || e.altKey) return;
     const i = Number(e.key) - 1;
     if (i >= 0 && i < views.length) {
@@ -81,7 +88,7 @@
     {/each}
     <div class="luecke"></div>
     {#each unten as v (v)}
-      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={labels[v]()}>
+      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (F1)` : labels[v]()}>
         <Icon name={icons[v]} size={22} stroke={1.75} />
         <span>{labels[v]()}</span>
       </button>
@@ -110,6 +117,8 @@
       <Export />
     {:else if view === 'log'}
       <Protocol />
+    {:else if view === 'hilfe'}
+      <Hilfe />
     {:else}
       <Settings />
     {/if}
