@@ -20,16 +20,18 @@
   import * as B from '../lib/batch.svelte';
   import { run, ensureLoaded, pruefen, saveLc, names, cancel } from '../lib/gamesRun.svelte';
   import { openInEditor } from '../lib/nav';
-  import Report from './Report.svelte';
+  import LcBewertung from './LcBewertung.svelte';
+  import LcEroeffnungen from './LcEroeffnungen.svelte';
   import Prognose from './Prognose.svelte';
   import LcRanks from './LcRanks.svelte';
   import LcStellungen from './LcStellungen.svelte';
 
-  type Tab = 'partien' | 'neu' | 'stell' | 'eroeff' | 'prog';
+  type Tab = 'partien' | 'neu' | 'stell' | 'bew' | 'eroeff' | 'prog';
   const TABS: [Tab, () => string][] = [
     ['partien', () => t('gm.tabList')],
     ['neu', () => t('gm.tabNov')],
     ['stell', () => t('gm.tabPos')],
+    ['bew', () => t('gm.tabBew')],
     ['eroeff', () => t('gm.tabOpen')],
     ['prog', () => t('gm.tabProg')],
   ];
@@ -266,7 +268,7 @@
       const b = LC.bewertung(g, mp);
       if (!b) return { kurz, w: null as string | null, cls: 'leer', lokal: false };
       const w = Math.round(b.w * 100) === 0 ? 0 : b.w;
-      return { kurz, w: (w >= 0 ? '+' : '') + w.toFixed(2), cls: w >= 0 ? 'plus' : 'minus', lokal: b.lokal };
+      return { kurz, w: (w >= 0 ? '+' : '') + LC.fx(w, 2), cls: w >= 0 ? 'plus' : 'minus', lokal: b.lokal };
     });
   }
 
@@ -360,6 +362,14 @@
       </span>
       <div><button onclick={applyZr} disabled={working} title={t('gm.applyZrT')}>{t('gm.apply')}</button></div>
     </Menu>
+    <Menu label={t('gm.bew', { e: run.lc.bewEinheit === 'cp' ? t('gm.bewCp') : t('gm.bewChance'), m: run.lc.bewMass === 'median' ? 'Median' : t('lb.mean') })} title={t('gm.bewT')}>
+      <b title={t('gm.bewEinheitT')}>{t('gm.bewEinheit')}</b>
+      <label><input type="radio" name="bew_einheit" value="gewinn" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewChance')}</label>
+      <label><input type="radio" name="bew_einheit" value="cp" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewCp')}</label>
+      <b>{t('gm.bewMass')}</b>
+      <label><input type="radio" name="bew_mass" value="mittel" bind:group={run.lc.bewMass} onchange={saveLc} /> {t('lb.mean')}</label>
+      <label><input type="radio" name="bew_mass" value="median" bind:group={run.lc.bewMass} onchange={saveLc} /> Median</label>
+    </Menu>
     {#if working}<button class="warn" onclick={abort} title={t('gm.cancelT')}>{t('gm.cancel')}</button>{/if}
     <input type="search" class="zf" bind:value={zf} placeholder={t('gm.zf')} title={t('gm.zfT')} oninput={() => zf && showTab('partien')} />
     {#if zfCount !== null}<span class="small muted">{t('gm.count', { n: zfCount })}</span>{/if}
@@ -395,7 +405,9 @@
     {:else if tab === 'stell'}
       <div class="lc-pane"><LcStellungen /></div>
     {:else if tab === 'eroeff'}
-      <div class="lc-pane"><Report tab="open" /></div>
+      <div class="lc-pane"><LcEroeffnungen onfilter={(f, n) => { showTab('partien'); fColor = f; fOpening = n; }} /></div>
+    {:else if tab === 'bew'}
+      <div class="lc-pane"><LcBewertung /></div>
     {:else}
       <div class="filter">
         {t('gm.show')}

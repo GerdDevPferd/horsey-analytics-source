@@ -84,3 +84,86 @@ input {
 p {
   margin: 6px 0;
 }
+
+/* Grafiken im Partien-Bericht (wie im alten Programm) */
+.chart {
+  width: 100%;
+  display: block;
+}
+.chart .grid {
+  stroke: var(--line);
+}
+.chart .base {
+  stroke: #999;
+}
+.chart .ax {
+  font-size: 11px;
+  fill: var(--muted);
+}
+.chart .val {
+  font-size: 11px;
+  fill: var(--text);
+}
+.chart .bar:hover path,
+.chart .bar:hover rect {
+  opacity: 0.8;
+}
+.chart .unsicher,
+tr.unsicher td {
+  opacity: 0.5;
+}
+th.sortierbar {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+th.sortierbar:hover {
+  text-decoration: underline;
+}
+th .pfeil {
+  display: inline-block;
+  width: 0.9em;
+  color: #1565c0;
+  font-size: 0.8em;
+}
+.bericht-tab table {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  margin: 0.4rem 0;
+}
+.bericht-tab th,
+.bericht-tab td {
+  padding: 3px 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.bericht-tab th:first-child,
+.bericht-tab td:first-child {
+  text-align: left;
+}
+.bericht-tab .n {
+  color: #999;
+  font-size: 0.75rem;
+}
+.bericht-tab h3 {
+  font-size: 1rem;
+  margin: 1.4rem 0 0.2rem;
+}
+.bericht-tab h3:first-child {
+  margin-top: 0.6rem;
+}
+.bericht-tab h4.tab-titel {
+  margin: 1rem 0 0.3rem;
+  font-size: 0.95rem;
+}
+.bericht-tab .hinweis {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 0.1rem 0 0.5rem;
+}
+.bericht-tab .plus {
+  color: #00897b;
+}
+.bericht-tab .minus {
+  color: #e65100;
+}

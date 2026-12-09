@@ -164,3 +164,96 @@ export function monatText(m: string, lang = 'de'): string {
   const [y, mo] = m.split('-').map(Number);
   return new Date(y, mo - 1, 1).toLocaleDateString(lang, { month: 'short', year: 'numeric' });
 }
+
+// ------------------------------------------------------------------ Bewertung (Reiter Bewertung, Eröffnungen)
+
+export const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+export const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const ZEITFORMATE: [string, string][] = [
+  ['ultrabullet', 'UltraBullet'],
+  ['bullet', 'Bullet'],
+  ['blitz', 'Blitz'],
+  ['rapid', 'Rapid'],
+  ['classical', 'Classical'],
+  ['correspondence', 'Fernschach'],
+];
+export function zeitformat(g: GameEntry): string {
+  const t = (g.tempo ?? '').toLowerCase();
+  for (const [k, n] of ZEITFORMATE) if (t.includes(k)) return n;
+  return 'Sonstige';
+}
+
+/** Gewinnchance in % (Lichess-Formel) aus Centipawns */
+export const gewinnchance = (cp: number) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+
+export function mitte(werte: number[], mass: 'mittel' | 'median'): number | null {
+  if (!werte.length) return null;
+  if (mass === 'median') {
+    const w = [...werte].sort((a, b) => a - b);
+    const m = w.length >> 1;
+    return w.length % 2 ? w[m] : (w[m - 1] + w[m]) / 2;
+  }
+  return werte.reduce((a, b) => a + b, 0) / werte.length;
+}
+
+/** Bewertung (Bauern, deine Sicht) in der gewählten Einheit: Bauern oder Gewinnchance über/unter 50 % */
+export const einheitWert = (bauern: number, einheit: 'gewinn' | 'cp') => (einheit === 'cp' ? bauern : gewinnchance(bauern * 100) - 50);
+export const einheitText = (w: number, einheit: 'gewinn' | 'cp', stellen = 2) =>
+  einheit === 'cp' ? (w >= 0 ? '+' : '') + fx(w, stellen) : (w >= 0 ? '+' : '') + fx(w, 1) + ' %';
+
+/** Wie Pythons f"{v:.{d}f}": genau auf der Hälfte zur geraden Ziffer runden (JS toFixed rundet auf). */
+export function fx(v: number, d: number): string {
+  const s = Math.abs(v).toFixed(d + 25);
+  const dot = s.indexOf('.');
+  const head = s.slice(0, d ? dot + d + 1 : dot);
+  const tail = s.slice(dot + d + 1);
+  if (/^50*$/.test(tail) && +head[head.length - 1] % 2 === 0) return (v < 0 ? '-' : '') + head;
+  return v.toFixed(d);
+}
+
+/** Wie hat sich die Stellung in den GENAU_ZUEGE Zügen nach dem Repertoire-Ende für dich verändert? */
+export function genauigkeitNachRep(g: GameEntry): { delta: number; deltaCp: number } | null {
+  const c = g.check;
+  if (!c || c.status === 'nicht_im_rep') return null;
+  const r = c.halbzuege;
+  const ende = genauEndPly(g);
+  if (ende <= r) return null;
+  const cpAt = (ply: number): number | null => {
+    if (ply === 0) return 15;
+    const k = g.evals;
+    if (k && ply <= k.length && k[ply - 1] !== null && k[ply - 1] !== undefined) return k[ply - 1]!;
+    return g.evals_lokal?.[ply] ?? null;
+  };
+  let c0 = cpAt(r);
+  let c1 = cpAt(ende);
+  if (c0 === null || c1 === null) return null;
+  const vz = g.farbe === 'white' ? 1 : -1;
+  c0 = Math.max(-1000, Math.min(1000, c0));
+  c1 = Math.max(-1000, Math.min(1000, c1));
+  return { delta: (gewinnchance(c1) - gewinnchance(c0)) * vz, deltaCp: (vz * (c1 - c0)) / 100 };
+}
+
+/** Skala der Balken-/Liniengrafiken wie im alten Programm */
+export function maxAbs(werte: number[], einheit: 'gewinn' | 'cp', cpMin = 1): number {
+  if (!werte.length) return einheit === 'cp' ? cpMin : 5;
+  const m = Math.max(...werte.map(Math.abs));
+  return einheit === 'cp' ? Math.max(cpMin, Math.min(10, Math.ceil(m * 2) / 2)) : Math.max(5, Math.min(50, Math.ceil(m / 5) * 5));
+}
+
+/** Partien mit Ergebnis des Abgleichs (für die Statistiken), nach Monat gruppiert */
+export function monate(games: GameEntry[]): [string, GameEntry[]][] {
+  const m = new Map<string, GameEntry[]>();
+  for (const g of games) {
+    if (!g.zeit_ms) continue;
+    const d = new Date(g.zeit_ms);
+    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    let l = m.get(k);
+    if (!l) m.set(k, (l = []));
+    l.push(g);
+  }
+  return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+}
+export function monatKurz(k: string, en: boolean, langesJahr = false): string {
+  const [y, mo] = k.split('-');
+  return `${(en ? MONTHS_EN : MONATE)[+mo - 1]} ${langesJahr ? y : y.slice(2)}`;
+}
