@@ -3,10 +3,13 @@
   import Editor from './Editor.svelte';
   import Positions from './Positions.svelte';
   import Check from './Check.svelte';
+  import Merger from './Merger.svelte';
+  import Derive from './Derive.svelte';
   import { t } from '../lib/i18n.svelte';
 
-  type Tab = 'editor' | 'positions' | 'check';
-  const fromHash = (): Tab => (location.hash === '#positions' ? 'positions' : location.hash === '#check' ? 'check' : 'editor');
+  const TABS = ['editor', 'positions', 'check', 'merger', 'derive'] as const;
+  type Tab = (typeof TABS)[number];
+  const fromHash = (): Tab => (TABS as readonly string[]).includes(location.hash.slice(1)) ? (location.hash.slice(1) as Tab) : 'editor';
   let tab = $state<Tab>(fromHash());
   function go(v: Tab) {
     tab = v;
@@ -20,13 +23,19 @@
   <button class:active={tab === 'editor'} onclick={() => go('editor')}>{t('rep.editor')}</button>
   <button class:active={tab === 'positions'} onclick={() => go('positions')}>{t('rep.positions')}</button>
   <button class:active={tab === 'check'} onclick={() => go('check')}>{t('rep.check')}</button>
+  <button class:active={tab === 'merger'} onclick={() => go('merger')}>{t('rep.merger')}</button>
+  <button class:active={tab === 'derive'} onclick={() => go('derive')}>{t('rep.derive')}</button>
 </div>
 {#if tab === 'editor'}
   <Editor />
 {:else if tab === 'positions'}
   <Positions />
-{:else}
+{:else if tab === 'check'}
   <Check />
+{:else if tab === 'merger'}
+  <Merger />
+{:else}
+  <Derive />
 {/if}
 
 <style>

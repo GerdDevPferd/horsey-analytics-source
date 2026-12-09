@@ -6,6 +6,10 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 
 ## Stand
 
+**Etappe 5, Teil 4 (Merger, Ableiten):**
+- Repertoire › Merger: fremde PGN (Datei oder Text) mit einer Repertoire-Datei verschmelzen – Konflikte bei eigenen Zügen entscheidest du, Fortsetzungen und neue Gegnerzüge sind vorausgewählt; Zugumstellungen werden erkannt
+- Repertoire › Ableiten: Lichess-Partien eines Kontos laden (bis 100.000, Tempo, Zeitraum) und daraus ein Repertoire bauen (eigene Züge ab Anteil, Gegnerzüge bis Abdeckung, Tiefe, optional nach Alter gewichtet); als PGN herunterladen oder direkt im Merger öffnen
+
 **Etappe 5, Teil 3 (Selten, Schwach):**
 - Repertoire › Stellungen hat drei Listen: Neu, Selten, Schwach
 - Selten: wie oft du jede Stellung in den nächsten N Partien voraussichtlich siehst (Lichess-Statistik, bei zu wenigen Partien alle Tempi/Ratings); Schnitte unter der Schwelle als Kandidaten zum Streichen, Linien ohne Daten gesondert

@@ -76,7 +76,7 @@ export function ownResult(g: GameEntry): 'S' | 'R' | 'N' | '' {
 
 // ------------------------------------------------------------------ Laden
 
-async function* ndjson(res: Response): AsyncGenerator<Record<string, unknown>> {
+export async function* ndjson(res: Response): AsyncGenerator<Record<string, unknown>> {
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
   let buf = '';

@@ -1,0 +1,204 @@
+// Ableiten (wie ab_* im alten Programm): aus den Lichess-Partien eines Kontos ein Repertoire bauen – die häufigsten
+// eigenen Züge und die häufigsten Antworten der Gegner.
+import { Chess, type Position } from 'chessops/chess';
+import { parseSan, makeSan } from 'chessops/san';
+import { makeUci, parseUci } from 'chessops/util';
+import { ndjson } from './games';
+import { parsePgn, makePgn, ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
+import { get, set } from './db';
+
+export const MAX_GAMES = 100000;
+export const TEMPI = ['ultraBullet', 'bullet', 'blitz', 'rapid', 'classical', 'correspondence'];
+
+export interface DGame {
+  w: boolean; // Konto spielte Weiß
+  z: string[]; // UCI, höchstens 60 Halbzüge
+  t: number | null; // Sekunden
+  e: number | null; // Punkte aus Sicht des Kontos
+}
+export interface Account {
+  name: string;
+  zeit: number;
+  spiele: DGame[];
+  quelle: { anzahl: number; tempi: string[]; von: string; bis: string };
+  fertig: boolean;
+}
+export interface DSettings {
+  anteil: number;
+  min: number;
+  abdeckung: number;
+  tiefe: number;
+  gewichtet: boolean;
+  halbwert: number;
+}
+export const DEFAULTS: DSettings = { anteil: 25, min: 3, abdeckung: 80, tiefe: 15, gewichtet: false, halbwert: 12 };
+
+export async function loadAccounts(): Promise<Record<string, Account>> {
+  return (await get<Record<string, Account>>('derive')) ?? {};
+}
+export async function saveAccounts(a: Record<string, Account>) {
+  await set('derive', a);
+}
+
+const monthMs = (ym: string, end = false): number | null => {
+  const m = /^(\d{4})-(\d{2})$/.exec(ym);
+  if (!m) return null;
+  const y = +m[1];
+  const mo = +m[2] - 1;
+  return end ? Date.UTC(y, mo + 1, 1) - 1 : Date.UTC(y, mo, 1);
+};
+
+/** Partien laden; onProgress(n) laufend, onSave(account) alle 500 Partien (Abbrechen behält das Geladene). */
+export async function fetchAccount(
+  name: string,
+  q: Account['quelle'],
+  token: string,
+  signal: AbortSignal,
+  onProgress: (n: number) => void,
+  onSave: (a: Account) => Promise<void>,
+): Promise<Account> {
+  if (!/^[A-Za-z0-9_-]{2,30}$/.test(name)) throw new Error('name');
+  const params = new URLSearchParams({ max: String(Math.min(MAX_GAMES, q.anzahl)), moves: 'true', clocks: 'false', evals: 'false', opening: 'false', pgnInJson: 'false' });
+  if (q.tempi.length) params.set('perfType', q.tempi.join(','));
+  const since = monthMs(q.von);
+  const until = monthMs(q.bis, true);
+  if (since !== null) params.set('since', String(since));
+  if (until !== null) params.set('until', String(until));
+  const headers: Record<string, string> = { Accept: 'application/x-ndjson' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(name)}?${params}`, { headers, signal });
+  if (res.status === 404) throw new Error('notfound');
+  if (!res.ok) throw new Error(`Lichess: ${res.status}`);
+  const acc: Account = { name, zeit: Date.now(), spiele: [], quelle: q, fertig: false };
+  const me = name.toLowerCase();
+  let read = 0;
+  try {
+    for await (const raw of ndjson(res)) {
+      read++;
+      const g = raw as { variant: string; initialFen?: string; players: { white: { user?: { name: string } }; black: { user?: { name: string } } }; moves: string; winner?: string; status: string; createdAt: number };
+      if (read % 50 === 0) onProgress(read);
+      if (read % 500 === 0) await onSave(acc);
+      if (g.variant !== 'standard' || g.initialFen) continue;
+      const w = g.players.white.user?.name.toLowerCase() === me;
+      if (!w && g.players.black.user?.name.toLowerCase() !== me) continue;
+      const pos = Chess.default();
+      const z: string[] = [];
+      for (const san of g.moves.split(' ').filter(Boolean).slice(0, 60)) {
+        const m = parseSan(pos, san);
+        if (!m) break;
+        z.push(makeUci(m));
+        pos.play(m);
+      }
+      if (!z.length) continue;
+      const r = g.winner === 'white' ? 1 : g.winner === 'black' ? 0 : ['draw', 'stalemate', 'outoftime', 'timeout'].includes(g.status) && !g.winner ? 0.5 : null;
+      acc.spiele.push({ w, z, t: Math.round(g.createdAt / 1000), e: r === null ? null : w ? r : 1 - r });
+    }
+    acc.fertig = true;
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') throw e;
+  }
+  onProgress(read);
+  return acc;
+}
+
+export interface DNode {
+  u: string;
+  san: string;
+  n: number;
+  a: number; // Anteil
+  p: number | null; // Punkte
+  eigen: boolean;
+  kinder: DNode[];
+}
+
+export function tree(spiele: DGame[], white: boolean, s: DSettings): { n: number; kinder: DNode[] } {
+  const aMin = s.anteil / 100;
+  const nMin = Math.max(1, s.min);
+  const cover = s.abdeckung / 100;
+  const maxPly = 2 * Math.max(1, s.tiefe);
+  const now = Date.now() / 1000;
+  const hw = Math.max(1, s.halbwert) * 30.44 * 86400;
+  const gew = (g: DGame) => (s.gewichtet && g.t ? 0.5 ** (Math.max(0, now - g.t) / hw) : 1);
+  const own = spiele.filter((g) => g.w === white).map((g) => [g, gew(g)] as const);
+
+  const node = (gs: (readonly [DGame, number])[], i: number, pos: Position): DNode[] => {
+    if (gs.length < nMin || i >= maxPly) return [];
+    const groups = new Map<string, (readonly [DGame, number])[]>();
+    for (const x of gs) if (x[0].z.length > i) (groups.get(x[0].z[i]) ?? groups.set(x[0].z[i], []).get(x[0].z[i])!).push(x);
+    const wsum = (l: (readonly [DGame, number])[]) => l.reduce((a, [, w]) => a + w, 0);
+    const total = [...groups.values()].reduce((a, l) => a + wsum(l), 0);
+    if (total <= 0) return [];
+    const rows = [...groups.entries()].sort((a, b) => wsum(b[1]) - wsum(a[1]) || b[1].length - a[1].length);
+    let pick: typeof rows;
+    const mine = (i % 2 === 0) === white;
+    if (mine) {
+      pick = rows.filter(([, l]) => l.length >= nMin && wsum(l) / total >= aMin);
+      if (!pick.length && rows.length && rows[0][1].length >= nMin) pick = [rows[0]];
+    } else {
+      pick = [];
+      let covered = 0;
+      for (const r of rows) {
+        if (covered >= cover - 1e-9 || r[1].length < nMin) break;
+        pick.push(r);
+        covered += wsum(r[1]) / total;
+      }
+    }
+    const out: DNode[] = [];
+    for (const [u, l] of pick) {
+      const m = parseUci(u);
+      if (!m || !pos.isLegal(m)) continue;
+      const san = makeSan(pos, m);
+      const withRes = l.filter(([g]) => g.e !== null);
+      const wr = wsum(withRes);
+      const nb = pos.clone();
+      nb.play(m);
+      out.push({ u, san, n: l.length, a: wsum(l) / total, p: withRes.length && wr > 0 ? withRes.reduce((a, [g, w]) => a + g.e! * w, 0) / wr : null, eigen: mine, kinder: node(l, i + 1, nb) });
+    }
+    return out;
+  };
+  return { n: own.length, kinder: node(own, 0, Chess.default()) };
+}
+
+export interface DLine {
+  weg: DNode[];
+  n: number;
+  w: number;
+  p: number | null;
+}
+export function lines(t: { kinder: DNode[] }): DLine[] {
+  const out: DLine[] = [];
+  const run = (k: { kinder: DNode[] }, weg: DNode[], w: number) => {
+    for (const c of k.kinder) {
+      const w2 = w * (c.eigen ? 1 : c.a);
+      if (c.kinder.length) run(c, [...weg, c], w2);
+      else out.push({ weg: [...weg, c], n: c.n, w: w2, p: c.p });
+    }
+  };
+  run(t, [], 1);
+  return out.sort((a, b) => b.w - a.w);
+}
+
+export function pgn(acc: Account, white: boolean, s: DSettings, en: boolean): string {
+  const t = tree(acc.spiele, white, s);
+  const date = new Date().toLocaleDateString('de-DE');
+  const head = [
+    `[Event "${acc.name} ${white ? (en ? 'White' : 'Weiß') : en ? 'Black' : 'Schwarz'} (${en ? 'derived' : 'abgeleitet'} ${date})"]`,
+    `[White "${white ? acc.name : '?'}"]`,
+    `[Black "${white ? '?' : acc.name}"]`,
+    `[Result "*"]`,
+    `[Orientation "${white ? 'white' : 'black'}"]`,
+  ].join('\n');
+  const text = (c: DNode) => `${c.n} ${en ? 'games' : 'Partien'}, ${Math.round(c.a * 100)} %${c.p !== null ? `, ${en ? 'score' : 'Punkte'} ${Math.round(c.p * 100)} %` : ''}`;
+  const g = parsePgn(`${head}\n\n*`)[0];
+  const add = (parent: Node<PgnNodeData>, kids: DNode[]) => {
+    for (const c of kids) {
+      const n = new ChildNode<PgnNodeData>({ san: c.san, comments: [text(c)] });
+      parent.children.push(n);
+      add(n, c.kinder);
+    }
+  };
+  add(g.moves, t.kinder);
+  return makePgn(g);
+}
+
+export const sansOfLine = (l: DLine) => l.weg.map((x) => x.san);
