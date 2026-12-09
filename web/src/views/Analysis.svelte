@@ -299,6 +299,15 @@
   const zugNr = (f: string, w: boolean) => (w ? +f.split(' ')[5] + '.' : +f.split(' ')[5] + '…');
   const pfad = $derived(A.wegText(N, akt) || t('an.start'));
   const status = $derived(tab.id ? (tab.geaendert ? '· ' + t('an.unsaved') : '· ' + t('an.saved') + ' ✓') : '');
+  /** rechte Spalte nur so hoch wie das Fenster ab ihrer Oberkante; die Datenbank darin scrollt selbst */
+  function passHoehe(node: HTMLElement) {
+    const fit = () => (node.style.maxHeight = Math.max(320, innerHeight - node.getBoundingClientRect().top - 16) + 'px');
+    fit();
+    addEventListener('resize', fit);
+    const ro = new ResizeObserver(fit);
+    ro.observe(document.body);
+    return { destroy: () => (removeEventListener('resize', fit), ro.disconnect()) };
+  }
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -383,11 +392,13 @@
       {#if meldung}<div class="error small">{meldung}</div>{/if}
     </div>
 
-    <div class="rechts">
+    <div class="rechts" use:passHoehe>
       {#if ready}
         <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
       {/if}
-      <ExplorerPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
+      <div class="db-scroll">
+        <ExplorerPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
+      </div>
     </div>
   </div>
 </div>
@@ -592,6 +603,12 @@
     flex-direction: column;
     gap: 12px;
     min-width: 0;
+    /* Leon: die Datenbank soll ins Bild passen und selbst scrollen */
+  }
+  .db-scroll {
+    flex: 1 1 auto;
+    min-height: 120px;
+    overflow-y: auto;
   }
   .small {
     font-size: 12px;

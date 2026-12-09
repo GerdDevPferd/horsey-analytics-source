@@ -7,11 +7,23 @@
   import Settings from './views/Settings.svelte';
   import Dialog from './lib/Dialog.svelte';
   import { t } from './lib/i18n.svelte';
+  import { theme, setTheme, type Theme } from './lib/theme.svelte';
 
   type View = 'start' | 'trainer' | 'editor' | 'analysis' | 'games' | 'settings';
   const all: View[] = ['start', 'trainer', 'editor', 'analysis', 'games', 'settings'];
   // in der Leiste; die Startseite öffnet das Logo
-  const views: View[] = ['trainer', 'editor', 'analysis', 'games', 'settings'];
+  // Reihenfolge wie im Original (tr, rb, lc, an); Optionen unten
+  const views: View[] = ['trainer', 'editor', 'games', 'analysis'];
+  const unten: View[] = ['settings'];
+
+  // Design-Knopf unten: System → Hell → Dunkel (wie Original)
+  const NAECHST: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
+  const T_ICON: Record<Theme, string> = {
+    system: "<rect x='3' y='4.5' width='18' height='12' rx='2'/><path d='M9 20h6M12 16.5V20'/>",
+    light: "<circle cx='12' cy='12' r='4'/><path d='M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4'/>",
+    dark: "<path d='M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z'/>",
+  };
+  const tName = (m: Theme) => t(('theme.btn.' + m) as never);
 
   function fromHash(): View {
     const h = location.hash.slice(1).split('/')[0] as View;
@@ -67,6 +79,21 @@
         <span>{labels[v]()}</span>
       </button>
     {/each}
+    <div class="luecke"></div>
+    {#each unten as v (v)}
+      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={labels[v]()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[v]} /></svg>
+        <span>{labels[v]()}</span>
+      </button>
+    {/each}
+    <button
+      class="nav"
+      onclick={() => setTheme(NAECHST[theme.value])}
+      title={t('theme.btn.title', { a: tName(theme.value), b: t(('theme.btn.next.' + NAECHST[theme.value]) as never) })}
+    >
+      <svg class="strich" viewBox="0 0 24 24" aria-hidden="true">{@html T_ICON[theme.value]}</svg>
+      <span>{tName(theme.value)}</span>
+    </button>
   </nav>
   <main>
     {#if view === 'start'}
@@ -100,6 +127,10 @@
     align-items: center;
     gap: 4px;
     padding: 12px 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    box-sizing: border-box;
   }
   .brand {
     border: none;
@@ -129,6 +160,16 @@
     width: 22px;
     height: 22px;
     fill: currentColor;
+  }
+  .luecke {
+    flex: 1;
+  }
+  .nav svg.strich {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .nav:hover {
     background: rgba(255, 255, 255, 0.08);
