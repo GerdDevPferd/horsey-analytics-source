@@ -6,6 +6,10 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 
 ## Stand
 
+**Etappe 5, Teil 2 (Prüfen):**
+- Repertoire › Prüfen je Farbe: Konflikte, Lücken, Seitenvarianten (je Datei), deine Züge aus dem anderen Repertoire und Zugumstellungen aus deinen Partien (× ignoriert, ↺ holt zurück)
+- „Lücken füllen“ und „Zugumstellungen übernehmen“ schreiben in die Dateien (vorher Sicherung in Web-Backups)
+
 **Etappe 5, Teil 1 (Neue Stellungen):**
 - Seitenleiste „Repertoire“ mit den Unterreitern Editor und Neue Stellungen
 - Neue Stellungen wie im alten Builder: Lücken aus deinen Partien („× gesehen“) und aus der Vorausschau mit der Lichess-Datenbank („≈× erwartet“, Schwelle und Horizont einstellbar), Brett mit Stockfish und Datenbank, Zug ziehen oder anklicken → „übernehmen“ schreibt ihn in die passende Datei; × ignoriert (↺ holt zurück); Tasten ↑/↓, Enter, Esc

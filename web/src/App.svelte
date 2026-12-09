@@ -14,7 +14,7 @@
 
   function fromHash(): View {
     const h = location.hash.slice(1) as View;
-    if ((h as string) === 'positions') return 'editor';
+    if ((h as string) === 'positions' || (h as string) === 'check') return 'editor';
     return all.includes(h) ? h : 'start';
   }
 

@@ -2,10 +2,11 @@
   // Reiter „Repertoire“: Editor und Stellungen (später Prüfen, Merger, Auswertung, Ableiten, Gegner).
   import Editor from './Editor.svelte';
   import Positions from './Positions.svelte';
+  import Check from './Check.svelte';
   import { t } from '../lib/i18n.svelte';
 
-  type Tab = 'editor' | 'positions';
-  const fromHash = (): Tab => (location.hash === '#positions' ? 'positions' : 'editor');
+  type Tab = 'editor' | 'positions' | 'check';
+  const fromHash = (): Tab => (location.hash === '#positions' ? 'positions' : location.hash === '#check' ? 'check' : 'editor');
   let tab = $state<Tab>(fromHash());
   function go(v: Tab) {
     tab = v;
@@ -18,11 +19,14 @@
 <div class="tabs">
   <button class:active={tab === 'editor'} onclick={() => go('editor')}>{t('rep.editor')}</button>
   <button class:active={tab === 'positions'} onclick={() => go('positions')}>{t('rep.positions')}</button>
+  <button class:active={tab === 'check'} onclick={() => go('check')}>{t('rep.check')}</button>
 </div>
 {#if tab === 'editor'}
   <Editor />
-{:else}
+{:else if tab === 'positions'}
   <Positions />
+{:else}
+  <Check />
 {/if}
 
 <style>
