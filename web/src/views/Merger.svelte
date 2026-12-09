@@ -1,29 +1,40 @@
 <script lang="ts">
+  // Repertoire › Merger wie seite_merger + MERGER_JS im alten Programm: links die Unterschiede, in der Mitte das Brett,
+  // rechts die Entscheidung. Tasten ↑/↓, M/T/B bzw. 1–3, N, F.
   import { parseFen } from 'chessops/fen';
   import { Chess } from 'chessops/chess';
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
-  import { t } from '../lib/i18n.svelte';
+  import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { folder, chooseFolder, regrant, readFile } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
   import { run, recheck } from '../lib/gamesRun.svelte';
+  import { ask } from '../lib/dialog.svelte';
+  import { MG_FARBEN } from '../lib/arrows';
   import * as M from '../lib/merge';
   import * as T from '../lib/pgntree';
-  import { moveText } from '../lib/check';
 
+  type KDec = { neu: string[]; alt: string[] };
   let reps = $state.raw<LoadedRep[]>([]);
   let input = $state<M.MergeInput | null>(null);
-  let paste = $state('');
-  let showPaste = $state(false);
-  let result = $state.raw<{ entries: M.Entry[]; moves: number } | null>(null);
-  let dec = $state<Record<string, M.Decision>>({});
-  let message = $state('');
+  let ziel = $state('');
+  let eintraege = $state.raw<M.Entry[]>([]);
+  let fehler = $state('');
+  let ent = $state<Record<string, M.Decision>>({});
+  let akt = $state(0);
+  let dreh = $state(false);
+  let nurOffen = $state(false);
+  let meldung = $state('');
+  let meldungOk = $state(false);
   let busy = $state(false);
+  let dateiEl = $state<HTMLInputElement>();
+  let listeEl = $state<HTMLDivElement>();
   let started = false;
 
-  const target = $derived(reps.find((r) => r.file.path === input?.target) ?? null);
-  const COLORS = ['#e65100', '#8e24aa', '#c2185b', '#0277bd', '#6d4c41'];
+  const en = $derived(i18n.lang === 'en');
+  const zielRep = $derived(reps.find((r) => r.file.path === ziel) ?? null);
+  const weiss = $derived((zielRep?.color ?? 'white') === 'white');
 
   $effect(() => {
     if (folder.status === 'ready' && !started) {
@@ -35,149 +46,329 @@
   async function init() {
     reps = await loadAll();
     input = await M.loadInput();
-    if (input && !reps.some((r) => r.file.path === input!.target) && reps.length) input.target = reps[0].file.path;
+    ziel = input?.target && reps.some((r) => r.file.path === input!.target) ? input.target : (reps[0]?.file.path ?? '');
     await analyse();
   }
 
   async function analyse() {
-    message = '';
-    if (!input || !target) {
-      result = null;
+    fehler = '';
+    eintraege = [];
+    ent = {};
+    akt = 0;
+    dreh = !weiss;
+    if (!zielRep || !input?.pgn) return;
+    const games = T.parseFile(input.pgn).filter((g) => g.moves.children.length);
+    if (!games.length) {
+      fehler = t('mg.leerDatei');
       return;
     }
-    const { text } = await readFile(target.file);
-    const games = T.parseFile(input.pgn);
-    result = M.analyse(games, target.color, M.altMap(T.parseFile(text)));
-    const d: Record<string, M.Decision> = {};
-    for (const e of result.entries) d[e.key] = e.kind === 'konflikt' ? { neu: [], alt: e.alt.map((a) => a.u) } : true;
-    dec = d;
+    const { text } = await readFile(zielRep.file);
+    eintraege = M.analyse(games, zielRep.color, M.altMap(T.parseFile(text))).entries;
   }
 
-  async function setInput(name: string, pgn: string) {
-    input = { name, pgn, target: input?.target ?? target?.file.path ?? reps[0]?.file.path ?? '' };
+  async function zielWahl() {
+    if (input) {
+      input.target = ziel;
+      await M.saveInput($state.snapshot(input));
+    } else await M.saveInput({ name: '', pgn: '', target: ziel });
+    meldung = '';
+    await analyse();
+  }
+  async function dateiGewaehlt() {
+    const f = dateiEl?.files?.[0];
+    if (dateiEl) dateiEl.value = '';
+    if (!f) return;
+    const text = await f.text();
+    if (!text.trim()) {
+      meldung = t('mg.leer2');
+      meldungOk = false;
+      return;
+    }
+    input = { name: f.name.slice(0, 120), pgn: text, target: ziel };
     await M.saveInput($state.snapshot(input));
-    await analyse();
-  }
-  async function onFile(e: Event) {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (f) await setInput(f.name.replace(/\.pgn$/i, ''), await f.text());
-  }
-  async function onPaste() {
-    if (paste.trim()) await setInput(t('mg.pasted'), paste);
-    showPaste = false;
-    paste = '';
-  }
-  async function onTarget() {
-    if (input) await M.saveInput($state.snapshot(input));
+    meldung = '';
     await analyse();
   }
 
-  function toggleNew(key: string, u: string) {
-    const d = dec[key] as { neu: string[]; alt: string[] };
-    d.neu = d.neu.includes(u) ? d.neu.filter((x) => x !== u) : [...d.neu, u];
+  // ---------------------------------------------------------------- Entscheidungen (wie MERGER_JS)
+  const std = (e: M.Entry): M.Decision => (e.kind === 'konflikt' ? { alt: e.alt.map((x) => x.u), neu: [] } : true);
+  const d = (e: M.Entry): M.Decision => (ent[e.key] !== undefined ? ent[e.key] : std(e));
+  function status(e: M.Entry) {
+    const x = d(e);
+    if (e.kind !== 'konflikt') return x ? 'auf' : 'weg';
+    const { alt, neu } = x as KDec;
+    return neu.length && alt.length ? 'beide' : neu.length ? 'neu' : 'mein';
   }
-  function toggleOld(key: string, u: string) {
-    const d = dec[key] as { neu: string[]; alt: string[] };
-    d.alt = d.alt.includes(u) ? d.alt.filter((x) => x !== u) : [...d.alt, u];
+  function genommen(schl: string, u: string): boolean {
+    const e = eintraege.find((x) => x.key === schl);
+    if (!e) return true;
+    const x = d(e);
+    const ok = e.kind === 'konflikt' ? (x as KDec).neu.includes(u) : !!x;
+    return ok && aktiv(e);
+  }
+  function aktiv(e: M.Entry): boolean {
+    return !e.eltern || genommen(e.eltern[0], e.eltern[1]);
+  }
+  const offen = $derived(eintraege.filter((e) => ent[e.key] === undefined).length);
+
+  function waehle(w: number) {
+    const e = eintraege[akt];
+    if (!e) return;
+    if (e.kind === 'konflikt') {
+      const A = e.alt.map((x) => x.u);
+      const N = e.neu.map((x) => x.u);
+      ent[e.key] = w === 1 ? { alt: A, neu: [] } : w === 2 ? { alt: A.filter((u) => N.includes(u)), neu: N } : { alt: A, neu: N };
+    } else ent[e.key] = w !== 1;
+  }
+  function kippe(seite: 'alt' | 'neu', u: string) {
+    const e = eintraege[akt];
+    if (e.kind !== 'konflikt') {
+      ent[e.key] = !d(e);
+      return;
+    }
+    const x = JSON.parse(JSON.stringify(d(e))) as KDec;
+    const l = x[seite];
+    const i = l.indexOf(u);
+    if (i >= 0) l.splice(i, 1);
+    else l.push(u);
+    ent[e.key] = x;
+  }
+  function geh(r: number) {
+    const n = eintraege.length;
+    if (n) akt = (akt + r + n) % n;
+  }
+  function alleZusaetze(an: boolean) {
+    for (const e of eintraege) if (e.kind !== 'konflikt') ent[e.key] = an;
+  }
+  $effect(() => {
+    void akt;
+    void nurOffen;
+    listeEl?.querySelector('.akt')?.scrollIntoView({ block: 'nearest' });
+  });
+
+  function onKey(ev: KeyboardEvent) {
+    const tg = ev.target as HTMLElement;
+    if (/INPUT|TEXTAREA|SELECT/.test(tg.tagName) || ev.ctrlKey || ev.altKey || ev.metaKey || document.querySelector('.dlg')) return;
+    const k = ev.key;
+    if (k === 'ArrowDown' || k === 'ArrowRight') {
+      ev.preventDefault();
+      geh(1);
+    } else if (k === 'ArrowUp' || k === 'ArrowLeft') {
+      ev.preventDefault();
+      geh(-1);
+    } else if ('123mtbMTB'.includes(k) && k.length === 1) {
+      const w = ({ m: 1, t: 2, b: 3 } as Record<string, number>)[k.toLowerCase()] || +k;
+      const e = eintraege[akt];
+      if (e && (w !== 3 || e.kind === 'konflikt')) waehle(w);
+    } else if (k === 'n' || k === 'N') {
+      const n = eintraege.length;
+      for (let j = 1; j <= n; j++) {
+        const i = (akt + j) % n;
+        if (ent[eintraege[i].key] === undefined) {
+          akt = i;
+          break;
+        }
+      }
+    } else if (k === 'f' || k === 'F') dreh = !dreh;
   }
 
-  async function applyAll() {
-    if (!input || !target) return;
+  async function uebernehmen() {
+    if (!eintraege.length || !zielRep || !input) return;
+    const daten: Record<string, M.Decision> = {};
+    let loe = 0;
+    for (const e of eintraege) {
+      const x = aktiv(e) ? d(e) : std(e);
+      daten[e.key] = $state.snapshot(x) as M.Decision;
+      if (e.kind === 'konflikt' && aktiv(e)) loe += e.alt.length - (x as KDec).alt.length;
+    }
+    const n = Object.keys(ent).length;
+    const frage = en
+      ? `Apply? ${n} decision(s); ${loe ? loe + ' of your moves will be deleted (with their lines). ' : ''}A backup of every changed file is made first.`
+      : `Übernehmen? ${n} Entscheidung(en); ${loe ? loe + ' deiner Züge werden gelöscht (samt ihren Linien). ' : ''}Von jeder geänderten Datei wird vorher eine Sicherung angelegt.`;
+    if (!(await ask(frage, t('mg.ueb')))) return;
     busy = true;
     try {
-      const r = await M.apply(target.file, target.color, T.parseFile(input.pgn), $state.snapshot(dec), input.name || 'Merger');
-      message = t('mg.done', { added: r.added, removed: r.removed, file: target.name });
+      const r = await M.apply(zielRep.file, zielRep.color, T.parseFile(input.pgn), daten, input.name || 'Merger');
       reps = await loadAll();
+      await analyse();
+      const dateien = r.added || r.removed ? ` (${zielRep.name})` : '';
+      meldung = en ? `${r.added} moves added, ${r.removed} deleted${dateien}.` : `${r.added} Züge ergänzt, ${r.removed} gelöscht${dateien}.`;
+      meldungOk = true;
       run.checkedFor = null;
       await recheck();
-      await analyse();
-      message = t('mg.done', { added: r.added, removed: r.removed, file: target.name });
     } catch (e) {
-      message = String((e as Error).message ?? e);
+      meldung = String((e as Error).message ?? e);
+      meldungOk = false;
     } finally {
       busy = false;
     }
   }
 
-  const posOf = (fen: string) => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
-  const arrow = (u: string, brush: string): DrawShape => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush });
-  const counts = $derived(result ? { k: result.entries.filter((e) => e.kind === 'konflikt').length, w: result.entries.filter((e) => e.kind === 'weiter').length, g: result.entries.filter((e) => e.kind === 'gegner').length } : null);
+  // ---------------------------------------------------------------- Anzeige
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const e = $derived(eintraege[akt] ?? null);
+  const pos = $derived(Chess.fromSetup(parseFen(e?.fen ?? START).unwrap()).unwrap());
+  const farbeIdx = (i: number) => i % MG_FARBEN.length;
+  const pfeil = (u: string, brush: string): DrawShape => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush });
+  const shapes = $derived.by(() => {
+    if (!e) return [];
+    const x = d(e);
+    const s: DrawShape[] = [];
+    if (e.kind === 'konflikt') for (const a of e.alt) s.push(pfeil(a.u, `mg5${(x as KDec).alt.includes(a.u) ? 1 : 0}`));
+    else for (const a of e.alt) s.push(pfeil(a.u, 'mg60'));
+    e.neu.forEach((n, i) => {
+      const an = e.kind === 'konflikt' ? (x as KDec).neu.includes(n.u) : !!x;
+      s.push(pfeil(n.u, `mg${farbeIdx(i)}${an ? 1 : 0}`));
+    });
+    return s;
+  });
+  const deZeile = (s: string) => s.split(' ').map((x) => (/^[NBRQK]/.test(x) ? zeigeSan(x) : x)).join(' ');
+  const statusText = (s: string) => t(({ mein: 'mg.mein', neu: 'mg.neu', beide: 'mg.beide', auf: 'mg.auf', weg: 'mg.weg' } as const)[s as 'mein']);
+  const sichtbar = $derived(eintraege.map((x, i) => [x, i] as const).filter(([x, i]) => !nurOffen || ent[x.key] === undefined || i === akt));
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 {#if folder.status === 'none'}
   <div class="panel narrow"><p>{t('ed.intro')}</p><button class="primary" onclick={chooseFolder}>{t('ed.choose')}</button></div>
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else}
-  <section class="panel bar">
-    <label class="file">{t('mg.load')}<input type="file" accept=".pgn,text/plain" onchange={onFile} /></label>
-    <button onclick={() => (showPaste = !showPaste)}>{t('mg.paste')}</button>
-    {#if input}<span class="small">{t('mg.loaded')}: <b>{input.name}</b></span>{/if}
-    <label class="small">{t('mg.target')}
-      {#if input}
-        <select bind:value={input.target} onchange={onTarget}>
-          {#each reps as r}<option value={r.file.path}>{r.color === 'white' ? '○' : '●'} {r.name}</option>{/each}
-        </select>
-      {/if}
+  <div class="kopf">
+    <label class="datei" title={t('mg.zielT')}>{t('mg.ziel')}
+      <span class="fpunkt" class:schwarz={!weiss} title={weiss ? t('ed.white') : t('ed.black')}></span>
+      <select bind:value={ziel} onchange={zielWahl}>
+        {#each ['white', 'black'] as const as c}
+          {@const rs = reps.filter((r) => r.color === c)}
+          {#if rs.length}<optgroup label={t(c === 'white' ? 'ed.white' : 'ed.black')}>{#each rs as r (r.file.path)}<option value={r.file.path}>{r.name}</option>{/each}</optgroup>{/if}
+        {/each}
+      </select>
     </label>
-  </section>
-  {#if showPaste}
-    <section class="panel">
-      <textarea bind:value={paste} rows="6" placeholder="1. e4 e5 2. Nf3 …"></textarea>
-      <button class="primary" onclick={onPaste}>{t('mg.use')}</button>
-    </section>
-  {/if}
+    <button onclick={() => dateiEl?.click()}>{t('mg.laden')}</button>
+    <input type="file" accept=".pgn,.txt" bind:this={dateiEl} onchange={dateiGewaehlt} hidden />
+    <span class="mg-name" title={input?.name || ''}>{#if input?.name}{t('mg.geladen')} <b>{input.name}</b>{:else}<span class="muted">{t('mg.keineGeladen')}</span>{/if}</span>
+    <span class="rechts-ab"></span>
+    <span class="muted klein">{eintraege.length ? t('mg.info', { n: eintraege.length, o: offen }) : ''}</span>
+    <button class="primary" disabled={busy} onclick={uebernehmen}>{t('mg.ueb')}</button>
+  </div>
 
-  {#if !input}
-    <p class="muted">{t('mg.hint')}</p>
-  {:else if result}
-    <section class="panel">
-      <div class="sum">
-        <span>{t('mg.summary', { k: counts!.k, w: counts!.w, g: counts!.g })}</span>
-        <button class="primary" onclick={applyAll} disabled={busy || !result.entries.length}>{t('mg.apply')}</button>
-        {#if message}<span class="small">{message}</span>{/if}
+  <div class="ed">
+    <div class="links">
+      <div class="panel kasten listenkopf">
+        <b>{t('mg.liste')}</b>
+        <label class="klein rechts-ab"><input type="checkbox" bind:checked={nurOffen} /> {t('mg.nurOffen')}</label>
+        <button class="klein" onclick={() => alleZusaetze(true)}>{t('mg.alleAn')}</button>
+        <button class="klein" onclick={() => alleZusaetze(false)}>{t('mg.alleAus')}</button>
       </div>
-      {#if !result.entries.length}<p class="muted">{t('mg.nothing')}</p>{/if}
-      {#each result.entries as e (e.key)}
-        <div class="find">
-          <div class="mini"><Board pos={posOf(e.fen)} orientation={target?.color ?? 'white'} shapes={[...e.alt.map((a) => arrow(a.u, 'green')), ...e.neu.map((n, i) => arrow(n.u, ['red', 'blue', 'yellow', 'paleRed', 'paleBlue'][i % 5]))]} interactive={false} /></div>
-          <div class="text">
-            <div class="head"><b>{t(e.kind === 'konflikt' ? 'mg.k' : e.kind === 'weiter' ? 'mg.w' : 'mg.g')}</b> <span class="path">{moveText(e.weg) || t('pg.start')}</span></div>
+      <div class="panel liste" bind:this={listeEl}>
+        {#each sichtbar as [x, i] (x.key)}
+          {@const s = status(x)}
+          {@const of = ent[x.key] === undefined}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div class="mg-z" class:akt={i === akt} class:aus={!aktiv(x)} onclick={() => (akt = i)}>
+            <span class="ic">{x.kind === 'konflikt' ? '⚔' : x.kind === 'weiter' ? '→' : '+'}</span>
+            <span class="tx" title={deZeile(x.weg)}>{deZeile(x.weg) || t('mg.start')} <b>{x.neu.map((n) => zeigeSan(n.s)).join(', ')}</b></span>
+            <span class="st" class:neu={s === 'neu' || s === 'auf'} class:beide={s === 'beide'}>{of ? '· ' : ''}{statusText(s)}</span>
+          </div>
+        {/each}
+      </div>
+    </div>
+
+    <div class="mitte">
+      <Board {pos} orientation={dreh ? 'black' : 'white'} {shapes} interactive={false} keyinput={false} />
+      <div class="nav">
+        <button title={t('mg.zurT')} onclick={() => geh(-1)}>◀</button>
+        <button title={t('mg.vorT')} onclick={() => geh(1)}>▶</button>
+        <button title={t('mg.drehT')} onclick={() => (dreh = !dreh)}>⇅</button>
+      </div>
+      <div class="pfad muted">{e ? deZeile(e.weg) || t('mg.start') : ''}</div>
+      <div class="meldung" class:ok={meldungOk}>{fehler || meldung}</div>
+    </div>
+
+    <div class="rechts">
+      <div class="panel detail">
+        {#if !e}
+          <div class="mg-leer" title={input?.name ? '' : t('mg.leerT')}>{input?.name ? fehler || t('mg.keine') : t('mg.leer')}</div>
+        {:else}
+          {@const x = d(e)}
+          <div class="mg-titel">{t(e.kind === 'konflikt' ? 'mg.k' : e.kind === 'weiter' ? 'mg.w' : 'mg.g')}</div>
+          {#if !aktiv(e)}<div class="klein" style="color:#c62828">{t('mg.ausT')}</div>{/if}
+          <div class="mg-chips">
             {#if e.kind === 'konflikt'}
-              {@const d = dec[e.key] as { neu: string[]; alt: string[] }}
-              <p class="small muted">{t('mg.kHint')}</p>
               {#each e.alt as a}
-                <label class="opt"><input type="checkbox" checked={d.alt.includes(a.u)} onchange={() => toggleOld(e.key, a.u)} /> <b class="old">{a.s}</b> <span class="muted small">{t('mg.yours')}</span></label>
+                {@const an = (x as KDec).alt.includes(a.u)}
+                <button class="mg-chip" class:an style="border-color:#2e7d32;{an ? 'background:#2e7d32' : ''}" title={t('mg.deine')} onclick={() => kippe('alt', a.u)}>{zeigeSan(a.s)}</button>
               {/each}
-              {#each e.neu as n, i}
-                <label class="opt"><input type="checkbox" checked={d.neu.includes(n.u)} onchange={() => toggleNew(e.key, n.u)} /> <b style:color={COLORS[i % 5]}>{n.s}</b> <span class="muted small">{n.preview} · {t('mg.moves', { n: n.count })}</span>{#if n.comment}<span class="small"> – {n.comment}</span>{/if}</label>
-              {/each}
+            {/if}
+            {#each e.neu as n, i}
+              {@const an = e.kind === 'konflikt' ? (x as KDec).neu.includes(n.u) : !!x}
+              <button class="mg-chip" class:an style="border-color:{MG_FARBEN[farbeIdx(i)]};{an ? 'background:' + MG_FARBEN[farbeIdx(i)] : ''}" title={t('mg.neue')} onclick={() => kippe('neu', n.u)}>{zeigeSan(n.s)}</button>
+            {/each}
+          </div>
+          <div class="mg-knoepfe">
+            {#if e.kind === 'konflikt'}
+              <button title="M / 1" onclick={() => waehle(1)}>{t('mg.mein')}<kbd>M</kbd></button>
+              <button title="T / 2" onclick={() => waehle(2)}>{t('mg.neu')}<kbd>T</kbd></button>
+              <button title="B / 3" onclick={() => waehle(3)}>{t('mg.beide')}<kbd>B</kbd></button>
             {:else}
-              {#each e.neu as n, i}
-                <label class="opt"><input type="checkbox" checked={dec[e.key] !== false} onchange={() => (dec[e.key] = dec[e.key] === false)} /> <b style:color={COLORS[i % 5]}>{n.s}</b> <span class="muted small">{n.preview} · {t('mg.moves', { n: n.count })}</span>{#if n.comment}<span class="small"> – {n.comment}</span>{/if}</label>
-              {/each}
-              {#if e.alt.length}<p class="small muted">{t('mg.known')}: {e.alt.map((a) => a.s).join(', ')}</p>{/if}
+              <button title="M / 1" onclick={() => waehle(1)}>{t('mg.weg')}<kbd>M</kbd></button>
+              <button title="T / 2" onclick={() => waehle(2)}>{t('mg.auf')}<kbd>T</kbd></button>
             {/if}
           </div>
-        </div>
-      {/each}
-    </section>
-  {/if}
+          {#if e.kind === 'gegner' && e.alt.length}<p class="klein">{t('mg.deine')}: {e.alt.map((a) => zeigeSan(a.s)).join(', ')}</p>{/if}
+          <h3>{t('mg.neue')}</h3>
+          {#each e.neu as n, i}
+            <div class="mg-v" style="border-color:{MG_FARBEN[farbeIdx(i)]}"><b>{zeigeSan(n.s)}</b> · {deZeile(n.preview)} <span class="klein">({n.count} {t('mg.zuege')})</span>{#if n.comment}<span class="kom">{n.comment}</span>{/if}</div>
+          {/each}
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+          <div class="mg-hilfe">{@html t('mg.hilfe')}</div>
+        {/if}
+      </div>
+    </div>
+  </div>
 {/if}
 
 <style>
-  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .file { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; background: var(--panel); }
-  .file input { display: none; }
-  select { font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); padding: 3px 6px; margin-left: 4px; }
-  textarea { width: 100%; font: 13px monospace; margin-bottom: 8px; }
-  .sum { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
-  .find { display: flex; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
-  .mini { width: 180px; flex: none; }
-  .mini :global(coords) { display: none; }
-  .text { flex: 1; min-width: 0; font-size: 13px; }
-  .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-  .opt { display: block; margin: 4px 0; }
-  .old { color: #2e7d32; }
+  .kopf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
+  .datei { display: inline-flex; align-items: center; gap: 4px; }
+  .fpunkt { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid #8a8f98; background: #fff; box-sizing: border-box; }
+  .fpunkt.schwarz { background: #111; }
+  select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
+  .rechts-ab { margin-left: auto; }
+  .mg-name { font-size: 13.5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .klein { font-size: 12px; }
+  .ed { display: grid; grid-template-columns: 330px auto minmax(280px, 1fr); gap: 10px; align-items: start; }
+  .links { display: flex; flex-direction: column; gap: 6px; height: calc(100vh - 150px); min-height: 320px; }
+  .listenkopf { flex: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 10px; }
+  .listenkopf b { font-size: 14px; }
+  .liste { flex: 1; overflow: auto; font-size: 13px; padding: 4px; }
+  .mg-z { padding: 4px 6px; border-radius: 5px; cursor: pointer; display: flex; gap: 6px; align-items: baseline; border-bottom: 1px solid rgba(128, 128, 128, 0.22); }
+  .mg-z:hover { background: rgba(47, 111, 214, 0.1); }
+  .mg-z.akt { background: rgba(47, 111, 214, 0.22); }
+  .mg-z.aus { opacity: 0.45; }
+  .mg-z .ic { width: 16px; flex: none; text-align: center; font-weight: 700; }
+  .mg-z .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mg-z .st { flex: none; font-size: 11.5px; padding: 0 5px; border-radius: 8px; background: #eceff3; color: #444; }
+  .mg-z .st.neu { background: #ffe0cc; color: #8a3200; }
+  .mg-z .st.beide { background: #e8dcf5; color: #4a1f7a; }
+  .mitte { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(560px, calc(100vh - 182px), calc(100vw - 730px)); min-width: 280px; }
+  .nav { display: flex; gap: 4px; }
+  .nav button { min-width: 34px; }
+  .pfad { font-size: 12.5px; text-align: center; }
+  .meldung { font-size: 12.5px; color: var(--error, #c62828); min-height: 16px; }
+  .meldung.ok { color: #2e7d32; }
+  .detail { overflow: auto; max-height: calc(100vh - 150px); }
+  .mg-titel { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .mg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .mg-chip { border: 2px solid #999; border-radius: 14px; padding: 2px 10px; font-size: 13px; background: none; color: var(--text); }
+  .mg-chip.an { color: #fff; }
+  .mg-knoepfe { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  kbd { font-size: 11px; border: 1px solid #bbb; border-radius: 3px; padding: 0 3px; margin-left: 4px; color: var(--muted); }
+  h3 { margin: 12px 0 4px; font-size: 14px; }
+  .mg-v { font-size: 13px; margin: 5px 0; padding-left: 8px; border-left: 4px solid #ccc; }
+  .mg-v .kom { color: #2e7d32; font-style: italic; display: block; }
+  .mg-hilfe { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+  .mg-hilfe :global(kbd) { font-size: 11px; border: 1px solid #bbb; border-radius: 3px; padding: 0 3px; }
+  .mg-leer { padding: 30px; font-size: 14px; color: var(--muted); max-width: 640px; }
   .narrow { max-width: 480px; }
 </style>

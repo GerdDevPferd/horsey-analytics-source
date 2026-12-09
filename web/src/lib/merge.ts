@@ -24,9 +24,12 @@ export interface Entry {
   key: string;
   kind: Kind;
   fen: string;
-  weg: string[];
+  /** Zugfolge bis zur Stellung (_mg_weg, englische SAN) */
+  weg: string;
   neu: NewMove[];
   alt: { u: string; s: string }[];
+  /** nächster übergeordneter Eintrag samt Zug: wird der nicht genommen, entfällt dieser Eintrag */
+  eltern: [string, string] | null;
 }
 export type Decision = boolean | { neu: string[]; alt: string[] };
 
@@ -64,7 +67,17 @@ export function altMap(games: T.PgnGame[]): Map<string, Set<string>> {
   return out;
 }
 
-type Visit = (node: Node<PgnNodeData>, pos: Position, weg: string[], child: ChildNode<PgnNodeData>, u: string, key: string | null, known: Set<string> | undefined) => boolean;
+type Visit = (
+  node: Node<PgnNodeData>,
+  pos: Position,
+  weg: string[],
+  child: ChildNode<PgnNodeData>,
+  u: string,
+  key: string | null,
+  known: Set<string> | undefined,
+  eltern: [string, string] | null,
+  start: Position,
+) => boolean;
 
 function walk(games: T.PgnGame[], color: Color, alt: Map<string, Set<string>>, visit: Visit) {
   for (const g of games) {
@@ -74,14 +87,14 @@ function walk(games: T.PgnGame[], color: Color, alt: Map<string, Set<string>>, v
     } catch {
       continue;
     }
-    const stack: [Node<PgnNodeData>, Position, string[]][] = [[g.moves, start, []]];
+    const stack: [Node<PgnNodeData>, Position, string[], [string, string] | null][] = [[g.moves, start, [], null]];
     while (stack.length) {
-      const [node, pos, weg] = stack.pop()!;
+      const [node, pos, weg, eltern] = stack.pop()!;
       const kids = node.children as ChildNode<PgnNodeData>[];
       if (!kids.length) continue;
       const k = epd(pos);
       const known = alt.get(k);
-      const next: [ChildNode<PgnNodeData>, Position, string][] = [];
+      const next: [ChildNode<PgnNodeData>, Position, string, [string, string] | null][] = [];
       for (const c of kids) {
         const m = parseSan(pos, c.data.san);
         if (!m) continue;
@@ -94,11 +107,24 @@ function walk(games: T.PgnGame[], color: Color, alt: Map<string, Set<string>>, v
           if (own.size && !own.has(u)) key = 'k|' + k;
           else if (known && !own.size) key = `w|${k}|${u}`;
         } else if (known && !known.has(u) && !alt.has(epd(nb))) key = `g|${k}|${u}`;
-        if (visit(node, pos, weg, c, u, key, known)) next.push([c, nb, makeSan(pos, m)]);
+        if (visit(node, pos, weg, c, u, key, known, eltern, start)) next.push([c, nb, makeSan(pos, m), key ? [key, u] : eltern]);
       }
-      for (const [c, nb, san] of next.reverse()) stack.push([c, nb, [...weg, san]]);
+      for (const [c, nb, san, el] of next.reverse()) stack.push([c, nb, [...weg, san], el]);
     }
   }
+}
+
+/** _mg_weg: „1. e4 e5 2. Nf3“, Schwarz am Anfang mit „1… e5“. */
+function wegText(start: Position, sans: string[]): string {
+  const p = start.clone();
+  const t: string[] = [];
+  for (const s of sans) {
+    const m = parseSan(p, s);
+    if (!m) break;
+    t.push((p.turn === 'white' ? `${p.fullmoves}. ` : !t.length ? `${p.fullmoves}… ` : '') + s);
+    p.play(m);
+  }
+  return t.join(' ');
 }
 
 function preview(c: ChildNode<PgnNodeData>, pos: Position): [string, number] {
@@ -128,12 +154,12 @@ function preview(c: ChildNode<PgnNodeData>, pos: Position): [string, number] {
 export function analyse(games: T.PgnGame[], color: Color, alt: Map<string, Set<string>>): { entries: Entry[]; moves: number } {
   const entries = new Map<string, Entry>();
   let moves = 0;
-  walk(games, color, alt, (_node, pos, weg, c, u, key, known) => {
+  walk(games, color, alt, (_node, pos, weg, c, u, key, known, eltern, start) => {
     moves++;
     if (!key) return true;
     let e = entries.get(key);
     if (!e) {
-      e = { key, kind: key[0] === 'k' ? 'konflikt' : key[0] === 'w' ? 'weiter' : 'gegner', fen: makeFen(pos.toSetup()), weg, neu: [], alt: [] };
+      e = { key, kind: key[0] === 'k' ? 'konflikt' : key[0] === 'w' ? 'weiter' : 'gegner', fen: makeFen(pos.toSetup()), weg: wegText(start, weg), neu: [], alt: [], eltern };
       if (key[0] !== 'w')
         for (const a of [...(known ?? [])].sort()) {
           const m = parseUci(a);

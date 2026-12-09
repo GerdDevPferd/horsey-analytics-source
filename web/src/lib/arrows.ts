@@ -28,6 +28,12 @@ export const BRUSHES = {
   rcG: { key: 'rcG', color: '#15781B', opacity: 0.8, lineWidth: 13 },
   rcO: { key: 'rcO', color: '#e65100', opacity: 0.87, lineWidth: 13 },
 };
+// Merger (MG_FARBEN_NEU, grün = deiner, grau = bekannt): je Farbe „an“ (0,9) und „aus“ (0,35)
+export const MG_FARBEN = ['#e65100', '#8e24aa', '#c2185b', '#0277bd', '#6d4c41'];
+const MG_BRUSHES: Record<string, { key: string; color: string; opacity: number; lineWidth: number }> = {};
+for (const [i, c] of [...MG_FARBEN, '#2e7d32', '#888888'].entries())
+  for (const [an, op] of [['1', 0.9], ['0', 0.35]] as const) MG_BRUSHES[`mg${i}${an}`] = { key: `mg${i}${an}`, color: c, opacity: op, lineWidth: 10 };
+Object.assign(BRUSHES, MG_BRUSHES);
 export const RC_FARBEN = ['#1565c0', '#e65100', '#6a1b9a', '#00838f', '#ad1457', '#558b2f'];
 
 const wert = (l: EngineLine, white: boolean) => {
