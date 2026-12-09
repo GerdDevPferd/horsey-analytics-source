@@ -1,0 +1,61 @@
+// Lichess-Datenbank (Opening Explorer). Seit 2025 nur mit Lichess-Anmeldung.
+import { lichess } from './lichess.svelte';
+import { get, set } from './db';
+
+export interface ExplorerMove {
+  uci: string;
+  san: string;
+  white: number;
+  draws: number;
+  black: number;
+  averageRating?: number;
+}
+export interface ExplorerResult {
+  white: number;
+  draws: number;
+  black: number;
+  moves: ExplorerMove[];
+  opening?: { eco: string; name: string } | null;
+}
+
+export const SPEEDS = ['bullet', 'blitz', 'rapid', 'classical', 'correspondence'] as const;
+export const RATINGS = [1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500] as const;
+
+export const explorerFilter = $state({
+  db: 'lichess' as 'lichess' | 'masters',
+  speeds: ['blitz', 'rapid', 'classical'] as string[],
+  ratings: [1600, 1800, 2000, 2200, 2500] as number[],
+});
+
+export async function loadExplorerFilter() {
+  const f = await get<typeof explorerFilter>('explorer-filter');
+  if (f) Object.assign(explorerFilter, f);
+}
+
+export function saveExplorerFilter() {
+  set('explorer-filter', $state.snapshot(explorerFilter));
+}
+
+const cache = new Map<string, ExplorerResult>();
+
+export class NeedsLogin extends Error {}
+
+export async function explore(fen: string): Promise<ExplorerResult> {
+  const f = explorerFilter;
+  const params = new URLSearchParams({ variant: 'standard', fen, moves: '20', topGames: '0', recentGames: '0' });
+  if (f.db === 'lichess') {
+    params.set('speeds', f.speeds.join(','));
+    params.set('ratings', f.ratings.join(','));
+  }
+  const url = `https://explorer.lichess.ovh/${f.db}?${params}`;
+  const hit = cache.get(url);
+  if (hit) return hit;
+  if (!lichess.token) throw new NeedsLogin();
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${lichess.token}` } });
+  if (res.status === 401) throw new NeedsLogin();
+  if (res.status === 429) throw new Error('Lichess: zu viele Anfragen, bitte kurz warten');
+  if (!res.ok) throw new Error(`Lichess: ${res.status}`);
+  const data = (await res.json()) as ExplorerResult;
+  cache.set(url, data);
+  return data;
+}

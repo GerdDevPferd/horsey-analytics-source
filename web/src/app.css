@@ -1,0 +1,85 @@
+/* Schlichtes Design: wenig Farbe, viel Luft. Hell und dunkel über die Klasse .dark. */
+:root {
+  --bg: #f7f7f5;
+  --panel: #ffffff;
+  --text: #1f1f1f;
+  --muted: #6b6b6b;
+  --line: #e2e2de;
+  --accent: #3b6ea5;
+  --accent-soft: #dde8f3;
+  --error: #b3261e;
+  --nav: #1f1f1f;
+  --nav-text: #a9a9a9;
+  color-scheme: light;
+}
+:root.dark {
+  --bg: #161616;
+  --panel: #202020;
+  --text: #e6e6e6;
+  --muted: #9a9a9a;
+  --line: #333;
+  --accent: #7aa7d6;
+  --accent-soft: #2b3b4d;
+  --error: #f2948d;
+  --nav: #0d0d0d;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 system-ui, 'Segoe UI', sans-serif;
+}
+button,
+.button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button,
+.button {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+button:hover:not(:disabled),
+.button:hover {
+  border-color: var(--muted);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+input {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+.muted {
+  color: var(--muted);
+}
+.error {
+  color: var(--error);
+}
+p {
+  margin: 6px 0;
+}
