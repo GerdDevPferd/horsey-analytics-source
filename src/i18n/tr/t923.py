@@ -45,6 +45,4 @@ T = [
  'Depth 30'),
 ('Eröffnung (Lichess-Eröffnungsnamen)',
  'Opening (Lichess opening names)'),
-('Figurensätze aus Lichess. Lizenzen: cburnett und Merida (GPLv2+), Chessnut (Apache 2.0), Celtic, Fantasy und Spatial (MIT, Maurizio Monge), Papercut (CC BY 4.0, Nikolay Anzarov), Totoy (CC BY 4.0, Kosal Sen), RhosGFX (CC0); Maestro, Tatiana, Staunty, Fresca (sadsnake1) und California (Jerry S.) unter CC BY-NC-SA 4.0 – frei nutzbar, aber nicht für kommerzielle Zwecke. Gilt für alle Bretter im Programm, auch in den Berichten.',
- 'Piece sets from Lichess. Licences: cburnett and Merida (GPLv2+), Chessnut (Apache 2.0), Celtic, Fantasy and Spatial (MIT, Maurizio Monge), Papercut (CC BY 4.0, Nikolay Anzarov), Totoy (CC BY 4.0, Kosal Sen), RhosGFX (CC0); Maestro, Tatiana, Staunty, Fresca (sadsnake1) and California (Jerry S.) under CC BY-NC-SA 4.0 – free to use, but not for commercial purposes. Applies to all boards in the program, including the reports.'),
 ]

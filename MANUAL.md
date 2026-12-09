@@ -504,7 +504,6 @@ is opened in a browser outside the program, only the embedded diagrams are avail
 - Window: the auto-hiding taskbar pops up at the screen edge (window marked as “not fullscreen”, no pixel strip).
 - Stockfish in the editor and the other repertoire tabs now stops at the limit from Settings › Stockfish (time or
   depth); only the analysis board keeps going up to depth 40.
-- Piece sets Cardinal and MPChess removed (licence); if one was selected, Standard applies again.
 - Database tile (editor, positions, analysis board): the opening name is shown at the bottom (Lichess names).
 - Analysis board: its own choice of how long Stockfish calculates (up to depth 40, depth 18–30 or 1–60 s), remembered.
 - Games › Positions: the “White”/“Black” headings are visible again.

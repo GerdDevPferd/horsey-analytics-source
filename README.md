@@ -63,8 +63,8 @@ Third-party parts:
 - [python-chess](https://github.com/niklasf/python-chess) (GPL-3.0), [pywebview](https://pywebview.flowrl.com/) (BSD-3-Clause)
 - [Stockfish](https://stockfishchess.org/) is downloaded on request from its official site (GPL-3.0)
 - Piece sets from [Lichess](https://github.com/lichess-org/lila): cburnett and Merida (GPLv2+), Chessnut (Apache 2.0),
-  Celtic, Fantasy, Spatial (MIT, Maurizio Monge), Papercut (CC BY 4.0, Nikolay Anzarov), Totoy (CC BY 4.0, Kosal Sen),
-  RhosGFX (CC0); Maestro, Tatiana, Staunty, Fresca (sadsnake1) and California (Jerry S.) under CC BY-NC-SA 4.0 –
+  Celtic, Fantasy, Spatial (MIT, Maurizio Monge), MPChess (GPLv3+, Maxime Chupin), Papercut (CC BY 4.0, Nikolay Anzarov), Totoy (CC BY 4.0, Kosal Sen),
+  RhosGFX (CC0); Maestro, Tatiana, Staunty, Fresca, Cardinal (sadsnake1) and California (Jerry S.) under CC BY-NC-SA 4.0 –
   non-commercial use only
 - Opening names: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0)
 

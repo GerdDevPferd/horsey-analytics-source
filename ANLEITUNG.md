@@ -499,7 +499,6 @@ Gilt für Berichte ab dem nächsten Partien-Check (oder „Zeitraum → Überneh
   ohne Pixelstreifen).
 - Stockfish rechnet im Editor und den anderen Repertoire-Reitern nur noch bis zur Grenze aus Optionen › Stockfish
   (Zeit oder Tiefe); nur das Analysebrett rechnet weiter bis Tiefe 40.
-- Figurensätze Cardinal und MPChess entfernt (Lizenz); war einer gewählt, gilt wieder Standard.
 - Datenbank-Kachel (Editor, Stellungen, Analysebrett): unten steht der Eröffnungsname (Lichess-Namen).
 - Analysebrett: eigene Auswahl, wie lange Stockfish rechnet (bis Tiefe 40, Tiefe 18–30 oder 1–60 s), wird gemerkt.
 - Partien › Stellungen: Überschriften „Weiß“/„Schwarz“ sind wieder sichtbar.
