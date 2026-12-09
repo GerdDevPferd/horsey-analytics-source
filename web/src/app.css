@@ -57,7 +57,8 @@ button:disabled {
   opacity: 0.5;
   cursor: default;
 }
-button.primary {
+button.primary,
+a.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;

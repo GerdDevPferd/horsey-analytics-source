@@ -9,18 +9,14 @@
   import Board from '../lib/Board.svelte';
   import { t } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
-  import { lichess } from '../lib/lichess.svelte';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
-  import { loadAll } from '../lib/repertoires';
   import * as G from '../lib/games';
-  import * as TR from '../lib/trainer';
+  import { run, ensureLoaded, fetchNew, names } from '../lib/gamesRun.svelte';
   import { trSettings } from '../lib/trainerSettings.svelte';
+  import Report from './Report.svelte';
 
-  let data = $state.raw<G.GamesData | null>(null);
-  let version = $state(0);
-  let busy = $state(false);
-  let progress = $state('');
-  let error = $state('');
+  let tab = $state<'list' | 'nov' | 'dev' | 'open'>('list');
+
   let open = $state<string | null>(null);
   let limit = $state(100);
 
@@ -29,12 +25,11 @@
   let fTempo = $state('all');
   let fMoves = $state('');
 
-  let index: G.RepIndex | null = null;
   let lichessName = $state('');
-  let chesscomName = $state('');
 
   const list = $derived.by(() => {
-    void version;
+    void run.version;
+    const data = run.data;
     return data ? Object.values(data.partien).sort((a, b) => b.zeit_ms - a.zeit_ms) : [];
   });
   const repeats = $derived(G.repeatCounts(list));
@@ -66,84 +61,13 @@
       .join(' ');
   }
 
-  async function ensureIndex() {
-    if (index) return index;
-    const reps = await loadAll();
-    index = G.buildIndex(reps);
-    return index;
-  }
-
-  async function recheck() {
-    if (!data) return;
-    const idx = await ensureIndex();
-    for (const g of Object.values(data.partien)) g.check = G.checkGame(g, idx);
-    version++;
-  }
-
-  async function countInTrainer() {
-    if (!data || !trSettings.fromGames) return 0;
-    const reps = await loadAll();
-    const sel = reps.filter((r) => !trSettings.files.length || trSettings.files.includes(r.file.path));
-    const cards = TR.buildCards(sel.map((r) => ({ name: r.name, color: r.color, games: r.games })));
-    const d = await TR.loadData();
-    const n = TR.applyGames(d, cards, Object.values(data.partien));
-    await TR.saveData(d);
-    return n;
-  }
-
-  async function fetchNew() {
-    if (!data) return;
-    busy = true;
-    error = '';
-    let n = 0;
-    const add = (g: G.GameEntry) => {
-      if (data!.partien[g.id]) return;
-      g.neu = true;
-      if (index) g.check = G.checkGame(g, index);
-      data!.partien[g.id] = g;
-      n++;
-      progress = t('gm.loaded', { n });
-      if (g.plattform === 'lichess') data!.letzte_partie_ms = Math.max(data!.letzte_partie_ms, g.zeit_ms);
-      else data!.letzte_cc_ms = Math.max(data!.letzte_cc_ms, g.zeit_ms);
-    };
-    try {
-      await ensureIndex();
-      for (const g of Object.values(data.partien)) g.neu = false;
-      if (lichessName) {
-        progress = t('gm.loadingLichess');
-        await G.fetchLichess(lichessName, data.letzte_partie_ms ? data.letzte_partie_ms + 1000 : 0, lichess.token, add);
-      }
-      if (chesscomName) {
-        progress = t('gm.loadingChesscom');
-        await G.fetchChesscom(chesscomName, data.letzte_cc_ms, add);
-      }
-      data.zuletzt_geladen = Date.now();
-      await G.saveGames(data);
-      const counted = await countInTrainer();
-      progress = t('gm.done', { n }) + (counted ? ' ' + t('gm.counted', { n: counted }) : '');
-    } catch (e) {
-      error = String((e as Error).message ?? e);
-      await G.saveGames(data);
-    } finally {
-      busy = false;
-      version++;
-    }
-  }
-
   onMount(async () => {
-    lichessName = (await get<string>('lichess-name')) || lichess.username || '';
-    chesscomName = (await get<string>('chesscom-name')) ?? '';
-    data = await G.loadGames();
-    if (folder.status === 'ready') await recheck();
+    lichessName = (await names()).lichess;
+    await ensureLoaded();
   });
 
-  let checkedFor: string | null = null;
   $effect(() => {
-    if (folder.status === 'ready' && data && checkedFor !== folder.name) {
-      checkedFor = folder.name;
-      index = null;
-      recheck();
-    }
+    if (folder.status === 'ready') ensureLoaded();
   });
 
   function saveName() {
@@ -218,13 +142,22 @@
   <div class="games">
     <section class="panel bar">
       <label>Lichess <input bind:value={lichessName} onchange={saveName} placeholder={t('gm.name')} size="14" /></label>
-      <button class="primary" onclick={fetchNew} disabled={busy || (!lichessName && !chesscomName)}>{t('gm.fetch')}</button>
+      <button class="primary" onclick={fetchNew} disabled={run.busy}>{t('gm.fetch')}</button>
       <label class="small"><input type="checkbox" bind:checked={trSettings.fromGames} onchange={() => set('trainer-settings', $state.snapshot(trSettings))} /> {t('gm.asReview')}</label>
-      <span class="muted">{progress}</span>
-      {#if data?.zuletzt_geladen && !busy}<span class="muted small">{t('gm.last')} {new Date(data.zuletzt_geladen).toLocaleString(navigator.language, { dateStyle: 'short', timeStyle: 'short' })}</span>{/if}
-      {#if error}<span class="error">{error}</span>{/if}
+      <span class="muted">{run.progress}</span>
+      {#if run.data?.zuletzt_geladen && !run.busy}<span class="muted small">{t('gm.last')} {new Date(run.data.zuletzt_geladen).toLocaleString(navigator.language, { dateStyle: 'short', timeStyle: 'short' })}</span>{/if}
+      {#if run.error}<span class="error">{run.error}</span>{/if}
     </section>
 
+    <div class="tabs">
+      {#each [['list', t('gm.tabList')], ['nov', t('gm.tabNov')], ['dev', t('gm.tabDev')], ['open', t('gm.tabOpen')]] as [id, label]}
+        <button class:active={tab === id} onclick={() => (tab = id as typeof tab)}>{label}</button>
+      {/each}
+    </div>
+
+    {#if tab !== 'list'}
+      <Report tab={tab as 'nov' | 'dev' | 'open'} />
+    {:else}
     <section class="panel filters">
       <select bind:value={fColor}>
         <option value="all">{t('gm.allColors')}</option>
@@ -280,12 +213,30 @@
         {#if filtered.length > limit}<button class="more" onclick={() => (limit += 200)}>{t('gm.more')}</button>{/if}
       </div>
     {/if}
+    {/if}
   </div>
 {/if}
 
 <style>
   .narrow {
     max-width: 560px;
+  }
+  .tabs {
+    display: flex;
+    gap: 4px;
+  }
+  .tabs button {
+    border: none;
+    background: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .tabs button.active {
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 0 0 1px var(--line);
   }
   .games {
     display: flex;

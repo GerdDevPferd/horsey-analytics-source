@@ -1,0 +1,181 @@
+// Auswertungen des Partien-Checks (wie die Ranglisten im alten Bericht).
+import { Chess, type Position } from 'chessops/chess';
+import { parseSan } from 'chessops/san';
+import { epd } from './trainer';
+import { ownResult, type Color, type GameEntry, type RepIndex } from './games';
+
+export interface Group {
+  key: string;
+  farbe: Color;
+  /** Stellung, die das Diagramm zeigt */
+  fen: Position;
+  lastMove?: string; // SAN des letzten Zugs (Neuerung bzw. Gegnerzug)
+  path: string;
+  games: { g: GameEntry; ply: number }[];
+  answers: Map<string, number>;
+  points: number | null;
+  last: number;
+}
+
+function replay(g: GameEntry, n: number): { pos: Position; sans: string[] } | null {
+  const sans = g.moves.split(' ').filter(Boolean);
+  const pos = Chess.default();
+  for (let i = 0; i < n && i < sans.length; i++) {
+    const m = parseSan(pos, sans[i]);
+    if (!m) return null;
+    pos.play(m);
+  }
+  return { pos, sans };
+}
+
+export function pathText(sans: string[], n: number): string {
+  return sans
+    .slice(0, n)
+    .map((s, i) => (i % 2 === 0 ? `${i / 2 + 1}.${s}` : s))
+    .join(' ');
+}
+
+function finish(groups: Map<string, Group>): Group[] {
+  for (const gr of groups.values()) {
+    const res = gr.games.map(({ g }) => ownResult(g)).filter(Boolean);
+    gr.points = res.length ? Math.round(((res.filter((r) => r === 'S').length + 0.5 * res.filter((r) => r === 'R').length) * 100) / res.length) : null;
+    gr.last = Math.max(...gr.games.map(({ g }) => g.zeit_ms));
+    gr.games.sort((a, b) => b.g.zeit_ms - a.g.zeit_ms);
+  }
+  return [...groups.values()].sort((a, b) => b.games.length - a.games.length || b.last - a.last);
+}
+
+/** Häufigste Neuerungen: Stellungen nach einem Gegnerzug, den dein Repertoire nicht kennt.
+ *  Zugumstellungen zählen zusammen; was inzwischen im Repertoire steht, fällt heraus. */
+export function novelties(games: GameEntry[], idx: RepIndex): Group[] {
+  const groups = new Map<string, Group>();
+  for (const g of games) {
+    const c = g.check;
+    if (c?.status !== 'neuerung') continue;
+    const r = replay(g, c.halbzuege + 1);
+    if (!r) continue;
+    const key = `${g.farbe}|${epd(r.pos)}`;
+    if (idx[g.farbe].has(epd(r.pos))) continue;
+    let gr = groups.get(key);
+    if (!gr) groups.set(key, (gr = { key, farbe: g.farbe, fen: r.pos, lastMove: r.sans[c.halbzuege], path: pathText(r.sans, c.halbzuege + 1), games: [], answers: new Map(), points: null, last: 0 }));
+    gr.games.push({ g, ply: c.halbzuege + 1 });
+    const mine = r.sans[c.halbzuege + 1];
+    if (mine) gr.answers.set(mine, (gr.answers.get(mine) ?? 0) + 1);
+  }
+  return finish(groups);
+}
+
+/** Häufige Gegnerzüge am Ende deines Repertoires – die Kandidaten zum Verlängern. */
+export function ends(games: GameEntry[], idx: RepIndex): Group[] {
+  const groups = new Map<string, Group>();
+  for (const g of games) {
+    const c = g.check;
+    if (c?.status !== 'ende' || !c.halbzuege) continue;
+    let r = replay(g, c.halbzuege);
+    if (!r) continue;
+    let ply = c.halbzuege;
+    if (r.pos.turn !== g.farbe) {
+      // Linie endet nach deinem Zug: der folgende Gegnerzug zählt
+      if (ply >= r.sans.length) continue;
+      r = replay(g, ply + 1);
+      if (!r) continue;
+      ply++;
+    }
+    const key = `${g.farbe}|${epd(r.pos)}`;
+    if (idx[g.farbe].get(epd(r.pos))?.size) continue;
+    let gr = groups.get(key);
+    if (!gr) groups.set(key, (gr = { key, farbe: g.farbe, fen: r.pos, lastMove: r.sans[ply - 1], path: pathText(r.sans, ply), games: [], answers: new Map(), points: null, last: 0 }));
+    gr.games.push({ g, ply });
+    const mine = r.sans[ply];
+    if (mine) gr.answers.set(mine, (gr.answers.get(mine) ?? 0) + 1);
+  }
+  return finish(groups);
+}
+
+/** Wo du am häufigsten vom eigenen Repertoire abweichst. */
+export function deviations(games: GameEntry[]): Group[] {
+  const groups = new Map<string, Group>();
+  for (const g of games) {
+    const c = g.check;
+    if (c?.status !== 'abweichung') continue;
+    const r = replay(g, c.halbzuege);
+    if (!r) continue;
+    const key = `${g.farbe}|${c.epd}`;
+    let gr = groups.get(key);
+    if (!gr) groups.set(key, (gr = { key, farbe: g.farbe, fen: r.pos, lastMove: (c.erwartet ?? []).join(', '), path: pathText(r.sans, c.halbzuege), games: [], answers: new Map(), points: null, last: 0 }));
+    gr.games.push({ g, ply: c.halbzuege });
+    gr.answers.set(c.gespielt!, (gr.answers.get(c.gespielt!) ?? 0) + 1);
+  }
+  return finish(groups);
+}
+
+/** Bewertung in Bauern aus deiner Sicht nach `ply` Halbzügen (Lichess-Analyse), gekappt auf ±10. */
+export function evalAt(g: GameEntry, ply: number): number | null {
+  const v = g.evals?.[ply - 1];
+  if (v === undefined || v === null || ply <= 0) return null;
+  const own = (g.farbe === 'white' ? v : -v) / 100;
+  return Math.max(-10, Math.min(10, own));
+}
+
+export interface OpeningRow {
+  name: string;
+  farbe: Color;
+  n: number;
+  points: number;
+  evalRep: number | null;
+  evalN: number;
+}
+
+/** Ausbeute je Eröffnung (Lichess-Name bis zum Doppelpunkt) und Farbe, mit Ø-Bewertung am Ende deines Repertoires. */
+export function openings(games: GameEntry[]): OpeningRow[] {
+  const map = new Map<string, { farbe: Color; name: string; res: string[]; ev: number[] }>();
+  for (const g of games) {
+    const name = (g.opening ?? '').replace(/^[A-E]\d\d\s+/, '').split(':')[0].trim() || '–';
+    const key = `${g.farbe}|${name}`;
+    let e = map.get(key);
+    if (!e) map.set(key, (e = { farbe: g.farbe, name, res: [], ev: [] }));
+    const r = ownResult(g);
+    if (r) e.res.push(r);
+    if (g.check && g.check.status !== 'nicht_im_rep' && g.check.halbzuege > 0) {
+      const v = evalAt(g, g.check.halbzuege);
+      if (v !== null) e.ev.push(v);
+    }
+  }
+  return [...map.values()]
+    .map((e) => ({
+      name: e.name,
+      farbe: e.farbe,
+      n: e.res.length,
+      points: e.res.length ? Math.round(((e.res.filter((r) => r === 'S').length + 0.5 * e.res.filter((r) => r === 'R').length) * 100) / e.res.length) : 0,
+      evalRep: e.ev.length ? e.ev.reduce((a, b) => a + b, 0) / e.ev.length : null,
+      evalN: e.ev.length,
+    }))
+    .sort((a, b) => b.n - a.n);
+}
+
+/** Form: Partien und Punkte je Woche (Montag), letzte n Wochen; Rating-Verlauf je Tempo. */
+export function form(games: GameEntry[], weeks = 12) {
+  const now = new Date();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const start = monday.getTime() - (weeks - 1) * 7 * 86400000;
+  const perWeek = Array.from({ length: weeks }, (_, i) => ({ start: start + i * 7 * 86400000, n: 0, pts: 0 }));
+  const ratings = new Map<string, { first: number; last: number; firstT: number; lastT: number }>();
+  for (const g of games) {
+    if (g.zeit_ms < start) continue;
+    const w = perWeek[Math.floor((g.zeit_ms - start) / (7 * 86400000))];
+    if (w) {
+      w.n++;
+      const r = ownResult(g);
+      w.pts += r === 'S' ? 1 : r === 'R' ? 0.5 : 0;
+    }
+    if (g.eigeneElo && g.rated !== false && g.plattform === 'lichess') {
+      const e = ratings.get(g.tempo);
+      if (!e) ratings.set(g.tempo, { first: g.eigeneElo, last: g.eigeneElo, firstT: g.zeit_ms, lastT: g.zeit_ms });
+      else {
+        if (g.zeit_ms < e.firstT) Object.assign(e, { first: g.eigeneElo, firstT: g.zeit_ms });
+        if (g.zeit_ms > e.lastT) Object.assign(e, { last: g.eigeneElo, lastT: g.zeit_ms });
+      }
+    }
+  }
+  return { perWeek, ratings: [...ratings.entries()].map(([tempo, r]) => ({ tempo, rating: r.last, delta: r.last - r.first })) };
+}

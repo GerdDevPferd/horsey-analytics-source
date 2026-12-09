@@ -6,6 +6,11 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 
 ## Stand
 
+**Etappe 4, Teil 2 (Auswertung, Startseite):**
+- Startseite: Trainer-Stand (fällig, neu heute) mit „Jetzt üben“, neue Partien mit Ergebnis und Repertoire-Status, Form der letzten 12 Wochen (Rating je Tempo, Partien und Punkte je Woche)
+- Reiter Partien › „Neuerungen & Repertoire-Ende“ und „Abweichungen“: Ranglisten mit Brett, Punkten, letzter Partie und „Im Editor öffnen“
+- Reiter Partien › „Eröffnungen“: Ausbeute je Eröffnung und Bewertung am Repertoire-Ende (aus der Lichess-Analyse)
+
 **Etappe 4, Teil 1 (Partien-Check):**
 - Reiter „Partien“: neue Partien von Lichess (NDJSON-Export inkl. Lichess-Bewertungen und Eröffnung) und Chess.com
   (Monatsarchive) laden; erster Lauf die letzten 100
@@ -41,7 +46,7 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 - Hell/Dunkel/System, Deutsch/Englisch
 - Installierbar als App (PWA)
 
-Noch nicht: Auswertungen/Berichte und Startseite (Etappe 4 Teil 2), Kritische Stellungen, Taktik, Endspiele usw.
+Noch nicht: eigene Stockfish-Analyse der Partien, Prognose, Kritische Stellungen, Taktik, Endspiele usw.
 
 ## Technik
 

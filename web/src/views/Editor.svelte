@@ -11,7 +11,8 @@
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
   import type { EngineLine } from '../lib/engine';
   import { t } from '../lib/i18n.svelte';
-  import { get, set } from '../lib/db';
+  import { get, set, del } from '../lib/db';
+  import { loadAll, type LoadedRep } from '../lib/repertoires';
   import { folder, chooseFolder, regrant, readFile, writeFile, ChangedOutside, type RepFile } from '../lib/files.svelte';
   import * as T from '../lib/pgntree';
 
@@ -223,6 +224,11 @@
     if (folder.status !== 'ready' || restoredFor === folder.name) return;
     restoredFor = folder.name;
     (async () => {
+      const goto = await get<{ farbe: 'white' | 'black'; sans: string[] }>('editor-goto');
+      if (goto) {
+        await del('editor-goto');
+        if (await gotoLine(goto.farbe, goto.sans)) return finishColors();
+      }
       const place = await get<{ file: string; chapter: number; path: number[] }>('editor-place');
       const f = folder.files.find((x) => x.path === place?.file) ?? folder.files[0];
       if (f) {
@@ -232,6 +238,11 @@
           path = validPath(place.path);
         }
       }
+      await finishColors();
+    })();
+  });
+
+  async function finishColors() {
       for (const x of folder.files) {
         if (colors[x.path]) continue;
         try {
@@ -240,8 +251,34 @@
           /* unlesbar: bleibt bei Weiß */
         }
       }
-    })();
-  });
+  }
+
+  /** Von anderswo (Partien, Auswertung): Datei der passenden Farbe mit dem längsten passenden Anfang öffnen. */
+  async function gotoLine(farbe: 'white' | 'black', sans: string[]): Promise<boolean> {
+    const strip = (x: string) => x.replace(/[+#!?]/g, '');
+    let best: { rep: LoadedRep; chapter: number; path: number[] } | null = null;
+    for (const rep of await loadAll()) {
+      if (rep.color !== farbe) continue;
+      rep.games.forEach((g, ci) => {
+        let n = g.moves;
+        const p: number[] = [];
+        for (const san of sans) {
+          const i = n.children.findIndex((c) => strip(c.data.san) === strip(san));
+          if (i < 0) break;
+          p.push(i);
+          n = n.children[i];
+        }
+        if (!best || p.length > best.path.length) best = { rep, chapter: ci, path: p };
+      });
+    }
+    const b = best as { rep: LoadedRep; chapter: number; path: number[] } | null;
+    if (!b) return false;
+    await openFile(b.rep.file);
+    chapter = b.chapter;
+    path = b.path;
+    remember();
+    return true;
+  }
 </script>
 
 <svelte:window onkeydown={onKey} />
