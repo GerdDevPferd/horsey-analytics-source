@@ -1,0 +1,53 @@
+// Pfeile wie im alten Programm (PANELE_JS): Stockfish-Züge blau, bis 3 Stück und höchstens 50 cp schlechter als der beste;
+// je kleiner der Verlust, desto kräftiger. Maus über einem Datenbank-Zug: nur dieser Zug als blauer Pfeil (Leon, 09.12.).
+import type { DrawShape } from '@lichess-org/chessground/draw';
+import type { Key } from '@lichess-org/chessground/types';
+import type { EngineLine } from './engine';
+
+export const ARROW_COUNT = 3;
+export const ARROW_CP = 50;
+const BLUE = '#2f6fd6';
+
+/** Zusätzliche Pinsel fürs Brett: sf0 (blass) … sf4 (kräftig), hover. */
+export const BRUSHES = {
+  sf0: { key: 'sf0', color: BLUE, opacity: 0.3, lineWidth: 8 },
+  sf1: { key: 'sf1', color: BLUE, opacity: 0.44, lineWidth: 10 },
+  sf2: { key: 'sf2', color: BLUE, opacity: 0.58, lineWidth: 12 },
+  sf3: { key: 'sf3', color: BLUE, opacity: 0.72, lineWidth: 14 },
+  sf4: { key: 'sf4', color: BLUE, opacity: 0.85, lineWidth: 16 },
+  hover: { key: 'hov', color: BLUE, opacity: 0.85, lineWidth: 14 },
+  rep: { key: 'rep', color: '#15781B', opacity: 0.75, lineWidth: 5 },
+};
+
+const wert = (l: EngineLine, white: boolean) => {
+  const v = l.mate !== undefined && l.mate !== null ? (l.mate > 0 ? 100000 - l.mate : -100000 - l.mate) : (l.cp ?? 0);
+  return white ? v : -v;
+};
+
+/** UCI-Zug (auch Stockfish-Rochade e1g1 oder chessops e1h1) als Pfeil. */
+const shape = (u: string, brush: string): DrawShape => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush });
+
+export function sfArrows(lines: EngineLine[], turn: 'white' | 'black', count = ARROW_COUNT, maxCp = ARROW_CP): DrawShape[] {
+  const ls = lines.filter((l) => l?.pv?.length);
+  if (!count || !ls.length) return [];
+  const w = ls.map((l) => wert(l, turn === 'white'));
+  const best = Math.max(...w);
+  const grenze = Math.max(1, maxCp);
+  const out: DrawShape[] = [];
+  const seen = new Set<string>();
+  ls.forEach((l, i) => {
+    const verlust = best - w[i];
+    const u = l.pv[0];
+    if (out.length < count && verlust <= grenze && !seen.has(u)) {
+      seen.add(u);
+      const g = Math.max(0, 1 - verlust / grenze);
+      out.push(shape(u, 'sf' + Math.min(4, Math.round(g * 4))));
+    }
+  });
+  return out;
+}
+
+export const hoverArrow = (u: string): DrawShape[] => [shape(u, 'hover')];
+
+/** Dünne grüne Pfeile für die Züge, die schon im Repertoire stehen (Editor). */
+export const repArrows = (ucis: string[]): DrawShape[] => ucis.map((u) => shape(u, 'rep'));

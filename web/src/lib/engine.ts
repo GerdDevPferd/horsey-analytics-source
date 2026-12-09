@@ -25,7 +25,7 @@ export class Engine {
   private worker: Worker;
   private ready: Promise<void>;
   private searching = false;
-  private pending: { fen: string; depth: number } | null = null;
+  private pending: { fen: string; go: string } | null = null;
   private currentFen = '';
   private lines: EngineLine[] = [];
   private listener: Listener | null = null;
@@ -66,8 +66,8 @@ export class Engine {
   }
 
   /** Startet die Analyse einer Stellung; eine laufende wird vorher beendet. */
-  analyse(fen: string, depth = 40) {
-    this.pending = { fen, depth };
+  analyse(fen: string, depth = 40, movetime?: number) {
+    this.pending = { fen, go: movetime ? `movetime ${movetime}` : `depth ${depth}` };
     if (this.searching) this.send('stop');
     else this.startPending();
   }
@@ -110,14 +110,14 @@ export class Engine {
 
   private startPending() {
     if (!this.pending) return;
-    const { fen, depth } = this.pending;
+    const { fen, go } = this.pending;
     this.pending = null;
     this.currentFen = fen;
     this.lines = [];
     this.searching = true;
     this.send(`setoption name MultiPV value ${this.multiPv}`);
     this.send(`position fen ${fen}`);
-    this.send(`go depth ${depth}`);
+    this.send(`go ${go}`);
   }
 
   private send(cmd: string) {

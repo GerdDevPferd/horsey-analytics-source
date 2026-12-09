@@ -1,3 +1,25 @@
+<script lang="ts" module>
+  // gemeinsam für alle Bretter: wurde zuletzt getippt? Taste Z fokussiert das sichtbare Feld.
+  export const typing = { on: false };
+  let zInstalled = false;
+  function installZ() {
+    if (zInstalled) return;
+    zInstalled = true;
+    document.addEventListener('pointerdown', (e) => {
+      if (!(e.target as HTMLElement)?.closest?.('input.brett-tasten')) typing.on = false;
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || (e.key !== 'z' && e.key !== 'Z')) return;
+      if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')) return;
+      const f = [...document.querySelectorAll<HTMLInputElement>('input.brett-tasten')].find((x) => x.offsetParent !== null);
+      if (f) {
+        e.preventDefault();
+        f.focus();
+      }
+    });
+  }
+</script>
+
 <script lang="ts">
   // Gemeinsames Brett für alle Ansichten: Chessground (das Brett von Lichess),
   // Zugregeln kommen von chessops. Rechte Maustaste zeichnet Pfeile und Kreise.
@@ -11,6 +33,9 @@
   import { makeFen } from 'chessops/fen';
   import { parseSquare } from 'chessops/util';
   import type { Role } from 'chessops/types';
+  import { matchTyped } from './moveinput';
+  import { BRUSHES } from './arrows';
+  import { t } from './i18n.svelte';
 
   interface Props {
     pos: Position;
@@ -22,8 +47,10 @@
     interactive?: boolean;
     /** Klick auf ein Feld, auf dem keine eigene Figur steht und nichts ausgewählt ist („1 Klick“) */
     ontarget?: (square: string) => void;
+    /** Feld „Zug eingeben (Z) …“ unter dem Brett (Standard: an, wenn man ziehen kann) */
+    keyinput?: boolean;
   }
-  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget }: Props = $props();
+  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true }: Props = $props();
 
   let el: HTMLDivElement;
   let cg: Api | undefined;
@@ -69,7 +96,7 @@
       highlight: { lastMove: true, check: true },
       premovable: { enabled: false },
       draggable: { showGhost: true },
-      drawable: { enabled: true, autoShapes: shapes },
+      drawable: { enabled: true, autoShapes: shapes, brushes: { ...BRUSHES } as never },
       movable: { ...config().movable, events: { after: afterMove } },
       events: {
         select: (key: Key) => {
@@ -89,6 +116,59 @@
   $effect(() => {
     cg?.set(config());
     cg?.setAutoShapes(shapes);
+  });
+
+  // ---- Zugeingabe per Tastatur (wie BRETT_JS im alten Programm)
+  let inp = $state<HTMLInputElement>();
+  let typed = $state('');
+  let wrong = $state(false);
+  const showInput = $derived(keyinput && !!onmove);
+
+  function check(force: boolean): boolean {
+    const r = matchTyped(pos, typed);
+    wrong = !!typed && !r.exact.length && !r.prefix;
+    if (interactive && r.exact.length === 1 && (force || !r.prefix)) {
+      const m = r.exact[0];
+      typed = '';
+      wrong = false;
+      typing.on = true;
+      onmove?.(m.from, m.to, m.promotion);
+      return true;
+    }
+    return false;
+  }
+
+  function onInputKey(e: KeyboardEvent) {
+    if (e.key === 'Enter' && typed) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!check(true)) wrong = true;
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      typing.on = false;
+      typed = '';
+      wrong = false;
+      inp?.blur();
+      return;
+    }
+    // leeres Feld: Tasten, mit denen kein Zug beginnt (Leertaste, 1–9, Pfeile …), gehen an die Seite
+    if (!typed && !e.ctrlKey && !e.altKey && !e.metaKey && (/^[1-9 ]$/.test(e.key) || /^(Arrow|Home|End|Delete|PageUp|PageDown|Enter)/.test(e.key))) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
+    }
+  }
+
+  onMount(() => {
+    installZ();
+    // Wer zuletzt getippt hat, bleibt im Feld – auch wenn die Ansicht ein neues Brett aufbaut
+    if (typing.on) setTimeout(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (inp?.isConnected && inp.offsetParent !== null && !/INPUT|TEXTAREA|SELECT/.test(a?.tagName ?? '')) inp.focus({ preventScroll: true });
+    }, 0);
   });
 
   const roles: [Role, string, string][] = [
@@ -114,8 +194,38 @@
     </div>
   {/if}
 </div>
+{#if showInput}
+  <input
+    class="brett-tasten"
+    class:falsch={wrong}
+    bind:this={inp}
+    bind:value={typed}
+    oninput={() => check(false)}
+    onkeydown={onInputKey}
+    autocomplete="off"
+    spellcheck="false"
+    placeholder={t('bt.placeholder')}
+    title={t('bt.title')}
+  />
+{/if}
 
 <style>
+  .brett-tasten {
+    display: block;
+    width: 180px;
+    margin: 6px auto 0;
+    padding: 3px 8px;
+    font-size: 13px;
+    text-align: center;
+  }
+  .brett-tasten:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
+  }
+  .brett-tasten.falsch {
+    border-color: #c62828;
+    color: #c62828;
+  }
   .board-wrap {
     position: relative;
     width: 100%;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openInAnalysis as openAnalysisTab } from '../lib/analysis';
   import { normalizeMove, type Position } from 'chessops/chess';
   import { makeSanVariation, makeSan } from 'chessops/san';
   import { parseUci, makeUci, parseSquare, makeSquare } from 'chessops/util';
@@ -198,8 +199,7 @@
 
   async function openInAnalysis() {
     if (!card) return;
-    await set('analysis', { startFen: card.start, moves: card.weg, cursor: card.weg.length, engineOn: true });
-    location.hash = '#analysis';
+    await openAnalysisTab(card.start, card.weg, card.weg.length, '', orientation === 'black');
   }
 
   function onKey(e: KeyboardEvent) {

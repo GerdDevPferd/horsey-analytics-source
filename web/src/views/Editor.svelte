@@ -1,13 +1,15 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { normalizeMove } from 'chessops/chess';
-  import { parseUci, makeSquare } from 'chessops/util';
+  import { parseUci, makeSquare, makeUci } from 'chessops/util';
+  import { parseSan } from 'chessops/san';
   import type { Move, NormalMove, Role } from 'chessops/types';
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
   import MoveTree from '../lib/MoveTree.svelte';
   import EnginePanel from '../lib/EnginePanel.svelte';
+  import { sfArrows, hoverArrow, repArrows } from '../lib/arrows';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
   import type { EngineLine } from '../lib/engine';
   import { t } from '../lib/i18n.svelte';
@@ -54,11 +56,20 @@
     void version;
     return game ? T.nodeAt(game, path).children.map((c) => c.data.san.replace(/[+#!?]/g, '')) : [];
   });
+  let hover = $state<string | null>(null);
+  const repUcis = $derived.by(() => {
+    void version;
+    if (!game || !pos) return [];
+    const out: string[] = [];
+    for (const c of T.nodeAt(game, path).children) {
+      const m = parseSan(pos, c.data.san);
+      if (m) out.push(makeUci(m));
+    }
+    return out;
+  });
   const shapes = $derived.by((): DrawShape[] => {
-    if (!engineOn) return [];
-    return lines
-      .filter((l) => l.pv.length && (l.multipv === 1 || Math.abs((l.cp ?? 0) - (lines[0]?.cp ?? 0)) <= 50))
-      .map((l, i) => ({ orig: l.pv[0].slice(0, 2) as Key, dest: l.pv[0].slice(2, 4) as Key, brush: i === 0 ? 'paleBlue' : 'paleGrey' }));
+    if (hover) return [...repArrows(repUcis), ...hoverArrow(hover)];
+    return [...repArrows(repUcis), ...(engineOn && pos ? sfArrows(lines, pos.turn) : [])];
   });
   const byColor = $derived({
     white: folder.files.filter((f) => colors[f.path] !== 'black'),
@@ -354,7 +365,7 @@
     <div class="col-side">
       {#if pos}
         <EnginePanel {pos} bind:on={engineOn} bind:lines onplay={play} />
-        <ExplorerPanel {pos} {known} onplay={play} />
+        <ExplorerPanel {pos} {known} onplay={play} onhover={(u) => (hover = u)} musterAuto={known.length === 0} />
       {/if}
       <section class="panel">
         <h2>{t('ed.comment')}</h2>

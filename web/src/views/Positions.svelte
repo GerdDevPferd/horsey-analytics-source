@@ -7,6 +7,8 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import EnginePanel from '../lib/EnginePanel.svelte';
+  import { sfArrows, hoverArrow } from '../lib/arrows';
+  import type { EngineLine } from '../lib/engine';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
   import { t } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
@@ -112,7 +114,12 @@
       return u;
     }
   };
-  const pendingShapes = $derived<DrawShape[]>(pending ? [{ orig: pending.slice(0, 2) as Key, dest: pending.slice(2, 4) as Key, brush: 'green' }] : []);
+  let sfLines = $state<EngineLine[]>([]);
+  let hover = $state<string | null>(null);
+  const pendingShapes = $derived<DrawShape[]>([
+    ...(pending ? [{ orig: pending.slice(0, 2) as Key, dest: pending.slice(2, 4) as Key, brush: 'green' }] : []),
+    ...(hover ? hoverArrow(hover) : pos ? sfArrows(sfLines, pos.turn) : []),
+  ]);
   const fmt1 = (x: number) => x.toLocaleString(navigator.language, { maximumFractionDigits: 1 });
   const fmtE = (x: number) => (x === 0 ? '0' : x < 0.01 ? '< 0,01' : x.toLocaleString(navigator.language, { maximumFractionDigits: 2 }));
   const fmtCp = (cp: number) => (Math.round(cp) > 0 ? '+' : Math.round(cp) < 0 ? '−' : '') + (Math.abs(Math.round(cp)) / 100).toLocaleString(navigator.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -502,8 +509,8 @@
           {/if}
           <p class="small"><button onclick={() => openInEditor(cur.farbe, line?.sans ?? [])}>{t('rp.editor')}</button></p>
         </section>
-        <EnginePanel {pos} onplay={fromMove} />
-        <ExplorerPanel {pos} onplay={fromMove} />
+        <EnginePanel {pos} bind:lines={sfLines} onplay={fromMove} />
+        <ExplorerPanel {pos} onplay={fromMove} onhover={(u) => (hover = u)} />
       </div>
     {/if}
   </div>

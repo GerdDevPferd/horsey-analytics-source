@@ -5,6 +5,7 @@
   import Games from './views/Games.svelte';
   import Analysis from './views/Analysis.svelte';
   import Settings from './views/Settings.svelte';
+  import Dialog from './lib/Dialog.svelte';
   import { t } from './lib/i18n.svelte';
 
   type View = 'start' | 'trainer' | 'editor' | 'analysis' | 'games' | 'settings';
@@ -83,6 +84,7 @@
     {/if}
   </main>
 </div>
+<Dialog />
 
 <style>
   .shell {

@@ -3,7 +3,12 @@
   import { makeFen } from 'chessops/fen';
   import { parseUci } from 'chessops/util';
   import type { Move } from 'chessops/types';
-  import { explore, explorerFilter, saveExplorerFilter, NeedsLogin, SPEEDS, RATINGS, type ExplorerResult } from './explorer.svelte';
+  import { explore, explorerFilter, saveExplorerFilter, NeedsLogin, SPEEDS, RATINGS, masterGames, masterPgn, type ExplorerResult, type MasterGame } from './explorer.svelte';
+  import { makeSan, parseSan } from 'chessops/san';
+  import { parsePgn, startingPosition } from 'chessops/pgn';
+  import { makeUci } from 'chessops/util';
+  import { openInAnalysis } from './analysis';
+  import { message } from './dialog.svelte';
   import { lichess, login } from './lichess.svelte';
   import { t } from './i18n.svelte';
 
@@ -12,8 +17,57 @@
     /** Züge, die schon im Repertoire stehen (SAN ohne +/#), werden markiert. */
     known?: string[];
     onplay?: (m: Move) => void;
+    /** Maus über einem Datenbank-Zug (UCI) bzw. null beim Verlassen – zeigt ihn als Pfeil (Leon, 09.12.) */
+    onhover?: (uci: string | null) => void;
+    /** Musterpartien von selbst aufklappen (am Ende deiner Linie) */
+    musterAuto?: boolean;
+    /** Musterpartie öffnen (Standard: neuer Tab im Analysebrett) */
+    onmaster?: (startFen: string, ucis: string[], bis: number, name: string, dreh: boolean) => void;
   }
-  let { pos, known = [], onplay }: Props = $props();
+  let { pos, known = [], onplay, onhover, musterAuto = false, onmaster }: Props = $props();
+
+  // ---- Musterpartien (wie im alten Programm: aufklappbar, Zustand gemerkt, am Linien-Ende von selbst offen)
+  let musterOffen = $state((() => { try { return localStorage.getItem('muster-offen') === '1'; } catch { return false; } })());
+  let muster = $state<MasterGame[] | null>(null);
+  let musterFehler = $state('');
+  const offen = $derived(musterOffen || musterAuto);
+  $effect(() => {
+    const f = fen;
+    const p = pos;
+    muster = null;
+    musterFehler = '';
+    if (!offen) return;
+    let cancelled = false;
+    masterGames(f, (u) => makeSan(p, parseUci(u)!))
+      .then((m) => { if (!cancelled) muster = m; })
+      .catch((e) => { if (!cancelled) musterFehler = e instanceof NeedsLogin ? t('ex.login') : String((e as Error).message ?? e); });
+    return () => { cancelled = true; };
+  });
+  function toggleMuster(e: Event) {
+    const o = (e.currentTarget as HTMLDetailsElement).open;
+    if (musterAuto) return;
+    musterOffen = o;
+    try { localStorage.setItem('muster-offen', o ? '1' : '0'); } catch { /* egal */ }
+  }
+  async function openMaster(g: MasterGame) {
+    try {
+      const { pgn, name } = await masterPgn(g.id);
+      const game = parsePgn(pgn)[0];
+      const p = startingPosition(game.headers).unwrap();
+      const ucis: string[] = [];
+      for (const n of game.moves.mainline()) {
+        const m = parseSan(p, n.san);
+        if (!m) break;
+        ucis.push(makeUci(m));
+        p.play(m);
+      }
+      const bis = (pos.fullmoves - 1) * 2 + (pos.turn === 'black' ? 1 : 0);
+      const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+      (onmaster ?? ((s, u, b, n, d) => openInAnalysis(s, u, b, n, d)))(start, ucis, bis, name, pos.turn === 'black');
+    } catch (e) {
+      message(String((e as Error).message ?? e));
+    }
+  }
 
   let result = $state<ExplorerResult | null>(null);
   let error = $state('');
@@ -31,6 +85,7 @@
     // Filter als Abhängigkeit lesen, damit eine Änderung neu lädt
     void explorerFilter.db, explorerFilter.speeds.length, explorerFilter.ratings.length, lichess.token;
     let cancelled = false;
+    onhover?.(null);
     loading = true;
     error = '';
     needsLogin = false;
@@ -67,6 +122,7 @@
     <h2>{t('ex.title')}</h2>
     <button class="small" onclick={() => (showFilter = !showFilter)}>{t('ex.filter')} ▾</button>
     {#if loading}<span class="muted">…</span>{/if}
+    {#if result && !needsLogin && !error}<span class="muted total">{fmt(total(result))} {t('ex.games')}</span>{/if}
   </header>
 
   {#if showFilter}
@@ -96,7 +152,6 @@
   {:else if error}
     <p class="error">{error}</p>
   {:else if result}
-    {#if result.opening}<p class="opening">{result.opening.eco} {result.opening.name}</p>{/if}
     {#if result.moves.length === 0}
       <p class="muted">{t('ex.none')}</p>
     {:else}
@@ -104,7 +159,7 @@
         <tbody>
           {#each result.moves as m (m.uci)}
             {@const n = total(m)}
-            <tr class:known={known.includes(strip(m.san))} onclick={() => onplay?.(parseUci(m.uci)!)}>
+            <tr class:known={known.includes(strip(m.san))} onclick={() => { onhover?.(null); onplay?.(parseUci(m.uci)!); }} onmouseenter={() => onhover?.(m.uci)} onmouseleave={() => onhover?.(null)}>
               <td class="san">{m.san}</td>
               <td class="num">{pct(n, total(result))}%</td>
               <td class="num">{fmt(n)}</td>
@@ -120,6 +175,28 @@
         </tbody>
       </table>
     {/if}
+    <details class="muster" open={offen} ontoggle={toggleMuster}>
+      <summary title={t('ex.musterT')}>{t('ex.muster')}</summary>
+      {#if musterFehler}<p class="muted">{musterFehler}</p>
+      {:else if !muster}<p class="muted">{t('ex.loading')}</p>
+      {:else if !muster.length}<p class="muted">{t('ex.noMuster')}</p>
+      {:else}
+        <table>
+          <tbody>
+            {#each muster as g (g.id)}
+              <tr title={t('ex.musterK')} onclick={() => openMaster(g)}>
+                <td class="san">{g.zug}</td>
+                <td>{g.w}{#if g.we} <span class="muted">{g.we}</span>{/if} – {g.b}{#if g.be} <span class="muted">{g.be}</span>{/if}</td>
+                <td class="num">{g.erg}</td>
+                <td class="num">{g.jahr}</td>
+                <td class="num"><a href={`https://lichess.org/${g.id}`} target="_blank" rel="noopener" title="Lichess" onclick={(e) => e.stopPropagation()}>↗</a></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+    </details>
+    {#if result.opening}<div class="opening" title={t('ex.openingT')}>{result.opening.name}</div>{/if}
   {/if}
 </section>
 
@@ -149,8 +226,22 @@
     white-space: nowrap;
   }
   .opening {
-    font-size: 13px;
+    font-size: 12px;
     color: var(--muted);
+    border-top: 1px solid var(--line);
+    margin-top: 6px;
+    padding-top: 4px;
+  }
+  .total {
+    margin-left: auto;
+    font-size: 12px;
+  }
+  .muster {
+    margin-top: 8px;
+    font-size: 13px;
+  }
+  .muster summary {
+    cursor: pointer;
   }
   table {
     width: 100%;

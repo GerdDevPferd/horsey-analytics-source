@@ -1,9 +1,9 @@
 <script lang="ts">
+  // Analysebrett wie im alten Programm (ANALYSE_HTML/ANALYSE_JS): Tabs, Variantenbaum, gespeicherte Analysen,
+  // Stockfish mit eigener Grenze, Lichess-Datenbank, „In Lichess öffnen“ mit allen Varianten.
   import { onMount } from 'svelte';
-  import { Chess, normalizeMove, type Position } from 'chessops/chess';
-  import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
-  import { makeSan } from 'chessops/san';
-  import { chessgroundMove } from 'chessops/compat';
+  import { Chess, type Position } from 'chessops/chess';
+  import { parseFen } from 'chessops/fen';
   import { parseUci, makeUci } from 'chessops/util';
   import type { Move, NormalMove, Role } from 'chessops/types';
   import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -13,241 +13,587 @@
   import EnginePanel from '../lib/EnginePanel.svelte';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
   import { t } from '../lib/i18n.svelte';
-  import { get, set } from '../lib/db';
+  import { ask, promptText } from '../lib/dialog.svelte';
+  import { sfArrows, hoverArrow } from '../lib/arrows';
+  import * as A from '../lib/analysis';
 
-  // Einfache Hauptlinie; der volle Variantenbaum kommt mit dem Editor in Etappe 2.
-  let startFen = $state(INITIAL_FEN);
-  let moves = $state<Move[]>([]);
-  let cursor = $state(0); // Anzahl gespielter Züge bis zur gezeigten Stellung
-  let orientation = $state<'white' | 'black'>('white');
+  let tabs = $state<A.Tab[]>([A.newTab()]);
+  let ti = $state(0);
+  let saved = $state<A.Saved[]>([]);
+  let ready = $state(false);
   let engineOn = $state(true);
+  let limit = $state<string | null>('frei');
   let lines = $state<EngineLine[]>([]);
-  let fenInput = $state('');
-  let fenError = $state('');
+  let hover = $state<string | null>(null);
+  let meldung = $state('');
 
-  function positionAt(n: number): Position {
-    const pos = Chess.fromSetup(parseFen(startFen).unwrap()).unwrap();
-    for (const m of moves.slice(0, n)) pos.play(m);
-    return pos;
-  }
-
-  const pos = $derived(positionAt(cursor));
-  const fen = $derived(makeFen(pos.toSetup()));
-
-  const sanList = $derived.by(() => {
-    const p = positionAt(0);
-    const startPly = (p.fullmoves - 1) * 2 + (p.turn === 'black' ? 1 : 0);
-    return moves.map((m, i) => {
-      const san = makeSan(p, m);
-      p.play(m);
-      return { san, ply: startPly + i };
-    });
-  });
-
+  const tab = $derived(tabs[ti]);
+  const N = $derived(tab.knoten);
+  const akt = $derived(N[tab.akt] ? tab.akt : 0);
+  const node = $derived(N[akt]!);
+  const pos = $derived.by((): Position => Chess.fromSetup(parseFen(node.f).unwrap()).unwrap());
+  const orientation = $derived<'white' | 'black'>(tab.dreh ? 'black' : 'white');
   const lastMove = $derived.by((): [string, string] | undefined => {
-    if (cursor === 0) return undefined;
-    const [a, b] = chessgroundMove(moves[cursor - 1]);
-    return [a, b];
+    if (!node.u) return undefined;
+    return [node.u.slice(0, 2), node.u.slice(2, 4)];
   });
-
   const shapes = $derived.by((): DrawShape[] => {
-    if (!engineOn) return [];
-    return lines
-      .filter((l) => l.pv.length)
-      .map((l, i) => {
-        const orig = l.pv[0].slice(0, 2);
-        const dest = l.pv[0].slice(2, 4);
-        return { orig: orig as Key, dest: dest as Key, brush: i === 0 ? 'paleBlue' : 'paleGrey' };
-      });
+    if (hover) return hoverArrow(hover);
+    return engineOn ? sfArrows(lines, pos.turn) : [];
   });
 
-  function play(m: Move) {
-    const p = pos;
-    const nm = normalizeMove(p, m);
-    if (!p.isLegal(nm)) return;
-    // gleicher Zug wie der nächste in der Linie: nur vorwärts gehen
-    if (cursor < moves.length && makeUci(moves[cursor]) === makeUci(nm)) {
-      cursor++;
-      return;
-    }
-    moves = [...moves.slice(0, cursor), nm];
-    cursor = moves.length;
-  }
-
-  function onBoardMove(orig: string, dest: string, promotion?: Role) {
-    const m = parseUci(orig + dest) as NormalMove;
-    if (promotion) m.promotion = promotion;
-    play(m);
-  }
-
-  function go(n: number) {
-    cursor = Math.max(0, Math.min(moves.length, n));
-  }
-
-  function reset() {
-    startFen = INITIAL_FEN;
-    moves = [];
-    cursor = 0;
-  }
-
-  function loadFen() {
-    const parsed = parseFen(fenInput.trim());
-    if (parsed.isErr || Chess.fromSetup(parsed.value).isErr) {
-      fenError = t('an.fenBad');
-      return;
-    }
-    fenError = '';
-    startFen = makeFen(parsed.value);
-    moves = [];
-    cursor = 0;
-    fenInput = '';
-  }
-
-  function lichessUrl() {
-    const sans = sanList.slice(0, cursor).map((s) => s.san).join(' ');
-    if (startFen === INITIAL_FEN) return `https://lichess.org/analysis/pgn/${encodeURIComponent(sans)}`;
-    return `https://lichess.org/analysis/standard/${fen.replace(/ /g, '_')}`;
-  }
-
-  function onKey(e: KeyboardEvent) {
-    const tag = (e.target as HTMLElement)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-    if (e.key === 'ArrowLeft') go(cursor - 1);
-    else if (e.key === 'ArrowRight') go(cursor + 1);
-    else if (e.key === 'Home') go(0);
-    else if (e.key === 'End') go(moves.length);
-    else if (e.key === 'f' || e.key === 'F') orientation = orientation === 'white' ? 'black' : 'white';
-    else if (e.key === ' ') engineOn = !engineOn;
-    else return;
-    e.preventDefault();
-  }
-
-  // Stellung und Züge bleiben nach dem Schließen erhalten.
-  let restored = $state(false);
+  // ---------------- Laden / Sichern
   onMount(async () => {
-    const saved = await get<{ startFen: string; moves: string[]; cursor: number; engineOn: boolean }>('analysis');
-    if (saved) {
-      startFen = saved.startFen;
-      moves = saved.moves.map((u) => parseUci(u)!).filter(Boolean);
-      cursor = Math.min(saved.cursor, moves.length);
-      engineOn = saved.engineOn;
-    }
-    restored = true;
+    const d = await A.loadTabs();
+    tabs = d.tabs;
+    ti = d.aktiv;
+    saved = await A.loadSaved();
+    try {
+      const l = localStorage.getItem('an-sflim');
+      if (l) limit = l;
+      const s = localStorage.getItem('an-sf');
+      if (s !== null) engineOn = s === '1';
+    } catch { /* egal */ }
+    ready = true;
   });
 
+  let saveT: ReturnType<typeof setTimeout> | undefined;
+  function sichern() {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => A.saveTabs(tabs, ti), 600);
+  }
   $effect(() => {
-    if (!restored) return;
-    set('analysis', { startFen, moves: moves.map(makeUci), cursor, engineOn });
+    if (!ready) return;
+    try {
+      localStorage.setItem('an-sflim', limit ?? 'frei');
+      localStorage.setItem('an-sf', engineOn ? '1' : '0');
+    } catch { /* egal */ }
   });
 
+  // ---------------- Navigation
+  function waehle(id: number) {
+    if (!N[id]) return;
+    tab.akt = id;
+    hover = null;
+    meldung = '';
+    sichern();
+  }
+  const zurueck = () => node.p !== undefined && waehle(node.p);
+  const vor = () => node.k.length && waehle(node.k[0]);
+  const anfang = () => waehle(0);
+  function ende() {
+    let c = akt;
+    while (N[c]!.k.length) c = N[c]!.k[0];
+    waehle(c);
+  }
+  function nachbar(d: 1 | -1) {
+    if (node.p === undefined) return;
+    const g = N[node.p]!.k;
+    const j = g.indexOf(akt) + d;
+    if (g[j] !== undefined) waehle(g[j]);
+  }
+  function drehen() {
+    tab.dreh = !tab.dreh;
+    sichern();
+  }
+  function geaendert() {
+    tab.geaendert = true;
+    sichern();
+  }
+
+  // ---------------- Züge
+  function spielen(u: string) {
+    const n = node;
+    const r = A.playUci(n.f, u);
+    if (!r) return;
+    const kind = n.k.find((c) => N[c]!.u === r.u);
+    if (kind !== undefined) {
+      waehle(kind);
+      return;
+    }
+    N.push({ ...r, p: akt, k: [] });
+    const id = N.length - 1;
+    n.k.push(id);
+    (tab.neu ??= []).push(id);
+    tab.akt = id;
+    hover = null;
+    geaendert();
+  }
+  function onBoardMove(orig: string, dest: string, promotion?: Role) {
+    spielen(orig + dest + (promotion ? promotion === 'knight' ? 'n' : promotion[0] : ''));
+  }
+  const playMove = (m: Move) => spielen(makeUci(m));
+
+  function rueckgaengig() {
+    const st = tab.neu ?? [];
+    while (st.length) {
+      const id = st.pop()!;
+      const n = N[id];
+      if (!n || n.k.length || n.p === undefined) continue;
+      N[n.p]!.k = N[n.p]!.k.filter((c) => c !== id);
+      N[id] = null;
+      tab.akt = n.p;
+      geaendert();
+      return;
+    }
+  }
+  function loeschen() {
+    if (!akt) return;
+    const p = node.p!;
+    const st = [akt];
+    while (st.length) {
+      const x = st.pop()!;
+      if (!N[x]) continue;
+      st.push(...N[x]!.k);
+      N[x] = null;
+    }
+    N[p]!.k = N[p]!.k.filter((c) => c !== akt);
+    tab.akt = p;
+    geaendert();
+  }
+  function zurHauptlinie() {
+    let c = akt;
+    while (c) {
+      const p = N[c]!.p!;
+      const k = N[p]!.k;
+      const i = k.indexOf(c);
+      if (i > 0) {
+        k.splice(i, 1);
+        k.unshift(c);
+      }
+      c = p;
+    }
+    geaendert();
+  }
+  function hochstufen() {
+    let c = akt;
+    while (c) {
+      const p = N[c]!.p!;
+      const k = N[p]!.k;
+      const i = k.indexOf(c);
+      if (i > 0) {
+        k.splice(i, 1);
+        k.splice(i - 1, 0, c);
+        geaendert();
+        break;
+      }
+      c = p;
+    }
+  }
+
+  // ---------------- Tabs
+  function tabWahl(i: number) {
+    ti = i;
+    hover = null;
+    sichern();
+  }
+  function tabNeu() {
+    tabs.push(A.newTab());
+    tabWahl(tabs.length - 1);
+  }
+  async function tabZu(i: number) {
+    const tt = tabs[i];
+    const zuege = tt.knoten.some((n, j) => j > 0 && n);
+    if (tt.geaendert && zuege && !(await ask(t('an.closeAsk')))) return;
+    tabs.splice(i, 1);
+    if (!tabs.length) tabs.push(A.newTab());
+    if (i < ti) ti--;
+    if (ti >= tabs.length) ti = tabs.length - 1;
+    sichern();
+  }
+
+  // ---------------- Speichern / Liste
+  async function speichern() {
+    let nm = tab.name;
+    if (!tab.id) {
+      const r = await promptText(t('an.name'), tab.name || A.tabName(tab, t('an.start')));
+      if (r === null) return;
+      nm = r;
+    }
+    const k = A.kompakt(N, akt);
+    if (k.knoten.length < 1) return;
+    let a = tab.id ? saved.find((x) => x.id === tab.id) : undefined;
+    if (!a) {
+      a = { id: crypto.randomUUID().replace(/-/g, '').slice(0, 10), name: '', knoten: [], akt: 0, dreh: false, zeit: 0 };
+      saved.push(a);
+    }
+    const datum = new Date();
+    a.name = nm.trim().slice(0, 120) || `${datum.toLocaleDateString('de-DE')} ${datum.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+    a.knoten = k.knoten;
+    a.akt = k.akt;
+    a.dreh = tab.dreh;
+    a.zeit = Date.now() / 1000;
+    await A.storeSaved(saved);
+    tab.knoten = k.knoten;
+    tab.akt = k.akt;
+    tab.neu = [];
+    tab.id = a.id;
+    tab.name = a.name;
+    tab.geaendert = false;
+    sichern();
+  }
+  async function umbenennen(a: A.Saved) {
+    const nm = await promptText(t('an.newName'), a.name);
+    if (!nm) return;
+    a.name = nm.slice(0, 120);
+    for (const x of tabs) if (x.id === a.id) x.name = a.name;
+    await A.storeSaved(saved);
+    sichern();
+  }
+  async function loeschenGespeichert(a: A.Saved) {
+    if (!(await ask(t('an.delAsk')))) return;
+    saved = saved.filter((x) => x.id !== a.id);
+    await A.storeSaved(saved);
+    for (const x of tabs) if (x.id === a.id) {
+      x.id = '';
+      x.geaendert = true;
+    }
+    sichern();
+  }
+  function oeffnen(a: A.Saved) {
+    const i = tabs.findIndex((x) => x.id === a.id);
+    if (i >= 0) {
+      tabWahl(i);
+      return;
+    }
+    tabs.push({ name: a.name, id: a.id, knoten: JSON.parse(JSON.stringify(a.knoten)), akt: a.akt, dreh: a.dreh, geaendert: false });
+    tabWahl(tabs.length - 1);
+  }
+  // Musterpartie: neuer Tab an der Stellung, aus der sie kam
+  function masterTab(start: string, ucis: string[], bis: number, name: string, dreh: boolean) {
+    const kn = A.lineKnoten(start, ucis);
+    tabs.push({ ...A.newTab(start), name, knoten: kn, akt: Math.min(bis, kn.length - 1), dreh });
+    tabWahl(tabs.length - 1);
+  }
+  const datum = (z: number) => new Date(z * 1000).toLocaleDateString(navigator.language.startsWith('en') ? 'en-GB' : 'de-DE');
+
+  function lichess() {
+    window.open(A.lichessUrl(N), '_blank', 'noopener');
+  }
+
+  // ---------------- Tasten
+  function onKey(e: KeyboardEvent) {
+    if (!ready || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')) return;
+    const strg = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (strg && k === 's') { e.preventDefault(); speichern(); return; }
+    if (strg && k === 't') { e.preventDefault(); tabNeu(); return; }
+    if (strg && k === 'w') { e.preventDefault(); tabZu(ti); return; }
+    if (strg && !e.altKey && k === 'z') { e.preventDefault(); rueckgaengig(); return; }
+    if (e.key === ' ' && e.shiftKey && !strg && !e.altKey) {
+      e.preventDefault();
+      if (engineOn && lines[0]?.pv[0]) spielen(lines[0].pv[0]);
+      return;
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === ' ') { e.preventDefault(); engineOn = !engineOn; }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); zurueck(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); vor(); }
+    else if (e.key === 'Home') anfang();
+    else if (e.key === 'End') ende();
+    else if (k === 'f') drehen();
+    else if (e.key === 'Delete') loeschen();
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); nachbar(e.key === 'ArrowDown' ? 1 : -1); }
+  }
+
+  const zugNr = (f: string, w: boolean) => (w ? +f.split(' ')[5] + '.' : +f.split(' ')[5] + '…');
+  const pfad = $derived(A.wegText(N, akt) || t('an.start'));
+  const status = $derived(tab.id ? (tab.geaendert ? '· ' + t('an.unsaved') : '· ' + t('an.saved') + ' ✓') : '');
 </script>
 
 <svelte:window onkeydown={onKey} />
 
-<div class="analysis">
-  <div class="left">
-    <Board {pos} {orientation} {lastMove} {shapes} onmove={onBoardMove} />
-    <div class="toolbar">
-      <button onclick={() => go(0)} title="Pos1">⏮</button>
-      <button onclick={() => go(cursor - 1)} title="←">◀</button>
-      <button onclick={() => go(cursor + 1)} title="→">▶</button>
-      <button onclick={() => go(moves.length)} title="Ende">⏭</button>
-      <span class="sep"></span>
-      <button onclick={() => (orientation = orientation === 'white' ? 'black' : 'white')} title="F">{t('an.flip')}</button>
-      <button onclick={reset}>{t('an.reset')}</button>
-      <a class="button" href={lichessUrl()} target="_blank" rel="noopener">{t('an.lichess')}</a>
+{#snippet zug(id: number, mitNr: boolean)}
+  {@const n = N[id]!}
+  {@const p = N[n.p!]!}
+  {@const w = p.f.split(' ')[1] === 'w'}
+  <button class="z" class:akt={id === akt} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{n.s}</button>{' '}
+{/snippet}
+
+{#snippet linie(id: number, erste: boolean)}
+  {@const k = N[id]!.k}
+  {#if k.length}
+    {@render zug(k[0], erste)}
+    {#each k.slice(1) as v (v)}
+      <span class="var">{@render zug(v, true)}{@render linie(v, false)}</span>
+    {/each}
+    {@render linie(k[0], k.length > 1)}
+  {/if}
+{/snippet}
+
+<div class="an">
+  <div class="kopf">
+    <div class="tabs">
+      {#each tabs as tt, i (i)}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="tab" class:akt={i === ti} onclick={() => tabWahl(i)} onauxclick={(e) => { if (e.button === 1) { e.preventDefault(); tabZu(i); } }}>
+          {#if tt.geaendert && tt.id}<span class="mod" title={t('an.unsaved')}>●</span>{/if}
+          <span class="nm" title={A.tabName(tt, t('an.start'))}>{A.tabName(tt, t('an.start'))}</span>
+          <button class="x" title={t('an.closeTab')} onclick={(e) => { e.stopPropagation(); tabZu(i); }}>×</button>
+        </div>
+      {/each}
+      <button class="plus" title={t('an.newTab')} onclick={tabNeu}>+</button>
+    </div>
+    <div class="kopf-r">
+      <span class="muted small">{status}</span>
+      <button class="ikon primary" title={t('an.save')} aria-label={t('an.save')} onclick={speichern}>
+        <svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 0v5h8V3M7 21v-7h10v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
+      </button>
+      <button class="ikon" title={t('an.lichessT')} aria-label={t('an.lichessT')} onclick={lichess}>
+        <svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
     </div>
   </div>
 
-  <div class="right">
-    <EnginePanel {pos} bind:on={engineOn} bind:lines onplay={play} />
+  <div class="ed">
+    <div class="links">
+      <section class="panel baum">
+        {#if !N[0]!.k.length}<span class="muted small">{N[0]!.f === A.START ? t('an.start') : 'FEN: ' + N[0]!.f}</span>{/if}
+        {@render linie(0, true)}
+      </section>
+      <section class="panel liste">
+        <h3>{t('an.savedH')}</h3>
+        {#if !saved.length}<span class="muted small">{t('an.noSaved')}</span>{/if}
+        {#each saved as a (a.id)}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div class="an-e" class:akt={a.id === tab.id} onclick={() => oeffnen(a)}>
+            <span class="nm" title={a.name}>{a.name}</span><span class="muted small">{datum(a.zeit)}</span>
+            <button title={t('an.rename')} onclick={(e) => { e.stopPropagation(); umbenennen(a); }}>✎</button>
+            <button title={t('an.del')} onclick={(e) => { e.stopPropagation(); loeschenGespeichert(a); }}>🗑</button>
+          </div>
+        {/each}
+      </section>
+    </div>
 
-    <section class="panel moves">
-      {#if moves.length === 0}
-        <p class="muted">{t('an.keys')}</p>
-      {:else}
-        <div class="movelist">
-          {#each sanList as s, i}
-            {#if s.ply % 2 === 0 || i === 0}<span class="num">{Math.floor(s.ply / 2) + 1}.{s.ply % 2 ? '..' : ''}</span>{/if}
-            <button class="mv" class:active={cursor === i + 1} onclick={() => go(i + 1)}>{s.san}</button>
-          {/each}
-        </div>
+    <div class="mitte">
+      <Board {pos} {orientation} {lastMove} {shapes} onmove={onBoardMove} />
+      <div class="nav">
+        <button onclick={anfang} title={t('an.first')}>⏮</button>
+        <button onclick={zurueck} title={t('an.prev')}>◀</button>
+        <button onclick={vor} title={t('an.next')}>▶</button>
+        <button onclick={ende} title={t('an.last')}>⏭</button>
+        <button onclick={drehen} title={t('an.flipT')}>⇅</button>
+        <span class="trenn"></span>
+        <button onclick={rueckgaengig} title={t('an.undo')}>↶</button>
+        <button onclick={zurHauptlinie} title={t('an.mainT')}>{t('an.main')}</button>
+        <button onclick={hochstufen} title={t('an.upT')}>{t('an.up')}</button>
+        <button onclick={loeschen} title={t('an.delMoveT')}>{t('an.delMove')}</button>
+      </div>
+      <div class="pfad muted small">{pfad}</div>
+      {#if meldung}<div class="error small">{meldung}</div>{/if}
+    </div>
+
+    <div class="rechts">
+      {#if ready}
+        <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
       {/if}
-    </section>
-
-    <ExplorerPanel {pos} onplay={play} />
-
-    <section class="panel fen">
-      <code class="fenline">{fen}</code>
-      <form onsubmit={(e) => { e.preventDefault(); loadFen(); }}>
-        <input placeholder="FEN" bind:value={fenInput} />
-        <button type="submit" disabled={!fenInput.trim()}>{t('an.fen')}</button>
-      </form>
-      {#if fenError}<p class="error">{fenError}</p>{/if}
-    </section>
+      <ExplorerPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
+    </div>
   </div>
 </div>
 
 <style>
-  .analysis {
-    display: flex;
-    gap: 24px;
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-  .left {
-    flex: 0 1 640px;
-    min-width: 280px;
-  }
-  .right {
-    flex: 1 1 320px;
+  .an {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    min-width: 280px;
+    gap: 10px;
   }
-  .toolbar {
+  .kopf {
     display: flex;
-    gap: 6px;
-    margin-top: 10px;
-    flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-end;
+    border-bottom: 1px solid var(--line);
+    margin: -8px 0 0;
   }
-  .sep {
+  .tabs {
     flex: 1;
-  }
-  .movelist {
+    min-width: 0;
     display: flex;
-    flex-wrap: wrap;
-    gap: 2px 4px;
-    align-items: baseline;
-    font-size: 14px;
+    align-items: flex-end;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .num {
-    color: var(--muted);
-    margin-left: 4px;
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 220px;
+    padding: 5px 8px 5px 12px;
+    border: 1px solid var(--line);
+    border-bottom: none;
+    border-radius: 7px 7px 0 0;
+    background: var(--accent-soft);
+    cursor: pointer;
+    font-size: 13px;
+    white-space: nowrap;
+    opacity: 0.8;
   }
-  .mv {
+  .tab.akt {
+    background: var(--panel);
+    font-weight: 600;
+    margin-bottom: -1px;
+    padding-bottom: 6px;
+    opacity: 1;
+  }
+  .tab .nm {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tab .x {
     border: none;
     background: none;
-    padding: 2px 4px;
-  }
-  .mv.active {
-    background: var(--accent-soft);
-    border-radius: 4px;
-  }
-  .fenline {
-    display: block;
-    font-size: 12px;
+    padding: 0 3px;
+    font-size: 14px;
+    line-height: 14px;
     color: var(--muted);
-    word-break: break-all;
-    margin-bottom: 8px;
   }
-  form {
+  .tab .x:hover {
+    color: #c62828;
+  }
+  .mod {
+    color: #e65100;
+  }
+  .plus {
+    border: none;
+    background: none;
+    font-size: 18px;
+    padding: 2px 10px;
+    color: var(--muted);
+  }
+  .kopf-r {
     display: flex;
     gap: 6px;
+    align-items: center;
+    padding: 3px 0 5px 8px;
   }
-  form input {
+  .ikon {
+    width: 34px;
+    height: 30px;
+    padding: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ikon svg {
+    width: 20px;
+    height: 20px;
+  }
+  .ed {
+    display: grid;
+    grid-template-columns: minmax(200px, 260px) minmax(280px, 600px) minmax(300px, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .links {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: min(640px, calc(100vh - 110px));
+  }
+  .baum {
     flex: 1;
+    overflow: auto;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .z {
+    border: none;
+    background: none;
+    padding: 0 3px;
+    border-radius: 4px;
+    font-weight: 500;
+  }
+  .z:hover {
+    background: var(--accent-soft);
+  }
+  .z.akt {
+    background: var(--accent);
+    color: #fff;
+  }
+  .nr {
+    color: var(--muted);
+    font-size: 12px;
+    margin-right: 2px;
+  }
+  .z.akt .nr {
+    color: #fff;
+  }
+  .var {
+    display: block;
+    margin: 2px 0 2px 6px;
+    padding-left: 8px;
+    border-left: 2px solid var(--line);
+  }
+  .var .z {
+    font-weight: 400;
+  }
+  .liste {
+    flex: none;
+    max-height: 38%;
+    overflow: auto;
+  }
+  .liste h3 {
+    margin: 0 0 6px;
+    font-size: 14px;
+  }
+  .an-e {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 4px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .an-e:hover {
+    background: var(--accent-soft);
+  }
+  .an-e.akt {
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+  .an-e .nm {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .an-e button {
+    padding: 0 5px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .mitte {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .nav {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+  }
+  .trenn {
+    width: 1px;
+    align-self: stretch;
+    background: var(--line);
+    margin: 0 4px;
+  }
+  .pfad {
+    margin-top: 6px;
+    text-align: center;
+  }
+  .rechts {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .small {
+    font-size: 12px;
   }
 </style>

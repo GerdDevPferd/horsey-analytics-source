@@ -14,8 +14,13 @@
     on?: boolean;
     lines?: EngineLine[];
     onplay?: (m: Move) => void;
+    /** Auswahl „bis Tiefe 40 / Tiefe 18 … / 1 s …“ (nur Analysebrett; wird gemerkt) */
+    limit?: string | null;
   }
-  let { pos, on = $bindable(true), lines = $bindable([]), onplay }: Props = $props();
+  let { pos, on = $bindable(true), lines = $bindable([]), onplay, limit = $bindable(null) }: Props = $props();
+  const LIMITS: [string, string][] = [['frei', 'an.lim.frei'], ['d18', 'an.lim.d'], ['d22', 'an.lim.d'], ['d26', 'an.lim.d'], ['d30', 'an.lim.d'],
+    ['t1', 'an.lim.t'], ['t3', 'an.lim.t'], ['t5', 'an.lim.t'], ['t10', 'an.lim.t'], ['t30', 'an.lim.t'], ['t60', 'an.lim.t']];
+  const limLabel = (v: string, k: string) => t(k as never).replace('{n}', v.slice(1));
 
   let ready = $state(false);
   const engine = getEngine();
@@ -37,8 +42,12 @@
     const f = fen;
     lines = [];
     if (!ready) return;
-    if (on && !pos.isEnd()) engine.analyse(f);
-    else engine.stop();
+    const lim = limit ?? 'frei';
+    if (on && !pos.isEnd()) {
+      if (lim.startsWith('d')) engine.analyse(f, +lim.slice(1));
+      else if (lim.startsWith('t')) engine.analyse(f, 99, +lim.slice(1) * 1000);
+      else engine.analyse(f);
+    } else engine.stop();
   });
 
   const pvSan = (l: EngineLine) => {
@@ -53,8 +62,13 @@
 <section class="panel">
   <header>
     <h2>{t('an.engine')}</h2>
-    <label><input type="checkbox" bind:checked={on} /> {on ? t('an.on') : t('an.off')}</label>
-    {#if on && lines[0]}<span class="muted">{t('an.depth')} {lines[0].depth}</span>{/if}
+    <label title={t('an.sfToggle')}><input type="checkbox" bind:checked={on} />{#if limit === null} {on ? t('an.on') : t('an.off')}{/if}</label>
+    {#if limit !== null}
+      <select class="small" bind:value={limit} title={t('an.limTitle')}>
+        {#each LIMITS as [v, k]}<option value={v}>{limLabel(v, k)}</option>{/each}
+      </select>
+    {/if}
+    {#if on && lines[0]}<span class="muted depth">{t('an.depth')} {lines[0].depth}</span>{/if}
   </header>
   {#if !ready}
     <p class="muted">{t('an.loading')}</p>
@@ -90,6 +104,13 @@
     gap: 8px;
     padding: 3px 0;
     align-items: baseline;
+  }
+  .depth {
+    margin-left: auto;
+  }
+  select.small {
+    font-size: 12px;
+    padding: 1px 4px;
   }
   .score {
     min-width: 62px;

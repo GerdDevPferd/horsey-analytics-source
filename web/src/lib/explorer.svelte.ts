@@ -83,3 +83,49 @@ export async function explore(fen: string, filter?: Filter): Promise<ExplorerRes
   set('ex|' + url, { t: Date.now(), r: data });
   return data;
 }
+
+// ---- Musterpartien (wie ed_muster im alten Programm): die bekanntesten Meisterpartien durch die Stellung
+export interface MasterGame {
+  id: string;
+  zug: string;
+  w: string;
+  we: number | '';
+  b: string;
+  be: number | '';
+  jahr: number | '';
+  erg: string;
+}
+const masterCache = new Map<string, MasterGame[]>();
+
+export async function masterGames(fen: string, sanOf: (uci: string) => string): Promise<MasterGame[]> {
+  const key = fen.split(' ').slice(0, 4).join(' ');
+  const hit = masterCache.get(key);
+  if (hit) return hit;
+  if (!lichess.token) throw new NeedsLogin();
+  const params = new URLSearchParams({ fen, moves: '0', topGames: '15' });
+  const res = await fetch(`https://explorer.lichess.ovh/masters?${params}`, { headers: { Authorization: `Bearer ${lichess.token}` } });
+  if (res.status === 401) throw new NeedsLogin();
+  if (!res.ok) throw new Error(`Lichess-Meisterdatenbank: HTTP ${res.status}`);
+  const d = (await res.json()) as { topGames?: { id: string; uci: string; winner: string | null; white: { name: string; rating?: number }; black: { name: string; rating?: number }; year?: number }[] };
+  const out: MasterGame[] = (d.topGames ?? []).map((g): MasterGame => ({
+    id: g.id,
+    zug: (() => { try { return sanOf(g.uci); } catch { return ''; } })(),
+    w: g.white?.name ?? '?',
+    we: g.white?.rating ?? ('' as const),
+    b: g.black?.name ?? '?',
+    be: g.black?.rating ?? ('' as const),
+    jahr: g.year ?? ('' as const),
+    erg: g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : '½-½',
+  }));
+  masterCache.set(key, out);
+  return out;
+}
+
+/** Züge einer Meisterpartie (UCI) und ihr Name „Weiß – Schwarz, Jahr“. */
+export async function masterPgn(id: string): Promise<{ pgn: string; name: string }> {
+  const res = await fetch(`https://explorer.lichess.ovh/masters/pgn/${encodeURIComponent(id)}`, { headers: lichess.token ? { Authorization: `Bearer ${lichess.token}` } : {} });
+  if (!res.ok) throw new Error(`Partie nicht geladen (HTTP ${res.status})`);
+  const pgn = await res.text();
+  const h = (k: string) => pgn.match(new RegExp(`\\[${k} "([^"]*)"\\]`))?.[1] ?? '?';
+  return { pgn, name: `${h('White')} – ${h('Black')}, ${h('Date').slice(0, 4)}` };
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openInAnalysis as openAnalysisTab } from '../lib/analysis';
   import { onMount } from 'svelte';
   import { Chess } from 'chessops/chess';
   import { parseSan } from 'chessops/san';
@@ -127,8 +128,7 @@
       pos.play(m);
     }
     const cursor = Math.min(ucis.length, (g.check?.halbzuege ?? 0) + 1);
-    await set('analysis', { startFen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', moves: ucis, cursor, engineOn: true });
-    location.hash = '#analysis';
+    await openAnalysisTab('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ucis, cursor, '', g.farbe === 'black');
   }
 </script>
 
