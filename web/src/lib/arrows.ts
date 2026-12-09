@@ -18,7 +18,17 @@ export const BRUSHES = {
   sf4: { key: 'sf4', color: BLUE, opacity: 0.85, lineWidth: 16 },
   hover: { key: 'hov', color: BLUE, opacity: 0.85, lineWidth: 14 },
   rep: { key: 'rep', color: '#15781B', opacity: 0.75, lineWidth: 5 },
+  // Repertoire › Prüfen (PFEILFARBEN in repertoire_check.py, dazu grün/orange)
+  rc0: { key: 'rc0', color: '#1565c0', opacity: 0.8, lineWidth: 13 },
+  rc1: { key: 'rc1', color: '#e65100', opacity: 0.8, lineWidth: 13 },
+  rc2: { key: 'rc2', color: '#6a1b9a', opacity: 0.8, lineWidth: 13 },
+  rc3: { key: 'rc3', color: '#00838f', opacity: 0.8, lineWidth: 13 },
+  rc4: { key: 'rc4', color: '#ad1457', opacity: 0.8, lineWidth: 13 },
+  rc5: { key: 'rc5', color: '#558b2f', opacity: 0.8, lineWidth: 13 },
+  rcG: { key: 'rcG', color: '#15781B', opacity: 0.8, lineWidth: 13 },
+  rcO: { key: 'rcO', color: '#e65100', opacity: 0.87, lineWidth: 13 },
 };
+export const RC_FARBEN = ['#1565c0', '#e65100', '#6a1b9a', '#00838f', '#ad1457', '#558b2f'];
 
 const wert = (l: EngineLine, white: boolean) => {
   const v = l.mate !== undefined && l.mate !== null ? (l.mate > 0 ? 100000 - l.mate : -100000 - l.mate) : (l.cp ?? 0);
