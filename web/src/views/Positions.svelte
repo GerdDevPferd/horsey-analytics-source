@@ -1,258 +1,651 @@
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  // Repertoire › Stellungen wie im alten Programm (seite_stellungen/ST_JS): Kategorien Neue | Seltene | Schwache | Fallen
+  // mit Zahlen, Kopfzeile je Kategorie, Liste links (× ignorieren, ✎ Entwurf), Brett in der Mitte, rechts Stockfish,
+  // Datenbank und Info mit dem Entwurf. Was man auf dem Brett zieht, wird zum Entwurf; ins Repertoire kommt erst
+  // etwas mit „Übernehmen“.
+  import { onMount, onDestroy, tick } from 'svelte';
+  import { Chess, normalizeMove } from 'chessops/chess';
+  import type { Position } from 'chessops/chess';
   import type { NormalMove, Role, Move } from 'chessops/types';
-  import { parseUci, makeUci } from 'chessops/util';
+  import { parseUci, makeUci, makeSquare } from 'chessops/util';
   import { makeSan } from 'chessops/san';
+  import { makeFen } from 'chessops/fen';
   import Board from '../lib/Board.svelte';
   import type { DrawShape } from '@lichess-org/chessground/draw';
-  import type { Key } from '@lichess-org/chessground/types';
   import EnginePanel from '../lib/EnginePanel.svelte';
-  import { sfArrows, hoverArrow } from '../lib/arrows';
+  import { sfArrows, hoverArrow, repArrows } from '../lib/arrows';
   import type { EngineLine } from '../lib/engine';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
-  import { t } from '../lib/i18n.svelte';
+  import { t, zeigeSan, i18n } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
+  import { ask } from '../lib/dialog.svelte';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
   import { run, ensureLoaded, recheck } from '../lib/gamesRun.svelte';
-  import { explore, NeedsLogin, RateLimited } from '../lib/explorer.svelte';
+  import { explore, NeedsLogin, RateLimited, explorerFilter, SPEEDS, RATINGS } from '../lib/explorer.svelte';
   import { lichess } from '../lib/lichess.svelte';
   import { openInEditor } from '../lib/nav';
+  import { openInAnalysis } from '../lib/analysis';
   import * as PS from '../lib/positions';
   import * as RA from '../lib/rare';
   import * as WK from '../lib/weak';
   import * as FA from '../lib/traps';
-  import { explorerFilter } from '../lib/explorer.svelte';
   import * as B from '../lib/batch.svelte';
   import { loadAll } from '../lib/repertoires';
-  import { SPEEDS, RATINGS } from '../lib/explorer.svelte';
   import type { Color } from '../lib/games';
 
+  type Kat = 'neu' | 'selten' | 'schwach' | 'fallen';
+  const KATS: Kat[] = ['neu', 'selten', 'schwach', 'fallen'];
+  interface Entry {
+    key: string;
+    farbe: Color;
+    weg: string[];
+    titel: string;
+    klein: string;
+    info: string;
+  }
+  /** Knoten des Entwurfs: fest = gehört schon zum Weg bzw. ist übernommen */
+  interface DNode {
+    u?: string;
+    p?: number;
+    k: number[];
+    fest?: boolean;
+  }
+  interface Draft {
+    knoten: DNode[];
+    akt: number;
+    farbe: Color;
+    titel: string;
+    katName: string;
+  }
+  interface Store {
+    ignored: Record<string, { title: string; t: number; kat?: Kat; farbe?: Color }>;
+  }
+
+  // ---------------- Daten der Kategorien
   let settings = $state<PS.PosSettings>({ ...PS.DEFAULT_SETTINGS });
-  let store = $state<PS.PosStore>({ ignored: {} });
+  let sEingabe = $state({ schwelle: 5, horizont: 1000 });
+  let store = $state<Store>({ ignored: {} });
+  let drafts = $state<Record<string, Draft>>({});
   let counted = $state.raw(new Map<string, PS.Counted>());
   let ahead = $state.raw(new Map<string, PS.Ahead>());
   let aheadState = $state<'idle' | 'running' | 'done' | 'login' | 'error'>('idle');
   let aheadText = $state('');
-  let selected = $state<string | null>(null);
-  let pending = $state<string | null>(null); // gewählter Zug (UCI), noch nicht übernommen
-  let message = $state('');
-  let busy = $state(false);
-  let showIgnored = $state(false);
   let gen = 0;
   let started = false;
 
-  type Kat = 'neu' | 'selten' | 'schwach' | 'fallen';
   let kat = $state<Kat>('neu');
-  let rare = $state.raw<RA.RareResult | null>(null);
-  let rareN = $state(10000);
-  let rareS = $state(0.69);
+  let rare = $state.raw<(RA.RareResult & { abfragen?: number }) | null>(null);
+  let rareEingabe = $state({ n: 10000, s: '0,69' });
   let rareState = $state<'idle' | 'running' | 'error'>('idle');
   let rareText = $state('');
+  let rareGen = 0;
   let weak = $state.raw<WK.WeakData>({ zuege: {}, enden: {} });
   let weakBasis = $state.raw<WK.Basis[]>([]);
-  let maxLoss = $state(10);
-  let maxEnd = $state(40);
+  let wkS = $state({ loss: 10, end: 40, einheit: 'pp' as 'pp' | 'cp', lossCp: 100, endCp: -100 });
   let traps = $state.raw<FA.TrapData>({ filter: '', stellungen: {} });
   let trapPos = $state.raw<FA.OppPos[]>([]);
-  let faShare = $state(10);
-  let faLoss = $state(15);
-
-  interface Item {
-    key: string;
-    farbe: Color;
-    weg: string[];
-    small: string;
-    cand?: PS.Candidate;
-    cut?: RA.Cut;
-    gap?: RA.NoData;
-    wk?: WK.WeakEntry;
-    fa?: FA.TrapEntry;
-  }
+  let faS = $state({ share: 10, loss: 15 });
 
   const ignoredSet = $derived(new Set(Object.keys(store.ignored)));
-  const items = $derived.by((): Item[] => {
-    if (kat === 'neu') {
-      if (!run.index) return [];
-      return PS.candidates(counted, ahead, run.index, ignoredSet, settings).map((c) => ({ key: c.key, farbe: c.farbe, weg: c.pfad, small: t('ps.seenExp', { n: c.anzahl, e: fmt1(c.erwartet) }), cand: c }));
-    }
-    if (kat === 'selten') {
-      if (!rare) return [];
-      const out: Item[] = [];
-      for (const f of ['white', 'black'] as Color[]) {
-        const r = rare.farben[f];
-        if (!r) continue;
-        for (const c of r.schnitte) out.push({ key: `s|${f}|${c.ucis.join(',')}`, farbe: f, weg: c.ucis, small: t('ra.small', { e: fmtE(c.erwartet), n: c.darunter }), cut: c });
-        for (const g of r.luecken) out.push({ key: `s|${f}|${g.ucis.join(',')}`, farbe: f, weg: g.ucis, small: t('ra.noDataSmall', { n: g.darunter }), gap: g });
-      }
-      return out.filter((x) => !ignoredSet.has(x.key));
-    }
-    if (kat === 'fallen') {
-      return FA.entries(trapPos, traps, run.index, faShare, faLoss)
-        .filter((x) => !ignoredSet.has(x.key))
-        .map((x) => ({ key: x.key, farbe: x.farbe, weg: x.weg, small: t('fa.small', { mv: x.san, a: Math.round(x.m.anteil * 100), l: Math.round(x.m.verlust) }) + (x.antwort.length ? '' : ' · ' + t('fa.noReply')), fa: x }));
-    }
-    return WK.entries(weakBasis, weak, maxLoss, maxEnd)
-      .filter((w) => !ignoredSet.has(w.key))
-      .map((w) => ({
-        key: w.key,
-        farbe: w.farbe,
-        weg: w.weg,
-        small: w.kind === 'move' ? t('wk.moveSmall', { mv: WK.sanAt(w.weg, w.mine!), loss: Math.round(w.loss), best: WK.sanAt(w.weg, w.best!) }) : t('wk.endSmall', { g: Math.round(w.chance), cp: fmtCp(w.cp) }),
-        wk: w,
-      }));
-  });
-  const list = $derived(items);
-  const cur = $derived(list.find((c) => c.key === selected) ?? list[0] ?? null);
-  const line = $derived(cur ? PS.replayUci(cur.weg) : null);
-  const pos = $derived(line?.pos);
-  const title = (sans: string[]) => sans.map((s, i) => (i % 2 === 0 ? `${i / 2 + 1}.${s}` : s)).join(' ') || t('pg.start');
-  const sanOf = (u: string) => {
-    const m = parseUci(u);
-    try {
-      return m && pos ? makeSan(pos, m) : u;
-    } catch {
-      return u;
-    }
-  };
-  let sfLines = $state<EngineLine[]>([]);
-  let hover = $state<string | null>(null);
-  const pendingShapes = $derived<DrawShape[]>([
-    ...(pending ? [{ orig: pending.slice(0, 2) as Key, dest: pending.slice(2, 4) as Key, brush: 'green' }] : []),
-    ...(hover ? hoverArrow(hover) : pos ? sfArrows(sfLines, pos.turn) : []),
-  ]);
+  const en = $derived(i18n.lang === 'en');
   const fmt1 = (x: number) => x.toLocaleString(navigator.language, { maximumFractionDigits: 1 });
-  const fmtE = (x: number) => (x === 0 ? '0' : x < 0.01 ? '< 0,01' : x.toLocaleString(navigator.language, { maximumFractionDigits: 2 }));
-  const fmtCp = (cp: number) => (Math.round(cp) > 0 ? '+' : Math.round(cp) < 0 ? '−' : '') + (Math.abs(Math.round(cp)) / 100).toLocaleString(navigator.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtE = (x: number) => (x === 0 ? '0' : x < 0.01 ? (en ? '< 0.01' : '< 0,01') : x.toLocaleString(en ? 'en' : 'de', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const fmtCp = (cp: number) => {
+    const s = (cp >= 0 ? '+' : '−') + (Math.abs(cp) / 100).toFixed(2);
+    return en ? s : s.replace('.', ',');
+  };
+  const zeit = (ms?: number) => (ms ? new Date(ms).toLocaleString(en ? 'en-GB' : 'de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '');
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
+  /** „1.e4 e5 2.Sf3“ wie _st_text */
+  function text(ucis: string[]): string {
+    const pos = Chess.default();
+    const teile: string[] = [];
+    for (const u of ucis) {
+      const m = parseUci(u);
+      if (!m || !pos.isLegal(m)) break;
+      const nr = pos.fullmoves;
+      teile.push((pos.turn === 'white' ? `${nr}.` : !teile.length ? `${nr}…` : '') + zeigeSan(makeSan(pos, m)));
+      pos.play(m);
+    }
+    return teile.join(' ');
+  }
+  function sanNach(ucis: string[], u: string): string {
+    const pos = PS.replayUci(ucis).pos;
+    const m = parseUci(u);
+    return m && pos.isLegal(m) ? zeigeSan(makeSan(pos, m)) : u;
+  }
+
+  function neuListe(): Entry[] {
+    if (!run.index) return [];
+    return PS.candidates(counted, ahead, run.index, new Set(), settings).map((c) => {
+      const gesp = [...c.zuege.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([u, n]) => `${sanNach(c.pfad, u)} (${n}×)`);
+      return {
+        key: c.key, farbe: c.farbe, weg: c.pfad, titel: text(c.pfad) || t('ed.grund'),
+        klein: t('ps.seenExp', { n: c.anzahl, e: fmt1(c.erwartet) }),
+        info: `<p>${t('st.neuInfo', { n: c.anzahl, e: fmt1(c.erwartet) })}</p>` + (gesp.length ? `<p>${t('st.gespielt')}: ${esc(gesp.join(', '))}</p>` : '') + `<p class="klein">${t('st.fehlt')}</p>`,
+      };
+    });
+  }
+  function seltenListe(): Entry[] {
+    if (!rare) return [];
+    const out: Entry[] = [];
+    const st = (n: number) => `${n} ${t(n === 1 ? 'st.stellung' : 'st.stellungen')}`;
+    for (const f of ['white', 'black'] as Color[]) {
+      const r = rare.farben[f];
+      if (!r) continue;
+      for (const c of r.schnitte)
+        out.push({
+          key: `s|${f}|${c.ucis.join(',')}`, farbe: f, weg: c.ucis, titel: text(c.ucis) || t('ed.grund'),
+          klein: `≈${fmtE(c.erwartet)}× · ${st(c.darunter)}`,
+          info: `<p>${t('ra.info', { N: rare.partien.toLocaleString(en ? 'en' : 'de'), e: fmtE(c.erwartet), p: Math.round(c.p1 * 100) })}</p><p>${t('ra.info2', { n: c.darunter, mv: esc(c.eigen.map(zeigeSan).join(', ')) })}</p><p class="klein">${t('ra.cand')}</p>`,
+        });
+      for (const g of r.luecken)
+        out.push({ key: `s|${f}|${g.ucis.join(',')}`, farbe: f, weg: g.ucis, titel: text(g.ucis) || t('ed.grund'), klein: `${t('st.ohneDaten')} · ${st(g.darunter)}`, info: `<p>${t('ra.noData')}</p>` });
+    }
+    return out;
+  }
+  function schwachListe(): Entry[] {
+    const cp = wkS.einheit === 'cp';
+    const roh = WK.entries(weakBasis, weak, cp ? 0 : wkS.loss, cp ? 100 : wkS.end);
+    const out: Entry[] = [];
+    for (const w of roh) {
+      if (w.kind === 'move') {
+        const lossCp = (w.bestCp ?? 0) - w.cp;
+        if (cp && lossCp < wkS.lossCp) continue;
+        const mein = sanNach(w.weg, w.mine!);
+        const best = sanNach(w.weg, w.best!);
+        out.push({
+          key: w.key, farbe: w.farbe, weg: w.weg, titel: (w.weg.length ? text(w.weg) + ' ' : '') + '→ ' + mein,
+          klein: (cp ? `${mein}: −${fmtCp(lossCp).slice(1)}` : t('st.wkKlein', { mv: mein, loss: Math.round(w.loss) })) + ` · ${t('st.besser')} ${best}`,
+          info: `<p>${t('wk.info', { mv: esc(mein), g: Math.round(w.chance), cp: fmtCp(w.cp) })}</p><p>${t('wk.info2', { mv: esc(best), g: Math.round(w.bestChance!), cp: fmtCp(w.bestCp!) })}</p><p>${t('wk.info3', { loss: Math.round(w.loss) })}</p>`,
+          sort: cp ? lossCp / 10 : w.loss,
+        } as Entry & { sort: number });
+      } else {
+        if (cp && w.cp > wkS.endCp) continue;
+        out.push({
+          key: w.key, farbe: w.farbe, weg: w.weg, titel: text(w.weg),
+          klein: t('wk.endSmall', { g: Math.round(w.chance), cp: fmtCp(w.cp) }),
+          info: `<p>${t('wk.endInfo', { g: Math.round(w.chance), cp: fmtCp(w.cp) })}</p><p class="klein">${t('wk.endHint')}</p>`,
+          sort: 50 - w.chance + 100,
+        } as Entry & { sort: number });
+      }
+    }
+    return (out as (Entry & { sort: number })[]).sort((a, b) => b.sort - a.sort);
+  }
+  function fallenListe(): Entry[] {
+    return FA.entries(trapPos, traps, run.index, faS.share, faS.loss).map((x) => ({
+      key: x.key, farbe: x.farbe, weg: x.weg, titel: text(x.weg),
+      klein: t('fa.small', { mv: zeigeSan(x.san), a: Math.round(x.m.anteil * 100), l: Math.round(x.m.verlust) }) + (x.antwort.length ? '' : ' · ' + t('fa.noReply')),
+      info:
+        `<p>${t('fa.info', { mv: esc(zeigeSan(x.san)), a: Math.round(x.m.anteil * 100), n: x.m.n, l: Math.round(x.m.verlust), best: esc(zeigeSan(x.best || '?')) })}</p>` +
+        `<p>${t('fa.info2', { p: Math.round(x.m.punkte * 100) }) + (x.strafe ? ' · ' + t('fa.refute', { mv: esc(zeigeSan(x.strafe)) }) : '')}</p>` +
+        (x.antwortSan.length ? `<p>${t('fa.answer', { mv: esc(x.antwortSan.map(zeigeSan).join(', ')) })}</p>` : `<p class="klein">${t('fa.noAnswer')}</p>`),
+    }));
+  }
+  const listen = $derived.by((): Record<Kat, Entry[]> => {
+    void run.version;
+    return { neu: neuListe(), selten: seltenListe(), schwach: schwachListe(), fallen: fallenListe() };
+  });
+  const istIgnoriert = (k: string) => ignoredSet.has(k);
+  const zahl = (k: Kat) => listen[k].filter((e) => !istIgnoriert(e.key)).length;
+  const sicht = $derived(listen[kat].filter((e) => !istIgnoriert(e.key)));
+  const ignoriertHier = $derived(Object.entries(store.ignored).filter(([, v]) => (v.kat ?? 'neu') === kat));
+  const andereEntwuerfe = $derived(Object.keys(drafts).filter((k) => !listen[kat].some((e) => e.key === k)));
+  const katName = (k: Kat) => t(`st.k.${k}` as never);
+
+  // ---------------- geöffneter Eintrag mit Entwurf
+  let ein = $state.raw<Entry | null>(null);
+  let N = $state.raw<(DNode | null)[]>([{ k: [], fest: true }]);
+  let akt = $state(0);
+  let dreh = $state(false);
+  let neuSt: number[] = [];
+  let meldung = $state('');
+  let meldungOk = $state(false);
+  let speichT: ReturnType<typeof setTimeout> | undefined;
+
+  /** Stellungen aller Entwurfsknoten */
+  const P = $derived.by(() => {
+    const out: { pos: Position; san?: string }[] = [];
+    N.forEach((n, i) => {
+      if (!n) return;
+      if (n.p === undefined) out[i] = { pos: Chess.default() };
+    });
+    const lauf = (i: number) => {
+      const n = N[i]!;
+      for (const c of n.k) {
+        const cn = N[c];
+        if (!cn || !cn.u) continue;
+        const pos = out[i].pos.clone();
+        const m = parseUci(cn.u)!;
+        const san = makeSan(pos, m);
+        pos.play(m);
+        out[c] = { pos, san };
+        lauf(c);
+      }
+    };
+    if (N[0]) lauf(0);
+    return out;
+  });
+  const pos = $derived(P[akt]?.pos ?? Chess.default());
+  const epd = (p: Position) => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
+  const repZuege = $derived(ein && run.index ? [...(run.index[ein.farbe].get(epd(pos)) ?? [])] : []);
+  const known = $derived(
+    repZuege.map((u) => {
+      const m = parseUci(u);
+      return m && pos.isLegal(m) ? makeSan(pos, m).replace(/[+#!?]/g, '') : '';
+    }),
+  );
+  let sfLines = $state<EngineLine[]>([]);
+  let engineOn = $state(lsGet('st-sf') !== '0');
+  let hover = $state<string | null>(null);
+  const shapes = $derived<DrawShape[]>([...repArrows(repZuege), ...(hover ? hoverArrow(hover) : engineOn ? sfArrows(sfLines, pos.turn) : [])]);
+  const lastMove = $derived.by((): [string, string] | undefined => {
+    const u = N[akt]?.u;
+    if (!u) return undefined;
+    const m = parseUci(u) as NormalMove;
+    return [makeSquare(m.from), makeSquare(m.to)];
+  });
+
+  function lsGet(k: string) {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  }
+  $effect(() => {
+    try {
+      localStorage.setItem('st-sf', engineOn ? '1' : '0');
+    } catch {
+      /* egal */
+    }
+  });
+
+  const wegIds = (id: number) => {
+    const w: number[] = [];
+    for (let c = id; N[c] && N[c]!.p !== undefined; c = N[c]!.p!) w.unshift(c);
+    return w;
+  };
+  const ucis = (id: number) => wegIds(id).map((x) => N[x]!.u!);
+  function wegText(id: number, ab = 0): string {
+    const w = wegIds(id).slice(ab);
+    return w
+      .map((x, i) => {
+        const p = P[N[x]!.p!].pos;
+        const ww = p.turn === 'white';
+        return (ww ? `${p.fullmoves}. ` : i === 0 ? `${p.fullmoves}… ` : '') + zeigeSan(P[x].san!);
+      })
+      .join(' ');
+  }
+
+  function oeffne(k: string) {
+    let e = listen[kat].find((x) => x.key === k) ?? Object.values(listen).flat().find((x) => x.key === k);
+    const d = drafts[k];
+    if (!e && d) e = { key: k, farbe: d.farbe, titel: d.titel, klein: '', info: '', weg: [] };
+    if (!e) return;
+    ein = e;
+    dreh = e.farbe === 'black';
+    neuSt = [];
+    meldung = '';
+    if (d?.knoten) {
+      N = d.knoten.map((n) => ({ ...n, k: [...n.k] }));
+      akt = Math.min(d.akt || 0, N.length - 1);
+    } else {
+      const neu: DNode[] = [{ k: [], fest: true }];
+      let c = 0;
+      for (const u of e.weg) {
+        neu.push({ u, p: c, k: [], fest: true });
+        neu[c].k.push(neu.length - 1);
+        c = neu.length - 1;
+      }
+      N = neu;
+      akt = c;
+    }
+    try {
+      history.replaceState(null, '', `#positions/${kat}`);
+    } catch {
+      /* egal */
+    }
+    tick().then(() => document.querySelector('.st-e.akt')?.scrollIntoView({ block: 'nearest' }));
+  }
+  function waehle(id: number | undefined) {
+    if (id === undefined || !N[id]) return;
+    akt = id;
+    meldung = '';
+  }
+
+  function spielen(m: Move) {
+    if (!ein) return;
+    const n = N[akt]!;
+    const nm = normalizeMove(pos, m);
+    if (!pos.isLegal(nm)) return;
+    const u = makeUci(nm);
+    const kind = n.k.find((c) => N[c]?.u === u);
+    if (kind !== undefined) return waehle(kind);
+    const neu = [...N];
+    neu.push({ u, p: akt, k: [] });
+    const id = neu.length - 1;
+    neu[akt] = { ...n, k: [...n.k, id] };
+    N = neu;
+    neuSt.push(id);
+    akt = id;
+    geaendert();
+  }
+  function onBoardMove(orig: string, dest: string, promotion?: Role) {
+    const m = parseUci(orig + dest) as NormalMove;
+    if (promotion) m.promotion = promotion;
+    spielen(m);
+  }
+
+  function kompakt(): { knoten: DNode[]; akt: number } {
+    const map: Record<number, number> = {};
+    const neu: DNode[] = [];
+    N.forEach((n, i) => {
+      if (n) {
+        map[i] = neu.length;
+        neu.push(n);
+      }
+    });
+    return {
+      knoten: neu.map((n) => {
+        const x: DNode = { k: n.k.filter((c) => N[c]).map((c) => map[c]) };
+        if (n.fest) x.fest = true;
+        if (n.u) {
+          x.u = n.u;
+          x.p = map[n.p!];
+        }
+        return x;
+      }),
+      akt: map[akt] ?? 0,
+    };
+  }
+  const hatEntwurf = () => N.some((n) => n && !n.fest);
+  function geaendert() {
+    if (!ein) return;
+    clearTimeout(speichT);
+    const k = ein.key;
+    if (hatEntwurf()) {
+      const c = kompakt();
+      drafts[k] = { knoten: c.knoten, akt: c.akt, farbe: ein.farbe, titel: ein.titel, katName: katName(kat) };
+    } else delete drafts[k];
+    speichT = setTimeout(() => set('st-drafts', $state.snapshot(drafts)), 400);
+  }
+
+  // Entwurf: Linien (Wurzel bis Blatt mit eigenen Zügen) und Übernehmen
+  const blaetter = $derived.by(() => {
+    const aus: number[] = [];
+    const st = [0];
+    while (st.length) {
+      const i = st.pop()!;
+      const n = N[i];
+      if (!n) continue;
+      const k = n.k.filter((c) => N[c]);
+      if (!k.length) {
+        if (!n.fest) aus.push(i);
+      } else st.push(...k);
+    }
+    return aus;
+  });
+  function linieText(i: number) {
+    const w = wegIds(i);
+    let ab = 0;
+    while (ab < w.length && N[w[ab]]!.fest) ab++;
+    return wegText(i, Math.max(0, ab - 1));
+  }
+  let busy = $state(false);
+  async function uebernehmen(ids: number[]) {
+    if (!ein || busy) return;
+    busy = true;
+    try {
+      let neu = 0;
+      const dateien = new Set<string>();
+      for (const i of ids) {
+        const r = await PS.insertLine(ein.farbe, ucis(i));
+        neu += r.added;
+        if (r.added) dateien.add(r.name);
+      }
+      const fest = [...N];
+      for (const i of ids) for (const x of wegIds(i)) fest[x] = { ...fest[x]!, fest: true };
+      N = fest;
+      geaendert();
+      meldung = '✓ ' + (neu ? t('st.uebernommen', { n: neu, d: [...dateien].sort().join(', ') }) : t('ps.already'));
+      meldungOk = true;
+      run.checkedFor = null;
+      await recheck();
+      recount();
+      startAhead();
+    } catch (e) {
+      const msg = (e as Error).message;
+      meldung = msg === 'no-file' ? t('ps.noFile') : String(msg ?? e);
+      meldungOk = false;
+    } finally {
+      busy = false;
+    }
+  }
+  async function verwerfen() {
+    if (!(await ask(t('st.verwF')))) return;
+    const neu = N.map((n) => (n && !n.fest ? null : n));
+    N = neu.map((n) => (n ? { ...n, k: n.k.filter((c) => neu[c]) } : n));
+    let c = akt;
+    while (!N[c]) c = 0;
+    akt = c;
+    geaendert();
+  }
+
+  // ---------------- Werkzeuge
+  const anfang = () => waehle(0);
+  const zurueck = () => waehle(N[akt]?.p);
+  const vor = () => waehle(N[akt]?.k.filter((c) => N[c])[0]);
+  function ende() {
+    let c = akt;
+    for (;;) {
+      const k = N[c]!.k.filter((x) => N[x]);
+      if (!k.length) break;
+      c = k[0];
+    }
+    waehle(c);
+  }
+  function undo() {
+    while (neuSt.length) {
+      const id = neuSt.pop()!;
+      const n = N[id];
+      if (!n || n.k.some((c) => N[c])) continue;
+      const neu = [...N];
+      neu[n.p!] = { ...neu[n.p!]!, k: neu[n.p!]!.k.filter((c) => c !== id) };
+      neu[id] = null;
+      N = neu;
+      akt = n.p!;
+      geaendert();
+      return;
+    }
+  }
+  function loeschen() {
+    if (!akt || N[akt]!.fest) return;
+    const p = N[akt]!.p!;
+    const neu = [...N];
+    const st = [akt];
+    while (st.length) {
+      const x = st.pop()!;
+      if (!neu[x]) continue;
+      st.push(...neu[x]!.k);
+      neu[x] = null;
+    }
+    neu[p] = { ...neu[p]!, k: neu[p]!.k.filter((c) => c !== akt) };
+    N = neu;
+    akt = p;
+    geaendert();
+  }
+  function hochstufen() {
+    let c = akt;
+    const neu = [...N];
+    while (c) {
+      const p = neu[c]!.p!;
+      const k = [...neu[p]!.k];
+      const i = k.indexOf(c);
+      if (i > 0) {
+        k.splice(i, 1);
+        k.splice(i - 1, 0, c);
+        neu[p] = { ...neu[p]!, k };
+        N = neu;
+        geaendert();
+        break;
+      }
+      c = p;
+    }
+  }
+  function zurAnalyse() {
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    openInAnalysis(START, ucis(akt), ucis(akt).length, '', dreh);
+  }
+  function zumEditor() {
+    const sans = wegIds(akt).map((x) => P[x].san!);
+    openInEditor(ein?.farbe ?? 'white', sans);
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+    const strg = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (strg && !e.altKey && k === 'z') {
+      e.preventDefault();
+      undo();
+      return;
+    }
+    if (e.key === ' ' && e.shiftKey && !strg && !e.altKey) {
+      e.preventDefault();
+      const u = sfLines[0]?.pv[0];
+      if (u) spielen(parseUci(u)!);
+      return;
+    }
+    if (strg || e.altKey) return;
+    if (e.key === ' ') engineOn = !engineOn;
+    else if (e.key === 'ArrowLeft') zurueck();
+    else if (e.key === 'ArrowRight') vor();
+    else if (e.key === 'Home') anfang();
+    else if (e.key === 'End') ende();
+    else if (k === 'f') dreh = !dreh;
+    else if (e.key === 'Delete') loeschen();
+    else if (k === 'a') zurAnalyse();
+    else if (k === 'e') zumEditor();
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const p = N[akt]?.p;
+      if (p === undefined) return;
+      const g = N[p]!.k.filter((c) => N[c]);
+      const j = g.indexOf(akt) + (e.key === 'ArrowDown' ? 1 : -1);
+      if (g[j] === undefined) return;
+      waehle(g[j]);
+    } else if (e.key === 'PageDown' || e.key === 'PageUp') {
+      const z = [...document.querySelectorAll<HTMLElement>('.st-liste .st-e')];
+      const i = z.findIndex((x) => x.classList.contains('akt'));
+      const n = z[i + (e.key === 'PageDown' ? 1 : -1)] ?? z[0];
+      if (n) oeffne(n.dataset.k!);
+    } else return;
+    e.preventDefault();
+  }
+
+  // ---------------- Liste: ignorieren, zurückholen, Entwurf verwerfen
+  async function ignorieren(k: string, titel: string) {
+    const e = listen[kat].find((x) => x.key === k);
+    if (!e && drafts[k]) {
+      if (!(await ask(t('st.verwF')))) return;
+      delete drafts[k];
+      set('st-drafts', $state.snapshot(drafts));
+      return;
+    }
+    store.ignored[k] = { title: titel, t: Date.now(), kat, farbe: e?.farbe };
+    await PS.saveStore($state.snapshot(store) as PS.PosStore);
+    if (kat === 'neu') recount();
+  }
+  async function zurueckholen(k: string) {
+    delete store.ignored[k];
+    await PS.saveStore($state.snapshot(store) as PS.PosStore);
+    if (kat === 'neu') {
+      recount();
+      startAhead();
+    }
+  }
+
+  // ---------------- Berechnungen
   $effect(() => {
     if (folder.status === 'ready' && !started) {
       started = true;
       init();
     }
   });
-  // Startseite: Zahl der offenen Stellungen merken, sobald die Vorausschau fertig ist
   $effect(() => {
     if (aheadState === 'done' && run.index) set('start-offen', PS.candidates(counted, ahead, run.index, ignoredSet, settings).length);
   });
-  // Sprung von der Startseite: #positions/selten
   {
     const hk = /#positions\/(neu|selten|schwach|fallen)/.exec(location.hash);
     if (hk) kat = hk[1] as Kat;
   }
-  // anderer Eintrag gewählt → Entwurf verwerfen
+  // Kategorie gewechselt oder Liste neu: ersten sichtbaren Eintrag öffnen, wenn noch keiner offen ist
+  let geoeffnetFuer = '';
   $effect(() => {
-    void cur?.key;
-    pending = null;
+    const k = kat;
+    const erst = sicht[0]?.key;
+    if (geoeffnetFuer === k || !erst) return;
+    geoeffnetFuer = k;
+    oeffne(erst);
   });
 
   onMount(async () => {
     settings = (await get<PS.PosSettings>('positions-settings')) ?? { ...PS.DEFAULT_SETTINGS };
-    store = await PS.loadStore();
-    rare = (await get<RA.RareResult>('rare')) ?? null;
-    if (rare) {
-      rareN = rare.partien;
-      rareS = rare.schwelle;
-    }
+    sEingabe = { ...settings };
+    store = (await PS.loadStore()) as Store;
+    drafts = (await get<Record<string, Draft>>('st-drafts')) ?? {};
+    rare = (await get<RA.RareResult & { abfragen?: number }>('rare')) ?? null;
+    const rs = await get<{ n: number; s: number }>('rare-settings');
+    const rn = rs?.n ?? rare?.partien ?? 10000;
+    const rsw = rs?.s ?? rare?.schwelle ?? 0.69;
+    rareEingabe = { n: rn, s: String(rsw).replace('.', en ? '.' : ',') };
     weak = await WK.loadWeak();
-    const w = await get<{ loss: number; end: number }>('weak-settings');
-    if (w) ({ loss: maxLoss, end: maxEnd } = w);
+    const w = await get<Partial<typeof wkS>>('weak-settings');
+    if (w) wkS = { ...wkS, ...w };
     traps = await FA.loadTraps();
     const fs = await get<{ share: number; loss: number }>('traps-settings');
-    if (fs) ({ share: faShare, loss: faLoss } = fs);
+    if (fs) faS = fs;
+    refreshBasis();
+    refreshTraps();
   });
-
-  async function refreshBasis() {
-    weakBasis = WK.basis(await loadAll());
-  }
-  $effect(() => {
-    if (kat === 'schwach' && folder.status === 'ready') refreshBasis();
-  });
-  const weakTodo = $derived(WK.todo(weakBasis, weak).length);
-
-  const filterSig = () => JSON.stringify($state.snapshot(explorerFilter));
-  async function refreshTraps() {
-    trapPos = FA.oppPositions(await loadAll());
-  }
-  $effect(() => {
-    if (kat === 'fallen' && folder.status === 'ready') refreshTraps();
-  });
-  const trapTodo = $derived(traps.filter && traps.filter !== JSON.stringify(explorerFilter) ? trapPos.length : FA.todo(trapPos, traps).length);
-  async function startTraps() {
-    await refreshTraps();
-    await B.runTraps(await loadAll(), filterSig(), (d) => (traps = d));
-  }
-  function saveTrapSettings() {
-    set('traps-settings', { share: faShare, loss: faLoss });
-  }
-
-  async function startWeak() {
-    await refreshBasis();
-    await B.runWeak(await loadAll(), (d) => (weak = d));
-  }
-  function saveWeakSettings() {
-    set('weak-settings', { loss: maxLoss, end: maxEnd });
-  }
-
-  async function startRare() {
-    if (!run.index) return;
-    if (!lichess.token) {
-      rareState = 'error';
-      rareText = t('ps.login');
-      return;
-    }
-    const my = ++rareGen;
-    rareState = 'running';
-    const conv = (r: { white: number; draws: number; black: number; moves: { uci: string; white: number; draws: number; black: number }[] }) => ({ total: r.white + r.draws + r.black, moves: r.moves.map((m) => ({ uci: m.uci, n: m.white + m.draws + m.black })) });
-    const withWait = async (f: () => Promise<PS.Stat | null>) => {
-      for (;;) {
-        try {
-          return await f();
-        } catch (e) {
-          if (!(e instanceof RateLimited)) throw e;
-          rareText = t('pg.wait');
-          for (let i = 0; i < 60 && my === rareGen; i++) await sleep(1000);
-          if (my !== rareGen) return null;
-        }
-      }
-    };
-    try {
-      const r = await RA.computeRare(
-        run.index,
-        rareN,
-        rareS,
-        (fen) => withWait(async () => conv(await explore(fen))),
-        (fen) => withWait(async () => conv(await explore(fen, { db: 'lichess', speeds: [...SPEEDS], ratings: [0, ...RATINGS] }))),
-        (n) => (rareText = t('ps.requests', { n })),
-        () => my !== rareGen,
-      );
-      if (my !== rareGen || !r) return;
-      rare = r;
-      await set('rare', r);
-      rareState = 'idle';
-    } catch (e) {
-      if (my !== rareGen) return;
-      rareState = 'error';
-      rareText = String((e as Error).message ?? e);
-    }
-  }
-  let rareGen = 0;
   onDestroy(() => {
     gen++;
     rareGen++;
   });
+
+  async function refreshBasis() {
+    if (folder.status === 'ready') weakBasis = WK.basis(await loadAll());
+  }
+  async function refreshTraps() {
+    if (folder.status === 'ready') trapPos = FA.oppPositions(await loadAll());
+  }
+  const filterSig = () => JSON.stringify($state.snapshot(explorerFilter));
+  async function startTraps() {
+    await refreshTraps();
+    await B.runTraps(await loadAll(), filterSig(), (d) => (traps = d));
+  }
+  async function startWeak() {
+    await refreshBasis();
+    await B.runWeak(await loadAll(), (d) => (weak = d));
+  }
+  const saveWeak = () => set('weak-settings', $state.snapshot(wkS));
+  const saveTraps = () => set('traps-settings', $state.snapshot(faS));
 
   async function init() {
     await ensureLoaded();
     recount();
     startAhead();
   }
-
   function recount() {
     if (!run.index) return;
     counted = PS.countGames(run.data ? Object.values(run.data.partien) : [], run.index, ignoredSet);
   }
-
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const conv = (r: { white: number; draws: number; black: number; moves: { uci: string; white: number; draws: number; black: number }[] }) => ({
+    total: r.white + r.draws + r.black,
+    moves: r.moves.map((m) => ({ uci: m.uci, n: m.white + m.draws + m.black })),
+  });
 
   async function startAhead() {
     if (!run.index) return;
@@ -277,7 +670,7 @@
               const r = await explore(fen);
               requests++;
               aheadText = t('ps.requests', { n: requests });
-              return { total: r.white + r.draws + r.black, moves: r.moves.map((m) => ({ uci: m.uci, n: m.white + m.draws + m.black })) };
+              return conv(r);
             } catch (e) {
               if (e instanceof RateLimited) {
                 aheadText = t('pg.wait');
@@ -301,6 +694,8 @@
       if (my !== gen) return;
       ahead = new Map(found);
       aheadState = 'done';
+      // wie im alten Programm: nach jeder Vorausschau die seltenen Stellungen neu berechnen
+      startRare();
     } catch (e) {
       if (my !== gen) return;
       ahead = new Map(found);
@@ -308,247 +703,453 @@
       aheadText = String((e as Error).message ?? e);
     }
   }
-
-  async function saveSettings() {
+  async function saveSettings(e: Event) {
+    e.preventDefault();
+    settings = { schwelle: Math.max(1, +sEingabe.schwelle || 1), horizont: Math.max(0, +sEingabe.horizont || 0) };
     await set('positions-settings', $state.snapshot(settings));
     recount();
     startAhead();
   }
 
-  async function ignore(k: string, ttl: string) {
-    store.ignored[k] = { title: ttl, t: Date.now() };
-    await PS.saveStore($state.snapshot(store));
-    recount();
-  }
-  async function unignore(k: string) {
-    delete store.ignored[k];
-    await PS.saveStore($state.snapshot(store));
-    recount();
-    startAhead();
-  }
-
-  function pick(u: string) {
-    pending = u;
-    message = '';
-  }
-  function onBoardMove(orig: string, dest: string, promotion?: Role) {
-    const m = parseUci(orig + dest) as NormalMove;
-    if (promotion) m.promotion = promotion;
-    pick(makeUci(m));
-  }
-  const fromMove = (m: Move) => pick(makeUci(m));
-
-  async function accept() {
-    if (!cur || !pending || busy) return;
-    busy = true;
-    message = '';
+  async function startRare() {
+    if (!run.index || !lichess.token) return;
+    const my = ++rareGen;
+    rareState = 'running';
+    const n = Math.max(100, +rareEingabe.n || 10000);
+    const s = Math.max(0.01, parseFloat(String(rareEingabe.s).replace(',', '.')) || 0.69);
+    let abfragen = 0;
+    const withWait = async (f: () => Promise<PS.Stat | null>) => {
+      for (;;) {
+        try {
+          return await f();
+        } catch (e) {
+          if (!(e instanceof RateLimited)) throw e;
+          rareText = t('pg.wait');
+          for (let i = 0; i < 60 && my === rareGen; i++) await sleep(1000);
+          if (my !== rareGen) return null;
+        }
+      }
+    };
     try {
-      const r = await PS.insertLine(cur.farbe, [...cur.weg, pending]);
-      message = r.added ? t('ps.added', { mv: sanOf(pending), file: r.name }) : t('ps.already');
-      pending = null;
-      selected = null;
-      run.checkedFor = null;
-      await recheck();
-      recount();
-      startAhead();
+      const r = await RA.computeRare(
+        run.index,
+        n,
+        s,
+        (fen) => withWait(async () => conv(await explore(fen))),
+        (fen) => withWait(async () => conv(await explore(fen, { db: 'lichess', speeds: [...SPEEDS], ratings: [0, ...RATINGS] }))),
+        (q) => {
+          abfragen = q;
+          rareText = t('ps.requests', { n: q });
+        },
+        () => my !== rareGen,
+      );
+      if (my !== rareGen || !r) return;
+      rare = { ...r, abfragen };
+      await set('rare', rare);
+      rareState = 'idle';
     } catch (e) {
-      const msg = (e as Error).message;
-      message = msg === 'no-file' ? t('ps.noFile') : String(msg ?? e);
-    } finally {
-      busy = false;
+      if (my !== rareGen) return;
+      rareState = 'error';
+      rareText = String((e as Error).message ?? e);
     }
   }
+  async function saveRare(e: Event) {
+    e.preventDefault();
+    await set('rare-settings', { n: Math.max(100, +rareEingabe.n || 10000), s: Math.max(0.01, parseFloat(String(rareEingabe.s).replace(',', '.')) || 0.69) });
+    startRare();
+  }
 
-  function onKey(e: KeyboardEvent) {
-    const tg = e.target as HTMLElement;
-    if (tg.closest('input, textarea, select')) return;
-    const i = cur ? list.indexOf(cur) : -1;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-      if (list[i + 1]) selected = list[i + 1].key;
-      e.preventDefault();
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-      if (i > 0) selected = list[i - 1].key;
-      e.preventDefault();
-    } else if (e.key === 'Enter' && pending) accept();
-    else if (e.key === 'Escape') pending = null;
+  function katWahl(k: Kat) {
+    if (k === kat) return;
+    kat = k;
+    geoeffnetFuer = '';
+    ein = null;
+    history.replaceState(null, '', `#positions/${k}`);
+    if (k === 'schwach') refreshBasis();
+    if (k === 'fallen') refreshTraps();
+  }
+
+  function passHoehe(node: HTMLElement) {
+    const fit = () => (node.style.height = Math.max(320, innerHeight - node.getBoundingClientRect().top - 12) + 'px');
+    fit();
+    addEventListener('resize', fit);
+    const ro = new ResizeObserver(fit);
+    ro.observe(document.body);
+    return { destroy: () => (removeEventListener('resize', fit), ro.disconnect()) };
   }
 </script>
 
 <svelte:window onkeydown={onKey} />
+
+{#snippet zeile(e: { key: string; farbe: Color; titel: string; klein: string }, mitIg: boolean)}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="st-e" class:akt={ein?.key === e.key} data-k={e.key} onclick={() => oeffne(e.key)}>
+    <span class="tx">{e.farbe === 'white' ? '♔ ' : '♚ '}{e.titel}{#if drafts[e.key]} <span class="ew" title={t('st.hatE')}>✎</span>{/if}<span class="klein">{e.klein}</span></span>
+    {#if mitIg}
+      <button class="ig" title={t('st.ig')} onclick={(ev) => { ev.stopPropagation(); ignorieren(e.key, e.titel); }}>×</button>
+    {:else}
+      <button class="ig" title={t('st.zur')} onclick={(ev) => { ev.stopPropagation(); zurueckholen(e.key); }}>↺</button>
+    {/if}
+  </div>
+{/snippet}
 
 {#if folder.status === 'none'}
   <div class="panel narrow"><p>{t('ed.intro')}</p><button class="primary" onclick={chooseFolder}>{t('ed.choose')}</button></div>
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else}
-  <div class="ps">
-    <aside class="panel side">
-      <div class="kats">
-        <button class:active={kat === 'neu'} onclick={() => (kat = 'neu')}>{t('ps.katNeu')}</button>
-        <button class:active={kat === 'selten'} onclick={() => (kat = 'selten')}>{t('ps.katSelten')}</button>
-        <button class:active={kat === 'schwach'} onclick={() => (kat = 'schwach')}>{t('ps.katSchwach')}</button>
-        <button class:active={kat === 'fallen'} onclick={() => (kat = 'fallen')}>{t('ps.katFallen')}</button>
-      </div>
-      {#if kat === 'neu'}
-        <div class="settings">
-          <label title={t('ps.schwelleTip')}>{t('ps.schwelle')} <input type="number" min="1" max="100" bind:value={settings.schwelle} onchange={saveSettings} class="n" />×</label>
-          <label title={t('ps.horizontTip')}>{t('ps.horizont')} <input type="number" min="50" max="100000" step="50" bind:value={settings.horizont} onchange={saveSettings} class="n wide" /></label>
-        </div>
-        <p class="muted small status">
-          {#if aheadState === 'running'}{t('ps.running')} {aheadText}
-          {:else if aheadState === 'login'}{t('ps.login')}
-          {:else if aheadState === 'error'}<span class="error">{aheadText}</span>
-          {:else if aheadState === 'done'}{t('ps.done')}{/if}
-        </p>
-      {:else if kat === 'selten'}
-        <div class="settings">
-          <label title={t('ra.nTip')}>{t('ra.n')} <input type="number" min="100" step="1000" bind:value={rareN} class="n wide" /></label>
-          <label title={t('ra.sTip')}>{t('ra.s')} <input type="number" min="0.01" step="0.1" bind:value={rareS} class="n" />×</label>
-          {#if rareState === 'running'}<button onclick={() => { rareGen++; rareState = 'idle'; }}>{t('pg.cancel')}</button>
-          {:else}<button class="primary" onclick={startRare} disabled={!run.index}>{rare ? t('pg.recompute') : t('pg.compute')}</button>{/if}
-        </div>
-        <p class="muted small status">
-          {#if rareState === 'running'}{t('ps.running')} {rareText}
-          {:else if rareState === 'error'}<span class="error">{rareText}</span>
-          {:else if rare}{t('ra.stand', { n: (rare.farben.white?.gesamt ?? 0) + (rare.farben.black?.gesamt ?? 0), s: (rare.farben.white?.selten ?? 0) + (rare.farben.black?.selten ?? 0) })}
-          {:else}{t('ra.hint')}{/if}
-        </p>
-      {:else if kat === 'fallen'}
-        <div class="settings">
-          <label title={t('fa.shareTip')}>{t('fa.share')} <input type="number" min="5" max="100" bind:value={faShare} onchange={saveTrapSettings} class="n" />%</label>
-          <label title={t('fa.lossTip')}>{t('fa.loss')} <input type="number" min="10" max="100" bind:value={faLoss} onchange={saveTrapSettings} class="n" />Pp</label>
-        </div>
-        <p class="muted small status">
-          {#if B.job.kind === 'traps'}{B.job.text} <button onclick={B.cancel}>{t('pg.cancel')}</button>
-          {:else if !lichess.token}{t('fa.needLogin')}
-          {:else if trapTodo}<button class="primary" onclick={startTraps} disabled={B.job.busy}>{t('fa.start', { n: trapTodo })}</button>
-          {:else}{t('fa.done')}{/if}
-          {#if B.job.error}<span class="error">{B.job.error}</span>{/if}
-        </p>
-      {:else}
-        <div class="settings">
-          <label title={t('wk.lossTip')}>{t('wk.loss')} <input type="number" min="1" max="100" bind:value={maxLoss} onchange={saveWeakSettings} class="n" />Pp</label>
-          <label title={t('wk.endTip')}>{t('wk.end')} <input type="number" min="1" max="100" bind:value={maxEnd} onchange={saveWeakSettings} class="n" />%</label>
-        </div>
-        <p class="muted small status">
-          {#if B.job.kind === 'weak'}{B.job.text} <button onclick={B.cancel}>{t('pg.cancel')}</button>
-          {:else if weakTodo}<button class="primary" onclick={startWeak} disabled={B.job.busy}>{t('wk.start', { n: weakTodo })}</button>
-          {:else}{t('wk.done')}{/if}
-          {#if B.job.error}<span class="error">{B.job.error}</span>{/if}
-        </p>
-      {/if}
-      {#if !list.length}
-        <p class="muted">{kat === 'neu' ? (run.index ? t('ps.none') : '…') : kat === 'selten' ? (rare ? t('ra.none') : '') : kat === 'fallen' ? (traps.zeit ? t('fa.none') : t('fa.hint')) : t('wk.none')}</p>
-      {/if}
-      <div class="list">
-        {#each list as c (c.key)}
-          {@const r = PS.replayUci(c.weg)}
-          <div class="item" class:active={cur?.key === c.key}>
-            <button class="pick" onclick={() => (selected = c.key)}>
-              <span class="ttl">{c.farbe === 'white' ? '♔' : '♚'} {title(r.sans)}</span>
-              <span class="muted small">{c.small}</span>
-            </button>
-            <button class="x" title={t('ps.ignore')} onclick={() => ignore(c.key, title(r.sans))}>×</button>
-          </div>
-        {/each}
-      </div>
-      {#if Object.keys(store.ignored).length}
-        <button class="link small" onclick={() => (showIgnored = !showIgnored)}>{t('ps.ignored', { n: Object.keys(store.ignored).length })}</button>
-        {#if showIgnored}
-          {#each Object.entries(store.ignored) as [k, v]}
-            <div class="ign small"><span>{v.title}</span><button class="x" title={t('ps.restore')} onclick={() => unignore(k)}>↺</button></div>
-          {/each}
-        {/if}
-      {/if}
-    </aside>
+  <nav class="st-kats">
+    {#each KATS as k}
+      <button class:akt={k === kat} title={t(`st.tipp.${k}` as never)} onclick={() => katWahl(k)}>{katName(k)} ({zahl(k)})</button>
+    {/each}
+  </nav>
 
-    {#if cur && pos}
-      <div class="center">
-        <Board {pos} orientation={cur.farbe} shapes={pendingShapes} onmove={onBoardMove} />
-        <div class="accept">
-          {#if pending}
-            <button class="primary" onclick={accept} disabled={busy} title="Enter">{t('ps.accept', { mv: sanOf(pending) })}</button>
-            <button onclick={() => (pending = null)} title="Esc">{t('ps.discard')}</button>
+  <div class="kopf">
+    {#if kat === 'neu'}
+      <form onsubmit={saveSettings}>
+        {t('st.aufnehmen')} <input type="number" min="1" bind:value={sEingabe.schwelle} class="n" />× {t('st.gesehenVoraus')}
+        <input type="number" min="0" step="100" bind:value={sEingabe.horizont} class="n w" /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
+      </form>
+      {#if aheadState === 'running'}<span class="klein">{t('st.vorausschau')}: {aheadText || '…'}</span>
+      {:else if aheadState === 'login'}<span class="klein">{t('ps.login')}</span>
+      {:else if aheadState === 'error'}<span class="fehler">{aheadText}</span>{/if}
+    {:else if kat === 'selten'}
+      <form onsubmit={saveRare}>
+        {t('st.seltenerAls')} <input bind:value={rareEingabe.s} inputmode="decimal" class="n" title={t('st.seltenerT')} />× {t('st.gesehenIn')}
+        <input type="number" min="100" step="1000" bind:value={rareEingabe.n} class="n w" title={t('st.haelfte')} /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
+      </form>
+      <span class="rechtsbuendig"></span>
+      <span class="klein">
+        {#if rareState === 'running'}{t('st.rareLaeuft')} {rareText}
+        {:else if rareState === 'error'}<span class="fehler">{rareText}</span>
+        {:else if !lichess.token}{t('ps.login')}
+        {:else if rare}{t('st.rareStand', { z: zeit(rare.zeit), n: rare.abfragen ?? 0 })}
+        {:else}{t('st.rareNoch')}{/if}
+      </span>
+    {:else if kat === 'schwach'}
+      {#if B.job.kind === 'weak'}
+        <button onclick={B.cancel}>{t('pg.cancel')}</button><span class="klein">{B.job.text}</span>
+      {:else}
+        <button class="primary" title={t('st.wkStartT')} onclick={startWeak} disabled={B.job.busy}>{t('st.wkStart')}</button>
+        <span class="klein">{weak.zeit ? t('st.stand', { z: zeit(weak.zeit) }) : t('st.nochNichtGeprueft')}</span>
+      {/if}
+      {#if B.job.error && B.job.kind === 'weak'}<span class="fehler">{B.job.error}</span>{/if}
+      <label title={t('st.massT')}>{t('st.mass')}
+        <select bind:value={wkS.einheit} onchange={saveWeak}><option value="pp">{t('st.gewinnchance')}</option><option value="cp">Centipawns</option></select></label>
+      {#if wkS.einheit === 'cp'}
+        <label title={t('st.schlechterCpT')}>{t('st.schlechterUm')}
+          <select bind:value={wkS.lossCp} onchange={saveWeak}>{#each [30, 50, 75, 100, 150, 200, 300] as v}<option value={v}>{fmtCp(v).slice(1)}</option>{/each}</select></label>
+        <label title={t('st.endeCpT')}>{t('st.endeBis')}
+          <select bind:value={wkS.endCp} onchange={saveWeak}>{#each [0, -50, -100, -150, -200, -300] as v}<option value={v}>{v === 0 ? (en ? '+0.00' : '+0,00') : fmtCp(v)}</option>{/each}</select></label>
+      {:else}
+        <label title={t('st.schlechterT')}>{t('st.schlechterUm')}
+          <select bind:value={wkS.loss} onchange={saveWeak}>{#each [5, 10, 15, 20] as v}<option value={v}>{v} {t('st.pp')}</option>{/each}</select></label>
+        <label title={t('st.endeT')}>{t('st.endeBis')}
+          <select bind:value={wkS.end} onchange={saveWeak}>{#each [30, 35, 40, 45] as v}<option value={v}>{v} %</option>{/each}</select></label>
+      {/if}
+    {:else}
+      {#if B.job.kind === 'traps'}
+        <button onclick={B.cancel}>{t('pg.cancel')}</button><span class="klein">{B.job.text}</span>
+      {:else if !lichess.token}
+        <span class="klein">{t('fa.needLogin')}</span>
+      {:else}
+        <button class="primary" title={t('st.faStartT')} onclick={startTraps} disabled={B.job.busy}>{t('st.faStart')}</button>
+        <span class="klein">{traps.zeit ? t('st.stand', { z: zeit(traps.zeit) }) : t('st.nochNichtGesucht')}</span>
+      {/if}
+      {#if B.job.error && B.job.kind === 'traps'}<span class="fehler">{B.job.error}</span>{/if}
+      <label title={t('st.faAnteilT')}>{t('st.faAnteil')}
+        <select bind:value={faS.share} onchange={saveTraps}>{#each [5, 10, 15, 20, 30] as v}<option value={v}>{v} %</option>{/each}</select></label>
+      <label title={t('st.faVerlustT')}>{t('st.faVerlust')}
+        <select bind:value={faS.loss} onchange={saveTraps}>{#each [10, 15, 20, 30] as v}<option value={v}>{v} {t('st.pp')}</option>{/each}</select></label>
+    {/if}
+  </div>
+
+  <div class="ed">
+    <div class="links" use:passHoehe>
+      <div class="panel st-liste">
+        {#if !sicht.length}<div class="klein">{t(`st.leer.${kat}` as never)}</div>{/if}
+        {#each sicht as e (e.key)}{@render zeile(e, true)}{/each}
+        {#if ignoriertHier.length}
+          <details class="st-ig">
+            <summary>{t('st.igL')} ({ignoriertHier.length})</summary>
+            {#each ignoriertHier as [k, v] (k)}{@render zeile({ key: k, farbe: listen[kat].find((x) => x.key === k)?.farbe ?? v.farbe ?? (k.startsWith('black') ? 'black' : 'white'), titel: v.title, klein: listen[kat].find((x) => x.key === k)?.klein ?? '' }, false)}{/each}
+          </details>
+        {/if}
+        {#if andereEntwuerfe.length}
+          <details class="st-ig" open>
+            <summary>{t('st.weitere')} ({andereEntwuerfe.length})</summary>
+            {#each andereEntwuerfe as k (k)}{@render zeile({ key: k, farbe: drafts[k].farbe, titel: drafts[k].titel || k, klein: drafts[k].katName || '' }, true)}{/each}
+          </details>
+        {/if}
+      </div>
+    </div>
+
+    <div class="mitte">
+      <Board {pos} orientation={dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} interactive={!!ein} />
+      <div class="nav">
+        <button title={t('ed.anfangT')} onclick={anfang}>⏮</button>
+        <button title={t('ed.zurueckT')} onclick={zurueck}>◀</button>
+        <button title={t('ed.vorT')} onclick={vor}>▶</button>
+        <button title={t('ed.endeT')} onclick={ende}>⏭</button>
+        <button title={t('ed.drehT')} onclick={() => (dreh = !dreh)}>⇅</button>
+        <span class="trenn"></span>
+        <button title={t('st.undoT')} onclick={undo}>↶</button>
+        <button title={t('ed.promoteT')} onclick={hochstufen}>{t('ed.promote')}</button>
+        <button title={t('ed.deleteT')} onclick={loeschen}>{t('ed.delete')}</button>
+        <button class="ikon" title={t('st.anT')} aria-label={t('st.anT')} onclick={zurAnalyse}>
+          <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>
+        </button>
+        <button class="ikon" title={t('st.edT')} aria-label={t('st.edT')} onclick={zumEditor}>
+          <svg viewBox="0 0 24 24"><path d="M5 5v14M5 7h6v4h6M11 11v6h6M5 19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /><circle cx="18" cy="11" r="1.6" fill="currentColor" /><circle cx="18" cy="17" r="1.6" fill="currentColor" /></svg>
+        </button>
+      </div>
+      <div class="pfad muted">{wegText(akt) || t('ed.grund')}</div>
+      <div class="meldung" class:ok={meldungOk}>{meldung}</div>
+    </div>
+
+    <div class="rechts" use:passHoehe>
+      <EnginePanel {pos} bind:on={engineOn} bind:lines={sfLines} onplay={spielen} />
+      <div class="db">
+        <ExplorerPanel {pos} {known} ls="st" farbe={ein?.farbe ?? 'white'} onplay={spielen} onhover={(u) => (hover = u)} musterAuto={!!ein && repZuege.length === 0} />
+      </div>
+      <section class="panel st-info">
+        <div class="info">{@html ein?.info ?? ''}</div>
+        <div class="st-lin">
+          {#if !ein}
+            <span class="klein">{t('st.waehle')}</span>
+          {:else if !blaetter.length}
+            <span class="klein">{t('st.keinE')}</span>
           {:else}
-            <span class="muted small">{t('ps.howTo')}</span>
+            <b>{t('st.entw')}</b>
+            {#each blaetter as i (i)}
+              <div class="l"><span title={wegText(i)}>{linieText(i)}</span><button onclick={() => uebernehmen([i])} disabled={busy}>{t('st.uebn')}</button></div>
+            {/each}
+            <div class="l alle"><button class="primary" onclick={() => uebernehmen(blaetter)} disabled={busy}>{t('st.alle')}</button><button onclick={verwerfen}>{t('st.verw')}</button></div>
           {/if}
         </div>
-        {#if message}<p class="small">{message}</p>{/if}
-      </div>
-      <div class="right">
-        <section class="panel">
-          {#if cur.cand}
-            {@const cd = cur.cand}
-            <p>{@html t('ps.info', { n: cd.anzahl, e: fmt1(cd.erwartet) })}</p>
-            {#if cd.zuege.size}
-              <p class="small">{t('ps.youPlayed')}
-                {#each [...cd.zuege.entries()].sort((a, b) => b[1] - a[1]) as [u, n]}
-                  <button class="chip" onclick={() => pick(u)}>{sanOf(u)} ({n}×)</button>
-                {/each}
-              </p>
-              <p class="small muted">
-                {#each cd.partien.slice(0, 8) as g}<a href={g.link + (g.link.includes('lichess') ? '#' + (g.ply + 1) : '')} target="_blank" rel="noreferrer">{new Date(g.zeit).toLocaleDateString()}</a>{' '}{/each}
-              </p>
-            {/if}
-          {:else if cur.cut}
-            {@const c = cur.cut}
-            <p>{@html t('ra.info', { N: rare?.partien.toLocaleString(navigator.language) ?? '', e: fmtE(c.erwartet), p: Math.round(c.p1 * 100) })}</p>
-            <p>{@html t('ra.info2', { n: c.darunter, mv: c.eigen.join(', ') })}</p>
-            <p class="small muted">{t('ra.cand')}</p>
-          {:else if cur.gap}
-            <p>{t('ra.noData')}</p>
-          {:else if cur.fa}
-            {@const x = cur.fa}
-            <p>{@html t('fa.info', { mv: x.san, a: Math.round(x.m.anteil * 100), n: x.m.n, l: Math.round(x.m.verlust), best: x.best || '?' })}</p>
-            <p>{@html t('fa.info2', { p: Math.round(x.m.punkte * 100) }) + (x.strafe ? ' · ' + t('fa.refute', { mv: x.strafe }) : '')}</p>
-            {#if x.antwortSan.length}<p>{@html t('fa.answer', { mv: x.antwortSan.join(', ') })}</p>
-            {:else}<p class="small muted">{t('fa.noAnswer')}</p>{/if}
-            {#if x.strafe && !x.antwort.includes(x.strafeUci)}<p class="small"><button class="chip" onclick={() => pick(x.strafeUci)}>{x.strafe}</button> <span class="muted">{x.file}</span></p>{/if}
-          {:else if cur.wk}
-            {@const w = cur.wk}
-            {#if w.kind === 'move'}
-              <p>{@html t('wk.info', { mv: WK.sanAt(w.weg, w.mine!), g: Math.round(w.chance), cp: fmtCp(w.cp) })}</p>
-              <p>{@html t('wk.info2', { mv: WK.sanAt(w.weg, w.best!), g: Math.round(w.bestChance!), cp: fmtCp(w.bestCp!) })}</p>
-              <p>{@html t('wk.info3', { loss: Math.round(w.loss) })}</p>
-              <p class="small"><button class="chip" onclick={() => pick(w.best!)}>{WK.sanAt(w.weg, w.best!)}</button> <span class="muted">{w.file}</span></p>
-            {:else}
-              <p>{@html t('wk.endInfo', { g: Math.round(w.chance), cp: fmtCp(w.cp) })}</p>
-              <p class="small muted">{t('wk.endHint')} · {w.file}</p>
-            {/if}
-          {/if}
-          <p class="small"><button onclick={() => openInEditor(cur.farbe, line?.sans ?? [])}>{t('rp.editor')}</button></p>
-        </section>
-        <EnginePanel {pos} bind:lines={sfLines} onplay={fromMove} />
-        <ExplorerPanel {pos} ls="st" farbe={cur.farbe} onplay={fromMove} onhover={(u) => (hover = u)} />
-      </div>
-    {/if}
+      </section>
+    </div>
   </div>
 {/if}
 
 <style>
-  .ps { display: flex; gap: 16px; align-items: flex-start; }
-  .side { width: 300px; flex: none; max-height: calc(100vh - 120px); overflow: auto; }
-  .center { flex: 0 1 min(560px, calc(100vh - 190px)); min-width: 280px; }
-  .right { flex: 1 1 300px; display: flex; flex-direction: column; gap: 12px; min-width: 260px; }
-  .kats { display: flex; gap: 2px; margin-bottom: 8px; }
-  .kats button { flex: 1; border: none; background: none; padding: 4px 6px; border-bottom: 2px solid transparent; color: var(--muted); }
-  .kats button.active { color: var(--text); border-bottom-color: var(--accent); }
-  .settings { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
-  input.n { width: 52px; margin: 0 4px; }
-  input.n.wide { width: 70px; }
-  .status { min-height: 18px; }
-  .list { display: flex; flex-direction: column; }
-  .item { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
-  .item.active { background: var(--accent-soft); border-radius: 4px; }
-  .pick { flex: 1; text-align: left; border: none; background: none; padding: 6px 4px; display: flex; flex-direction: column; gap: 2px; }
-  .ttl { font-size: 13px; }
-  .x { border: none; background: none; color: var(--muted); padding: 0 6px; }
-  .x:hover { color: var(--text); }
-  .ign { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
-  .link { border: none; background: none; padding: 6px 0; color: var(--accent); }
-  .accept { display: flex; gap: 8px; align-items: center; margin-top: 10px; min-height: 34px; }
-  .chip { padding: 1px 8px; margin: 2px; font-size: 13px; }
-  .error { color: #c62828; }
-  .narrow { max-width: 480px; }
-  @media (max-width: 1000px) { .ps { flex-wrap: wrap; } .side { width: 100%; max-height: 240px; } }
+  .narrow {
+    max-width: 560px;
+  }
+  .st-kats {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--line);
+    margin: -4px 0 8px;
+  }
+  .st-kats button {
+    padding: 5px 14px;
+    border: none;
+    border-radius: 6px 6px 0 0;
+    background: none;
+    font-size: 13px;
+    opacity: 0.75;
+  }
+  .st-kats button:hover {
+    opacity: 1;
+    background: var(--accent-soft);
+  }
+  .st-kats button.akt {
+    font-weight: 600;
+    opacity: 1;
+    color: var(--accent);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .kopf {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .kopf form {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .kopf label {
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .n {
+    width: 64px;
+  }
+  .n.w {
+    width: 80px;
+  }
+  .rechtsbuendig {
+    margin-left: auto;
+  }
+  .klein {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .fehler {
+    color: var(--error, #c62828);
+    font-size: 12px;
+  }
+  .ed {
+    display: grid;
+    grid-template-columns: 300px auto minmax(280px, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .links {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .st-liste {
+    flex: 1;
+    overflow: auto;
+    min-height: 0;
+    padding: 8px;
+  }
+  .st-e {
+    display: flex;
+    gap: 4px;
+    align-items: flex-start;
+    padding: 4px 6px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .st-e:hover {
+    background: var(--accent-soft);
+  }
+  .st-e.akt {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .st-e .tx {
+    flex: 1;
+    min-width: 0;
+  }
+  .st-e .tx .klein {
+    display: block;
+  }
+  .ew {
+    color: #e65100;
+    font-weight: 700;
+  }
+  .ig {
+    border: none;
+    background: none;
+    padding: 0 4px;
+    color: #999;
+    font-size: 14px;
+    line-height: 16px;
+  }
+  .ig:hover {
+    color: #c62828;
+  }
+  details.st-ig {
+    margin-top: 8px;
+  }
+  details.st-ig summary {
+    cursor: pointer;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .mitte {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: min(560px, calc(100vh - 182px), calc(100vw - 700px));
+    min-width: 280px;
+  }
+  .nav {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .nav button {
+    min-width: 34px;
+  }
+  .trenn {
+    width: 1px;
+    align-self: stretch;
+    background: var(--line);
+    margin: 0 4px;
+  }
+  .ikon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 6px;
+  }
+  .ikon svg {
+    width: 18px;
+    height: 18px;
+  }
+  .pfad {
+    font-size: 12.5px;
+    text-align: center;
+  }
+  .meldung {
+    font-size: 12.5px;
+    color: var(--error, #c62828);
+    min-height: 16px;
+  }
+  .meldung.ok {
+    color: #2e7d32;
+  }
+  .rechts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 0;
+  }
+  .db {
+    flex: 1 1 auto;
+    min-height: 90px;
+    overflow-y: auto;
+  }
+  .st-info {
+    flex: none;
+    max-height: 42%;
+    overflow: auto;
+    font-size: 13.5px;
+  }
+  .info :global(p) {
+    margin: 4px 0;
+  }
+  .info :global(.klein) {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .st-lin {
+    margin-top: 8px;
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+  }
+  .st-lin .l {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 12.5px;
+    padding: 2px 0;
+  }
+  .st-lin .l span {
+    flex: 1;
+    min-width: 0;
+  }
+  .st-lin .l.alle {
+    margin-top: 4px;
+  }
+  .st-lin button {
+    padding: 1px 8px;
+    font-size: 12px;
+  }
 </style>
