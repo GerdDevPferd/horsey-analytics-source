@@ -23,6 +23,7 @@
   import { loadAll } from '../lib/repertoires';
   import { folder, chooseFolder, regrant, readFile, writeFile, ChangedOutside, neuesRepertoire, repertoireLoeschen, type RepFile } from '../lib/files.svelte';
   import * as T from '../lib/pgntree';
+  import { wikiLaden, wikiMoeglich } from '../lib/wiki';
 
   type Farbe = 'white' | 'black';
   /** ein Knoten des Baums mit Stellung (für Zugumstellungen, Brett und Zugnummern) */
@@ -534,6 +535,42 @@
 
   // aktiven Zug im Baum sichtbar halten
   let baumEl: HTMLDivElement | undefined = $state();
+
+  // Eröffnungserklärung (Wikibooks, wie Lichess) statt Zugliste – nur solange es dafür eine Seite gibt
+  const STARTFEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const wikiSans = $derived.by((): string[] | null => {
+    if (!cur) return null;
+    const out: string[] = [];
+    let e: E = cur;
+    while (e.parent) {
+      out.unshift(e.san!);
+      e = e.parent;
+    }
+    return e.fen === STARTFEN && wikiMoeglich(out) ? out : null;
+  });
+  let wikiHtml = $state('');
+  let wikiAn = $state(localStorage.getItem('ed-wiki') !== 'pgn');
+  $effect(() => {
+    const s = wikiSans;
+    if (!s) {
+      wikiHtml = '';
+      return;
+    }
+    let weg = false;
+    const tm = setTimeout(async () => {
+      const h = await wikiLaden(s);
+      if (!weg) wikiHtml = h ?? '';
+    }, 300);
+    return () => {
+      weg = true;
+      clearTimeout(tm);
+    };
+  });
+  function wikiSchalten(an: boolean) {
+    wikiAn = an;
+    localStorage.setItem('ed-wiki', an ? 'wiki' : 'pgn');
+    if (!an && cur) tick().then(() => baumEl?.querySelector(`[data-k="${cur.key}"]`)?.scrollIntoView({ block: 'nearest' }));
+  }
   let steuerEl = $state<HTMLDivElement | null>(null);
   $effect(() => {
     const k = selKey;
@@ -719,12 +756,22 @@
   <div class="ed">
     <div class="links" use:passHoehe>
       <div class="panel baum" bind:this={baumEl}>
-        {#if !folder.files.length}<span class="muted">{t('ed.keine')}</span>{/if}
-        {#each index.roots as r (r.key)}
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <div class="kap" class:akt={r.key === selKey} data-k={r.key} onclick={() => waehle(r)}>{T.chapterName(games[r.ci], r.ci)}</div>
-          <div>{#if r.kom && zeigKom}<span class="kom">{r.kom}</span>{/if}{@render linie(r, true)}</div>
-        {/each}
+        {#if wikiHtml}
+          <div class="wiki-umschalter">
+            <button class:an={wikiAn} title={t('ed.wikiT')} onclick={() => wikiSchalten(true)}>{t('ed.wiki')}</button>
+            <button class:an={!wikiAn} title={t('ed.wikiPgnT')} onclick={() => wikiSchalten(false)}>{t('ed.wikiPgn')}</button>
+          </div>
+        {/if}
+        {#if wikiHtml && wikiAn}
+          <div class="wiki">{@html wikiHtml}</div>
+        {:else}
+          {#if !folder.files.length}<span class="muted">{t('ed.keine')}</span>{/if}
+          {#each index.roots as r (r.key)}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div class="kap" class:akt={r.key === selKey} data-k={r.key} onclick={() => waehle(r)}>{T.chapterName(games[r.ci], r.ci)}</div>
+            <div>{#if r.kom && zeigKom}<span class="kom">{r.kom}</span>{/if}{@render linie(r, true)}</div>
+          {/each}
+        {/if}
       </div>
       <section class="panel steuer">
         <div bind:this={steuerEl}></div>
@@ -780,6 +827,15 @@
 {/if}
 
 <style>
+  .wiki-umschalter { position: sticky; top: -8px; z-index: 1; display: flex; gap: 2px; margin: -2px 0 8px; background: var(--panel); padding: 2px 0; }
+  .wiki-umschalter button { font: inherit; font-size: 12px; padding: 2px 10px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+  .wiki-umschalter button:first-child { border-radius: 6px 0 0 6px; }
+  .wiki-umschalter button:last-child { border-radius: 0 6px 6px 0; }
+  .wiki-umschalter button.an { background: var(--accent-soft); color: var(--text); }
+  .wiki { font-size: 13px; line-height: 1.5; }
+  .wiki :global(p) { margin: 0 0 8px; }
+  .wiki :global(h2), .wiki :global(h3) { font-size: 14px; margin: 12px 0 6px; }
+  .wiki :global(a) { color: var(--accent); }
   .narrow {
     max-width: 560px;
   }
