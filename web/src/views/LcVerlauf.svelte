@@ -9,6 +9,7 @@
   import { run } from '../lib/gamesRun.svelte';
   import * as LC from '../lib/lc';
   import { sortable } from '../lib/sortable';
+  import { unsicher } from '../lib/unsicher';
   import { ownResult, type GameEntry, type Status } from '../lib/games';
   import { get } from '../lib/db';
 
@@ -231,7 +232,7 @@
   const depthHead = $derived(mass === 'median' ? t('lv.medDepth') : t('lv.avgDepth'));
 </script>
 
-<div class="bericht-tab">
+<div class="bericht-tab" use:unsicher>
   {#if karten}
     <div class="karten">
       {#each karten as k (k.titel)}
@@ -294,7 +295,7 @@
         </thead>
         <tbody>
           {#each nachVerlauf.zeilen as z}
-            <tr class:unsicher={z.q.anz < 10}>
+            <tr>
               <td><i class="dot" style="background:{z.farbe}"></i>{z.name}</td>
               <td>{z.q.anz}</td><td>{z.q.s}</td><td>{z.q.r}</td><td>{z.q.n}</td>
               <td><b>{f0(z.q.punkte)} %</b></td><td>{one(z.q.tiefen, '0.0')}</td>
@@ -318,7 +319,7 @@
         </thead>
         <tbody>
           {#each nachTiefe.zeilen as z}
-            <tr class:unsicher={z.anz < 10}>
+            <tr>
               <td>{z.name}</td><td>{z.anz}</td><td data-s={z.ant.toFixed(3)}>{f0(z.ant)} %</td>
               <td>{z.q.s}</td><td>{z.q.r}</td><td>{z.q.n}</td><td><b>{f0(z.q.punkte)} %</b></td>
             </tr>
@@ -337,7 +338,7 @@
         </thead>
         <tbody>
           {#each nachFormat as z}
-            <tr class:unsicher={z.anz < 10}>
+            <tr>
               <td>{z.name}</td><td>{z.anz}</td>
               {#each z.zahlen as n}<td>{n} <span class="n">({pct(n, z.anz)} %)</span></td>{/each}
               <td>{one(z.tiefen)}</td><td><b>{f0(z.punkte)} %</b></td>

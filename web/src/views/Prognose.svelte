@@ -1,36 +1,46 @@
 <script lang="ts">
+  // Reiter „Prognose“ wie im alten Bericht (prognose_abschnitt): Teil 1 Gewinnchance am Repertoire-Ende und Punkte
+  // mit Kalibrierung, Teil 2 „fehlerfreies Repertoire“ mit Menü „Datenbank ▾“.
   import { onMount } from 'svelte';
-  import { t, type Key } from '../lib/i18n.svelte';
+  import { t, i18n } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
   import { run } from '../lib/gamesRun.svelte';
-  import { lichess } from '../lib/lichess.svelte';
   import * as P from '../lib/prognose';
   import * as B from '../lib/batch.svelte';
-  import { imZeitraum } from '../lib/lc';
+  import * as LC from '../lib/lc';
+  import Help from '../lib/Help.svelte';
+  import { unsicher } from '../lib/unsicher';
+  import type { GameEntry } from '../lib/games';
 
   let data = $state.raw<P.ProgData | null>(null);
-  let filter = $state<B.ProgFilter>({ speeds: ['blitz', 'rapid'], ratings: B.RATINGS_ALL });
+  let filter = $state<B.ProgFilter>({ speeds: ['blitz', 'rapid'], ratings: B.RATINGS_ALL, von: '', bis: '' });
   let quelle = $state<'db' | 'sf'>('db');
+  let dbOpen = $state(false);
+  const en = $derived(i18n.lang === 'en');
 
   const games = $derived.by(() => {
     void run.version;
     // nur Partien im Zeitraum der Kopfleiste (wie im alten Programm)
-    return run.data ? Object.values(run.data.partien).filter((g) => imZeitraum(g, run.lc.von, run.lc.bis)) : [];
+    return run.data ? Object.values(run.data.partien).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis)) : [];
   });
-  const p1 = $derived(P.part1(games));
-  const p2 = $derived(data?.spiele ? P.part2(p1, data, quelle) : null);
-  const missing = $derived(B.unrated(games).length);
+  const p1 = $derived(P.part1(games, data?.ende ?? {}));
+  const p2 = $derived(data?.spiele && data.version === P.VERSION ? P.part2(p1, data, quelle) : null);
+  const rapid = $derived(B.rapidRating(games));
 
   onMount(async () => {
     data = await B.loadProg();
-    filter = await B.loadFilter(games);
+    filter = { von: '', bis: '', ...(await B.loadFilter(games)) };
     quelle = (await get<'db' | 'sf'>('prog-quelle')) ?? 'db';
   });
 
   async function start() {
-    await B.saveFilter($state.snapshot(filter));
-    const d = await B.runPrognosis($state.snapshot(filter));
+    const d = await B.runPrognosis($state.snapshot(filter), quelle, en);
     if (d) data = { ...d };
+  }
+  async function applyFilter(std: boolean) {
+    if (std) filter = B.defaultFilter(games);
+    await B.saveFilter($state.snapshot(filter));
+    dbOpen = false;
   }
   function toggle<T>(list: T[], v: T) {
     const i = list.indexOf(v);
@@ -38,248 +48,332 @@
     else list.push(v);
   }
 
-  const label = (k: string) => (k.includes('.') ? t(k as Key) : k);
-  const pc = (x: number) => (x * 100).toLocaleString(navigator.language, { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' %';
-  const pp = (x: number) => (x > 0 ? '+' : '') + x.toLocaleString(navigator.language, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-  const n1 = (x: number) => x.toLocaleString(navigator.language, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-  const DEPTH_KEYS: Key[] = ['pg.d1', 'pg.d2', 'pg.d3'];
+  const f1 = (x: number) => LC.fx(x, 1);
+  const s1 = (x: number) => (x >= 0 ? '+' : '') + LC.fx(x, 1);
+  const s0 = (x: number) => (x >= 0 ? '+' : '') + LC.fx(x, 0);
+  const NAMES: Record<string, string> = $derived({
+    'pg.all': t('pq.all'),
+    'ed.white': t('pq.white'),
+    'ed.black': t('pq.black'),
+    'pg.stDev': t('pq.stDev'),
+    'pg.stNov': t('pq.stNov'),
+    'pg.stEnd': t('pq.stEnd'),
+  });
+  const label = (k: string) => NAMES[k] ?? k;
+  const DEPTH = $derived([t('pq.d1'), t('pq.d2'), t('pq.d3')]);
+  const mt = (m: string) => (m ? LC.monatKurz(m, en, true) : '');
+  const standZeit = (z: number) => {
+    const d = new Date(z);
+    const p2_ = (n: number) => String(n).padStart(2, '0');
+    return `${p2_(d.getDate())}.${p2_(d.getMonth() + 1)}.${d.getFullYear()} ${p2_(d.getHours())}:${p2_(d.getMinutes())}`;
+  };
 
-  // Diagramm 0–100 % × 0–100 %
-  const W = 320;
-  const H = 220;
-  const sx = (x: number) => 30 + x * (W - 40);
-  const sy = (y: number) => H - 24 - y * (H - 34);
+  // ---------------------------------------------------------------- Kalibrierung (kalibrierung_svg)
+  const KW = 640, KH = 330, KL = 46, KR = 180, KO = 12, KU = 40;
+  const kal = $derived.by(() => {
+    const g = p1.groups;
+    if (!g.length) return null;
+    const alle = [...g.map((x) => x.w), ...g.map((x) => x.p), ...g.filter((x) => x.dbMean !== null).map((x) => x.dbMean!)];
+    let lo = Math.max(0, Math.floor(Math.min(...alle) * 10) / 10 - 0.05);
+    let hi = Math.min(1, Math.ceil(Math.max(...alle) * 10) / 10 + 0.05);
+    lo = Math.min(lo, 0.4);
+    hi = Math.max(hi, 0.6);
+    const pb = KW - KL - KR, ph = KH - KO - KU;
+    const xv = (p: number) => KL + ((p - lo) / (hi - lo)) * pb;
+    const yv = (p: number) => KO + (1 - (p - lo) / (hi - lo)) * ph;
+    const stufe = hi - lo > 0.45 ? 0.1 : 0.05;
+    const ticks: number[] = [];
+    for (let p = Math.ceil(lo / stufe) * stufe; p <= hi + 1e-9; p += stufe) ticks.push(p);
+    const clip = (c: [number, number][]) => c.filter(([x]) => lo <= x && x <= hi).map(([x, y]) => [x, Math.min(hi, Math.max(lo, y))] as [number, number]);
+    const reihen = [{ name: t('pq.kalMe'), farbe: '#1565c0', pk: g.map((x) => ({ x: x.w, y: x.p, n: x.n, st: gname(x) })), kurve: clip(p1.curve) }];
+    if (p1.mitDb)
+      reihen.push({
+        name: t('pq.kalDbL'),
+        farbe: '#ef6c00',
+        pk: g.filter((x) => x.dbMean !== null).map((x) => ({ x: x.w, y: x.dbMean!, n: x.n, st: gname(x) })),
+        kurve: clip(p1.curveDb),
+      });
+    return { lo, hi, pb, ph, xv, yv, ticks, reihen };
+  });
+  const gname = (x: { from: number; to: number }) => `${LC.fx(x.from * 100, 0)}–${LC.fx(x.to * 100, 0)} %`;
+  const dbZelle = (db: { v: number; n: number } | null, n: number) => (db ? `${f1(db.v)} %` : '–');
 </script>
 
-<section class="panel">
-  <h2>{t('pg.t1')} <span class="q" title={t('pg.h1')}>?</span></h2>
-  <p class="muted">{t('pg.q1')}</p>
-  {#if missing}
-    <p class="small">
-      {t('pg.missing', { n: missing })}
-      {#if B.job.kind === 'rate'}
-        <span class="muted">{B.job.text}</span> <button onclick={B.cancel}>{t('pg.cancel')}</button>
-      {:else}
-        <button onclick={B.rateGames} disabled={B.job.busy} title={t('pg.rateHint')}>{t('pg.rate')}</button>
-      {/if}
-    </p>
+<div class="bericht-tab" use:unsicher>
+  {#if run.lc.von || run.lc.bis}
+    <p class="klein"><b>{t('pq.zr', { von: mt(run.lc.von) || t('pq.zrFrom'), bis: mt(run.lc.bis) || t('pq.zrTo') })}</b> ({p1.all.length})</p>
   {/if}
+  <h3>{t('pq.t1')}<Help text={t('pq.h1')} /></h3>
+  <p class="klein">{t('pq.q1')}</p>
   {#if !p1.werte.length}
-    <p class="muted">{t('pg.noEval')}</p>
+    <p class="klein">{t('pq.noEval')}</p>
   {:else}
     <table>
       <thead>
         <tr>
           <th></th>
-          <th class="num">{t('rp.games')}</th>
-          <th class="num" title={t('pg.wTip')}>{t('pg.w')}</th>
-          <th class="num" title={t('pg.eloTip')}>{t('pg.elo')}</th>
-          <th class="num">{t('rp.points')}</th>
-          <th class="num" title={t('pg.dTip')}>{t('pg.d')}</th>
+          <th>{t('pq.games')}</th>
+          <th title={t('pq.wT')}>{@html t('pq.w')}</th>
+          {#if p1.mitDb}<th title={t('pq.dbT')}>{@html t('pq.db')}</th>{/if}
+          <th title={t('pq.eloT')}>{@html t('pq.elo')}</th>
+          <th>{t('pq.pts')}</th>
+          <th title={t('pq.dT')}>{@html t('pq.d')}</th>
         </tr>
       </thead>
       <tbody>
         {#each p1.rows as r}
-          <tr class:unsure={r.n < 10}>
+          <tr>
             <td>{label(r.key)}</td>
-            <td class="num">{r.n}</td>
-            <td class="num">{pc(r.w)}</td>
-            <td class="num">{r.elo === null ? '–' : pc(r.elo)}</td>
-            <td class="num"><b>{pc(r.p)}</b></td>
-            <td class="num"><b class={r.d >= 0 ? 'good' : 'bad'}>{pp(r.d)}</b></td>
+            <td>{r.n}</td>
+            <td>{f1(r.w * 100)} %</td>
+            {#if p1.mitDb}<td>{dbZelle(r.db, r.n)}{#if r.db && r.db.n < r.n} <span class="n">({r.db.n})</span>{/if}</td>{/if}
+            <td>{r.elo === null ? '–' : f1(r.elo * 100) + ' %'}</td>
+            <td><b>{f1(r.p * 100)} %</b></td>
+            <td><b style="color:{r.d >= 0 ? '#00897b' : '#e65100'}">{s1(r.d)}</b></td>
           </tr>
         {/each}
       </tbody>
     </table>
-    <div class="two">
-      <div>
-        <p>
-          {#if p1.k !== null}
-            {@html t('pg.slope', { k: (p1.k * 10).toLocaleString(navigator.language, { maximumFractionDigits: 1 }), n: p1.werte.length })}
-          {:else}
-            {t('pg.slopeFew')}
+    <p>
+      {#if p1.k !== null}{@html t('pq.slope', { k: f1(p1.k * 10), n: p1.werte.length })}{:else}{t('pq.slopeFew')}{/if}<Help text={t('pq.depthHint')} />
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>{t('pq.repEnd')}</th>
+          <th>{t('pq.games')}</th>
+          <th title={t('pq.kT')}>{@html t('pq.k')}</th>
+          {#if p1.mitDb}<th title={t('pq.kDbT')}>{@html t('pq.kDb')}</th>{/if}
+        </tr>
+      </thead>
+      <tbody>
+        {#each p1.byDepth as d, i}
+          <tr>
+            <td>{DEPTH[i]}</td>
+            <td>{d.n}</td>
+            <td>{d.k === null ? '–' : f1(d.k * 10)}</td>
+            {#if p1.mitDb}<td>{d.kDb === null ? '–' : f1(d.kDb * 10)}</td>{/if}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if kal}
+      <p class="klein"><b>{t('pq.kal')}</b><Help text={t('pq.kalHint') + (p1.mitDb ? t('pq.kalDb') : t('pq.kalNoDb'))} /></p>
+      <svg viewBox="0 0 {KW} {KH}" class="chart" role="img" overflow="hidden" style="max-width:{KW}px">
+        <defs><clipPath id="kalclip"><rect x={KL} y={KO} width={kal.pb} height={kal.ph} /></clipPath></defs>
+        {#each kal.ticks as p}
+          <line x1={KL} x2={KL + kal.pb} y1={kal.yv(p)} y2={kal.yv(p)} class="grid" />
+          <text x={KL - 6} y={kal.yv(p) + 4} class="ax" text-anchor="end">{LC.fx(p * 100, 0)} %</text>
+          <line x1={kal.xv(p)} x2={kal.xv(p)} y1={KO} y2={KO + kal.ph} class="grid" />
+          <text x={kal.xv(p)} y={KO + kal.ph + 14} class="ax" text-anchor="middle">{LC.fx(p * 100, 0)} %</text>
+        {/each}
+        <line x1={kal.xv(kal.lo)} y1={kal.yv(kal.lo)} x2={kal.xv(kal.hi)} y2={kal.yv(kal.hi)} stroke="#999" stroke-dasharray="4 4" />
+        <text x={KL + kal.pb / 2} y={KH - 4} class="ax" text-anchor="middle">{t('pq.kalX')}</text>
+        <text x={KL + 4} y={KO + 10} class="ax">{t('pq.kalY')}</text>
+        {#each kal.reihen as r}
+          {#if r.kurve.length}
+            <polyline points={r.kurve.map(([x, y]) => `${kal.xv(x)},${kal.yv(y)}`).join(' ')} fill="none" stroke={r.farbe} stroke-width="2.5" stroke-linejoin="round" clip-path="url(#kalclip)" />
           {/if}
-        </p>
-        <table class="narrow">
-          <thead>
-            <tr>
-              <th title={t('pg.depthTip')}>{t('pg.depth')}</th>
-              <th class="num">{t('rp.games')}</th>
-              <th class="num" title={t('pg.kTip')}>{t('pg.k')}</th>
-            </tr>
-          </thead>
+          {#each r.pk as q}
+            <g class="bar">
+              <title>{t('pq.kalTip', { name: r.name, st: q.st, n: q.n, w: LC.fx(q.x * 100, 0), p: LC.fx(q.y * 100, 0) })}</title>
+              <circle cx={kal.xv(q.x)} cy={kal.yv(q.y)} r="4" fill={r.farbe} fill-opacity=".55" stroke={r.farbe} />
+            </g>
+          {/each}
+        {/each}
+        {#each [...kal.reihen.map((r) => [r.name, r.farbe]), [t('pq.kalPerfect'), '#999']] as [name, farbe], j}
+          {@const y = KO + 14 + j * 18}
+          {@const lx = KL + kal.pb + 14}
+          <line x1={lx} x2={lx + 18} y1={y - 4} y2={y - 4} stroke={farbe} stroke-width="2" stroke-dasharray={farbe === '#999' ? '4 4' : undefined} />
+          <text x={lx + 24} {y} class="ax">{name}</text>
+        {/each}
+        <text x={KL + kal.pb + 14} y={KO + 90} class="ax">{t('pq.kalAbove')}</text>
+        <text x={KL + kal.pb + 14} y={KO + 104} class="ax">{t('pq.kalBetter')}</text>
+      </svg>
+      <details>
+        <summary>{t('pq.table')}</summary>
+        <table>
+          <thead><tr><th>{t('pq.kalCol')}</th><th>{t('pq.games')}</th><th>{t('pq.pts')}</th>{#if p1.mitDb}<th>{t('pq.dbCol')}</th>{/if}</tr></thead>
           <tbody>
-            {#each p1.byDepth as d, i}
+            {#each p1.groups as g}
               <tr>
-                <td>{t(DEPTH_KEYS[i])}</td>
-                <td class="num">{d.n}</td>
-                <td class="num">{d.k === null ? '–' : (d.k * 10).toLocaleString(navigator.language, { maximumFractionDigits: 1 })}</td>
+                <td>{gname(g)}</td><td>{g.n}</td><td><b>{LC.fx(g.p * 100, 0)} %</b></td>
+                {#if p1.mitDb}<td>{dbZelle(g.db, g.n)}{#if g.db && g.db.n < g.n} <span class="n">({g.db.n})</span>{/if}</td>{/if}
               </tr>
             {/each}
           </tbody>
         </table>
-      </div>
-      <svg viewBox="0 0 {W} {H}" class="chart" role="img" aria-label={t('pg.chart')}>
-        {#each [0, 0.25, 0.5, 0.75, 1] as v}
-          <line x1={sx(0)} x2={sx(1)} y1={sy(v)} y2={sy(v)} class="grid" />
-          <text x={sx(0) - 4} y={sy(v) + 3} text-anchor="end">{v * 100}</text>
-          <text x={sx(v)} y={H - 8} text-anchor="middle">{v * 100}</text>
-        {/each}
-        <line x1={sx(0)} y1={sy(0)} x2={sx(1)} y2={sy(1)} class="diag" />
-        {#if p1.curve.length}
-          <polyline points={p1.curve.map(([x, y]) => `${sx(x)},${sy(y)}`).join(' ')} class="curve" />
-        {/if}
-        {#each p1.groups as g}
-          <circle cx={sx(g.w)} cy={sy(g.p)} r={3 + Math.sqrt(g.n)} class="dot"><title>{pc(g.from)}–{pc(g.to)}: {g.n} · {pc(g.p)}</title></circle>
-        {/each}
-      </svg>
-    </div>
-    <p class="muted small">{t('pg.chartHint')}</p>
-  {/if}
-</section>
-
-<section class="panel">
-  <h2>{t('pg.t2')} <span class="q" title={t('pg.h2')}>?</span></h2>
-  <p class="muted">{t('pg.q2')}</p>
-  <div class="bar">
-    {#if B.job.kind === 'prog'}
-      <button onclick={B.cancel}>{t('pg.cancel')}</button>
-      <span class="muted small">{B.job.text}</span>
-    {:else}
-      <button class="primary" onclick={start} disabled={B.job.busy || !run.index}>{data?.spiele ? t('pg.recompute') : t('pg.compute')}</button>
+      </details>
     {/if}
-    <details>
-      <summary>{t('pg.db')}</summary>
-      <div class="menu">
+  {/if}
+
+  <h3>{t('pq.t2')}<Help text={t('pq.h2')} /></h3>
+  <p class="klein">{t('pq.q2')}</p>
+  <div class="leiste">
+    {#if B.job.kind === 'prog'}
+      <button onclick={B.cancel}>{t('pq.cancel')}</button> <span class="klein">{B.job.text}</span>
+    {:else}
+      <button class="primary" onclick={start} disabled={B.job.busy || !run.index}>{data?.spiele ? t('pq.recompute') : t('pq.compute')}</button>
+    {/if}
+    <details class="prog-db" bind:open={dbOpen}>
+      <summary>{t('pq.dbMenu')} <span class="klein">{B.filterText(filter, en)}</span></summary>
+      <form
+        onsubmit={(e) => {
+          e.preventDefault();
+          applyFilter(false);
+        }}
+      >
         <div>
+          <b>{t('pq.tempo')}</b>
           {#each B.SPEEDS_ALL as s}
-            <label><input type="checkbox" checked={filter.speeds.includes(s)} onchange={() => toggle(filter.speeds, s)} /> {s}</label>
+            <label><input type="checkbox" checked={filter.speeds.includes(s)} onchange={() => toggle(filter.speeds, s)} /> {B.SPEED_NAMES[s][en ? 1 : 0]}</label>
           {/each}
         </div>
-        <div>
+        <div class="mt">
+          <b>{t('pq.eloL')}</b>
           {#each B.RATINGS_ALL as r}
-            <label><input type="checkbox" checked={filter.ratings.includes(r)} onchange={() => toggle(filter.ratings, r)} /> {r}</label>
+            <label><input type="checkbox" checked={filter.ratings.includes(r)} onchange={() => toggle(filter.ratings, r)} /> {r ? r : '<1000'}</label>
           {/each}
+          <span class="klein">{t('pq.eloNote')}</span>
         </div>
-        <p class="muted small">{t('pg.dbHint')}</p>
-      </div>
+        <div class="mt">
+          <b>{t('pq.period')}</b> {t('pq.from')} <input type="month" bind:value={filter.von} /> {t('pq.to')}
+          <input type="month" bind:value={filter.bis} /> <span class="klein">{t('pq.empty')}</span>
+        </div>
+        <div class="mt">
+          <button>{t('pq.apply')}</button> <button type="button" onclick={() => applyFilter(true)}>{t('pq.std')}</button>
+          <span class="klein">{t('pq.stdText', { r: rapid ? ` (${rapid})` : '' })}</span>
+        </div>
+      </form>
     </details>
-    <label class="small">{t('pg.source')}
+    <label>
+      {t('pq.src')}
       <select bind:value={quelle} onchange={() => set('prog-quelle', quelle)}>
-        <option value="db">{t('pg.srcDb')}</option>
+        <option value="db">{t('pq.srcDb')}</option>
         <option value="sf">Stockfish</option>
       </select>
     </label>
-    {#if data?.zeit && !B.job.busy}<span class="muted small">{t('pg.stand')} {new Date(data.zeit).toLocaleString(navigator.language, { dateStyle: 'short', timeStyle: 'short' })}</span>{/if}
+    {#if data?.zeit && !B.job.busy}<span class="klein">{t('pq.stand', { z: standZeit(data.zeit), f: data.filterText ?? '' })}</span>{/if}
   </div>
-  {#if !lichess.token}<p class="muted small">{t('pg.needLogin')}</p>{/if}
-  {#if B.job.error}<p class="error">{B.job.error}</p>{/if}
+  {#if B.job.error}<pre class="fehler">{B.job.error}</pre>{/if}
 
   {#if !data?.spiele}
-    <p class="muted">{t('pg.notYet')}</p>
+    <p class="klein">{t('pq.notYet')}</p>
+  {:else if data.version !== P.VERSION}
+    <p class="klein">{t('pq.version')}</p>
   {:else if p2}
     {#if p2.summary}
       {@const s = p2.summary}
       <p>
-        {@html t('pg.sum', {
-          n: s.n, total: s.total, fikt: n1(s.fikt), nach: n1(s.nach), fiktSf: n1(s.fiktSf), nachSf: n1(s.nachSf),
-          dAll: pp(s.dAll), dPkt: pp(s.dPkt), pNow: n1(s.pNow), pNew: n1(s.pNew), elo: (s.elo >= 0 ? '+' : '') + Math.round(s.elo),
-        })}
+        {@html t('pq.sum1', { n: s.n, total: s.total, fikt: f1(s.fikt), nach: f1(s.nach) })}<span class="bg-tip" title={t('pq.bgTip')}>{t('pq.bg')}</span
+        >{@html t('pq.sum2', { fiktSf: f1(s.fiktSf), nachSf: f1(s.nachSf), dAll: s1(s.dAll), dPkt: s1(s.dPkt), pNow: f1(s.pNow), pNew: f1(s.pNew), elo: s0(s.elo) })}
       </p>
-      {#if quelle === 'db'}<p class="muted small">{t('pg.dbCount', { n: s.nDb, total: s.n })}</p>{/if}
+      {#if quelle === 'db' && data.mit_db === false}
+        <p class="klein">{t('pq.sfOnly')}</p>
+      {:else if quelle === 'db'}
+        <p class="klein">{@html t('pq.dbCount', { n: s.nDb, total: s.n })}</p>
+      {/if}
     {:else}
-      <p>{t('pg.noDev')}</p>
+      <p>{t('pq.noDev')}</p>
     {/if}
     <table>
       <thead>
-        <tr>
-          <th></th>
-          <th class="num">{t('rp.games')}</th>
-          <th class="num">{t('pg.devN')}</th>
-          <th class="num">{t('pg.dPer')}</th>
-          <th class="num">{t('pg.pNow')}</th>
-          <th class="num">{t('pg.pNew')}</th>
-          <th class="num">≈ Elo</th>
-        </tr>
+        <tr><th></th><th>{t('pq.games')}</th><th>{t('pq.devN')}</th><th>{t('pq.dPer')}</th><th>{t('pq.pNow')}</th><th>{t('pq.pNew')}</th><th>≈ Elo</th></tr>
       </thead>
       <tbody>
         {#each p2.blocks as b}
-          <tr class:unsure={b.n < 10}>
+          <tr>
             <td>{label(b.key)}</td>
-            <td class="num">{b.n}</td>
-            <td class="num">{b.dev} <span class="muted">({Math.round((b.dev / b.n) * 100)} %)</span></td>
-            <td class="num">{b.dAbw === null ? '–' : pp(b.dAbw)}</td>
-            <td class="num">{pc(b.p)}</td>
-            <td class="num">{pc(b.pNew)}</td>
-            <td class="num"><b class={b.elo >= 0 ? 'good' : 'bad'}>{(b.elo >= 0 ? '+' : '') + Math.round(b.elo)}</b></td>
+            <td>{b.n}</td>
+            <td>{b.dev} <span class="n">({LC.fx((b.dev / b.n) * 100, 0)} %)</span></td>
+            <td>{b.dAbw === null ? '–' : s1(b.dAbw)}</td>
+            <td>{f1(b.p * 100)} %</td>
+            <td>{f1(b.pNew * 100)} %</td>
+            <td><b style="color:{b.pNew - b.p >= 0 ? '#00897b' : '#e65100'}">{s0(b.elo)}</b></td>
           </tr>
         {/each}
       </tbody>
     </table>
     {#if p2.costly.length}
-      <h3>{t('pg.costly')}</h3>
+      <p><b>{t('pq.costly')}</b> <span class="klein">{t('pq.costlyNote')}</span></p>
       <table>
         <thead>
           <tr>
-            <th>{t('pg.pos')}</th>
-            <th></th>
-            <th>{t('pg.rep')}</th>
-            <th>{t('pg.played')}</th>
-            <th class="num">{t('rp.games')}</th>
-            <th class="num">{t('pg.dW')}</th>
-            <th class="num" title={t('pg.bestTip')}>{t('pg.dSf')}</th>
-            <th class="num" title={t('pg.shareTip')}>{t('pg.share')}</th>
-            <th class="num" title={t('pg.eloAloneTip')}>{t('pg.eloAlone')}</th>
+            <th>{t('pq.pos')}</th><th>{t('pq.color')}</th><th>{t('pq.rep')}</th><th>{t('pq.played')}</th><th>{t('pq.games')}</th>
+            <th>{t('pq.dW')}</th><th title={t('pq.bgTip')}>{t('pq.dSf')}</th><th title={t('pq.shareT')}>{t('pq.share')}</th>
+            <th title={t('pq.eloAloneT')}>{t('pq.eloAlone')}</th>
           </tr>
         </thead>
         <tbody>
           {#each p2.costly as c}
             <tr>
-              <td>{c.stellung || t('pg.start')}</td>
+              <td style="text-align:left">{c.stellung || t('pg.start')}</td>
               <td>{c.farbe === 'white' ? '♔' : '♚'}</td>
               <td>{c.rep}</td>
               <td>
                 {c.played.map(([m, n]) => m + (n > 1 ? ` (${n}×)` : '')).join(', ')}<br />
-                <span class="small">{#each c.games as g}<a href={g.link} target="_blank" rel="noreferrer">{g.san}</a>{' '}{/each}</span>
+                <span class="klein">{#each c.games as g, i}{i ? ' ' : ''}<a href={g.link} target="_blank" rel="noreferrer">{g.san}</a>{/each}</span>
               </td>
-              <td class="num">{c.n}</td>
-              <td class="num">{pp(c.d)}</td>
-              <td class="num">{pp(c.dSf)}</td>
-              <td class="num"><b>{P.fmt(c.share)} %</b></td>
-              <td class="num">{P.fmt(c.elo, true)}</td>
+              <td>{c.n}</td>
+              <td>{s1(c.d)}</td>
+              <td>{s1(c.dSf)}</td>
+              <td><b>{P.fmt(c.share, false, en)} %</b></td>
+              <td>{P.fmt(c.elo, true, en)}</td>
             </tr>
           {/each}
         </tbody>
       </table>
     {/if}
   {/if}
-</section>
+</div>
 
 <style>
-  h2 { font-size: 15px; margin: 0 0 4px; }
-  h3 { font-size: 14px; margin: 16px 0 0; }
-  .q { display: inline-block; width: 16px; height: 16px; line-height: 16px; text-align: center; border-radius: 50%; border: 1px solid var(--line); font-size: 11px; color: var(--muted); cursor: help; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
-  table.narrow { width: auto; }
-  th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 4px 6px; }
-  td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  tr.unsure td { color: var(--muted); }
-  .good { color: #00897b; }
-  .bad { color: #e65100; }
-  .two { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; margin-top: 8px; }
-  .two > div { flex: 1; min-width: 260px; }
-  .chart { width: 340px; max-width: 100%; }
-  .chart text { font-size: 9px; fill: var(--muted); }
-  .grid { stroke: var(--line); }
-  .diag { stroke: var(--muted); stroke-dasharray: 3 3; }
-  .curve { fill: none; stroke: var(--accent); stroke-width: 2; }
-  .dot { fill: color-mix(in srgb, var(--accent) 35%, transparent); stroke: var(--accent); }
-  .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
-  details { position: relative; }
-  summary { cursor: pointer; font-size: 13px; }
-  .menu { position: absolute; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px; width: 340px; }
-  .menu label { display: inline-block; margin: 2px 8px 2px 0; font-size: 13px; }
-  select { font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); padding: 3px 6px; }
-  .error { color: #c62828; }
+  .klein {
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  p.klein b {
+    color: var(--text);
+  }
+  .leiste {
+    margin: 8px 0;
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .prog-db {
+    display: inline-block;
+    vertical-align: top;
+    margin-left: 8px;
+  }
+  .prog-db summary {
+    cursor: pointer;
+  }
+  .prog-db form {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-top: 6px;
+    max-width: 640px;
+    background: var(--panel);
+  }
+  .prog-db label {
+    white-space: nowrap;
+    margin-right: 8px;
+  }
+  .mt {
+    margin-top: 4px;
+  }
+  .bg-tip {
+    text-decoration: underline dotted;
+    cursor: help;
+  }
+  .fehler {
+    white-space: pre-wrap;
+    color: var(--error);
+  }
+  th {
+    white-space: nowrap;
+  }
 </style>

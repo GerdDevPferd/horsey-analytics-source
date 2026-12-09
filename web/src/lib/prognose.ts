@@ -9,6 +9,7 @@ import { makeUci, parseUci } from 'chessops/util';
 import { epd } from './trainer';
 import { ownResult, type Color, type GameEntry, type RepIndex } from './games';
 import { cpAt, pathText } from './report';
+import { fx as fxp } from './lc';
 import type { EvalResult } from './engine';
 
 export const VERSION = 2;
@@ -108,9 +109,16 @@ export interface Row {
   elo: number | null;
   p: number;
   d: number;
+  /** Ø Ausbeute der Datenbank (%) und für wie viele Partien es einen Wert gibt */
+  db: { v: number; n: number } | null;
 }
 
-export function part1(games: GameEntry[]) {
+export function part1(games: GameEntry[], ende: Record<string, number> = {}) {
+  const mitDb = Object.keys(ende).length > 0;
+  const dbSchnitt = (l: GameEntry[]) => {
+    const v = l.map((g) => ende[g.id]).filter((x) => x !== undefined && x !== null);
+    return v.length ? { v: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null;
+  };
   const all = relevant(games);
   const werte: Werte[] = [];
   for (const g of all) {
@@ -124,7 +132,7 @@ export function part1(games: GameEntry[]) {
     const w = l.reduce((a, x) => a + x.w, 0) / n;
     const p = l.reduce((a, x) => a + x.p, 0) / n;
     const el = l.map((x) => x.elo).filter((x): x is number => x !== null);
-    return { key, n, w, p, elo: el.length ? el.reduce((a, b) => a + b, 0) / el.length : null, d: (p - w) * 100 };
+    return { key, n, w, p, elo: el.length ? el.reduce((a, b) => a + b, 0) / el.length : null, d: (p - w) * 100, db: dbSchnitt(l.map((x) => x.g)) };
   };
   const rows = [
     row('pg.all', werte),
@@ -136,18 +144,24 @@ export function part1(games: GameEntry[]) {
     row('pg.stEnd', werte.filter((x) => x.g.check!.status === 'ende')),
   ].filter((r): r is Row => r !== null);
   const k = slope(werte.map((x) => [x.w, x.p]));
+  const dbPaare = (l: GameEntry[]) => l.filter((g) => ende[g.id] !== undefined && ende[g.id] !== null).map((g) => [ende[g.id] / 100, points(g)!] as [number, number]);
+  const kDb = slope(dbPaare(all));
   const byDepth = DEPTHS.map((_, i) => {
     const l = werte.filter((x) => depthIdx(x.g.check!.halbzuege) === i);
-    return { n: l.length, k: slope(l.map((x) => [x.w, x.p])) };
+    return { n: l.length, k: slope(l.map((x) => [x.w, x.p])), kDb: slope(dbPaare(all.filter((g) => depthIdx(g.check!.halbzuege) === i))) };
   });
   // 20 gleich große Gruppen als Punkte, dazu die geglättete Kurve
   const sorted = [...werte].sort((a, b) => a.w - b.w);
   const ng = Math.min(20, sorted.length);
   const groups = Array.from({ length: ng }, (_, i) => sorted.slice(Math.floor((i * sorted.length) / ng), Math.floor(((i + 1) * sorted.length) / ng)))
     .filter((l) => l.length)
-    .map((l) => ({ from: l[0].w, to: l[l.length - 1].w, n: l.length, w: l.reduce((a, x) => a + x.w, 0) / l.length, p: l.reduce((a, x) => a + x.p, 0) / l.length }));
+    .map((l) => {
+      const db = dbSchnitt(l.map((x) => x.g));
+      return { from: l[0].w, to: l[l.length - 1].w, n: l.length, w: l.reduce((a, x) => a + x.w, 0) / l.length, p: l.reduce((a, x) => a + x.p, 0) / l.length, db, dbMean: db ? db.v / 100 : null };
+    });
   const curve = smooth(werte.map((x) => [x.w, x.p]));
-  return { all, werte, rows, k, byDepth, groups, curve };
+  const curveDb = mitDb ? smooth(werte.filter((x) => ende[x.g.id] !== undefined && ende[x.g.id] !== null).map((x) => [x.w, ende[x.g.id] / 100])) : [];
+  return { all, werte, rows, k, kDb, byDepth, groups, curve, curveDb, mitDb };
 }
 
 // ------------------------------------------------------------------ Teil 2: Berechnung
@@ -181,6 +195,12 @@ export interface ProgData {
   beste: Record<string, string | null>;
   wurzel: Record<string, Record<string, number>>;
   stats: Record<string, Stat | null>;
+  /** Ausbeute der Datenbank (%) am Repertoire-Ende je Partie (Teil 1, Spalte „Ausbeute Datenbank“) */
+  ende?: Record<string, number>;
+  /** lief mit „Gewinnchance aus: Datenbank-Partien“? */
+  mit_db?: boolean;
+  /** Statistik-Grundlage als Text (für „Stand … · Statistik: …“) */
+  filterText?: string;
 }
 
 export function emptyData(filterKey: string): ProgData {
@@ -190,6 +210,8 @@ export function emptyData(filterKey: string): ProgData {
 export class Aborted extends Error {}
 
 export interface Deps {
+  /** Datenbank-Werte abfragen (Modus „Datenbank-Partien“); im Modus „Stockfish“ keine Abfragen dafür */
+  mitDb: boolean;
   evalOnce(fen: string, movetime: number, moves?: string[]): Promise<EvalResult>;
   /** Statistik einer Stellung (Lichess-Datenbank mit dem Prognose-Filter) */
   fetchStat(fen: string): Promise<Stat | null>;
@@ -228,7 +250,13 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
   let phase = '';
   let savedAt = Date.now();
 
+  let lastYield = Date.now();
   const check = async () => {
+    // lange Rechnungen aus dem Zwischenspeicher laufen sonst ohne Pause und frieren die Seite ein
+    if (Date.now() - lastYield > 40) {
+      await new Promise((r) => setTimeout(r, 0));
+      lastYield = Date.now();
+    }
     if (deps.aborted()) throw new Aborted();
     if (Date.now() - savedAt > 60000) {
       savedAt = Date.now();
@@ -395,8 +423,31 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
     return wurzel[k];
   }
 
-  const dev = relevant(games)
-    .filter((g) => g.check!.status === 'abweichung')
+  // Ausbeute der Datenbank am Repertoire-Ende jeder Partie (für den Vergleich mit Stockfish)
+  const ende: Record<string, number> = {};
+  const mitEnde = deps.mitDb ? games.filter((g) => g.check && g.check.status !== 'nicht_im_rep') : [];
+  for (let i = 0; i < mitEnde.length; i++) {
+    const g = mitEnde[i];
+    phase = `${i + 1}/${mitEnde.length} (DB)`;
+    deps.progress(phase, sfCount, requests);
+    const b = Chess.default();
+    let ok = true;
+    for (const san of g.moves.split(' ').filter(Boolean).slice(0, g.check!.halbzuege)) {
+      const m = parseSan(b, san);
+      if (!m) {
+        ok = false;
+        break;
+      }
+      b.play(m);
+    }
+    if (!ok) continue;
+    const d = await dbW(b, g.farbe === 'white');
+    if (d !== null) ende[g.id] = Math.round(d * 100) / 100;
+  }
+  data.ende = ende;
+
+  const dev = games
+    .filter((g) => g.check?.status === 'abweichung')
     .sort((a, b) => b.zeit_ms - a.zeit_ms);
   const spiele: Record<string, Spiel> = {};
   for (let i = 0; i < dev.length; i++) {
@@ -432,7 +483,7 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
     const fiktSf = repMoves.reduce((a, u) => a + winChance(cps[u], white), 0) / repMoves.length;
     const nachSf = winChance(cps[played], white);
     const repDb: number[] = [];
-    for (const u of repMoves) {
+    for (const u of deps.mitDb ? repMoves : []) {
       const x = await dbW(after(b, u)!, white);
       if (x !== null) repDb.push(x);
     }
@@ -477,16 +528,19 @@ export function part2(p1: ReturnType<typeof part1>, data: ProgData, quelle: 'db'
   const alle = p1.all;
   if (!alle.length) return null;
   const kSf = p1.k !== null && p1.k > 0 ? p1.k : 1;
-  const stDepth = p1.byDepth.map((x) => x.k);
-  const kOf = (ply: number) => {
-    const s = stDepth[depthIdx(ply)];
-    return s !== null && s > 0 ? s : kSf;
+  const kDb = p1.kDb !== null && p1.kDb > 0 ? p1.kDb : kSf;
+  const kOf = (liste: (number | null)[], ply: number | null, rueckfall: number) => {
+    if (ply === null) return rueckfall;
+    const s = liste[depthIdx(ply)];
+    return s !== null && s > 0 ? s : rueckfall;
   };
-  // Datenbank misst direkt nach dem Zug, Stockfish am Ende der Fortsetzung (Steigung des passenden Tiefenbereichs).
-  // Eine eigene Steigung für die Datenbank (Teil 1 ohne Datenbank-Spalte) gibt es hier noch nicht → Stockfish-Steigung.
+  const stSf = p1.byDepth.map((x) => x.k);
+  const stDb = p1.byDepth.map((x) => x.kDb);
+  // Datenbank misst direkt nach dem Zug, Stockfish am Ende der Fortsetzung (Steigung des passenden Tiefenbereichs)
   const werteVon = (x: Spiel): [number, number, number, boolean] => {
-    if (quelle === 'db' && x.fikt_db !== null && x.nach_db !== null) return [x.fikt_db, x.nach_db, kOf(x.ply + 1), true];
-    return [x.fikt, x.nach, kOf(x.ply + 1 + x.horizont), false];
+    const r = x.ply ?? null;
+    if (quelle === 'db' && x.fikt_db !== null && x.nach_db !== null) return [x.fikt_db, x.nach_db, kOf(stDb, r === null ? null : r + 1, kDb), true];
+    return [x.fikt, x.nach, kOf(stSf, r === null ? null : r + 1 + (x.horizont ?? 0), kSf), false];
   };
   const pts = (g: GameEntry) => points(g)!;
   const pNow = alle.reduce((a, g) => a + pts(g), 0) / alle.length;
@@ -567,12 +621,12 @@ export function part2(p1: ReturnType<typeof part1>, data: ProgData, quelle: 'db'
   return { blocks, summary, costly };
 }
 
-/** Zahlen wie im alten Programm: ab 10 ganzzahlig, ab 1 eine Stelle, darunter zwei gültige Stellen. */
-export function fmt(x: number, sign = false): string {
+/** _prog_zahl im alten Programm: ab 10 ganzzahlig, ab 1 eine Stelle, darunter zwei gültige Stellen; Deutsch mit Komma */
+export function fmt(x: number, sign = false, en = false): string {
   const a = Math.abs(x);
   let digits = 0;
   if (a > 0 && a < 1) digits = Math.max(2, 1 - Math.floor(Math.log10(a)));
   else if (a >= 1 && a < 10) digits = 1;
-  const s = x.toLocaleString(navigator.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  return sign && x > 0 ? '+' + s : s;
+  const s = (sign && x >= 0 ? '+' : '') + fxp(x, digits);
+  return en ? s : s.replace('.', ',');
 }

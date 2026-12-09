@@ -100,25 +100,47 @@ export async function rateGames() {
 
 // ------------------------------------------------------------------ Prognose
 
-export const SPEEDS_ALL = ['bullet', 'blitz', 'rapid', 'classical'];
+export const SPEEDS_ALL = ['ultraBullet', 'bullet', 'blitz', 'rapid', 'classical', 'correspondence'];
+/** Namen wie rb.TEMPI im alten Programm */
+export const SPEED_NAMES: Record<string, [string, string]> = {
+  ultraBullet: ['UltraBullet', 'UltraBullet'],
+  bullet: ['Bullet', 'Bullet'],
+  blitz: ['Blitz', 'Blitz'],
+  rapid: ['Schnellschach', 'Rapid'],
+  classical: ['Klassisch', 'Classical'],
+  correspondence: ['Fernschach', 'Correspondence'],
+};
 export const RATINGS_ALL = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
 
 export interface ProgFilter {
   speeds: string[];
   ratings: number[];
+  /** Zeitraum der Lichess-Statistik als „JJJJ-MM“, leer = alles */
+  von?: string;
+  bis?: string;
+}
+
+/** wie filter_text im alten Programm */
+export function filterText(f: ProgFilter, en = false): string {
+  let s = `Lichess, ${f.speeds.map((x) => SPEED_NAMES[x]?.[en ? 1 : 0] ?? x).join(', ')}; Elo ${f.ratings.join(', ')}`;
+  if (f.von || f.bis) s += en ? `; ${f.von || 'start'} to ${f.bis || 'today'}` : `; ${f.von || 'Anfang'} bis ${f.bis || 'heute'}`;
+  return s;
+}
+
+/** Lichess-Rapid-Rating für die Voreinstellung (neueste eigene Rapid-Partie) */
+export function rapidRating(games: G.GameEntry[]): number | undefined {
+  return games.filter((g) => g.plattform === 'lichess' && g.tempo === 'Rapid' && g.eigeneElo).sort((a, b) => b.zeit_ms - a.zeit_ms)[0]?.eigeneElo;
 }
 
 /** Voreinstellung wie im alten Programm: Blitz + Schnellschach, deine Rapid-Gruppe und die Nachbarn. */
 export function defaultFilter(games: G.GameEntry[]): ProgFilter {
-  const rapid = games
-    .filter((g) => g.plattform === 'lichess' && g.tempo === 'Rapid' && g.eigeneElo)
-    .sort((a, b) => b.zeit_ms - a.zeit_ms)[0]?.eigeneElo;
+  const rapid = rapidRating(games);
   let ratings = RATINGS_ALL;
   if (rapid) {
     const i = Math.max(...RATINGS_ALL.map((e, k) => (rapid >= e ? k : 0)));
     ratings = RATINGS_ALL.slice(Math.max(0, i - 1), i + 2);
   }
-  return { speeds: ['blitz', 'rapid'], ratings };
+  return { speeds: ['blitz', 'rapid'], ratings, von: '', bis: '' };
 }
 
 export async function loadFilter(games: G.GameEntry[]): Promise<ProgFilter> {
@@ -127,7 +149,7 @@ export async function loadFilter(games: G.GameEntry[]): Promise<ProgFilter> {
 export async function saveFilter(f: ProgFilter) {
   await set('prog-filter', f);
 }
-const filterKey = (f: ProgFilter) => f.speeds.join(',') + '|' + f.ratings.join(',');
+const filterKey = (f: ProgFilter) => f.speeds.join(',') + '|' + f.ratings.join(',') + (f.von || f.bis ? `|${f.von ?? ''}|${f.bis ?? ''}` : '');
 
 export async function loadProg(): Promise<P.ProgData | null> {
   return (await get<P.ProgData>('prognose')) ?? null;
@@ -137,6 +159,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function fetchStat(fen: string, f: ProgFilter): Promise<P.Stat | null> {
   const params = new URLSearchParams({ variant: 'standard', fen, moves: '30', topGames: '0', recentGames: '0', speeds: f.speeds.join(','), ratings: f.ratings.join(',') });
+  if (f.von) params.set('since', f.von);
+  if (f.bis) params.set('until', f.bis);
   for (let tries = 0; ; tries++) {
     if (job.abort) throw new P.Aborted();
     if (!lichess.token) throw new Error(t('pg.needLogin'));
@@ -154,7 +178,7 @@ async function fetchStat(fen: string, f: ProgFilter): Promise<P.Stat | null> {
   }
 }
 
-export async function runPrognosis(filter: ProgFilter): Promise<P.ProgData | null> {
+export async function runPrognosis(filter: ProgFilter, quelle: 'db' | 'sf' = 'db', en = false): Promise<P.ProgData | null> {
   if (job.busy || !run.data || !run.index) return null;
   if (!lichess.token) {
     job.error = t('pg.needLogin');
@@ -169,7 +193,12 @@ export async function runPrognosis(filter: ProgFilter): Promise<P.ProgData | nul
   await e.whenReady();
   const store = (d: P.ProgData) => set('prognose', d);
   try {
-    await P.compute(Object.values(run.data.partien), run.index, data, {
+    // nur der Zeitraum aus der Kopfleiste (wie im alten Programm)
+    const games = Object.values(run.data.partien).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis));
+    data.mit_db = quelle === 'db';
+    data.filterText = filterText(filter, en);
+    await P.compute(games, run.index, data, {
+      mitDb: quelle === 'db',
       evalOnce: (fen, ms, moves) => e.evalOnce(fen, ms, moves),
       fetchStat: (fen) => fetchStat(fen, filter),
       progress: (phase, sf, req) => (job.text = t('pg.progress', { phase, sf, req })),
