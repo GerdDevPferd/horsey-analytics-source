@@ -2264,6 +2264,7 @@ def baue_html(user, daten, lauf_info, repertoires=None, auswertung=None, eingekl
    const N = {json.dumps({f"{'w' if f == 'Weiß' else 's'}|{n}": z for (f, n), z in gruppen_n.items()}, ensure_ascii=False)};
    let farbe = '', wahl = '';
    const UEB = ' (übrige)';
+   const UEBRIGE = 'Übrige';                     // Anzeige (Wert bleibt deutsch)
    const sel = document.getElementById('erwahl');
    function optionen() {{
      const summe = {{}};
@@ -2274,7 +2275,7 @@ def baue_html(user, daten, lauf_info, repertoires=None, auswertung=None, eingekl
      sel.innerHTML = '';
      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'alle Eröffnungen'; sel.appendChild(o0);
      liste.forEach(n => {{ const o = document.createElement('option'); o.value = n;
-       o.textContent = n.replace(/ [(]übrige[)]$/, UEB) + (summe[n] ? ' (' + summe[n] + ')' : ''); sel.appendChild(o); }});
+       o.textContent = (n === 'Übrige' ? UEBRIGE : n.replace(/ [(]übrige[)]$/, UEB)) + (summe[n] ? ' (' + summe[n] + ')' : ''); sel.appendChild(o); }});
      sel.value = wahl;
    }}
    function passt(el) {{
@@ -2338,7 +2339,10 @@ def _bericht_signatur(rep_sig, args):
                 h.update(f"{k}={v!r}\n".encode())
     h.update(repr(sorted((k, str(v)) for k, v in vars(args).items())).encode())
     try:
-        h.update(Path(__file__).read_bytes())
+        # Im gebauten Programm ist das Modul eingebettet (keine Datei) – dann der Quelltext aus linecache
+        import linecache
+        zeilen = linecache.cache.get(__file__, (0, None, None))[2]
+        h.update("".join(zeilen).encode("utf-8") if zeilen else Path(__file__).read_bytes())
     except Exception:
         pass
     return h.hexdigest()

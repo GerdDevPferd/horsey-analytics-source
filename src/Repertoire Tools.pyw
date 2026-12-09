@@ -380,6 +380,9 @@ def _ueb_laden():
         sys.setrecursionlimit(alt)
     _UEB["rx"] = stufen or None
     _UEB["tab"] = tab
+    # Cache der großen Berichte hängt auch an der Übersetzungstabelle (neue Fassung = neu übersetzen)
+    import hashlib
+    _UEB["ver"] = hashlib.md5(json.dumps(liste, ensure_ascii=False).encode("utf-8")).hexdigest().encode()
     return tab
 
 
@@ -394,7 +397,7 @@ def uebersetzen(text, html=True, immer=False):
     schluessel = None
     if len(text) > 200000:                           # große Berichte: Ergebnis merken (Übersetzen dauert ~1 s)
         import hashlib
-        schluessel = (hashlib.md5(b"v2" + text.encode("utf-8")).hexdigest(), html)   # v2: CSS geschützt, alter Cache ungültig
+        schluessel = (hashlib.md5(b"v4" + _UEB.get("ver", b"") + text.encode("utf-8")).hexdigest(), html)   # v4: CSS geschützt, Anfänge groß
         cache = _UEB.setdefault("cache", {})
         if schluessel in cache:
             return cache[schluessel]
@@ -410,6 +413,8 @@ def uebersetzen(text, html=True, immer=False):
             pass
     for r in _UEB["rx"]:
         text = _ueb_durchgang(text, r, tab, html)
+    if html:
+        text = _KOPF_RX.sub(_kopf_gross, text)
     if schluessel:
         cache = _UEB["cache"]
         if len(cache) > 3:
@@ -491,8 +496,36 @@ def _ueb_durchgang(text, r, tab, html):
                 return de
             if eintrag[1] and skripte and drin(skripte, s_anf, a, e):
                 return de
+            en = eintrag[0]
+            if en[:1].islower() and _satzanfang(text, a):
+                return en[0].upper() + en[1:]
         return eintrag[0]
     return r.sub(ersetze, text)
+
+
+# Nutzer (2026-12-09): im Englischen standen Spaltenköpfe, Knöpfe usw. klein („deviated“, „played“). Regel: Satzanfang
+# groß (sentence case) – steht ein übersetztes Stück direkt am Anfang einer Zelle/Überschrift/Beschriftung, wird
+# sein erster Buchstabe groß. Davor erlaubt: Leerraum und Zeichen wie Ø ≈ ( – sowie ein Häkchenfeld.
+_ANFANG_RX = re.compile(r"<(th|td|h[1-6]|button|label|option|optgroup|summary|legend|caption|dt|li|p|div)\b[^<>]*>"
+                        r"(?:\s*<input\b[^<>]*type=['\"]?(?:checkbox|radio)[^<>]*>)?[\sØ≈~(+\-–*]*$", re.I)
+
+
+# Überschriften-artige Elemente (Spaltenköpfe, Knöpfe, Beschriftungen …) beginnen immer groß – auch wenn ein
+# längeres übersetztes Stück sie mitten enthält. Züge (e4, cxd4), Einheiten (pp, cp) und Namen mit _ bleiben.
+_KOPF_RX = re.compile(r"(<(?:th|h[1-6]|button|label|summary|legend|caption|option|optgroup)\b[^<>]*>"
+                      r"(?:\s*<input\b[^<>]*type=['\"]?(?:checkbox|radio)[^<>]*>)?[\sØ≈~(+\-–*]*)([a-z][\w.-]*)", re.I)
+_KLEIN_LASSEN = re.compile(r"[a-h]x?[a-h]?[1-8]|[a-h]x[a-h]|pp|cp|ms|px|vs|e\.g\.|i\.e\.|.*[_.].*")
+
+
+def _kopf_gross(m):
+    w = m.group(2)
+    if _KLEIN_LASSEN.fullmatch(w):
+        return m.group(0)
+    return m.group(1) + w[0].upper() + w[1:]
+
+
+def _satzanfang(text, a):
+    return bool(_ANFANG_RX.search(text, max(0, a - 300), a))
 
 
 def ue(text):
@@ -1308,8 +1341,8 @@ liest diese Dateien und vergleicht sie mit deinen Partien auf <b>Lichess</b> und
 <p>Die Leiste links, von oben nach unten:</p>
 <ul>
 <li><b>Logo</b> – die <a href='#startseite'>Startseite</a> mit neuen Partien, Stand des Repertoires und deiner Form.</li>
-<li><b>Trainer</b> – <a href='#trainer'>Eröffnungen</a>: dein Repertoire mit Spaced Repetition, <a href='#taktik'>Taktik</a>-Aufgaben aus deinen Partien, kritische Stellungen und <a href='#endspiele'>verschenkte Endspiele</a> und dein <a href='#fortschritt'>Fortschritt</a>.</li>
-<li><b>Repertoire</b> – alles, was dein Repertoire verändert: <a href='#editor'>Editor</a>, <a href='#stellungen'>Stellungen</a> (neue, seltene und schlechte), <a href='#rc'>Prüfen</a>, <a href='#merger'>Merger</a>, die <a href='#auswertung'>Auswertung</a> und die <a href='#gegner'>Gegner</a>-Vorbereitung.</li>
+<li><b>Trainer</b> – <a href='#trainer'>Eröffnungen</a>: dein Repertoire mit Spaced Repetition, <a href='#taktik'>Taktik</a>-Aufgaben aus deinen Partien, kritische Stellungen, Fallen, <a href='#endspiele'>verschenkte Endspiele</a> und dein <a href='#fortschritt'>Fortschritt</a>.</li>
+<li><b>Repertoire</b> – alles, was dein Repertoire verändert: <a href='#editor'>Editor</a>, <a href='#stellungen'>Stellungen</a> (neue, seltene, schwache und Fallen), <a href='#rc'>Prüfen</a>, <a href='#merger'>Merger</a>, die <a href='#auswertung'>Auswertung</a>, <a href='#ableiten'>Ableiten</a> und die <a href='#gegner'>Gegner</a>-Vorbereitung.</li>
 <li><b>Partien</b> – der <a href='#lc'>Partien-Check</a>: Wo bist du oder dein Gegner vom Repertoire abgewichen, wie gut kamst du aus der Eröffnung?</li>
 <li><b>Analyse</b> – ein freies <a href='#analyse'>Analysebrett</a> mit Stockfish, Datenbank, Varianten, Tabs und gespeicherten Analysen.</li>
 <li><b>Export</b> – <a href='#export'>PDF-Report, Berichte, Taktiken als PGN und Lichess-Studien</a>.</li>
@@ -1347,7 +1380,19 @@ Repertoire verlassen haben.</li>
 <li>Ab und zu <b>Repertoire → Prüfen</b> (Konflikte, Lücken) und <b>Repertoire → Stellungen</b> › Seltene (überflüssige Linien) und Schwache (Stockfish).</li>
 <li>Vor einer Partie gegen einen bekannten Gegner: <b>Repertoire → Gegner</b>.</li>
 </ol>"""),
-    ('trainer', 'Trainer: Eröffnungen und kritische Stellungen', """
+    ('startseite', 'Startseite', """
+<p>Die Startseite (Logo oben links, erscheint beim Programmstart) passt auf einen Bildschirm:</p>
+<ul>
+<li><b>Seit dem letzten Abgleich</b>: neue Partien mit dem Ergebnis des Abgleichs – Klick springt zur Partie.</li>
+<li><b>Repertoire</b> und <b>Zustand</b>: offene Stellungen, fehlende Stockfish-Bewertungen, seltene Linien, Größe je
+Datei, wann zuletzt geprüft und gesichert wurde.</li>
+<li><b>Form</b> (letzte Wochen, Anzahl unter Optionen → Partien-Check): Rating je Tempo mit Plus/Minus (mit Chess.com-Name umschaltbar zwischen Lichess und Chess.com – die Chess.com-Werte stammen aus deinen Partien; <b>Tempi ▾</b> wählt, welche Tempi erscheinen; angeboten werden alle, die du in diesen Wochen gespielt hast, auch Classical und Correspondence; das Symbol daneben öffnet dein Profil), Spielvolumen,
+wie die Partien das Repertoire verlassen, Repertoire-Tiefe. Klick auf eine Grafik öffnet den passenden Reiter.</li>
+<li><b>Stärkste und schwächste Eröffnungen</b> je Farbe: Bewertung am Ende deines Repertoires (Einheit wie unter
+„Bewertung ▾“ im Partien-Check), zum eigenen Schnitt hin ausgeglichen, damit wenige Partien nicht ganz oben landen. Partien ohne Eröffnungsnamen („Übrige“) zählen hier nicht. Klick
+auf eine Eröffnung öffnet die Partienübersicht mit diesem Filter.</li>
+</ul>"""),
+    ('trainer', 'Trainer: Eröffnungen, kritische Stellungen und Fallen', """
 <p>Der Trainer fragt Züge aus deinem Repertoire ab: Du ziehst oder klickst auf dem Brett, das Programm sagt, ob es dein
 Repertoire-Zug war. Unter <b>Repertoires ▾</b> wählst du, welche Dateien geübt werden.</p>
 <ul>
@@ -1398,7 +1443,7 @@ der Partie gespielte Zug steht als Nebenvariante.</li>
 <li><b>Papierkorb-Symbol</b> (Taste Entf): schlechte Aufgaben kommen auch bei einer neuen Suche nicht wieder; „Rückgängig“ holt sie zurück.</li>
 <li><b>Tasten</b>: V Lösung zeigen, S Überspringen, 1–4 bewerten, ←/→ Züge, Entf löschen.</li>
 </ul>"""),
-    ('endspiele', 'Endspiele', """
+    ('endspiele', 'Trainer: Endspiele', """
 <p>Trainer › <b>Endspiele</b>: Das Programm sucht in deinen Partien aus dem Partien-Check Endspiele (höchstens sechs Figuren außer
 Königen und Bauern), die du laut Bewertung gewonnen (ab +3) oder remis (ab −1) hattest und trotzdem schlechter beendet
 hast. Du spielst ab der Stellung vor dem entscheidenden Fehler gegen Stockfish (volle Stärke, aber nur kurz überlegt). Ziel ist das Ergebnis,
@@ -1424,27 +1469,6 @@ sonst rechnet Stockfish kurz nach. <b>×</b> entfernt ein Endspiel dauerhaft.</p
 <li><b>Trainingsverlauf</b>: Wiederholungen je Tag (bei langem Zeitraum je Woche), getrennt nach Eröffnungen im Trainer, aus Partien und Taktik. Genau gezählt wird ab dieser Fassung; für die Zeit davor kennt das Programm nur die jeweils letzte Wiederholung jeder Stellung – diese Säulen sind blass.</li>
 <li><b>Fällig in den nächsten 30 Tagen</b> und <b>Gelernt über die Zeit</b> (geübte und sichere Stellungen, Tag für Tag aufgezeichnet).</li>
 </ul>"""),
-    ('analyse', 'Analysebrett', """
-<p>Der Reiter <b>Analyse</b> ist ein freies Brett zum Untersuchen von Stellungen – unabhängig von deinen Repertoire-Dateien.</p>
-<ul>
-<li><b>Züge</b> ziehen oder klicken; links entsteht der <b>Variantenbaum</b>. Ein Zug, wo schon einer steht, wird eine
-Nebenvariante. <b>Zur Hauptlinie</b>, <b>Hochstufen</b> und <b>Löschen</b> ordnen Varianten um.</li>
-<li>Rechts <b>Stockfish</b> (mit blauen Pfeilen) und die <b>Lichess-Datenbank</b> mit Filter – genau wie im Editor.
-Klick auf einen Zug spielt ihn.</li>
-<li><b>Tabs</b>: Mehrere Analysen können gleichzeitig offen sein. Ein Tab heißt wie die gespeicherte Analyse oder, solange
-sie keinen Namen hat, nach ihrer Hauptlinie. <b>+</b> oder Strg+T öffnet einen neuen Tab, × oder Strg+W schließt ihn
-(Klick mit dem Mausrad geht auch). Die Tabs bleiben erhalten, auch wenn du das Programm schließt.</li>
-<li><b>Analyse speichern</b> (Strg+S): beim ersten Mal mit Namen, danach überschreibt es die gespeicherte Fassung. Die
-<b>Gespeicherten Analysen</b> stehen links unten: Klick öffnet (in einem eigenen Tab), ✎ benennt um, 🗑 löscht.</li>
-<li><b>In Lichess öffnen</b>: öffnet die ganze Analyse mit allen Varianten im Lichess-Analysebrett.</li>
-<li>Aus dem <b>Trainer</b> öffnest du Stellungen mit dem Analysebrett-Symbol: beim Wiederholen und bei kritischen
-Stellungen mit der Eröffnung bis dahin, bei Taktik ab dem Zug vor der Aufgabe bis zur Lösung.</li>
-<li><b>Tasten</b>: ←/→ Zug zurück/vor, ↑/↓ Nachbarvariante, Pos1/Ende, F dreht das Brett, Entf löscht den Zug, Strg+S
-speichern, Strg+T neuer Tab, Strg+W Tab schließen.</li>
-</ul>
-<p>Jede gespeicherte Analyse liegt als PGN im Unterordner <code>Analyses</code> des Ordners für deine Dateien
-(Umbenennen und Löschen wirken auch dort). Die offenen Tabs merkt sich das Programm in <code>analyses.json</code> im
-lokalen Datenordner.</p>"""),
     ('editor', 'Repertoire: Editor', """
 <p>Repertoire → Unterreiter <b>Editor</b> (ganz links): deine Repertoire-Dateien zum Durchklicken und Bearbeiten.</p>
 <ul>
@@ -1619,18 +1643,27 @@ Werte aus weniger als 10 Partien erscheinen grau.</p>
 <p><b>Bestes Gegenspiel</b> (Prognose, Teil 2): eine einzige Stockfish-Rechnung an der Stelle deiner Abweichung – Repertoire-Zug und dein Zug in derselben Suche, als ob danach beide Seiten perfekt spielen. Die anderen Zahlen rechnen viele Linien bis zu ihrem Ende mit Gegnern, die wie in der Datenbank antworten, und mitteln die Endstellungen (bzw. nehmen die echte Datenbank-Ausbeute). Dass bestes Gegenspiel oft für beide Züge höher liegt, ist normal: Die typischen Datenbank-Antworten sind meist gute Hauptzüge, tiefere Stellungen und der Mittelwert vieler Endstellungen ziehen Richtung 50 %, und echte Partien enthalten Zeitnot und Fehler. Aussagekräftig ist der Unterschied zwischen Repertoire-Zug und deinem Zug innerhalb derselben Rechenart. Die Erklärung steht auch im Tooltip an „Bei bestem Gegenspiel“.</p>
 <p><b>Kalibrierung</b> (Prognose): Jeder Punkt ist eine von 20 gleich großen Gruppen (gleich viele Partien), geordnet nach der Gewinnchance am Repertoire-Ende; die Linie ist eine geglättete Kurve über alle Partien. Liegt sie auf der Diagonale, sagt Stockfish dein Ergebnis genau voraus.</p>
 """),
-    ('startseite', 'Startseite', """
-<p>Die Startseite (Logo oben links, erscheint beim Programmstart) passt auf einen Bildschirm:</p>
+    ('analyse', 'Analysebrett', """
+<p>Der Reiter <b>Analyse</b> ist ein freies Brett zum Untersuchen von Stellungen – unabhängig von deinen Repertoire-Dateien.</p>
 <ul>
-<li><b>Seit dem letzten Abgleich</b>: neue Partien mit dem Ergebnis des Abgleichs – Klick springt zur Partie.</li>
-<li><b>Repertoire</b> und <b>Zustand</b>: offene Stellungen, fehlende Stockfish-Bewertungen, seltene Linien, Größe je
-Datei, wann zuletzt geprüft und gesichert wurde.</li>
-<li><b>Form</b> (letzte Wochen, Anzahl unter Optionen → Partien-Check): Rating je Tempo mit Plus/Minus (mit Chess.com-Name umschaltbar zwischen Lichess und Chess.com – die Chess.com-Werte stammen aus deinen Partien; <b>Tempi ▾</b> wählt, welche Tempi erscheinen; angeboten werden alle, die du in diesen Wochen gespielt hast, auch Classical und Correspondence; das Symbol daneben öffnet dein Profil), Spielvolumen,
-wie die Partien das Repertoire verlassen, Repertoire-Tiefe. Klick auf eine Grafik öffnet den passenden Reiter.</li>
-<li><b>Stärkste und schwächste Eröffnungen</b> je Farbe: Bewertung am Ende deines Repertoires (Einheit wie unter
-„Bewertung ▾“ im Partien-Check), zum eigenen Schnitt hin ausgeglichen, damit wenige Partien nicht ganz oben landen. Partien ohne Eröffnungsnamen („Übrige“) zählen hier nicht. Klick
-auf eine Eröffnung öffnet die Partienübersicht mit diesem Filter.</li>
-</ul>"""),
+<li><b>Züge</b> ziehen oder klicken; links entsteht der <b>Variantenbaum</b>. Ein Zug, wo schon einer steht, wird eine
+Nebenvariante. <b>Zur Hauptlinie</b>, <b>Hochstufen</b> und <b>Löschen</b> ordnen Varianten um.</li>
+<li>Rechts <b>Stockfish</b> (mit blauen Pfeilen) und die <b>Lichess-Datenbank</b> mit Filter – genau wie im Editor.
+Klick auf einen Zug spielt ihn.</li>
+<li><b>Tabs</b>: Mehrere Analysen können gleichzeitig offen sein. Ein Tab heißt wie die gespeicherte Analyse oder, solange
+sie keinen Namen hat, nach ihrer Hauptlinie. <b>+</b> oder Strg+T öffnet einen neuen Tab, × oder Strg+W schließt ihn
+(Klick mit dem Mausrad geht auch). Die Tabs bleiben erhalten, auch wenn du das Programm schließt.</li>
+<li><b>Analyse speichern</b> (Strg+S): beim ersten Mal mit Namen, danach überschreibt es die gespeicherte Fassung. Die
+<b>Gespeicherten Analysen</b> stehen links unten: Klick öffnet (in einem eigenen Tab), ✎ benennt um, 🗑 löscht.</li>
+<li><b>In Lichess öffnen</b>: öffnet die ganze Analyse mit allen Varianten im Lichess-Analysebrett.</li>
+<li>Aus dem <b>Trainer</b> öffnest du Stellungen mit dem Analysebrett-Symbol: beim Wiederholen und bei kritischen
+Stellungen mit der Eröffnung bis dahin, bei Taktik ab dem Zug vor der Aufgabe bis zur Lösung.</li>
+<li><b>Tasten</b>: ←/→ Zug zurück/vor, ↑/↓ Nachbarvariante, Pos1/Ende, F dreht das Brett, Entf löscht den Zug, Strg+S
+speichern, Strg+T neuer Tab, Strg+W Tab schließen.</li>
+</ul>
+<p>Jede gespeicherte Analyse liegt als PGN im Unterordner <code>Analyses</code> des Ordners für deine Dateien
+(Umbenennen und Löschen wirken auch dort). Die offenen Tabs merkt sich das Programm in <code>analyses.json</code> im
+lokalen Datenordner.</p>"""),
     ('export', 'Export', """
 <p>Der Reiter <b>Export</b> sammelt alles, was das Programm für andere Programme oder zum Ausdrucken erzeugt. Jedes Format
 hat einen eigenen Ordner unter <code>Exports</code> im Ordner für deine Dateien; „Im Ordner zeigen“ öffnet ihn.</p>
@@ -1994,7 +2027,8 @@ def lc_repertoire_menue(schl="lc_repertoires", aktion="repertoires",
     aktiv = wahl or grund
     an = lambda n: (not aktiv) or n in aktiv
     zahl = sum(1 for n, _ in alle if an(n))
-    kurz = "alle" if zahl == len(alle) else f"{zahl} von {len(alle)}"
+    kurz = ("all" if sprache() == "en" else "alle") if zahl == len(alle) else \
+        f"{zahl} {'of' if sprache() == 'en' else 'von'} {len(alle)}"
     teile = []
     for weiss, titel in ((True, "Weiß"), (False, "Schwarz")):
         namen = [n for n, w in alle if w == weiss]
@@ -12018,7 +12052,7 @@ $('g_rep').onclick=()=>{const u='/app/editor?zuege='+encodeURIComponent(weg.join
 $('g_gew').checked=GG.gew;$('g_gew_t').textContent=E?'Weight recent games more':'Neuere Partien stärker gewichten';
 $('g_gew_l').title=E?'Shares, score and line probability count each game with weight ½^(age / half-life): with a half-life of 6 months a game from 6 months ago counts half, one from a year ago a quarter. The number of games stays unweighted.'
   :'Anteile, Punkte und Wahrscheinlichkeit zählen jede Partie mit dem Gewicht ½^(Alter / Halbwertszeit): bei 6 Monaten zählt eine Partie von vor 6 Monaten halb, eine von vor einem Jahr ein Viertel. Die Partienzahl bleibt ungewichtet.';
-[1,3,6,12,24].forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=(E?'half-life ':'Halbwertszeit ')+m+(E?(m==1?' month':' months'):(m==1?' Monat':' Monate'));if(m===GG.hw)o.selected=true;$('g_hw').appendChild(o);});
+[1,3,6,12,24].forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=(E?'Half-life ':'Halbwertszeit ')+m+(E?(m==1?' month':' months'):(m==1?' Monat':' Monate'));if(m===GG.hw)o.selected=true;$('g_hw').appendChild(o);});
 $('g_hw').hidden=!GG.gew;
 if(GG.gew&&!GG.datiert){$('g_gew_hinweis').hidden=false;$('g_gew_hinweis').textContent=E?'This analysis has no game dates yet – analyse the player again for the weighting to work.':'Diese Auswertung hat noch keine Partiedaten – bitte den Spieler neu auswerten, damit die Gewichtung wirkt.';}
 function gewSenden(){const an=$('g_gew').checked;$('g_hw').hidden=!an;$('g_gew_hinweis').hidden=!(an&&!GG.datiert);
@@ -12376,7 +12410,9 @@ def ab_pgn(eintrag, weiss):
     def bau(pgn_k, k):
         for c in k["kinder"]:
             v = pgn_k.add_variation(chess.Move.from_uci(c["u"]))
-            v.comment = f"{c['n']} Partien, {c['a'] * 100:.0f} %" + (f", Punkte {c['p'] * 100:.0f} %" if c["p"] is not None else "")
+            _en = sprache() == "en"
+            v.comment = (f"{c['n']} {'games' if _en else 'Partien'}, {c['a'] * 100:.0f} %"
+                         + (f", {'score' if _en else 'Punkte'} {c['p'] * 100:.0f} %" if c["p"] is not None else ""))
             bau(v, c)
     bau(g, baum)
     return str(g) + "\n"
@@ -12407,7 +12443,7 @@ def ab_zum_merger(key, farbe):
         with _einst_lock:
             EINST["mg_ziel"] = ziel
             EINST_DATEI.write_text(json.dumps(EINST, ensure_ascii=False, indent=1), encoding="utf-8")
-    return mg_laden({"pgn": ab_pgn(e, weiss), "name": f"{e['name']} {'Weiß' if weiss else 'Schwarz'} (abgeleitet)",
+    return mg_laden({"pgn": ab_pgn(e, weiss), "name": (f"{e['name']} {'White' if weiss else 'Black'} (derived)" if sprache() == "en" else f"{e['name']} {'Weiß' if weiss else 'Schwarz'} (abgeleitet)"),
                      "ziel": ziel})
 
 
@@ -15528,12 +15564,12 @@ function esZeichnen(){if(!esDaten)return;const d=esDaten;
   // Kürzel, „gegen“ untereinander: linke Seite mit festen Leerzeichen auf gleiche Breite, Schrift mit fester Breite
   const GG=E?' vs ':' gegen ',lb=Math.max(0,...Object.keys(zahl).map(k=>k.indexOf(GG)));
   const zeile=k=>{const i=k.indexOf(GG);return i<0?k:'\u00a0'.repeat(lb-i)+k;};
-  const sel=$('es_art'),alt=sel.value||LS('art')||'';sel.innerHTML='<option value="">'+(E?'all':'alle')+'</option>'+
+  const sel=$('es_art'),alt=sel.value||LS('art')||'';sel.innerHTML='<option value="">'+(E?'All':'alle')+'</option>'+
     Object.keys(zahl).sort((x,y)=>zahl[y]-zahl[x]||x.localeCompare(y)).map(k=>'<option value="'+esc(k)+'">'+esc(zeile(k))+' ('+zahl[k]+')</option>').join('');
   sel.value=zahl[alt]?alt:'';
   // Steine-Filter: Stufen bis zur größten Steinzahl, die unter deinen Endspielen vorkommt
   const mx=Math.max(7,...d.liste.map(a=>a.steine||0)),ss=$('es_steine');
-  if(+ss.dataset.mx!==mx){const v=ss.value||LS('steine')||'0';ss.dataset.mx=mx;let h='<option value=0>'+(E?'all':'alle')+'</option>';
+  if(+ss.dataset.mx!==mx){const v=ss.value||LS('steine')||'0';ss.dataset.mx=mx;let h='<option value=0>'+(E?'All':'alle')+'</option>';
     for(let i=3;i<=mx;i++)h+='<option value='+i+'>≤ '+i+'</option>';ss.innerHTML=h;ss.value=(+v<=mx)?v:'0';}
   const maxSt=+$('es_steine').value, art=sel.value, sort=$('es_sort').value;
   let liste=d.liste.filter(a=>(!maxSt||a.steine<=maxSt)&&(!art||a.kurz===art));
