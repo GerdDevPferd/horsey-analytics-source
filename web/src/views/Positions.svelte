@@ -14,7 +14,14 @@
   import { run, ensureLoaded, recheck } from '../lib/gamesRun.svelte';
   import { explore, NeedsLogin, RateLimited } from '../lib/explorer.svelte';
   import { lichess } from '../lib/lichess.svelte';
+  import { openInEditor } from '../lib/nav';
   import * as PS from '../lib/positions';
+  import * as RA from '../lib/rare';
+  import * as WK from '../lib/weak';
+  import * as B from '../lib/batch.svelte';
+  import { loadAll } from '../lib/repertoires';
+  import { SPEEDS, RATINGS } from '../lib/explorer.svelte';
+  import type { Color } from '../lib/games';
 
   let settings = $state<PS.PosSettings>({ ...PS.DEFAULT_SETTINGS });
   let store = $state<PS.PosStore>({ ignored: {} });
@@ -30,10 +37,59 @@
   let gen = 0;
   let started = false;
 
+  type Kat = 'neu' | 'selten' | 'schwach';
+  let kat = $state<Kat>('neu');
+  let rare = $state.raw<RA.RareResult | null>(null);
+  let rareN = $state(10000);
+  let rareS = $state(0.69);
+  let rareState = $state<'idle' | 'running' | 'error'>('idle');
+  let rareText = $state('');
+  let weak = $state.raw<WK.WeakData>({ zuege: {}, enden: {} });
+  let weakBasis = $state.raw<WK.Basis[]>([]);
+  let maxLoss = $state(10);
+  let maxEnd = $state(40);
+
+  interface Item {
+    key: string;
+    farbe: Color;
+    weg: string[];
+    small: string;
+    cand?: PS.Candidate;
+    cut?: RA.Cut;
+    gap?: RA.NoData;
+    wk?: WK.WeakEntry;
+  }
+
   const ignoredSet = $derived(new Set(Object.keys(store.ignored)));
-  const list = $derived(run.index ? PS.candidates(counted, ahead, run.index, ignoredSet, settings) : []);
+  const items = $derived.by((): Item[] => {
+    if (kat === 'neu') {
+      if (!run.index) return [];
+      return PS.candidates(counted, ahead, run.index, ignoredSet, settings).map((c) => ({ key: c.key, farbe: c.farbe, weg: c.pfad, small: t('ps.seenExp', { n: c.anzahl, e: fmt1(c.erwartet) }), cand: c }));
+    }
+    if (kat === 'selten') {
+      if (!rare) return [];
+      const out: Item[] = [];
+      for (const f of ['white', 'black'] as Color[]) {
+        const r = rare.farben[f];
+        if (!r) continue;
+        for (const c of r.schnitte) out.push({ key: `s|${f}|${c.ucis.join(',')}`, farbe: f, weg: c.ucis, small: t('ra.small', { e: fmtE(c.erwartet), n: c.darunter }), cut: c });
+        for (const g of r.luecken) out.push({ key: `s|${f}|${g.ucis.join(',')}`, farbe: f, weg: g.ucis, small: t('ra.noDataSmall', { n: g.darunter }), gap: g });
+      }
+      return out.filter((x) => !ignoredSet.has(x.key));
+    }
+    return WK.entries(weakBasis, weak, maxLoss, maxEnd)
+      .filter((w) => !ignoredSet.has(w.key))
+      .map((w) => ({
+        key: w.key,
+        farbe: w.farbe,
+        weg: w.weg,
+        small: w.kind === 'move' ? t('wk.moveSmall', { mv: WK.sanAt(w.weg, w.mine!), loss: Math.round(w.loss), best: WK.sanAt(w.weg, w.best!) }) : t('wk.endSmall', { g: Math.round(w.chance), cp: fmtCp(w.cp) }),
+        wk: w,
+      }));
+  });
+  const list = $derived(items);
   const cur = $derived(list.find((c) => c.key === selected) ?? list[0] ?? null);
-  const line = $derived(cur ? PS.replayUci(cur.pfad) : null);
+  const line = $derived(cur ? PS.replayUci(cur.weg) : null);
   const pos = $derived(line?.pos);
   const title = (sans: string[]) => sans.map((s, i) => (i % 2 === 0 ? `${i / 2 + 1}.${s}` : s)).join(' ') || t('pg.start');
   const sanOf = (u: string) => {
@@ -46,6 +102,8 @@
   };
   const pendingShapes = $derived<DrawShape[]>(pending ? [{ orig: pending.slice(0, 2) as Key, dest: pending.slice(2, 4) as Key, brush: 'green' }] : []);
   const fmt1 = (x: number) => x.toLocaleString(navigator.language, { maximumFractionDigits: 1 });
+  const fmtE = (x: number) => (x === 0 ? '0' : x < 0.01 ? '< 0,01' : x.toLocaleString(navigator.language, { maximumFractionDigits: 2 }));
+  const fmtCp = (cp: number) => (Math.round(cp) > 0 ? '+' : Math.round(cp) < 0 ? '−' : '') + (Math.abs(Math.round(cp)) / 100).toLocaleString(navigator.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   $effect(() => {
     if (folder.status === 'ready' && !started) {
@@ -62,8 +120,79 @@
   onMount(async () => {
     settings = (await get<PS.PosSettings>('positions-settings')) ?? { ...PS.DEFAULT_SETTINGS };
     store = await PS.loadStore();
+    rare = (await get<RA.RareResult>('rare')) ?? null;
+    if (rare) {
+      rareN = rare.partien;
+      rareS = rare.schwelle;
+    }
+    weak = await WK.loadWeak();
+    const w = await get<{ loss: number; end: number }>('weak-settings');
+    if (w) ({ loss: maxLoss, end: maxEnd } = w);
   });
-  onDestroy(() => gen++);
+
+  async function refreshBasis() {
+    weakBasis = WK.basis(await loadAll());
+  }
+  $effect(() => {
+    if (kat === 'schwach' && folder.status === 'ready') refreshBasis();
+  });
+  const weakTodo = $derived(WK.todo(weakBasis, weak).length);
+
+  async function startWeak() {
+    await refreshBasis();
+    await B.runWeak(await loadAll(), (d) => (weak = d));
+  }
+  function saveWeakSettings() {
+    set('weak-settings', { loss: maxLoss, end: maxEnd });
+  }
+
+  async function startRare() {
+    if (!run.index) return;
+    if (!lichess.token) {
+      rareState = 'error';
+      rareText = t('ps.login');
+      return;
+    }
+    const my = ++rareGen;
+    rareState = 'running';
+    const conv = (r: { white: number; draws: number; black: number; moves: { uci: string; white: number; draws: number; black: number }[] }) => ({ total: r.white + r.draws + r.black, moves: r.moves.map((m) => ({ uci: m.uci, n: m.white + m.draws + m.black })) });
+    const withWait = async (f: () => Promise<PS.Stat | null>) => {
+      for (;;) {
+        try {
+          return await f();
+        } catch (e) {
+          if (!(e instanceof RateLimited)) throw e;
+          rareText = t('pg.wait');
+          for (let i = 0; i < 60 && my === rareGen; i++) await sleep(1000);
+          if (my !== rareGen) return null;
+        }
+      }
+    };
+    try {
+      const r = await RA.computeRare(
+        run.index,
+        rareN,
+        rareS,
+        (fen) => withWait(async () => conv(await explore(fen))),
+        (fen) => withWait(async () => conv(await explore(fen, { db: 'lichess', speeds: [...SPEEDS], ratings: [0, ...RATINGS] }))),
+        (n) => (rareText = t('ps.requests', { n })),
+        () => my !== rareGen,
+      );
+      if (my !== rareGen || !r) return;
+      rare = r;
+      await set('rare', r);
+      rareState = 'idle';
+    } catch (e) {
+      if (my !== rareGen) return;
+      rareState = 'error';
+      rareText = String((e as Error).message ?? e);
+    }
+  }
+  let rareGen = 0;
+  onDestroy(() => {
+    gen++;
+    rareGen++;
+  });
 
   async function init() {
     await ensureLoaded();
@@ -167,7 +296,7 @@
     busy = true;
     message = '';
     try {
-      const r = await PS.insertLine(cur.farbe, [...cur.pfad, pending]);
+      const r = await PS.insertLine(cur.farbe, [...cur.weg, pending]);
       message = r.added ? t('ps.added', { mv: sanOf(pending), file: r.name }) : t('ps.already');
       pending = null;
       selected = null;
@@ -207,26 +336,57 @@
 {:else}
   <div class="ps">
     <aside class="panel side">
-      <div class="settings">
-        <label title={t('ps.schwelleTip')}>{t('ps.schwelle')} <input type="number" min="1" max="100" bind:value={settings.schwelle} onchange={saveSettings} class="n" />×</label>
-        <label title={t('ps.horizontTip')}>{t('ps.horizont')} <input type="number" min="50" max="100000" step="50" bind:value={settings.horizont} onchange={saveSettings} class="n wide" /></label>
+      <div class="kats">
+        <button class:active={kat === 'neu'} onclick={() => (kat = 'neu')}>{t('ps.katNeu')}</button>
+        <button class:active={kat === 'selten'} onclick={() => (kat = 'selten')}>{t('ps.katSelten')}</button>
+        <button class:active={kat === 'schwach'} onclick={() => (kat = 'schwach')}>{t('ps.katSchwach')}</button>
       </div>
-      <p class="muted small status">
-        {#if aheadState === 'running'}{t('ps.running')} {aheadText}
-        {:else if aheadState === 'login'}{t('ps.login')}
-        {:else if aheadState === 'error'}<span class="error">{aheadText}</span>
-        {:else if aheadState === 'done'}{t('ps.done')}{/if}
-      </p>
+      {#if kat === 'neu'}
+        <div class="settings">
+          <label title={t('ps.schwelleTip')}>{t('ps.schwelle')} <input type="number" min="1" max="100" bind:value={settings.schwelle} onchange={saveSettings} class="n" />×</label>
+          <label title={t('ps.horizontTip')}>{t('ps.horizont')} <input type="number" min="50" max="100000" step="50" bind:value={settings.horizont} onchange={saveSettings} class="n wide" /></label>
+        </div>
+        <p class="muted small status">
+          {#if aheadState === 'running'}{t('ps.running')} {aheadText}
+          {:else if aheadState === 'login'}{t('ps.login')}
+          {:else if aheadState === 'error'}<span class="error">{aheadText}</span>
+          {:else if aheadState === 'done'}{t('ps.done')}{/if}
+        </p>
+      {:else if kat === 'selten'}
+        <div class="settings">
+          <label title={t('ra.nTip')}>{t('ra.n')} <input type="number" min="100" step="1000" bind:value={rareN} class="n wide" /></label>
+          <label title={t('ra.sTip')}>{t('ra.s')} <input type="number" min="0.01" step="0.1" bind:value={rareS} class="n" />×</label>
+          {#if rareState === 'running'}<button onclick={() => { rareGen++; rareState = 'idle'; }}>{t('pg.cancel')}</button>
+          {:else}<button class="primary" onclick={startRare} disabled={!run.index}>{rare ? t('pg.recompute') : t('pg.compute')}</button>{/if}
+        </div>
+        <p class="muted small status">
+          {#if rareState === 'running'}{t('ps.running')} {rareText}
+          {:else if rareState === 'error'}<span class="error">{rareText}</span>
+          {:else if rare}{t('ra.stand', { n: (rare.farben.white?.gesamt ?? 0) + (rare.farben.black?.gesamt ?? 0), s: (rare.farben.white?.selten ?? 0) + (rare.farben.black?.selten ?? 0) })}
+          {:else}{t('ra.hint')}{/if}
+        </p>
+      {:else}
+        <div class="settings">
+          <label title={t('wk.lossTip')}>{t('wk.loss')} <input type="number" min="1" max="100" bind:value={maxLoss} onchange={saveWeakSettings} class="n" />Pp</label>
+          <label title={t('wk.endTip')}>{t('wk.end')} <input type="number" min="1" max="100" bind:value={maxEnd} onchange={saveWeakSettings} class="n" />%</label>
+        </div>
+        <p class="muted small status">
+          {#if B.job.kind === 'weak'}{B.job.text} <button onclick={B.cancel}>{t('pg.cancel')}</button>
+          {:else if weakTodo}<button class="primary" onclick={startWeak} disabled={B.job.busy}>{t('wk.start', { n: weakTodo })}</button>
+          {:else}{t('wk.done')}{/if}
+          {#if B.job.error}<span class="error">{B.job.error}</span>{/if}
+        </p>
+      {/if}
       {#if !list.length}
-        <p class="muted">{run.index ? t('ps.none') : '…'}</p>
+        <p class="muted">{kat === 'neu' ? (run.index ? t('ps.none') : '…') : kat === 'selten' ? (rare ? t('ra.none') : '') : t('wk.none')}</p>
       {/if}
       <div class="list">
         {#each list as c (c.key)}
-          {@const r = PS.replayUci(c.pfad)}
+          {@const r = PS.replayUci(c.weg)}
           <div class="item" class:active={cur?.key === c.key}>
             <button class="pick" onclick={() => (selected = c.key)}>
               <span class="ttl">{c.farbe === 'white' ? '♔' : '♚'} {title(r.sans)}</span>
-              <span class="muted small">{t('ps.seenExp', { n: c.anzahl, e: fmt1(c.erwartet) })}</span>
+              <span class="muted small">{c.small}</span>
             </button>
             <button class="x" title={t('ps.ignore')} onclick={() => ignore(c.key, title(r.sans))}>×</button>
           </div>
@@ -257,17 +417,39 @@
       </div>
       <div class="right">
         <section class="panel">
-          <p>{@html t('ps.info', { n: cur.anzahl, e: fmt1(cur.erwartet) })}</p>
-          {#if cur.zuege.size}
-            <p class="small">{t('ps.youPlayed')}
-              {#each [...cur.zuege.entries()].sort((a, b) => b[1] - a[1]) as [u, n]}
-                <button class="chip" onclick={() => pick(u)}>{sanOf(u)} ({n}×)</button>
-              {/each}
-            </p>
-            <p class="small muted">
-              {#each cur.partien.slice(0, 8) as g}<a href={g.link + (g.link.includes('lichess') ? '#' + (g.ply + 1) : '')} target="_blank" rel="noreferrer">{new Date(g.zeit).toLocaleDateString()}</a>{' '}{/each}
-            </p>
+          {#if cur.cand}
+            {@const cd = cur.cand}
+            <p>{@html t('ps.info', { n: cd.anzahl, e: fmt1(cd.erwartet) })}</p>
+            {#if cd.zuege.size}
+              <p class="small">{t('ps.youPlayed')}
+                {#each [...cd.zuege.entries()].sort((a, b) => b[1] - a[1]) as [u, n]}
+                  <button class="chip" onclick={() => pick(u)}>{sanOf(u)} ({n}×)</button>
+                {/each}
+              </p>
+              <p class="small muted">
+                {#each cd.partien.slice(0, 8) as g}<a href={g.link + (g.link.includes('lichess') ? '#' + (g.ply + 1) : '')} target="_blank" rel="noreferrer">{new Date(g.zeit).toLocaleDateString()}</a>{' '}{/each}
+              </p>
+            {/if}
+          {:else if cur.cut}
+            {@const c = cur.cut}
+            <p>{@html t('ra.info', { N: rare?.partien.toLocaleString(navigator.language) ?? '', e: fmtE(c.erwartet), p: Math.round(c.p1 * 100) })}</p>
+            <p>{@html t('ra.info2', { n: c.darunter, mv: c.eigen.join(', ') })}</p>
+            <p class="small muted">{t('ra.cand')}</p>
+          {:else if cur.gap}
+            <p>{t('ra.noData')}</p>
+          {:else if cur.wk}
+            {@const w = cur.wk}
+            {#if w.kind === 'move'}
+              <p>{@html t('wk.info', { mv: WK.sanAt(w.weg, w.mine!), g: Math.round(w.chance), cp: fmtCp(w.cp) })}</p>
+              <p>{@html t('wk.info2', { mv: WK.sanAt(w.weg, w.best!), g: Math.round(w.bestChance!), cp: fmtCp(w.bestCp!) })}</p>
+              <p>{@html t('wk.info3', { loss: Math.round(w.loss) })}</p>
+              <p class="small"><button class="chip" onclick={() => pick(w.best!)}>{WK.sanAt(w.weg, w.best!)}</button> <span class="muted">{w.file}</span></p>
+            {:else}
+              <p>{@html t('wk.endInfo', { g: Math.round(w.chance), cp: fmtCp(w.cp) })}</p>
+              <p class="small muted">{t('wk.endHint')} · {w.file}</p>
+            {/if}
           {/if}
+          <p class="small"><button onclick={() => openInEditor(cur.farbe, line?.sans ?? [])}>{t('rp.editor')}</button></p>
         </section>
         <EnginePanel {pos} onplay={fromMove} />
         <ExplorerPanel {pos} onplay={fromMove} />
@@ -281,7 +463,10 @@
   .side { width: 300px; flex: none; max-height: calc(100vh - 120px); overflow: auto; }
   .center { flex: 0 1 min(560px, calc(100vh - 190px)); min-width: 280px; }
   .right { flex: 1 1 300px; display: flex; flex-direction: column; gap: 12px; min-width: 260px; }
-  .settings { display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+  .kats { display: flex; gap: 2px; margin-bottom: 8px; }
+  .kats button { flex: 1; border: none; background: none; padding: 4px 6px; border-bottom: 2px solid transparent; color: var(--muted); }
+  .kats button.active { color: var(--text); border-bottom-color: var(--accent); }
+  .settings { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
   input.n { width: 52px; margin: 0 4px; }
   input.n.wide { width: 70px; }
   .status { min-height: 18px; }

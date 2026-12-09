@@ -73,14 +73,14 @@ export class Engine {
    * Bewertet eine Stellung mit fester Rechenzeit (für Rechnungen im Hintergrund, eigene Instanz verwenden).
    * moves: nur diese Züge betrachten (alle in einer Rechnung, also gleich tief).
    */
-  evalOnce(fen: string, movetime: number, moves?: string[]): Promise<EvalResult> {
+  evalOnce(fen: string, movetime: number, moves?: string[], multipv = 1): Promise<EvalResult> {
     const job = this.onceChain.then(
       () =>
         new Promise<EvalResult>((resolve) => {
           this.once = { resolve, lines: [] };
           this.currentFen = fen;
           this.searching = true;
-          const mpv = moves?.length ? moves.length : 1;
+          const mpv = moves?.length ? moves.length : multipv;
           this.send(`setoption name MultiPV value ${mpv}`);
           this.send(`position fen ${fen}`);
           this.send(`go movetime ${movetime}${moves?.length ? ' searchmoves ' + moves.join(' ') : ''}`);

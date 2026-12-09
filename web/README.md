@@ -6,6 +6,11 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 
 ## Stand
 
+**Etappe 5, Teil 3 (Selten, Schwach):**
+- Repertoire › Stellungen hat drei Listen: Neu, Selten, Schwach
+- Selten: wie oft du jede Stellung in den nächsten N Partien voraussichtlich siehst (Lichess-Statistik, bei zu wenigen Partien alle Tempi/Ratings); Schnitte unter der Schwelle als Kandidaten zum Streichen, Linien ohne Daten gesondert
+- Schwach: Stockfish (0,3 s) bewertet jede eigene Stellung und jedes Linien-Ende; gemeldet werden Züge mit Verlust ab n Prozentpunkten und Linien-Enden bis n % Gewinnchance. Ergebnisse bleiben gespeichert, nur Neues wird gerechnet.
+
 **Etappe 5, Teil 2 (Prüfen):**
 - Repertoire › Prüfen je Farbe: Konflikte, Lücken, Seitenvarianten (je Datei), deine Züge aus dem anderen Repertoire und Zugumstellungen aus deinen Partien (× ignoriert, ↺ holt zurück)
 - „Lücken füllen“ und „Zugumstellungen übernehmen“ schreiben in die Dateien (vorher Sicherung in Web-Backups)

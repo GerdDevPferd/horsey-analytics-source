@@ -3,7 +3,7 @@
 //   runPrognosis – Prognose „fehlerfreies Repertoire“
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
-import { makeFen } from 'chessops/fen';
+import { makeFen, parseFen } from 'chessops/fen';
 import { Engine } from './engine';
 import { get, set } from './db';
 import { lichess } from './lichess.svelte';
@@ -17,7 +17,7 @@ export const RATE_MS = 1000; // wie lc_analyse_zeit im alten Programm (1 s je St
 
 class Job {
   busy = $state(false);
-  kind = $state<'' | 'rate' | 'prog'>('');
+  kind = $state<'' | 'rate' | 'prog' | 'weak'>('');
   text = $state('');
   error = $state('');
   abort = false;
@@ -168,6 +168,55 @@ export async function runPrognosis(filter: ProgFilter): Promise<P.ProgData | nul
     if (!(err instanceof P.Aborted)) job.error = String((err as Error).message ?? err);
     return data;
   } finally {
+    Object.assign(job, { busy: false, kind: '', text: '' });
+  }
+}
+
+// ------------------------------------------------------------------ Schwache Stellungen
+
+import * as WK from './weak';
+import type { LoadedRep } from './repertoires';
+
+export async function runWeak(reps: LoadedRep[], onSaved: (d: WK.WeakData) => void) {
+  if (job.busy) return;
+  Object.assign(job, { busy: true, kind: 'weak', error: '', abort: false });
+  const d = await WK.loadWeak();
+  const list = WK.todo(WK.basis(reps), d);
+  const e = eng();
+  await e.whenReady();
+  let saved = Date.now();
+  try {
+    for (let i = 0; i < list.length && !job.abort; i++) {
+      const x = list[i];
+      job.text = t('wk.progress', { i: i + 1, n: list.length });
+      const pos = Chess.fromSetup(parseFen(x.fen).unwrap()).unwrap();
+      if (pos.isEnd()) {
+        const o = pos.outcome();
+        if (x.kind === 'e') d.enden[x.epd] = o?.winner === 'white' ? 1000 : o?.winner === 'black' ? -1000 : 0;
+        continue;
+      }
+      if (x.kind === 'e') {
+        d.enden[x.epd] = (await e.evalOnce(x.fen, WK.SL_MS)).cp;
+      } else {
+        const r = await e.evalOnce(x.fen, WK.SL_MS, undefined, 3);
+        if (!r.best) continue;
+        const rep: Record<string, number> = { ...r.byMove };
+        const missing = x.moves!.filter((u) => !(u in rep));
+        if (missing.length) Object.assign(rep, (await e.evalOnce(x.fen, WK.SL_MS, missing)).byMove);
+        d.zuege[x.epd] = { best: [r.best, r.byMove[r.best] ?? r.cp], rep: Object.fromEntries(x.moves!.filter((u) => u in rep).map((u) => [u, rep[u]])) };
+      }
+      if (Date.now() - saved > 30000) {
+        saved = Date.now();
+        await WK.saveWeak(d);
+        onSaved({ ...d });
+      }
+    }
+    d.zeit = Date.now();
+  } catch (err) {
+    job.error = String((err as Error).message ?? err);
+  } finally {
+    await WK.saveWeak(d);
+    onSaved({ ...d });
     Object.assign(job, { busy: false, kind: '', text: '' });
   }
 }
