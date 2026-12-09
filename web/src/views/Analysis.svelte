@@ -397,7 +397,7 @@
         <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
       {/if}
       <div class="db-scroll">
-        <ExplorerPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
+        <ExplorerPanel {pos} ls="an" onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
       </div>
     </div>
   </div>

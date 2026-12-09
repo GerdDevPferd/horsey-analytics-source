@@ -18,7 +18,7 @@ export function writeFile(games: PgnGame[]): string {
 }
 
 export function chapterName(g: PgnGame, i: number): string {
-  const e = (g.headers.get('Event') ?? '').trim();
+  const e = (g.headers.get('ChapterName') || g.headers.get('Event') || '').trim();
   return e && e !== '?' ? e : `Kapitel ${i + 1}`;
 }
 

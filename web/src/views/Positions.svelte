@@ -519,7 +519,7 @@
           <p class="small"><button onclick={() => openInEditor(cur.farbe, line?.sans ?? [])}>{t('rp.editor')}</button></p>
         </section>
         <EnginePanel {pos} bind:lines={sfLines} onplay={fromMove} />
-        <ExplorerPanel {pos} onplay={fromMove} onhover={(u) => (hover = u)} />
+        <ExplorerPanel {pos} ls="st" farbe={cur.farbe} onplay={fromMove} onhover={(u) => (hover = u)} />
       </div>
     {/if}
   </div>

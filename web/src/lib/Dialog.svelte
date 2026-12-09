@@ -1,49 +1,63 @@
 <script lang="ts">
   import { dialog, close } from './dialog.svelte';
-  import { t } from './i18n.svelte';
 
   let input = $state<HTMLInputElement>();
-  let okBtn = $state<HTMLButtonElement>();
+  let btns = $state<HTMLButtonElement[]>([]);
   let value = $state('');
+  let t0 = 0;
 
   $effect(() => {
     const c = dialog.cur;
     if (!c) return;
     value = c.value;
-    // erst nach kurzer Pause fokussieren: ein gerade getipptes Enter soll nicht schon „Ja“ auslösen
-    setTimeout(() => (c.kind === 'input' ? input?.select() : okBtn?.focus()), 120);
+    t0 = Date.now();
+    // erst nach kurzer Pause fokussieren: ein gerade getipptes Enter soll nicht schon einen Knopf drücken
+    setTimeout(() => (c.kind === 'input' ? input?.select() : btns[c.std]?.focus()), 120);
   });
 
-  function onKey(e: KeyboardEvent) {
-    if (!dialog.cur) return;
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      close(dialog.cur.kind === 'ask' ? false : null);
-    }
-  }
-  function ok() {
+  const letzter = () => dialog.cur!.buttons[dialog.cur!.buttons.length - 1].value;
+  function waehle(v: string | boolean | number | null) {
     const c = dialog.cur;
     if (!c) return;
-    close(c.kind === 'ask' ? true : c.kind === 'input' ? value.trim() || null : null);
+    close(c.kind === 'input' ? (v === true ? value.trim() || null : null) : v);
+  }
+  function onKey(e: KeyboardEvent) {
+    const c = dialog.cur;
+    if (!c) return;
+    // Tasten der ersten 250 ms gehören noch zu dem, was das Fenster ausgelöst hat
+    if (Date.now() - t0 < 250) {
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      waehle(letzter());
+    } else if (e.key === 'Enter' || (e.key === ' ' && c.kind !== 'input')) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (c.kind === 'input' && e.key === 'Enter') return waehle(true);
+      const i = btns.findIndex((b) => b === document.activeElement);
+      waehle(c.buttons[i >= 0 ? i : c.std].value);
+    } else if (c.kind !== 'input' || e.key !== 'Tab') e.stopPropagation();
   }
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydowncapture={onKey} />
 
 {#if dialog.cur}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="bg" onclick={() => close(dialog.cur?.kind === 'ask' ? false : null)}>
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="dlg panel" onclick={(e) => e.stopPropagation()}>
+  <div class="bg" onmousedown={(e) => { if (e.target === e.currentTarget) waehle(letzter()); }}>
+    <div class="dlg panel">
       <p>{dialog.cur.text}</p>
       {#if dialog.cur.kind === 'input'}
-        <form onsubmit={(e) => { e.preventDefault(); ok(); }}><input bind:this={input} bind:value /></form>
+        <input bind:this={input} bind:value />
       {/if}
       <div class="btns">
-        {#if dialog.cur.kind !== 'message'}
-          <button onclick={() => close(dialog.cur?.kind === 'ask' ? false : null)}>{t('dlg.cancel')}</button>
-        {/if}
-        <button class="primary" bind:this={okBtn} onclick={ok}>{dialog.cur.kind === 'ask' ? t('dlg.yes') : t('dlg.ok')}</button>
+        {#each dialog.cur.buttons as b, i}
+          <button class:primary={i === 0} bind:this={btns[i]} onclick={() => waehle(b.value)}>{b.label}</button>
+        {/each}
       </div>
     </div>
   </div>
@@ -53,28 +67,30 @@
   .bg {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.35);
-    z-index: 100;
+    background: rgba(0, 0, 0, 0.38);
+    z-index: 1000;
     display: flex;
     align-items: center;
     justify-content: center;
   }
   .dlg {
-    min-width: 320px;
-    max-width: 480px;
+    min-width: 280px;
+    max-width: 460px;
   }
   .dlg p {
     margin: 0 0 12px;
     white-space: pre-line;
+    line-height: 1.45;
   }
   input {
     width: 100%;
     box-sizing: border-box;
+    margin-bottom: 12px;
   }
   .btns {
     display: flex;
     justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
-    margin-top: 14px;
   }
 </style>

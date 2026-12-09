@@ -10,7 +10,8 @@
   import { openInAnalysis } from './analysis';
   import { message } from './dialog.svelte';
   import { lichess, login } from './lichess.svelte';
-  import { t } from './i18n.svelte';
+  import { t, zeigeSan } from './i18n.svelte';
+  import { eigeneZuege, EIGENE_MAX_PLY } from './eigene';
 
   interface Props {
     pos: Position;
@@ -23,8 +24,21 @@
     musterAuto?: boolean;
     /** Musterpartie öffnen (Standard: neuer Tab im Analysebrett) */
     onmaster?: (startFen: string, ucis: string[], bis: number, name: string, dreh: boolean) => void;
+    /** Farbe der Datei: dann lässt sich als Quelle auch „Meine Partien“ wählen (Editor) */
+    farbe?: 'white' | 'black';
+    /** Schlüssel, unter dem An/Aus und Quelle gemerkt werden (alt: ed, an, st) */
+    ls?: string;
   }
-  let { pos, known = [], onplay, onhover, musterAuto = false, onmaster }: Props = $props();
+  let { pos, known = [], onplay, onhover, musterAuto = false, onmaster, farbe, ls = 'ed' }: Props = $props();
+
+  // An/Aus und Quelle (Lichess-Datenbank / Meine Partien) wie im alten Programm je Ansicht gemerkt
+  const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* egal */ } };
+  // svelte-ignore state_referenced_locally
+  let an = $state(lsGet(ls + '-db') !== '0');
+  // svelte-ignore state_referenced_locally
+  let quelle = $state(lsGet(ls + '-dbq') === 'm' ? 'm' : 'l');
+  const eigen = $derived(quelle === 'm' && !!farbe);
 
   // ---- Musterpartien (wie im alten Programm: aufklappbar, Zustand gemerkt, am Linien-Ende von selbst offen)
   let musterOffen = $state((() => { try { return localStorage.getItem('muster-offen') === '1'; } catch { return false; } })());
@@ -36,7 +50,7 @@
     const p = pos;
     muster = null;
     musterFehler = '';
-    if (!offen) return;
+    if (!offen || !an || eigen) return;
     let cancelled = false;
     masterGames(f, (u) => makeSan(p, parseUci(u)!))
       .then((m) => { if (!cancelled) muster = m; })
@@ -82,16 +96,28 @@
 
   $effect(() => {
     const f = fen;
+    const p = pos;
     // Filter als Abhängigkeit lesen, damit eine Änderung neu lädt
     void explorerFilter.db, explorerFilter.speeds.length, explorerFilter.ratings.length, lichess.token;
+    const e = eigen;
+    const fb = farbe;
     let cancelled = false;
     onhover?.(null);
-    loading = true;
+    result = null;
     error = '';
     needsLogin = false;
+    if (!an) {
+      loading = false;
+      return;
+    }
+    loading = true;
     const timer = setTimeout(async () => {
       try {
-        const r = await explore(f);
+        let r: ExplorerResult | null;
+        if (e) {
+          r = await eigeneZuege(p, fb!);
+          if (!r) throw new Error(t('ex.keineEigenen'));
+        } else r = await explore(f);
         if (!cancelled) result = r;
       } catch (e) {
         if (cancelled) return;
@@ -119,13 +145,21 @@
 
 <section class="panel">
   <header>
-    <h2>{t('ex.title')}</h2>
-    <button class="small" onclick={() => (showFilter = !showFilter)}>{t('ex.filter')} ▾</button>
+    {#if farbe}
+      <select class="quelle" title={t('ex.quelleT')} bind:value={quelle} onchange={() => lsSet(ls + '-dbq', quelle)}>
+        <option value="l">{t('ex.title')}</option>
+        <option value="m">{t('ex.meine')}</option>
+      </select>
+    {:else}
+      <h2>{t('ex.title')}</h2>
+    {/if}
+    <input type="checkbox" class="an" title={t('ex.anT')} bind:checked={an} onchange={() => lsSet(ls + '-db', an ? '1' : '0')} />
+    {#if !eigen}<button class="small" onclick={() => (showFilter = !showFilter)}>{t('ex.filter')} ▾</button>{/if}
     {#if loading}<span class="muted">…</span>{/if}
-    {#if result && !needsLogin && !error}<span class="muted total">{fmt(total(result))} {t('ex.games')}</span>{/if}
+    {#if result && !needsLogin && !error}<span class="muted total" title={eigen ? t(farbe === 'white' ? 'ex.meineW' : 'ex.meineS', { n: EIGENE_MAX_PLY / 2 }) : ''}>{fmt(total(result))} {t('ex.games')}</span>{/if}
   </header>
 
-  {#if showFilter}
+  {#if showFilter && !eigen && an}
     <div class="filter">
       <div>
         <label><input type="radio" bind:group={explorerFilter.db} value="lichess" onchange={changed} /> Lichess</label>
@@ -153,14 +187,14 @@
     <p class="error">{error}</p>
   {:else if result}
     {#if result.moves.length === 0}
-      <p class="muted">{t('ex.none')}</p>
+      <p class="muted">{eigen ? t('ex.keinE') : t('ex.none')}</p>
     {:else}
       <table>
         <tbody>
           {#each result.moves as m (m.uci)}
             {@const n = total(m)}
             <tr class:known={known.includes(strip(m.san))} onclick={() => { onhover?.(null); onplay?.(parseUci(m.uci)!); }} onmouseenter={() => onhover?.(m.uci)} onmouseleave={() => onhover?.(null)}>
-              <td class="san">{m.san}</td>
+              <td class="san">{zeigeSan(m.san)}</td>
               <td class="num">{pct(n, total(result))}%</td>
               <td class="num">{fmt(n)}</td>
               <td class="bar">
@@ -175,7 +209,7 @@
         </tbody>
       </table>
     {/if}
-    <details class="muster" open={offen} ontoggle={toggleMuster}>
+    {#if !eigen}<details class="muster" open={offen} ontoggle={toggleMuster}>
       <summary title={t('ex.musterT')}>{t('ex.muster')}</summary>
       {#if musterFehler}<p class="muted">{musterFehler}</p>
       {:else if !muster}<p class="muted">{t('ex.loading')}</p>
@@ -185,7 +219,7 @@
           <tbody>
             {#each muster as g (g.id)}
               <tr title={t('ex.musterK')} onclick={() => openMaster(g)}>
-                <td class="san">{g.zug}</td>
+                <td class="san">{zeigeSan(g.zug)}</td>
                 <td>{g.w}{#if g.we} <span class="muted">{g.we}</span>{/if} – {g.b}{#if g.be} <span class="muted">{g.be}</span>{/if}</td>
                 <td class="num">{g.erg}</td>
                 <td class="num">{g.jahr}</td>
@@ -195,7 +229,7 @@
           </tbody>
         </table>
       {/if}
-    </details>
+    </details>{/if}
     {#if result.opening}<div class="opening" title={t('ex.openingT')}>{result.opening.name}</div>{/if}
   {/if}
 </section>
@@ -209,6 +243,20 @@
   h2 {
     font-size: 15px;
     margin: 0;
+  }
+  .quelle {
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    border: none;
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    cursor: pointer;
+  }
+  .an {
+    margin: 0;
+    align-self: center;
   }
   .small {
     padding: 1px 8px;

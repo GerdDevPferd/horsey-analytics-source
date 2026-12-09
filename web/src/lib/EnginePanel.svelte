@@ -2,12 +2,12 @@
   import { onMount, onDestroy } from 'svelte';
   import type { Position } from 'chessops/chess';
   import { makeFen } from 'chessops/fen';
-  import { makeSanVariation } from 'chessops/san';
+  import { makeSan } from 'chessops/san';
   import { parseUci } from 'chessops/util';
   import type { Move } from 'chessops/types';
   import { formatScore, type EngineLine } from './engine';
   import { getEngine } from './engineStore';
-  import { t } from './i18n.svelte';
+  import { t, zeigeSan } from './i18n.svelte';
   import { sfGrenze } from './options.svelte';
 
   interface Props {
@@ -58,7 +58,16 @@
 
   const pvSan = (l: EngineLine) => {
     try {
-      return makeSanVariation(pos.clone(), l.pv.slice(0, 10).map((u) => parseUci(u)!));
+      // wie im alten Programm: Zugnummer nur vorn, dann die Züge (auf Deutsch mit S, L, T, D)
+      const p = pos.clone();
+      const sans: string[] = [];
+      for (const u of l.pv.slice(0, 10)) {
+        const m = parseUci(u);
+        if (!m || !p.isLegal(m)) break;
+        sans.push(zeigeSan(makeSan(p, m)));
+        p.play(m);
+      }
+      return (pos.turn === 'white' ? `${pos.fullmoves}. ` : `${pos.fullmoves}… `) + sans.join(' ');
     } catch {
       return l.pv.join(' ');
     }
@@ -68,7 +77,7 @@
 <section class="panel">
   <header>
     <h2>{t('an.engine')}</h2>
-    <label title={t('an.sfToggle')}><input type="checkbox" bind:checked={on} />{#if limit === null} {on ? t('an.on') : t('an.off')}{/if}</label>
+    <label title={t('an.sfToggle')}><input type="checkbox" bind:checked={on} /></label>
     {#if limit !== null}
       <select class="small" bind:value={limit} title={t('an.limTitle')}>
         {#each LIMITS as [v, k]}<option value={v}>{limLabel(v, k)}</option>{/each}

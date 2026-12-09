@@ -341,3 +341,49 @@ export async function sichernAlle(a: Aufheben): Promise<{ neu: number; weg: numb
   sicherung.stand = `${neu}|${weg}`;
   return { neu, weg };
 }
+
+/** Neues Repertoire (Leon, 2026-12-08): eigene PGN im Repertoire-Ordner mit einem leeren Kapitel. Rückgabe: Pfad oder Fehlertext. */
+export async function neuesRepertoire(name: string, farbe: 'white' | 'black'): Promise<{ pfad?: string; fehler?: string }> {
+  if (!dir) return { fehler: 'Kein Repertoire-Ordner.' };
+  const n = name.trim().replace(/[\\/:*?"<>|]/g, '').trim().replace(/^[ .]+|[ .]+$/g, '').slice(0, 80);
+  if (!n) return { fehler: 'name' };
+  try {
+    await dir.getFileHandle(`${n}.pgn`);
+    return { fehler: 'exists:' + n };
+  } catch {
+    /* gibt es noch nicht – gut */
+  }
+  const h = await dir.getFileHandle(`${n}.pgn`, { create: true });
+  const w = await h.createWritable();
+  const esc = n.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  await w.write(`[Event "${esc}"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "*"]\n[Orientation "${farbe}"]\n\n*\n`);
+  await w.close();
+  await scan();
+  return { pfad: `${n}.pgn` };
+}
+
+/** Repertoire „löschen“: Die Datei (und eine .info daneben) wandert in <Sicherungsordner>/Deleted repertoires – nichts geht verloren. */
+export async function repertoireLoeschen(f: RepFile): Promise<string | null> {
+  const root = await backupRoot();
+  if (!root) return 'Kein Sicherungsordner erreichbar.';
+  const ziel = await root.getDirectoryHandle('Deleted repertoires', { create: true });
+  const st = stamp();
+  for (const [n, h] of [[`${f.name}.pgn`, f.handle], [`${f.name}.info`, null]] as [string, FileSystemFileHandle | null][]) {
+    let handle = h;
+    if (!handle) {
+      try {
+        handle = await f.dirHandle.getFileHandle(n);
+      } catch {
+        continue;
+      }
+    }
+    const ext = n.slice(n.lastIndexOf('.'));
+    const kopie = await ziel.getFileHandle(`${f.name} ${st}${ext}`, { create: true });
+    const w = await kopie.createWritable();
+    await w.write(await (await handle.getFile()).arrayBuffer());
+    await w.close();
+    await f.dirHandle.removeEntry(n);
+  }
+  await scan();
+  return null;
+}
