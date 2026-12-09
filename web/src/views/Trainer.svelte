@@ -15,6 +15,7 @@
   import Menu from '../lib/Menu.svelte';
   import Help from '../lib/Help.svelte';
   import Progress from './Progress.svelte';
+  import Tactics from './Tactics.svelte';
   import { t, i18n, zeigeZuege as zz, zeigeSan } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
@@ -28,9 +29,9 @@
   import { buildIndex, loadGames, checkGame, type RepIndex } from '../lib/games';
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
 
-  type Modus = 'wiederholen' | 'kritisch' | 'fallen' | 'fortschritt';
-  const MODI: Modus[] = ['wiederholen', 'kritisch', 'fallen', 'fortschritt'];
-  const NAMEN: Record<Modus, string> = { wiederholen: 'tr.openings', kritisch: 'tr.critical', fallen: 'tr.traps', fortschritt: 'tr.progress' };
+  type Modus = 'wiederholen' | 'taktik' | 'kritisch' | 'fallen' | 'fortschritt';
+  const MODI: Modus[] = ['wiederholen', 'taktik', 'kritisch', 'fallen', 'fortschritt'];
+  const NAMEN: Record<Modus, string> = { wiederholen: 'tr.openings', taktik: 'tr.tactics', kritisch: 'tr.critical', fallen: 'tr.traps', fortschritt: 'tr.progress' };
   const fromHash = (): Modus => {
     const m = location.hash.slice(1).split('/')[1] as Modus;
     return MODI.includes(m) ? m : 'wiederholen';
@@ -80,7 +81,7 @@
   function go(m: Modus) {
     modus = m;
     history.replaceState(null, '', `#trainer/${m}`);
-    if (m !== 'fortschritt') rebuild();
+    if (m !== 'fortschritt' && m !== 'taktik') rebuild();
   }
 
   const esc = (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -369,7 +370,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (modus === 'fortschritt' || (e.target as HTMLElement)?.closest?.('input,textarea,select') || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (modus === 'fortschritt' || modus === 'taktik' || (e.target as HTMLElement)?.closest?.('input,textarea,select') || e.ctrlKey || e.altKey || e.metaKey) return;
     const k = e.key;
     if ((k === 'v' || k === 'V') && knoepfe === 'frage') antworten('', true);
     else if ((k === 's' || k === 'S') && knoepfe === 'frage') naechste(card?.key);
@@ -406,7 +407,7 @@
   $effect(() => {
     if (folder.status === 'ready' && !started) {
       started = true;
-      if (modus !== 'fortschritt') rebuild();
+      if (modus !== 'fortschritt' && modus !== 'taktik') rebuild();
       else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData())));
     }
   });
@@ -435,6 +436,8 @@
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else if modus === 'fortschritt'}
   <Progress {reps} {data} />
+{:else if modus === 'taktik'}
+  <Tactics />
 {:else}
   <div class="kopf">
     {#if modus !== 'fallen'}

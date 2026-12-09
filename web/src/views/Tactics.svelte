@@ -1,0 +1,482 @@
+<script lang="ts">
+  // Trainer › Taktik wie im alten Programm (taktik_kopf, TAKTIK_HTML, TAKTIK_JS, tk_naechste/tk_zug/tk_loeschen):
+  // Aufgaben aus deinen Partien, fällige zuerst; Hinweis in drei Stufen, Lösung zeigen, Bewertung 1–4, Löschen mit
+  // Rückgängig, ←/→ durch die gezeigten Stellungen.
+  import { Chess, type Position } from 'chessops/chess';
+  import { makeFen, parseFen } from 'chessops/fen';
+  import { makeSan } from 'chessops/san';
+  import { parseUci, makeUci } from 'chessops/util';
+  import { normalizeMove } from 'chessops/chess';
+  import type { NormalMove, Role } from 'chessops/types';
+  import type { DrawShape } from '@lichess-org/chessground/draw';
+  import type { Key } from '@lichess-org/chessground/types';
+  import Board from '../lib/Board.svelte';
+  import Menu from '../lib/Menu.svelte';
+  import Icon from '../lib/Icon.svelte';
+  import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
+  import { openInAnalysis } from '../lib/analysis';
+  import { names } from '../lib/gamesRun.svelte';
+  import { loadGames } from '../lib/games';
+  import * as TR from '../lib/trainer';
+  import * as TK from '../lib/tactics';
+  import * as B from '../lib/batch.svelte';
+  import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
+
+  const en = $derived(i18n.lang === 'en');
+  let d = $state.raw<TK.TacticsData>({ partien: {}, aufgaben: {}, geloescht: {} });
+  let s = $state<TK.TkSettings>({ ...TK.TK_DEFAULTS });
+  let tr = $state<TR.TrainerData | null>(null);
+  let ich = $state('');
+  let offenePartien = $state(0);
+  let geladen = $state(false);
+
+  let A = $state.raw<TK.Aufgabe | null>(null);
+  let neuK = $state(false);
+  let schritt = 0;
+  let fehler = false;
+  let fertig = $state(false);
+  let offen = $state(false);
+  let laeuft = $state(false);
+  let umg = $state(false);
+  let H = $state.raw<{ f: string; m: string }[]>([]);
+  let hi = $state(0);
+  let rahmen = $state('');
+  let zeich = $state<{ h: number; shapes: DrawShape[] }>({ h: 0, shapes: [] });
+  let knoepfe = $state<'frage' | 'weiter' | 'noten' | ''>('');
+  let aufgabe = $state('');
+  let info = $state('');
+  let motive = $state('');
+  let vorschau = $state<Record<number, number>>({});
+  let geloescht = $state<string | null>(null);
+  let anim = 0;
+
+  const esc = (x: string) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const fromFen = (f: string) => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
+  const sichtbar = $derived(TK.visible(d, s));
+  const anz = $derived(Object.fromEntries(TK.ARTEN.map((k) => [k, sichtbar.filter((a) => a.art === k).length])) as Record<TK.Art, number>);
+  const zahlen = $derived(tr ? TK.zahlen(d, s, tr.karten) : null);
+  const kurz = $derived(s.arten.length === TK.ARTEN.length ? t('tr.alle') : `${s.arten.length}/${TK.ARTEN.length}`);
+  const ichName = $derived(ich || (en ? 'You' : 'Du'));
+
+  const shown = $derived(H.length ? fromFen(H[hi].f) : null);
+  const lastMove = $derived.by((): [string, string] | undefined => {
+    const m = H[hi]?.m;
+    if (!m) return undefined;
+    const p = parseUci(m);
+    if (!p || !('from' in p)) return undefined;
+    // Rochade (König schlägt Turm) als Königszug markieren
+    return [m.slice(0, 2), m.slice(2, 4)];
+  });
+  const aktiv = $derived(!!A && !fertig && !laeuft && hi === H.length - 1);
+  const orientation = $derived<'white' | 'black'>(((A?.farbe ?? 'white') === 'black') !== umg ? 'black' : 'white');
+
+  async function laden() {
+    d = await TK.loadTactics();
+    s = await TK.loadTkSettings();
+    tr = await TR.loadData();
+    ich = (await names()).lichess;
+    const g = await loadGames();
+    offenePartien = Object.values(g.partien).filter((e) => e.id && !(e.id in d.partien)).length;
+    geladen = true;
+    naechste();
+  }
+  laden();
+
+  const saveTr = () => tr && TR.saveData($state.snapshot(tr) as TR.TrainerData);
+  const tageText = (n: number) => (n === 0 ? t('tr.jetzt') : t('tr.inTagen', { n, t: n === 1 ? t('tr.tag') : t('tr.tageDat') }));
+
+  function infoText(a: TK.Aufgabe, mitLoesung: boolean): string {
+    const i = TK.info(a, ichName);
+    const dt = a.zeit ? new Date(a.zeit).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+    let h =
+      `<a href="${esc(a.link)}${a.link && a.halbzug ? '#' + a.halbzug : ''}" target="_blank" rel="noopener" title="${esc(t('tk.partie'))} · ${esc(t('ed.white'))} – ${esc(t('ed.black'))}">♔ ${esc(i.weiss)} – ♚ ${esc(i.schwarz)}</a>` +
+      (dt ? ' · ' + dt : '') +
+      (a.tempo ? ' · ' + esc(a.tempo) : '');
+    if (mitLoesung) {
+      if (a.art === 'verpasst') h += '<br>' + esc(t('tk.verpasst')) + '<b>' + esc(zeigeSan(i.gespielt)) + '</b>';
+      else if (a.art === 'gefunden') h += '<br>' + esc(t('tk.gefunden'));
+      else h += '<br>' + esc(t('tk.nachFehler')) + esc(a.gegner) + esc(a.gegner_fand ? t('tk.gegnerJ') : t('tk.gegnerN'));
+    }
+    return h;
+  }
+
+  function naechste(skip = '') {
+    if (laeuft || !tr) return;
+    geloescht = null;
+    const liste = TK.liste(d, s, tr.karten);
+    const rest = liste.filter((a) => a.id !== skip);
+    const a = (rest.length ? rest : liste)[0] ?? null;
+    fertig = false;
+    offen = false;
+    fehler = false;
+    schritt = 0;
+    rahmen = '';
+    zeich = { h: 0, shapes: [] };
+    motive = '';
+    A = a;
+    if (!a) {
+      aufgabe = esc(t('tk.leer'));
+      info = sichtbar.length ? '' : esc(t('tk.leer2'));
+      H = [];
+      knoepfe = '';
+      return;
+    }
+    const x = tr.karten['taktik|' + a.id];
+    neuK = !x;
+    const zuege = (a.loesung.length + 1) >> 1;
+    aufgabe =
+      `<b>${esc(t('tk.finde'))}${esc(a.farbe === 'white' ? t('ed.white') : t('ed.black'))}</b> · <span class=klein>${zuege}${esc(zuege === 1 ? t('tk.zug') : t('tk.zuege'))}` +
+      (x ? ` · ${esc(t('tr.iv'))} ${TR.interval(x)} ${esc(TR.interval(x) === 1 ? t('tr.tag') : t('tr.tage'))}` : ` · ${esc(t('tr.neuK'))}`) +
+      '</span>';
+    info = infoText(a, false);
+    knoepfe = 'frage';
+    H = [{ f: a.fen0, m: '' }];
+    hi = 0;
+    const id = ++anim;
+    laeuft = true;
+    setTimeout(() => {
+      if (id !== anim) return;
+      H = [...H, { f: a.fen, m: a.letzter }];
+      hi = 1;
+      laeuft = false;
+    }, 450);
+  }
+
+  function aktPos(): Position {
+    const p = fromFen(A!.fen);
+    for (const u of A!.loesung.slice(0, schritt)) p.play(parseUci(u)!);
+    return p;
+  }
+
+  function ziehen(orig: string, dest: string, promotion?: Role) {
+    if (!A || fertig || laeuft || !tr) return;
+    const b = aktPos();
+    const m = parseUci(orig + dest) as NormalMove;
+    if (promotion) m.promotion = promotion;
+    const nm = normalizeMove(b, m);
+    if (!b.isLegal(nm)) return;
+    const uci = makeUci(nm);
+    const nach = b.clone();
+    nach.play(nm);
+    const richtig = uci === A.loesung[schritt] || nach.isCheckmate();
+    const key = 'taktik|' + A.id;
+    if (!richtig) {
+      if (!fehler) {
+        TR.tkFalsch(tr, key);
+        saveTr();
+      }
+      fehler = true;
+      // Stellung mit rotem Rahmen neu zeichnen (die Figur springt zurück), nach 500 ms wieder normal
+      H = [...H];
+      rahmen = '#c62828';
+      laeuft = true;
+      setTimeout(() => {
+        rahmen = '';
+        laeuft = false;
+      }, 500);
+      aufgabe = `<span class=falsch>${esc(t('tk.falsch'))}</span>`;
+      return;
+    }
+    H = [...H, { f: makeFen(nach.toSetup()), m: uci }];
+    hi = H.length - 1;
+    rahmen = '#2e7d32';
+    zeich = { h: 0, shapes: [] };
+    if (schritt + 1 >= A.loesung.length || nach.isCheckmate()) {
+      let x: TR.CardState | null = null;
+      if (!fehler) {
+        x = TR.tkRichtig(tr, key);
+        saveTr();
+      }
+      return ende(true, x);
+    }
+    aufgabe = `<span class=ok>${esc(t('tk.weiter'))}</span>`;
+    const antwort = A.loesung[schritt + 1];
+    schritt += 2;
+    laeuft = true;
+    setTimeout(() => {
+      const p2 = nach.clone();
+      p2.play(parseUci(antwort)!);
+      H = [...H, { f: makeFen(p2.toSetup()), m: antwort }];
+      hi = H.length - 1;
+      rahmen = '';
+      laeuft = false;
+    }, 450);
+  }
+
+  function loesungSan(a: TK.Aufgabe) {
+    return TK.sans(a).map((x) => esc(zeigeSan(x))).join(' ');
+  }
+
+  async function ende(geloest: boolean, x: TR.CardState | null) {
+    if (!A || !tr) return;
+    fertig = true;
+    const ok = geloest && !fehler;
+    let h = (ok ? `<span class=ok>${esc(t('tk.geloest'))}</span> ${esc(t('tk.loes'))}` : `<span class=falsch>${esc(t('tk.loes'))}</span> `) + `<b>${loesungSan(A)}</b>`;
+    info = infoText(A, true);
+    const mot = (A.motive ?? []).map((m) => t(`tk.m.${m}` as never)).filter(Boolean);
+    motive = mot.length ? t('tk.motive') + mot.join(', ') : '';
+    if (ok && x) vorschau = TR.preview(x);
+    if (ok && trSettings.rating) {
+      offen = true;
+      h += `<br><span class=klein>${esc(t('tr.bewerten'))}</span>`;
+      knoepfe = 'noten';
+    } else if (ok) {
+      TR.rateKey(tr, 'taktik|' + A.id, 3);
+      await saveTr();
+      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(tageText(vorschau[3]))}</span>`;
+      knoepfe = 'weiter';
+    } else {
+      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(t('tr.jetzt'))}</span>`;
+      knoepfe = 'weiter';
+    }
+    aufgabe = h;
+  }
+
+  function aufgeben() {
+    if (!A || fertig || laeuft || !tr) return;
+    if (!fehler) {
+      TR.tkFalsch(tr, 'taktik|' + A.id);
+      saveTr();
+    }
+    fehler = true;
+    const b = aktPos();
+    const fens: { f: string; m: string }[] = [];
+    for (const u of A.loesung.slice(schritt)) {
+      b.play(parseUci(u)!);
+      fens.push({ f: makeFen(b.toSetup()), m: u });
+    }
+    laeuft = true;
+    zeich = { h: 0, shapes: [] };
+    const id = ++anim;
+    let i = 0;
+    const weiter = () => {
+      if (id !== anim) return;
+      if (i >= fens.length) {
+        laeuft = false;
+        ende(false, null);
+        return;
+      }
+      H = [...H, fens[i++]];
+      hi = H.length - 1;
+      setTimeout(weiter, 600);
+    };
+    weiter();
+  }
+
+  async function bewerten(n: 1 | 2 | 3 | 4) {
+    if (!offen || !A || !tr) return;
+    offen = false;
+    TR.rateKey(tr, 'taktik|' + A.id, n);
+    await saveTr();
+    naechste();
+  }
+
+  async function loeschen() {
+    if (!A || laeuft) return;
+    const id = A.id;
+    const neu = { ...d, aufgaben: { ...d.aufgaben }, geloescht: { ...d.geloescht } };
+    neu.geloescht[id] = neu.aufgaben[id];
+    delete neu.aufgaben[id];
+    d = neu;
+    await TK.saveTactics($state.snapshot(d) as TK.TacticsData);
+    naechste();
+    geloescht = id;
+  }
+  async function rueckgaengig(e: Event) {
+    e.preventDefault();
+    const id = geloescht;
+    if (!id) return;
+    const a = d.geloescht[id];
+    const neu = { ...d, aufgaben: { ...d.aufgaben }, geloescht: { ...d.geloescht } };
+    delete neu.geloescht[id];
+    if (a && typeof a === 'object') neu.aufgaben[id] = a;
+    d = neu;
+    await TK.saveTactics($state.snapshot(d) as TK.TacticsData);
+    geloescht = null;
+    naechste();
+  }
+
+  // Hinweis in Stufen: 1. Startfeld, 2. Zugpfeil, 3. wieder weg
+  function hinweis() {
+    if (!A || fertig || laeuft) return;
+    hi = H.length - 1;
+    if (zeich.h === 2) {
+      zeich = { h: 0, shapes: [] };
+      return;
+    }
+    const z = A.loesung[schritt];
+    if (zeich.h === 1) zeich = { h: 2, shapes: [{ orig: z.slice(0, 2) as Key, dest: z.slice(2, 4) as Key, brush: 'hover' }] };
+    else zeich = { h: 1, shapes: [{ orig: z.slice(0, 2) as Key, brush: 'hover' }] };
+  }
+
+  async function zurAnalyse() {
+    if (!A) return;
+    const i = TK.info(A, ichName);
+    const dt = A.zeit ? new Date(A.zeit).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+    const name = (en ? 'Tactic' : 'Taktik') + `: ${i.weiss} – ${i.schwarz}` + (dt ? `, ${dt}` : '');
+    const neben: Record<number, string[]> = A.gespielt_uci && A.gespielt_uci !== A.loesung[0] ? { 1: [A.gespielt_uci] } : {};
+    await openInAnalysis(A.fen0, [A.letzter, ...A.loesung], 1, name, A.farbe === 'black', neben);
+  }
+
+  function hZeigen(i: number) {
+    if (!H.length || laeuft) return;
+    hi = Math.max(0, Math.min(H.length - 1, i));
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if ((e.target as HTMLElement)?.closest?.('input,textarea,select') || e.ctrlKey || e.altKey || e.metaKey) return;
+    const k = e.key;
+    if ((k === 'v' || k === 'V') && knoepfe === 'frage') aufgeben();
+    else if ((k === 's' || k === 'S') && knoepfe === 'frage') naechste(A?.id);
+    else if ((k === 'h' || k === 'H') && knoepfe === 'frage') hinweis();
+    else if (k === 'a' || k === 'A') zurAnalyse();
+    else if (k === 'f' || k === 'F') umg = !umg;
+    else if (offen && /^[1-4]$/.test(k)) bewerten(Number(k) as 1 | 2 | 3 | 4);
+    else if (offen && (k === ' ' || k === 'Enter')) bewerten(3);
+    else if (fertig && !offen && (k === ' ' || k === 'Enter')) naechste();
+    else if (k === 'Delete') loeschen();
+    else if (k === 'ArrowLeft') hZeigen(hi - 1);
+    else if (k === 'ArrowRight') hZeigen(hi + 1);
+    else if (k === 'Home') hZeigen(0);
+    else if (k === 'End') hZeigen(H.length - 1);
+    else return;
+    e.preventDefault();
+  }
+
+  async function einstellen() {
+    await TK.saveTkSettings(s);
+    naechste();
+  }
+  function artUmschalten(k: TK.Art, an: boolean) {
+    const neu = an ? [...s.arten, k] : s.arten.filter((x) => x !== k);
+    s.arten = TK.ARTEN.filter((x) => neu.includes(x));
+    if (!s.arten.length) s.arten = [...TK.ARTEN];
+    einstellen();
+  }
+  async function suchen() {
+    await B.runTactics((x) => (d = x));
+    const g = await loadGames();
+    offenePartien = Object.values(g.partien).filter((e) => e.id && !(e.id in d.partien)).length;
+    naechste();
+  }
+  const standText = $derived(
+    d.zeit
+      ? t('tk.stand', { d: TK.zeitText(d.zeit, en), n: sichtbar.length, p: Object.keys(d.partien).length }) + (offenePartien ? t('tk.offen', { n: offenePartien }) : '')
+      : t('tk.nie'),
+  );
+  const ART_NAME: Record<TK.Art, [string, string]> = { verpasst: ['tk.aVerpasst', 'tk.aVerpasstT'], gefunden: ['tk.aGefunden', 'tk.aGefundenT'], gegner: ['tk.aGegner', 'tk.aGegnerT'] };
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<div class="kopf">
+  <Menu label={t('tk.menu', { x: kurz })}>
+    <div class="auswahl">
+      {#each TK.ARTEN as k}
+        <label title={t(ART_NAME[k][1] as never)}><input type="checkbox" checked={s.arten.includes(k)} onchange={(e) => artUmschalten(k, e.currentTarget.checked)} /> {t(ART_NAME[k][0] as never)} <span class="klein">({anz[k]})</span></label>
+      {/each}
+    </div>
+  </Menu>
+  <select bind:value={s.stufe} onchange={einstellen} title={t('tk.stufeT')}>
+    <option value="streng">{t('tk.streng')}</option>
+    <option value="mittel">{t('tk.mittel')}</option>
+    <option value="locker">{t('tk.locker')}</option>
+  </select>
+  <label class="schalter" title={t('tk.blunderT')}><input type="checkbox" bind:checked={s.blunder} disabled={s.stufe === 'locker'} onchange={einstellen} /> {t('tk.blunder')}</label>
+  <label class="schalter" title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => saveTrSettings()} /> {t('tr.rating')}</label>
+  {#if B.job.kind === 'tactics'}
+    <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein">{B.job.text}</span>
+  {:else}
+    {#if offenePartien || !d.zeit}
+      <button class="primary" title={t('tk.suchenT')} disabled={B.job.busy} onclick={suchen}>{d.zeit ? t('tk.suchenNeu') : t('tk.suchen')}</button>
+    {/if}
+    <span class="klein">{standText}</span>
+  {/if}
+  {#if B.job.error && !B.job.busy}<span class="fehler">{B.job.error}</span>{/if}
+</div>
+
+<div class="tr">
+  <div class="tr-m">
+    <div class="brett" style:--rahmen={rahmen || 'transparent'}>
+      {#if shown}
+        <Board pos={shown} {orientation} {lastMove} shapes={zeich.shapes} interactive={aktiv} onmove={ziehen} />
+      {:else}
+        <div class="leer-brett"></div>
+      {/if}
+    </div>
+  </div>
+  <div class="tr-r">
+    <div class="kasten zahlen">
+      {#if zahlen && tr}
+        <span><b>{zahlen.faellig}</b>{t('tr.due')}</span>
+        <span><b>{zahlen.neu}</b>{t('tk.neu')}</span>
+        <span><b>{zahlen.gelernt} / {zahlen.aufgaben}</b>{t('tr.learned')}</span>
+        <span><b>{tr.tag.richtig} / {tr.tag.richtig + tr.tag.falsch}</b>{t('tr.richtigHeute')}</span>
+      {/if}
+    </div>
+    <div class="kasten">
+      {#if !geladen}
+        <div class="gross klein">{t('tr.loading')}</div>
+      {:else}
+        <div class="gross">{@html aufgabe}</div>
+        <div class="klein info">{@html info}</div>
+        {#if motive}<div class="klein info">{motive}</div>{/if}
+        <div class="knoepfe">
+          {#if knoepfe === 'frage'}
+            <button title={t('tr.hintT')} onclick={hinweis}>{t('tr.hint')}</button>
+            <button title={t('tr.loesT')} onclick={aufgeben}>{t('tr.loesZeigen')}</button>
+            <button title={t('tr.skipT')} onclick={() => naechste(A?.id)}>{t('tr.skip')}</button>
+          {:else if knoepfe === 'weiter'}
+            <button class="primary" title={t('tr.weiterT')} onclick={() => naechste()}>{t('tr.weiterL')}</button>
+          {:else if knoepfe === 'noten'}
+            <span class="noten">
+              {#each [1, 2, 3, 4] as const as n}
+                <button class="note{n}" class:primary={n === 3} title={t(`tr.n${n}T` as never)} onclick={() => bewerten(n)}><span><b>{n}</b> {t(`tr.r${n}` as never)}</span><span class="klein">{tageText(vorschau[n] ?? 0)}</span></button>
+              {/each}
+            </span>
+          {/if}
+          <span style="flex:1"></span>
+          {#if A}
+            <button class="ikon" title={t('tk.anT')} aria-label={t('tk.anT')} onclick={zurAnalyse}><Icon name="brett" /></button>
+            <button class="ikon" title={t('tk.delT')} aria-label={t('tk.delT')} onclick={loeschen}><Icon name="del" /></button>
+          {/if}
+        </div>
+        {#if geloescht}<div class="klein info">{t('tk.del')} <a href="#trainer/taktik" onclick={rueckgaengig}>{t('tk.undo')}</a></div>{/if}
+      {/if}
+    </div>
+  </div>
+</div>
+
+<style>
+  .kopf { display: flex; gap: 6px 4px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .kopf select { font: inherit; font-size: 13px; width: auto; }
+  .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-left: 10px; }
+  .schalter input { margin: 0; }
+  .auswahl { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 260px; }
+  .auswahl label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .klein { font-size: 12.5px; color: var(--muted); }
+  .fehler { color: #c62828; }
+  .tr { display: flex; gap: 10px; align-items: flex-start; }
+  .tr-m { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .brett { width: min(560px, calc(100vh - 182px), calc(100vw - 720px)); min-width: 280px; border-radius: 2px; }
+  .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
+  .tr-r { flex: 1; min-width: 280px; display: flex; flex-direction: column; gap: 8px; }
+  .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .zahlen { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; min-height: 22px; }
+  .zahlen b { font-size: 18px; display: block; }
+  .gross { font-size: 15px; line-height: 1.5; }
+  .gross :global(.ok) { color: #2e7d32; font-weight: 600; }
+  .gross :global(.falsch) { color: #c62828; font-weight: 600; }
+  .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }
+  .info { margin-top: 6px; }
+  .knoepfe { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+  .noten { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .noten button { display: flex; flex-direction: column; align-items: center; min-width: 78px; line-height: 1.25; }
+  .noten .klein { font-size: 11px; opacity: 0.8; color: inherit; }
+  .note1 { border-color: #c62828 !important; }
+  .note2 { border-color: #ef6c00 !important; }
+  .note4 { border-color: #2e7d32 !important; }
+  .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
+  .ikon :global(svg) { width: 16px; height: 16px; display: block; }
+  @media (max-width: 900px) { .tr { flex-direction: column; } .brett { width: min(560px, 92vw); } }
+</style>

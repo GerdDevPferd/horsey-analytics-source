@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as TK from '../lib/tactics';
   import { onMount, onDestroy } from 'svelte';
   import Help from '../lib/Help.svelte';
   import { opt, saveOptionen, ladeFiguren, FIGUREN, type Optionen } from '../lib/options.svelte';
@@ -72,6 +73,28 @@
       importMsg = t('set.importDone', { added: r.added, updated: r.updated });
     } catch {
       importErr = t('set.importBad');
+    }
+  }
+
+  // Taktik-Aufgaben aus dem alten Programm (repertoire_tactics.json)
+  let tkMsg = $state('');
+  let tkErr = $state('');
+  async function importTactics(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    tkMsg = tkErr = '';
+    if (!f) return;
+    try {
+      const old = JSON.parse(await f.text());
+      if (!old || typeof old.aufgaben !== 'object') throw new Error('format');
+      const d = await TK.loadTactics();
+      const n = TK.importOld(d, old);
+      if (!d.zeit && old.zeit) d.zeit = old.zeit;
+      await TK.saveTactics(d);
+      tkMsg = t('set.importTkDone', { n });
+    } catch {
+      tkErr = t('set.importBad');
     }
   }
 
@@ -406,6 +429,14 @@
         {#if importMsg}<span>{importMsg}</span>{/if}
         {#if importErr}<span class="error">{importErr}</span>{/if}
         <span><button type="button" onclick={exportTrainer}>{t('set.exportTr')}</button></span>
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('set.importTk')}<Help text={t('set.importTkHint')} /></span>
+      <span class="feld spalte">
+        <input type="file" accept=".json,application/json" onchange={importTactics} />
+        {#if tkMsg}<span>{tkMsg}</span>{/if}
+        {#if tkErr}<span class="error">{tkErr}</span>{/if}
       </span>
     </div>
     <div class="zeile">

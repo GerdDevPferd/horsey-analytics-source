@@ -208,6 +208,31 @@ export function answer(d: TrainerData, card: Card, uci: string): boolean {
   return ok;
 }
 
+/** _tk_falsch: Taktik-Aufgabe falsch – zurück auf Anfang, kommt in einer Minute wieder. */
+export function tkFalsch(d: TrainerData, key: string) {
+  const x = (d.karten[key] ??= { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 });
+  x.intervall = 0;
+  x.ease = Math.max(1.3, (x.ease ?? 2.5) - 0.2);
+  x.faellig = now() + 60;
+  x.falsch = (x.falsch ?? 0) + 1;
+  x.zuletzt = now();
+  d.tag.falsch++;
+  log(d, 'tk', false);
+}
+/** tk_zug am Ende ohne Fehler: richtig zählen (Bewertung folgt mit rateKey). */
+export function tkRichtig(d: TrainerData, key: string): CardState {
+  const x = (d.karten[key] ??= { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 });
+  x.richtig = (x.richtig ?? 0) + 1;
+  x.zuletzt = now();
+  d.tag.richtig++;
+  log(d, 'tk', true);
+  return x;
+}
+/** tr_bewerten für einen Schlüssel (Taktik). */
+export function rateKey(d: TrainerData, key: string, note: 1 | 2 | 3 | 4): number {
+  return rate(d, { key } as Card, note);
+}
+
 /** Bewertung nach richtiger Antwort: 1 nochmal, 2 schwer, 3 gut, 4 leicht. */
 export function rate(d: TrainerData, card: Card, note: 1 | 2 | 3 | 4): number {
   const x = d.karten[card.key];

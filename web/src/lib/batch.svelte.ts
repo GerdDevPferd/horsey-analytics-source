@@ -15,6 +15,7 @@ import * as P from './prognose';
 import { t } from './i18n.svelte';
 import * as FA from './traps';
 import * as KR from './critical';
+import * as TK from './tactics';
 import type { Card } from './trainer';
 import { explore, peek, RateLimited, NeedsLogin, type ExplorerResult } from './explorer.svelte';
 import { parseUci } from 'chessops/util';
@@ -24,7 +25,7 @@ const rateMs = () => Math.max(100, (opt.lc_analyse_zeit || RATE_MS / 1000) * 100
 
 class Job {
   busy = $state(false);
-  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps' | 'critical'>('');
+  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps' | 'critical' | 'tactics'>('');
   text = $state('');
   error = $state('');
   abort = false;
@@ -391,6 +392,39 @@ export async function runCritical(cards: Card[], onSaved: (d: KR.CriticalData) =
     job.error = String((err as Error).message ?? err);
   } finally {
     await KR.saveCritical(d);
+    onSaved({ ...d });
+    Object.assign(job, { busy: false, kind: '', text: '' });
+  }
+}
+
+// ------------------------------------------------------------------ Taktik (taktik_suchen)
+
+/** Taktik-Aufgaben aus deinen Partien (neueste zuerst; Geprüftes wird übersprungen). */
+export async function runTactics(onSaved: (d: TK.TacticsData) => void) {
+  if (job.busy) return;
+  Object.assign(job, { busy: true, kind: 'tactics', text: t('tk.vorb'), error: '', abort: false });
+  const d = await TK.loadTactics();
+  const e = eng();
+  try {
+    const g = await G.loadGames();
+    const partien = Object.values(g.partien);
+    if (!partien.length) throw new Error(t('tk.keinePartien'));
+    await e.whenReady();
+    await TK.search(partien, d, {
+      ev: (...a) => e.evalOnce(...a),
+      aborted: () => job.abort,
+      progress: ({ i, n, neu }) => (job.text = t('tk.fortschritt', { i, n, neu })),
+      save: async (x) => {
+        x.zeit = Date.now();
+        await TK.saveTactics(x);
+        onSaved({ ...x });
+      },
+    });
+  } catch (err) {
+    job.error = String((err as Error).message ?? err);
+  } finally {
+    d.zeit = Date.now();
+    await TK.saveTactics(d);
     onSaved({ ...d });
     Object.assign(job, { busy: false, kind: '', text: '' });
   }

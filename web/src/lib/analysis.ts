@@ -82,14 +82,27 @@ export function playUci(fen: string, uci: string): { f: string; u: string; s: st
 }
 
 /** Knotenliste aus Startstellung und Zügen (eine Linie). */
-export function lineKnoten(startFen: string, ucis: string[]): Knoten[] {
+export function lineKnoten(startFen: string, ucis: string[], neben: Record<number, string[]> = {}): Knoten[] {
   const kn: Knoten[] = [{ f: startFen, k: [] }];
+  const weg = [0];
   for (const u of ucis) {
     const prev = kn.length - 1;
     const r = playUci(kn[prev].f, u);
     if (!r) break;
     kn.push({ ...r, p: prev, k: [] });
     kn[prev].k.push(kn.length - 1);
+    weg.push(kn.length - 1);
+  }
+  // an_knoten: zusätzliche Züge als Nebenvarianten nach dem Halbzug
+  for (const [hz, us] of Object.entries(neben)) {
+    const vater = weg[+hz];
+    if (vater === undefined) continue;
+    for (const u of us) {
+      const r = playUci(kn[vater].f, u);
+      if (!r || kn[vater].k.some((c) => kn[c].u === r.u)) continue;
+      kn.push({ ...r, p: vater, k: [] });
+      kn[vater].k.push(kn.length - 1);
+    }
   }
   return kn;
 }
@@ -191,9 +204,9 @@ export function lichessUrl(N: (Knoten | null)[]): string {
  * Aus anderen Reitern (Trainer, Partien …): öffnet die Linie in einem neuen Tab des Analysebretts.
  * Ist eine gespeicherte Analyse schon offen, wird nur ihr Tab aktiv.
  */
-export async function openInAnalysis(startFen: string, ucis: string[], cursor = ucis.length, name = '', dreh = false) {
+export async function openInAnalysis(startFen: string, ucis: string[], cursor = ucis.length, name = '', dreh = false, neben: Record<number, string[]> = {}) {
   const { tabs } = await loadTabs();
-  const kn = lineKnoten(startFen, ucis);
+  const kn = lineKnoten(startFen, ucis, neben);
   const t: Tab = { ...newTab(startFen), name, knoten: kn, akt: Math.min(cursor, kn.length - 1), dreh };
   const neu = [...tabs, t];
   await saveTabs(neu, neu.length - 1);

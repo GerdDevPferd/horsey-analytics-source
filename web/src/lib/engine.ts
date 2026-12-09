@@ -84,7 +84,7 @@ export class Engine {
    * Bewertet eine Stellung mit fester Rechenzeit (für Rechnungen im Hintergrund, eigene Instanz verwenden).
    * moves: nur diese Züge betrachten (alle in einer Rechnung, also gleich tief).
    */
-  evalOnce(fen: string, movetime: number, moves?: string[], multipv = 1, depth?: number): Promise<EvalResult> {
+  evalOnce(fen: string, movetime: number, moves?: string[], multipv = 1, depth?: number, auchZeit = false): Promise<EvalResult> {
     const job = this.onceChain.then(
       () =>
         new Promise<EvalResult>((resolve) => {
@@ -94,7 +94,7 @@ export class Engine {
           const mpv = moves?.length ? moves.length : multipv;
           this.send(`setoption name MultiPV value ${mpv}`);
           this.send(`position fen ${fen}`);
-          this.send(`go ${depth ? 'depth ' + depth : 'movetime ' + movetime}${moves?.length ? ' searchmoves ' + moves.map((u) => toEngineUci(fen, u)).join(' ') : ''}`);
+          this.send(`go ${depth ? 'depth ' + depth + (auchZeit ? ' movetime ' + movetime : '') : 'movetime ' + movetime}${moves?.length ? ' searchmoves ' + moves.map((u) => toEngineUci(fen, u)).join(' ') : ''}`);
         }),
     ).then((r) => {
       // Rochade zurück in chessops-Schreibweise (König schlägt Turm), wie in den Repertoire-Zügen
@@ -161,7 +161,7 @@ export class Engine {
 }
 
 export interface EvalResult {
-  /** Bewertung aus Sicht von Weiß in Centipawns (Matt = ±10000) */
+  /** Bewertung aus Sicht von Weiß in Centipawns (Matt in n = ±(10000 − n)) */
   cp: number;
   best: string | null;
   /** bei moves: Bewertung je Zug (UCI), Sicht von Weiß */
@@ -169,7 +169,8 @@ export interface EvalResult {
 }
 
 function toCp(l: EngineLine): number {
-  return l.mate !== undefined ? (l.mate >= 0 ? 10000 : -10000) : (l.cp ?? 0);
+  // Matt in n: ±(10000 − n), damit kürzere Matts besser sind (wie score(mate_score=…) in python-chess)
+  return l.mate !== undefined ? (l.mate >= 0 ? 10000 - l.mate : -10000 - l.mate) : (l.cp ?? 0);
 }
 
 function parseInfo(line: string, fen: string): EngineLine | null {
