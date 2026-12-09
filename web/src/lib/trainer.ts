@@ -1,0 +1,238 @@
+// Trainer „Eröffnungen“: Spaced Repetition über alle Stellungen deines Repertoires, in denen du am Zug bist.
+// Format und Rechnung wie im alten Programm (repertoire_trainer.json), damit Lernstände 1:1 übernommen werden können:
+// Schlüssel "white|<EPD>", Karte {intervall (Tage), ease, richtig, falsch, faellig (Unix-Sekunden), zuletzt}.
+import { Chess, normalizeMove, type Position } from 'chessops/chess';
+import { makeFen, parseFen } from 'chessops/fen';
+import { parseSan } from 'chessops/san';
+import { makeUci, parseUci } from 'chessops/util';
+import type { ChildNode, Node, PgnNodeData } from 'chessops/pgn';
+import { get, set } from './db';
+import { type PgnGame, startPos, visibleComment } from './pgntree';
+
+export interface CardState {
+  intervall?: number;
+  ease?: number;
+  richtig?: number;
+  falsch?: number;
+  faellig?: number;
+  zuletzt?: number;
+  kasten?: number;
+  partie?: Record<string, unknown>;
+  [k: string]: unknown;
+}
+
+export interface TrainerData {
+  karten: Record<string, CardState>;
+  tag: { datum: string; neu: number; richtig: number; falsch: number };
+  verlauf?: Record<string, Record<string, number>>;
+  stand_tage?: Record<string, Record<string, number>>;
+  verlauf_seit?: string;
+  [k: string]: unknown;
+}
+
+export interface Card {
+  key: string;
+  farbe: 'white' | 'black';
+  start: string;
+  /** Züge vom Start bis zur Stellung (UCI wie chessops) */
+  weg: string[];
+  loesung: string[];
+  kom: string;
+  ordnung: number;
+  datei: string;
+}
+
+const TR_TAGE = [0, 1, 3, 7, 14, 30, 60, 120];
+const now = () => Date.now() / 1000;
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** EPD wie python-chess board.epd(): Stellung, Zugrecht, Rochade, e.p. (nur wenn schlagbar). */
+export function epd(pos: Position): string {
+  return makeFen(pos.toSetup()).split(' ').slice(0, 4).join(' ');
+}
+
+export async function loadData(): Promise<TrainerData> {
+  const d = (await get<TrainerData>('trainer')) ?? ({ karten: {} } as TrainerData);
+  d.karten ??= {};
+  if (d.tag?.datum !== today()) d.tag = { datum: today(), neu: 0, richtig: 0, falsch: 0 };
+  return d;
+}
+
+export async function saveData(d: TrainerData) {
+  await set('trainer', d);
+}
+
+/** Karten aus allen Dateien. Reihenfolge wie im alten Programm: Hauptlinie bis zum Ende,
+ *  dann die Abzweigungen – so bauen die Stellungen aufeinander auf. */
+export function buildCards(files: { name: string; color: 'white' | 'black'; games: PgnGame[] }[]): Map<string, Card> {
+  const cards = new Map<string, Card>();
+  let ordnung = 0;
+  for (const f of files) {
+    for (const g of f.games) {
+      let start: Position;
+      try {
+        start = startPos(g);
+      } catch {
+        continue;
+      }
+      const startFen = makeFen(start.toSetup());
+      const stack: [Node<PgnNodeData>, Position, string[]][] = [[g.moves, start, []]];
+      while (stack.length) {
+        const [n, pos, weg] = stack.pop()!;
+        if (!n.children.length) continue;
+        const kids: [ChildNode<PgnNodeData>, string, Position][] = [];
+        for (const c of n.children) {
+          const m = parseSan(pos, c.data.san);
+          if (!m) continue;
+          const np = pos.clone();
+          np.play(m);
+          kids.push([c, makeUci(normalizeMove(pos, m)), np]);
+        }
+        if (pos.turn === f.color && kids.length) {
+          const key = `${f.color}|${epd(pos)}`;
+          const loes = kids.map(([, u]) => u);
+          const kom = kids.map(([c]) => visibleComment((c.data.comments ?? []).join(' '))).filter(Boolean).join(' ');
+          const have = cards.get(key);
+          if (have) {
+            for (const u of loes) if (!have.loesung.includes(u)) have.loesung.push(u);
+            if (kom && !have.kom.includes(kom)) have.kom = `${have.kom} ${kom}`.trim();
+          } else {
+            cards.set(key, { key, farbe: f.color, start: startFen, weg, loesung: loes, kom, ordnung: ordnung++, datei: f.name });
+          }
+        }
+        for (let i = kids.length - 1; i >= 0; i--) stack.push([kids[i][0], kids[i][2], [...weg, kids[i][1]]]);
+      }
+    }
+  }
+  return cards;
+}
+
+export function interval(x: CardState | undefined): number {
+  if (!x) return 0;
+  if (x.intervall !== undefined) return x.intervall;
+  return x.kasten ? TR_TAGE[Math.min(x.kasten, TR_TAGE.length - 1)] : 0;
+}
+
+/** Nächster Abstand in Tagen je Bewertung 1 (nochmal) … 4 (leicht). */
+export function preview(x: CardState | undefined): Record<1 | 2 | 3 | 4, number> {
+  const iv = interval(x);
+  const ease = x?.ease ?? 2.5;
+  const gut = iv === 0 ? 1 : iv < 3 ? 3 : Math.round(iv * ease);
+  const schwer = iv === 0 ? 1 : gut > 1 ? Math.max(1, Math.min(gut - 1, Math.round(iv * 1.2))) : 1;
+  const leicht = iv === 0 ? 3 : Math.max(gut + 1, Math.round(iv * ease * 1.3));
+  return { 1: 0, 2: schwer, 3: gut, 4: leicht };
+}
+
+export function queue(d: TrainerData, cards: Map<string, Card>, newPerDay: number): string[] {
+  const t = now();
+  const due = [...cards.keys()].filter((k) => d.karten[k] && (d.karten[k].faellig ?? 0) <= t);
+  const restNew = Math.max(0, newPerDay - d.tag.neu);
+  const fresh = [...cards.values()].filter((c) => !d.karten[c.key]).sort((a, b) => a.ordnung - b.ordnung).slice(0, restNew).map((c) => c.key);
+  return [...due, ...fresh].sort((a, b) => cards.get(a)!.ordnung - cards.get(b)!.ordnung);
+}
+
+export function counts(d: TrainerData, cards: Map<string, Card>, newPerDay: number) {
+  const t = now();
+  let due = 0;
+  let learned = 0;
+  let fresh = 0;
+  for (const k of cards.keys()) {
+    const x = d.karten[k];
+    if (!x) fresh++;
+    else {
+      learned++;
+      if ((x.faellig ?? 0) <= t) due++;
+    }
+  }
+  return { total: cards.size, due, learned, newToday: Math.min(fresh, Math.max(0, newPerDay - d.tag.neu)) };
+}
+
+function log(d: TrainerData, art: string, ok: boolean) {
+  const v = ((d.verlauf ??= {})[today()] ??= {});
+  v[art] = (v[art] ?? 0) + 1;
+  if (!ok) v[`${art}_f`] = (v[`${art}_f`] ?? 0) + 1;
+  d.verlauf_seit ??= today();
+  const z = { e: 0, es: 0, t: 0, ts: 0 };
+  for (const [k, x] of Object.entries(d.karten)) {
+    const tk = k.startsWith('taktik|');
+    z[tk ? 't' : 'e']++;
+    if (interval(x) >= 21) z[tk ? 'ts' : 'es']++;
+  }
+  (d.stand_tage ??= {})[today()] = z;
+}
+
+/** Antwort prüfen. Falsch: Karte zurück auf Anfang, kommt in einer Minute wieder. */
+export function answer(d: TrainerData, card: Card, uci: string): boolean {
+  const ok = card.loesung.includes(uci);
+  let x = d.karten[card.key];
+  if (!x) {
+    x = d.karten[card.key] = { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 };
+    d.tag.neu++;
+  }
+  if (ok) {
+    x.richtig = (x.richtig ?? 0) + 1;
+    d.tag.richtig++;
+  } else {
+    x.intervall = 0;
+    x.ease = Math.max(1.3, (x.ease ?? 2.5) - 0.2);
+    x.faellig = now() + 60;
+    x.falsch = (x.falsch ?? 0) + 1;
+    d.tag.falsch++;
+  }
+  x.zuletzt = now();
+  log(d, 'rep', ok);
+  return ok;
+}
+
+/** Bewertung nach richtiger Antwort: 1 nochmal, 2 schwer, 3 gut, 4 leicht. */
+export function rate(d: TrainerData, card: Card, note: 1 | 2 | 3 | 4): number {
+  const x = d.karten[card.key];
+  const days = preview(x)[note];
+  x.ease = Math.min(3, Math.max(1.3, (x.ease ?? 2.5) + { 1: -0.2, 2: -0.15, 3: 0, 4: 0.15 }[note]));
+  x.intervall = days;
+  delete x.kasten;
+  x.faellig = now() + (note === 1 ? 60 : days * 86400);
+  return days;
+}
+
+export type Stage = 'neu' | 'lern' | 'kurz' | 'mittel' | 'sicher';
+export function stage(x: CardState | undefined): Stage {
+  if (!x) return 'neu';
+  const iv = interval(x);
+  return iv < 1 ? 'lern' : iv < 7 ? 'kurz' : iv < 21 ? 'mittel' : 'sicher';
+}
+
+export function positionOf(card: Card): Position {
+  const p = Chess.fromSetup(parseFen(card.start).unwrap()).unwrap();
+  for (const u of card.weg) p.play(parseUci(u)!);
+  return p;
+}
+
+/** Lernstände aus dem alten Programm übernehmen. Je Karte gewinnt die zuletzt geübte. */
+export function mergeImport(d: TrainerData, old: TrainerData): { added: number; updated: number } {
+  let added = 0;
+  let updated = 0;
+  for (const [k, x] of Object.entries(old.karten ?? {})) {
+    const mine = d.karten[k];
+    if (!mine) {
+      d.karten[k] = x;
+      added++;
+    } else if ((x.zuletzt ?? 0) > (mine.zuletzt ?? 0)) {
+      d.karten[k] = x;
+      updated++;
+    }
+  }
+  for (const field of ['verlauf', 'stand_tage'] as const) {
+    const src = old[field];
+    if (!src) continue;
+    const dst = (d[field] ??= {});
+    for (const [day, v] of Object.entries(src)) if (!dst[day]) dst[day] = v;
+  }
+  if (old.verlauf_seit && (!d.verlauf_seit || old.verlauf_seit < d.verlauf_seit)) d.verlauf_seit = old.verlauf_seit;
+  // übrige Felder (z. B. für Kritisch/Taktik in späteren Etappen) unverändert mitnehmen
+  for (const [k, v] of Object.entries(old)) if (!(k in d)) d[k] = v;
+  return { added, updated };
+}

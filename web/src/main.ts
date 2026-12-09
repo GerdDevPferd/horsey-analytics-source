@@ -11,11 +11,12 @@ import { initLichess } from './lib/lichess.svelte';
 import { requestPersistence } from './lib/db';
 import { initFolder } from './lib/files.svelte';
 import { loadExplorerFilter } from './lib/explorer.svelte';
+import { loadTrSettings } from './lib/trainerSettings.svelte';
 
 registerSW({ immediate: true });
 
 async function start() {
-  await Promise.all([loadLang(), loadTheme(), loadExplorerFilter()]);
+  await Promise.all([loadLang(), loadTheme(), loadExplorerFilter(), loadTrSettings()]);
   initFolder();
   mount(App, { target: document.getElementById('app')! });
   // im Hintergrund: Lichess-Anmeldung abschließen/prüfen, Speicher dauerhaft machen

@@ -18,8 +18,12 @@
     lastMove?: [string, string] | undefined;
     shapes?: DrawShape[];
     onmove?: (orig: string, dest: string, promotion?: Role) => void;
+    /** false: nur anschauen, keine Züge */
+    interactive?: boolean;
+    /** Klick auf ein Feld, auf dem keine eigene Figur steht und nichts ausgewählt ist („1 Klick“) */
+    ontarget?: (square: string) => void;
   }
-  let { pos, orientation = 'white', lastMove, shapes = [], onmove }: Props = $props();
+  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget }: Props = $props();
 
   let el: HTMLDivElement;
   let cg: Api | undefined;
@@ -34,7 +38,7 @@
       lastMove: lastMove as Key[] | undefined,
       movable: {
         free: false,
-        color: pos.turn,
+        color: interactive ? pos.turn : undefined,
         dests: chessgroundDests(pos) as Map<Key, Key[]>,
         showDests: true,
       },
@@ -67,6 +71,17 @@
       draggable: { showGhost: true },
       drawable: { enabled: true, autoShapes: shapes },
       movable: { ...config().movable, events: { after: afterMove } },
+      events: {
+        select: (key: Key) => {
+          if (!interactive || !ontarget) return;
+          const piece = pos.board.get(parseSquare(key)!);
+          if (piece?.color === pos.turn) return;
+          // nur wenn vorher nichts ausgewählt war (sonst ist es ein normaler Zug)
+          queueMicrotask(() => {
+            if (!cg?.state.selected && cg?.state.lastMove?.[1] !== key) ontarget(key);
+          });
+        },
+      },
     });
     return () => cg?.destroy();
   });

@@ -5,6 +5,40 @@
   import { get, set, storageInfo, requestPersistence, type StorageInfo } from '../lib/db';
   import { theme, setTheme, type Theme } from '../lib/theme.svelte';
   import { folder, chooseFolder, regrant, forgetFolder } from '../lib/files.svelte';
+  import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
+  import { loadData, saveData, mergeImport, type TrainerData } from '../lib/trainer';
+
+  let importMsg = $state('');
+  let importErr = $state('');
+
+  async function importTrainer(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    importMsg = importErr = '';
+    if (!f) return;
+    try {
+      const old = JSON.parse(await f.text()) as TrainerData;
+      if (!old || typeof old.karten !== 'object') throw new Error('format');
+      const d = await loadData();
+      const r = mergeImport(d, old);
+      await saveData(d);
+      importMsg = t('set.importDone', { added: r.added, updated: r.updated });
+    } catch {
+      importErr = t('set.importBad');
+    }
+  }
+
+  async function exportTrainer() {
+    const d = await loadData();
+    const blob = new Blob([JSON.stringify(d)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const day = new Date().toISOString().slice(0, 10);
+    a.download = `repertoire_trainer ${day}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
 
   let chesscom = $state('');
   let savedNote = $state(false);
@@ -57,6 +91,17 @@
   </section>
 
   <section class="panel">
+    <h2>{t('set.trainer')}</h2>
+    <label>{t('set.newPerDay')} <input type="number" min="0" max="500" bind:value={trSettings.newPerDay} onchange={saveTrSettings} class="num" /></label>
+    <h2 class="mt">{t('set.import')}</h2>
+    <p class="muted">{t('set.importHint')}</p>
+    <input type="file" accept=".json,application/json" onchange={importTrainer} />
+    {#if importMsg}<p>{importMsg}</p>{/if}
+    {#if importErr}<p class="error">{importErr}</p>{/if}
+    <p><button onclick={exportTrainer}>{t('set.exportTr')}</button></p>
+  </section>
+
+  <section class="panel">
     <h2>{t('set.chesscom')}</h2>
     <form onsubmit={(e) => { e.preventDefault(); saveChesscom(); }}>
       <input bind:value={chesscom} autocomplete="off" />
@@ -105,6 +150,10 @@
   h2 {
     font-size: 15px;
     margin: 0 0 10px;
+  }
+  .num {
+    width: 80px;
+    margin-left: 8px;
   }
   .mt {
     margin-top: 18px;

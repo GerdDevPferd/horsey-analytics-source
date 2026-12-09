@@ -6,6 +6,14 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 
 ## Stand
 
+**Etappe 3 (Trainer):**
+- Trainer „Eröffnungen“: Spaced Repetition über alle Stellungen, in denen du am Zug bist, Linie für Linie;
+  Bewertung 1–4 (abschaltbar), 1 Klick, Kommentar nach der Antwort / vor dem Zug / nach erstem Fehler,
+  Hinweis (H), Überspringen (S), im Analysebrett öffnen (A), Auswahl der Repertoires
+- Fortschritt: Lernstand je Datei (Neu … ab 3 Wochen), fällig, Anteil richtig, Wiederholungen der letzten 4 Wochen
+- Rechnung und Datenformat wie `repertoire_trainer.json` des alten Programms; Einstellungen › „Lernstände übernehmen“
+  liest die alte Datei ein (je Stellung gewinnt die zuletzt geübte), „Lernstände als Datei sichern“ lädt sie herunter
+
 **Etappe 2 (Repertoire-Editor):**
 - Repertoire-Ordner einmal freigeben (Edge/Chrome); alle .pgn auch in Unterordnern, Regeln wie im alten Programm
   (ohne „Repertoire-Builder *“, „(without rare)“, .info mit anderem Typ). Farbe aus `[Orientation]`, sonst geraten.
@@ -24,7 +32,7 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 - Hell/Dunkel/System, Deutsch/Englisch
 - Installierbar als App (PWA)
 
-Noch nicht: Trainer, Partien-Check usw. (Etappen 3–7).
+Noch nicht: Partien-Check, Kritische Stellungen, Taktik, Endspiele usw. (Etappen 4–7).
 
 ## Technik
 

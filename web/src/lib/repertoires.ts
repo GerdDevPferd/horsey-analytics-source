@@ -1,0 +1,34 @@
+// Alle Repertoire-Dateien einlesen (mit Zwischenspeicher je Datei, solange sie sich nicht ändert).
+import { folder, readFile, type RepFile } from './files.svelte';
+import { colorOf, parseFile, type PgnGame } from './pgntree';
+
+export interface LoadedRep {
+  file: RepFile;
+  name: string;
+  color: 'white' | 'black';
+  games: PgnGame[];
+}
+
+const cache = new Map<string, { lastModified: number; rep: LoadedRep }>();
+
+export async function loadAll(): Promise<LoadedRep[]> {
+  const out: LoadedRep[] = [];
+  for (const f of folder.files) {
+    try {
+      const file = await f.handle.getFile();
+      const hit = cache.get(f.path);
+      if (hit && hit.lastModified === file.lastModified) {
+        out.push(hit.rep);
+        continue;
+      }
+      const { text, lastModified } = await readFile(f);
+      const games = parseFile(text);
+      const rep = { file: f, name: f.name, color: colorOf(games), games };
+      cache.set(f.path, { lastModified, rep });
+      out.push(rep);
+    } catch {
+      /* unlesbare Datei überspringen */
+    }
+  }
+  return out;
+}
