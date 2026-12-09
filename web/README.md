@@ -6,6 +6,10 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 
 ## Stand
 
+**Etappe 4, Rest (Stockfish-Bewertung, Prognose):**
+- Partien ohne Lichess-Analyse: „Mit Stockfish bewerten“ (1 s je Partie, Stellung am Repertoire-Ende, eigene Engine im Hintergrund)
+- Reiter Partien › „Prognose“: Gewinnchance am Repertoire-Ende ↔ Punkte (Tabelle, Steigung je Tiefe, Diagramm) und „fehlerfreies Repertoire“ wie im alten Programm (Fassung 2: Gegner nach Lichess-Statistik auf beiden Seiten, Stockfish 0,2 s, Datenbank ▾, Gewinnchance aus Datenbank/Stockfish, teuerste Abweichungen). Braucht Lichess-Anmeldung; Zwischenstände bleiben gespeichert.
+
 **Etappe 4, Teil 2 (Auswertung, Startseite):**
 - Startseite: Trainer-Stand (fällig, neu heute) mit „Jetzt üben“, neue Partien mit Ergebnis und Repertoire-Status, Form der letzten 12 Wochen (Rating je Tempo, Partien und Punkte je Woche)
 - Reiter Partien › „Neuerungen & Repertoire-Ende“ und „Abweichungen“: Ranglisten mit Brett, Punkten, letzter Partie und „Im Editor öffnen“
@@ -46,7 +50,7 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 - Hell/Dunkel/System, Deutsch/Englisch
 - Installierbar als App (PWA)
 
-Noch nicht: eigene Stockfish-Analyse der Partien, Prognose, Kritische Stellungen, Taktik, Endspiele usw.
+Noch nicht: Kritische Stellungen, Taktik, Endspiele usw.
 
 ## Technik
 

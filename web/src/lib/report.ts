@@ -109,10 +109,18 @@ export function deviations(games: GameEntry[]): Group[] {
   return finish(groups);
 }
 
-/** Bewertung in Bauern aus deiner Sicht nach `ply` Halbzügen (Lichess-Analyse), gekappt auf ±10. */
-export function evalAt(g: GameEntry, ply: number): number | null {
+/** Bewertung (cp, Sicht von Weiß) nach `ply` Halbzügen: Lichess-Analyse, sonst eigene Stockfish-Bewertung. */
+export function cpAt(g: GameEntry, ply: number): number | null {
+  if (ply <= 0) return 15; // Grundstellung
   const v = g.evals?.[ply - 1];
-  if (v === undefined || v === null || ply <= 0) return null;
+  if (v !== undefined && v !== null) return v;
+  return g.evals_lokal?.[ply] ?? null;
+}
+
+/** Bewertung in Bauern aus deiner Sicht nach `ply` Halbzügen, gekappt auf ±10. */
+export function evalAt(g: GameEntry, ply: number): number | null {
+  const v = cpAt(g, ply);
+  if (v === null) return null;
   const own = (g.farbe === 'white' ? v : -v) / 100;
   return Math.max(-10, Math.min(10, own));
 }

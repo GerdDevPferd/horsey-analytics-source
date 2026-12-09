@@ -43,6 +43,8 @@ export interface GameEntry {
   opening?: string;
   /** Bewertung je Halbzug aus Sicht von Weiß in Centipawns (Matt = ±10000), soweit Lichess analysiert hat */
   evals?: (number | null)[];
+  /** eigene Stockfish-Bewertung (Sicht von Weiß, cp) je Halbzug, wo Lichess nicht analysiert hat */
+  evals_lokal?: Record<number, number>;
   check?: CheckResult;
   neu?: boolean;
 }

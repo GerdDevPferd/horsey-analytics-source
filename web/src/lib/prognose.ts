@@ -1,0 +1,578 @@
+// Prognose wie im alten Programm (prognose_abschnitt / prognose_berechnen, Fassung 2):
+//   Teil 1: Gewinnchance am Repertoire-Ende ↔ tatsächliche Punkte (Kalibrierung, Steigung je Tiefe)
+//   Teil 2: „fehlerfreies Repertoire“ – für jede eigene Abweichung: Gewinnchance mit Repertoire und mit deinem Zug,
+//           Gegner antworten auf beiden Seiten nach der Lichess-Statistik, bewertet mit Stockfish gleicher Rechenzeit.
+import { Chess, type Position } from 'chessops/chess';
+import { makeFen } from 'chessops/fen';
+import { parseSan, makeSan } from 'chessops/san';
+import { makeUci, parseUci } from 'chessops/util';
+import { epd } from './trainer';
+import { ownResult, type Color, type GameEntry, type RepIndex } from './games';
+import { cpAt, pathText } from './report';
+import type { EvalResult } from './engine';
+
+export const VERSION = 2;
+export const P_MIN = 0.02; // seltenere Linien werden nicht weiter verfolgt
+export const MOVETIME = 200; // ms Stockfish je Stellung
+export const DB_MIN = 50; // so viele Datenbank-Partien braucht eine Stellung, damit ihre Ausbeute zählt
+export const HORIZON_MAX = 20;
+const CAP = 1000;
+export const DEPTHS: [number, number, string][] = [
+  [0, 10, 'd1'],
+  [11, 20, 'd2'],
+  [21, 1e6, 'd3'],
+];
+export const TEMPOS = ['Classical', 'Rapid', 'Blitz', 'Bullet'];
+
+// ------------------------------------------------------------------ Grundrechnungen
+
+/** Gewinnchance in % aus Sicht des Spielers (Lichess-Formel), cp aus Sicht von Weiß. */
+export function winChance(cpWhite: number, white: boolean): number {
+  const cp = Math.max(-CAP, Math.min(CAP, cpWhite)) * (white ? 1 : -1);
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+}
+
+/** Steigung einer Geraden durch (x, y); erst ab 30 Paaren. */
+export function slope(pairs: [number, number][]): number | null {
+  if (pairs.length < 30) return null;
+  const mx = pairs.reduce((a, [x]) => a + x, 0) / pairs.length;
+  const my = pairs.reduce((a, [, y]) => a + y, 0) / pairs.length;
+  let vx = 0;
+  let c = 0;
+  for (const [x, y] of pairs) {
+    vx += (x - mx) ** 2;
+    c += (x - mx) * (y - my);
+  }
+  return vx > 0 ? c / vx : null;
+}
+
+export function eloFrom(p: number): number {
+  p = Math.min(0.99, Math.max(0.01, p));
+  return 400 * Math.log10(p / (1 - p));
+}
+
+export function depthIdx(ply: number): number {
+  const i = DEPTHS.findIndex(([a, b]) => ply >= a && ply <= b);
+  return i < 0 ? DEPTHS.length - 1 : i;
+}
+
+function points(g: GameEntry): number | null {
+  const r = ownResult(g);
+  return r === 'S' ? 1 : r === 'R' ? 0.5 : r === 'N' ? 0 : null;
+}
+
+function eloExpect(g: GameEntry): number | null {
+  if (!g.eigeneElo || !g.gegnerElo) return null;
+  return 1 / (1 + 10 ** ((g.gegnerElo - g.eigeneElo) / 400));
+}
+
+/** Geglättete Kurve (Gauß-Kern), nur wo genug Partien liegen. */
+export function smooth(pairs: [number, number][], band = 0.08, steps = 60): [number, number][] {
+  if (pairs.length < 10) return [];
+  const xs = pairs.map(([x]) => x);
+  const lo = Math.min(...xs);
+  const hi = Math.max(...xs);
+  const out: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const x0 = lo + ((hi - lo) * i) / steps;
+    let sw = 0;
+    let sy = 0;
+    for (const [x, y] of pairs) {
+      const w = Math.exp(-0.5 * ((x - x0) / band) ** 2);
+      sw += w;
+      sy += w * y;
+    }
+    if (sw >= 3) out.push([x0, sy / sw]);
+  }
+  return out;
+}
+
+/** Partien, die in die Prognose eingehen: im Repertoire gestartet, mit Ergebnis. */
+export function relevant(games: GameEntry[]): GameEntry[] {
+  return games.filter((g) => g.check && g.check.status !== 'nicht_im_rep' && points(g) !== null);
+}
+
+// ------------------------------------------------------------------ Teil 1
+
+export interface Werte {
+  g: GameEntry;
+  w: number; // Gewinnchance 0..1
+  p: number; // Punkte 0/0.5/1
+  elo: number | null;
+}
+
+export interface Row {
+  key: string; // Übersetzungsschlüssel oder Tempo
+  n: number;
+  w: number;
+  elo: number | null;
+  p: number;
+  d: number;
+}
+
+export function part1(games: GameEntry[]) {
+  const all = relevant(games);
+  const werte: Werte[] = [];
+  for (const g of all) {
+    const cp = cpAt(g, g.check!.halbzuege);
+    if (cp === null) continue;
+    werte.push({ g, w: winChance(cp, g.farbe === 'white') / 100, p: points(g)!, elo: eloExpect(g) });
+  }
+  const row = (key: string, l: Werte[]): Row | null => {
+    if (!l.length) return null;
+    const n = l.length;
+    const w = l.reduce((a, x) => a + x.w, 0) / n;
+    const p = l.reduce((a, x) => a + x.p, 0) / n;
+    const el = l.map((x) => x.elo).filter((x): x is number => x !== null);
+    return { key, n, w, p, elo: el.length ? el.reduce((a, b) => a + b, 0) / el.length : null, d: (p - w) * 100 };
+  };
+  const rows = [
+    row('pg.all', werte),
+    row('ed.white', werte.filter((x) => x.g.farbe === 'white')),
+    row('ed.black', werte.filter((x) => x.g.farbe === 'black')),
+    ...TEMPOS.map((tp) => row(tp, werte.filter((x) => x.g.tempo === tp))),
+    row('pg.stDev', werte.filter((x) => x.g.check!.status === 'abweichung')),
+    row('pg.stNov', werte.filter((x) => x.g.check!.status === 'neuerung')),
+    row('pg.stEnd', werte.filter((x) => x.g.check!.status === 'ende')),
+  ].filter((r): r is Row => r !== null);
+  const k = slope(werte.map((x) => [x.w, x.p]));
+  const byDepth = DEPTHS.map((_, i) => {
+    const l = werte.filter((x) => depthIdx(x.g.check!.halbzuege) === i);
+    return { n: l.length, k: slope(l.map((x) => [x.w, x.p])) };
+  });
+  // 20 gleich große Gruppen als Punkte, dazu die geglättete Kurve
+  const sorted = [...werte].sort((a, b) => a.w - b.w);
+  const ng = Math.min(20, sorted.length);
+  const groups = Array.from({ length: ng }, (_, i) => sorted.slice(Math.floor((i * sorted.length) / ng), Math.floor(((i + 1) * sorted.length) / ng)))
+    .filter((l) => l.length)
+    .map((l) => ({ from: l[0].w, to: l[l.length - 1].w, n: l.length, w: l.reduce((a, x) => a + x.w, 0) / l.length, p: l.reduce((a, x) => a + x.p, 0) / l.length }));
+  const curve = smooth(werte.map((x) => [x.w, x.p]));
+  return { all, werte, rows, k, byDepth, groups, curve };
+}
+
+// ------------------------------------------------------------------ Teil 2: Berechnung
+
+export interface Stat {
+  summe: number;
+  zuege: [string, number, number, number][]; // uci, Weiß-Siege, Remis, Schwarz-Siege
+}
+
+export interface Spiel {
+  vor: number;
+  fikt: number;
+  nach: number;
+  fikt_sf: number;
+  nach_sf: number;
+  fikt_db: number | null;
+  nach_db: number | null;
+  horizont: number;
+  ply: number;
+  stellung: string;
+  rep: string;
+  gespielt: string;
+}
+
+export interface ProgData {
+  version: number;
+  zeit?: number;
+  filterKey: string;
+  spiele?: Record<string, Spiel>;
+  evals: Record<string, number>;
+  beste: Record<string, string | null>;
+  wurzel: Record<string, Record<string, number>>;
+  stats: Record<string, Stat | null>;
+}
+
+export function emptyData(filterKey: string): ProgData {
+  return { version: VERSION, filterKey, evals: {}, beste: {}, wurzel: {}, stats: {} };
+}
+
+export class Aborted extends Error {}
+
+export interface Deps {
+  evalOnce(fen: string, movetime: number, moves?: string[]): Promise<EvalResult>;
+  /** Statistik einer Stellung (Lichess-Datenbank mit dem Prognose-Filter) */
+  fetchStat(fen: string): Promise<Stat | null>;
+  progress(phase: string, sfCount: number, requests: number): void;
+  aborted(): boolean;
+  /** Zwischenstand sichern (jede Minute) */
+  save(d: ProgData): Promise<void>;
+}
+
+const fenOf = (p: Position) => makeFen(p.toSetup());
+
+function after(b: Position, uci: string): Position | null {
+  const m = parseUci(uci);
+  if (!m || !b.isLegal(m)) return null;
+  const nb = b.clone();
+  nb.play(m);
+  return nb;
+}
+
+function sanOf(b: Position, uci: string): string {
+  const m = parseUci(uci);
+  return m ? makeSanSafe(b, m) : uci;
+}
+function makeSanSafe(b: Position, m: ReturnType<typeof parseUci> & object) {
+  try {
+    return makeSan(b, m);
+  } catch {
+    return makeUci(m);
+  }
+}
+
+export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData, deps: Deps): Promise<ProgData> {
+  const { evals, beste, wurzel, stats } = data;
+  let sfCount = 0;
+  let requests = 0;
+  let phase = '';
+  let savedAt = Date.now();
+
+  const check = async () => {
+    if (deps.aborted()) throw new Aborted();
+    if (Date.now() - savedAt > 60000) {
+      savedAt = Date.now();
+      await deps.save(data);
+    }
+  };
+
+  async function analyse(b: Position): Promise<[number, string | null]> {
+    const k = epd(b);
+    if (b.isEnd()) {
+      const o = b.outcome();
+      return [o?.winner === 'white' ? 1000 : o?.winner === 'black' ? -1000 : 0, null];
+    }
+    if (k in evals && k in beste) return [evals[k], beste[k]];
+    await check();
+    const r = await deps.evalOnce(fenOf(b), MOVETIME);
+    sfCount++;
+    evals[k] = r.cp;
+    beste[k] = r.best;
+    deps.progress(phase, sfCount, requests);
+    return [r.cp, r.best];
+  }
+  const wSf = async (b: Position, white: boolean) => winChance((await analyse(b))[0], white);
+
+  async function statistik(b: Position): Promise<Stat | null> {
+    const k = epd(b);
+    if (k in stats) return stats[k];
+    await check();
+    requests++;
+    deps.progress(phase, sfCount, requests);
+    stats[k] = await deps.fetchStat(fenOf(b));
+    return stats[k];
+  }
+
+  async function shares(b: Position): Promise<Map<string, number>> {
+    const st = await statistik(b);
+    const out = new Map<string, number>();
+    if (!st || st.summe < 20) return out;
+    for (const [u, w, d, s] of st.zuege) if (after(b, u)) out.set(u, (w + d + s) / st.summe);
+    return out;
+  }
+
+  function dbValue(st: Stat | null, white: boolean): number | null {
+    if (!st) return null;
+    let w = 0;
+    let d = 0;
+    let n = 0;
+    for (const [, ww, dd, ss] of st.zuege) {
+      w += ww;
+      d += dd;
+      n += ww + dd + ss;
+    }
+    if (n < DB_MIN) return null;
+    const p = ((w + d / 2) / n) * 100;
+    return white ? p : 100 - p;
+  }
+  const dbW = async (b: Position, white: boolean) => (b.isEnd() ? null : dbValue(await statistik(b), white));
+
+  const bucket = (p: number) => Math.floor(-Math.log2(Math.max(p, 1e-9)));
+  const memoRep = new Map<string, [number, number]>();
+  const memoFree = new Map<string, number>();
+
+  /** (Gewinnchance %, Ø Halbzüge bis zum Ende), wenn du ab b dein Repertoire spielst. */
+  async function wertRep(farbe: Color, b: Position, p: number, depth = 0): Promise<[number, number]> {
+    await check();
+    const white = farbe === 'white';
+    const k = `${farbe}|${epd(b)}|${bucket(p)}`;
+    const hit = memoRep.get(k);
+    if (hit) return hit;
+    const rep = idx[farbe];
+    let w: [number, number];
+    if ((b.turn === 'white') === white) {
+      const moves = [...(rep.get(epd(b)) ?? [])].filter((u) => after(b, u));
+      if (!moves.length) w = [await wSf(b, white), 0];
+      else {
+        const ws: [number, number][] = [];
+        for (const u of moves) ws.push(await wertRep(farbe, after(b, u)!, p, depth + 1));
+        w = [ws.reduce((a, x) => a + x[0], 0) / ws.length, 1 + ws.reduce((a, x) => a + x[1], 0) / ws.length];
+      }
+    } else {
+      // Gegnerzüge, nach denen dein Repertoire weitergeht
+      const kids = new Map<string, Position>();
+      for (const u of rep.get(epd(b)) ?? []) {
+        const nb = after(b, u);
+        if (nb && (rep.get(epd(nb))?.size ?? 0) > 0) kids.set(u, nb);
+      }
+      const share = kids.size && p >= P_MIN && depth <= 60 ? await shares(b) : new Map<string, number>();
+      if (!kids.size || p < P_MIN || depth > 60) w = [await wSf(b, white), 0];
+      else {
+        let covered = new Map([...kids.keys()].map((u) => [u, share.get(u) ?? 0]));
+        let sum = [...covered.values()].reduce((a, b) => a + b, 0);
+        let rest: number;
+        if (sum <= 0) {
+          covered = new Map([...kids.keys()].map((u) => [u, 1 / kids.size]));
+          sum = 1;
+          rest = 0;
+        } else rest = Math.max(0, 1 - sum);
+        let sw = 0;
+        let stt = 0;
+        for (const [u, nb] of kids) {
+          const a = covered.get(u)!;
+          if (p * a < P_MIN) {
+            rest += a;
+            sum -= a;
+          } else if (a > 0) {
+            const x = await wertRep(farbe, nb, p * a, depth + 1);
+            sw += a * x[0];
+            stt += a * (1 + x[1]);
+          }
+        }
+        if (rest > 0) sw += rest * (await wSf(b, white));
+        w = [sw / (sum + rest), stt / (sum + rest)];
+      }
+    }
+    memoRep.set(k, w);
+    return w;
+  }
+  /** Gewinnchance ohne Repertoire: Gegner nach Statistik, du spielst Stockfishs besten Zug. */
+  async function wertFrei(farbe: Color, b: Position, p: number, rest: number): Promise<number> {
+    await check();
+    const white = farbe === 'white';
+    const k = `${farbe}|${epd(b)}|${bucket(p)}|${rest}`;
+    const hit = memoFree.get(k);
+    if (hit !== undefined) return hit;
+    let w: number;
+    if (rest <= 0 || p < P_MIN || b.isEnd()) w = await wSf(b, white);
+    else if ((b.turn === 'white') === white) {
+      const [cp, best] = await analyse(b);
+      const nb = best ? after(b, best) : null;
+      w = nb ? await wertFrei(farbe, nb, p, rest - 1) : winChance(cp, white);
+    } else {
+      const sh = await shares(b);
+      if (!sh.size) w = await wSf(b, white);
+      else {
+        let sum = [...sh.values()].reduce((a, b) => a + b, 0);
+        let r = Math.max(0, 1 - sum);
+        let sw = 0;
+        for (const [u, a] of sh) {
+          if (p * a < P_MIN) {
+            r += a;
+            sum -= a;
+            continue;
+          }
+          sw += a * (await wertFrei(farbe, after(b, u)!, p * a, rest - 1));
+        }
+        if (r > 0) sw += r * (await wSf(b, white));
+        w = sw / (sum + r);
+      }
+    }
+    memoFree.set(k, w);
+    return w;
+  }
+
+  async function bestPlay(b: Position, moves: string[]): Promise<Record<string, number>> {
+    const k = epd(b) + '|' + [...moves].sort().join(',');
+    if (!wurzel[k]) {
+      await check();
+      const r = await deps.evalOnce(fenOf(b), MOVETIME * 2, moves);
+      sfCount++;
+      const out = { ...r.byMove };
+      for (const u of moves) if (!(u in out)) out[u] = (await analyse(after(b, u)!))[0];
+      wurzel[k] = out;
+    }
+    return wurzel[k];
+  }
+
+  const dev = relevant(games)
+    .filter((g) => g.check!.status === 'abweichung')
+    .sort((a, b) => b.zeit_ms - a.zeit_ms);
+  const spiele: Record<string, Spiel> = {};
+  for (let i = 0; i < dev.length; i++) {
+    const g = dev[i];
+    phase = `${i + 1}/${dev.length}`;
+    deps.progress(phase, sfCount, requests);
+    const sans = g.moves.split(' ').filter(Boolean);
+    const r = g.check!.halbzuege;
+    if (r >= sans.length) continue;
+    const b = Chess.default();
+    let ok = true;
+    for (const s of sans.slice(0, r)) {
+      const m = parseSan(b, s);
+      if (!m) {
+        ok = false;
+        break;
+      }
+      b.play(m);
+    }
+    if (!ok) continue;
+    const white = g.farbe === 'white';
+    const repMoves = [...(idx[g.farbe].get(epd(b)) ?? [])].filter((u) => after(b, u));
+    const pm = parseSan(b, sans[r]);
+    if ((b.turn === 'white') !== white || !repMoves.length || !pm) continue;
+    const played = makeUci(pm);
+    if (repMoves.includes(played)) continue;
+    const vor = await wSf(b, white);
+    const nb = after(b, played)!;
+    const [fikt, depth] = await wertRep(g.farbe, b, 1);
+    const horizont = Math.max(0, Math.min(HORIZON_MAX, Math.round(depth) - 1));
+    const nach = await wertFrei(g.farbe, nb, 1, horizont);
+    const cps = await bestPlay(b, [...repMoves, played]);
+    const fiktSf = repMoves.reduce((a, u) => a + winChance(cps[u], white), 0) / repMoves.length;
+    const nachSf = winChance(cps[played], white);
+    const repDb: number[] = [];
+    for (const u of repMoves) {
+      const x = await dbW(after(b, u)!, white);
+      if (x !== null) repDb.push(x);
+    }
+    let fiktDb = repDb.length ? repDb.reduce((a, b) => a + b, 0) / repDb.length : null;
+    const nachDb = fiktDb !== null ? await dbW(nb, white) : null;
+    if (nachDb === null) fiktDb = null;
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    spiele[g.id] = {
+      vor: r2(vor),
+      fikt: r2(fikt),
+      nach: r2(nach),
+      fikt_sf: r2(fiktSf),
+      nach_sf: r2(nachSf),
+      fikt_db: fiktDb === null ? null : r2(fiktDb),
+      nach_db: nachDb === null ? null : r2(nachDb),
+      horizont,
+      ply: r,
+      stellung: r ? pathText(sans, r) : '',
+      rep: repMoves.map((u) => sanOf(b, u)).join(', '),
+      gespielt: sans[r],
+    };
+  }
+  data.spiele = spiele;
+  data.zeit = Date.now();
+  return data;
+}
+
+// ------------------------------------------------------------------ Teil 2: Auswertung
+
+export interface Block {
+  key: string;
+  n: number;
+  dev: number;
+  dAbw: number | null;
+  p: number;
+  pNew: number;
+  elo: number;
+}
+
+export function part2(p1: ReturnType<typeof part1>, data: ProgData, quelle: 'db' | 'sf') {
+  const spiele = data.spiele ?? {};
+  const alle = p1.all;
+  if (!alle.length) return null;
+  const kSf = p1.k !== null && p1.k > 0 ? p1.k : 1;
+  const stDepth = p1.byDepth.map((x) => x.k);
+  const kOf = (ply: number) => {
+    const s = stDepth[depthIdx(ply)];
+    return s !== null && s > 0 ? s : kSf;
+  };
+  // Datenbank misst direkt nach dem Zug, Stockfish am Ende der Fortsetzung (Steigung des passenden Tiefenbereichs).
+  // Eine eigene Steigung für die Datenbank (Teil 1 ohne Datenbank-Spalte) gibt es hier noch nicht → Stockfish-Steigung.
+  const werteVon = (x: Spiel): [number, number, number, boolean] => {
+    if (quelle === 'db' && x.fikt_db !== null && x.nach_db !== null) return [x.fikt_db, x.nach_db, kOf(x.ply + 1), true];
+    return [x.fikt, x.nach, kOf(x.ply + 1 + x.horizont), false];
+  };
+  const pts = (g: GameEntry) => points(g)!;
+  const pNow = alle.reduce((a, g) => a + pts(g), 0) / alle.length;
+
+  const block = (key: string, list: GameEntry[]): Block | null => {
+    if (!list.length) return null;
+    const abw = list.filter((g) => spiele[g.id]).map((g) => werteVon(spiele[g.id]));
+    const dAbw = abw.length ? abw.reduce((a, [f, n]) => a + f - n, 0) / abw.length : null;
+    const dPkt = abw.reduce((a, [f, n, k]) => a + k * (f - n), 0) / list.length / 100;
+    const p = list.reduce((a, g) => a + pts(g), 0) / list.length;
+    const pNew = Math.min(0.99, Math.max(0.01, p + dPkt));
+    return { key, n: list.length, dev: abw.length, dAbw, p, pNew, elo: eloFrom(pNew) - eloFrom(p) };
+  };
+  const blocks = [
+    block('pg.all', alle),
+    block('ed.white', alle.filter((g) => g.farbe === 'white')),
+    block('ed.black', alle.filter((g) => g.farbe === 'black')),
+    ...TEMPOS.map((tp) => block(tp, alle.filter((g) => g.tempo === tp))),
+  ].filter((b): b is Block => b !== null);
+
+  const roh = alle.filter((g) => spiele[g.id]).map((g) => spiele[g.id]);
+  let summary = null;
+  if (roh.length) {
+    const n = roh.length;
+    const w = roh.map(werteVon);
+    const dPkt = w.reduce((a, [f, n_, k]) => a + k * (f - n_), 0) / alle.length / 100;
+    const pNew = Math.min(0.99, Math.max(0.01, pNow + dPkt));
+    summary = {
+      n,
+      total: alle.length,
+      fikt: w.reduce((a, x) => a + x[0], 0) / n,
+      nach: w.reduce((a, x) => a + x[1], 0) / n,
+      fiktSf: roh.reduce((a, x) => a + x.fikt_sf, 0) / n,
+      nachSf: roh.reduce((a, x) => a + x.nach_sf, 0) / n,
+      dAll: w.reduce((a, [f, n_]) => a + f - n_, 0) / alle.length,
+      dPkt: dPkt * 100,
+      pNow: pNow * 100,
+      pNew: pNew * 100,
+      elo: eloFrom(pNew) - eloFrom(pNow),
+      nDb: w.filter((x) => x[3]).length,
+    };
+  }
+
+  // Wo die Abweichungen am meisten kosten (nach Stellung)
+  const by = new Map<string, { farbe: Color; stellung: string; list: [GameEntry, Spiel][] }>();
+  for (const g of alle) {
+    const x = spiele[g.id];
+    if (!x) continue;
+    const k = g.farbe + '|' + x.stellung;
+    if (!by.has(k)) by.set(k, { farbe: g.farbe, stellung: x.stellung, list: [] });
+    by.get(k)!.list.push([g, x]);
+  }
+  const delta = (x: Spiel) => {
+    const [f, n] = werteVon(x);
+    return f - n;
+  };
+  const pktOf = (l: [GameEntry, Spiel][]) => l.reduce((a, [, x]) => a + werteVon(x)[2] * delta(x), 0) / alle.length / 100;
+  const pktAll = [...by.values()].reduce((a, v) => a + Math.max(0, pktOf(v.list)), 0);
+  const costly = [...by.values()]
+    .sort((a, b) => pktOf(b.list) - pktOf(a.list))
+    .slice(0, 15)
+    .map((v) => {
+      const played = new Map<string, number>();
+      for (const [, x] of v.list) played.set(x.gespielt, (played.get(x.gespielt) ?? 0) + 1);
+      return {
+        farbe: v.farbe,
+        stellung: v.stellung,
+        rep: v.list[0][1].rep,
+        played: [...played.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3),
+        games: v.list.slice(0, 6).map(([g, x]) => ({ link: g.link, san: x.gespielt })),
+        n: v.list.length,
+        d: v.list.reduce((a, [, x]) => a + delta(x), 0) / v.list.length,
+        dSf: v.list.reduce((a, [, x]) => a + x.fikt_sf - x.nach_sf, 0) / v.list.length,
+        share: pktAll > 0 ? (pktOf(v.list) / pktAll) * 100 : 0,
+        elo: eloFrom(Math.min(0.99, Math.max(0.01, pNow + pktOf(v.list)))) - eloFrom(pNow),
+      };
+    });
+  return { blocks, summary, costly };
+}
+
+/** Zahlen wie im alten Programm: ab 10 ganzzahlig, ab 1 eine Stelle, darunter zwei gültige Stellen. */
+export function fmt(x: number, sign = false): string {
+  const a = Math.abs(x);
+  let digits = 0;
+  if (a > 0 && a < 1) digits = Math.max(2, 1 - Math.floor(Math.log10(a)));
+  else if (a >= 1 && a < 10) digits = 1;
+  const s = x.toLocaleString(navigator.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return sign && x > 0 ? '+' + s : s;
+}

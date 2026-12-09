@@ -14,8 +14,9 @@
   import { run, ensureLoaded, fetchNew, names } from '../lib/gamesRun.svelte';
   import { trSettings } from '../lib/trainerSettings.svelte';
   import Report from './Report.svelte';
+  import Prognose from './Prognose.svelte';
 
-  let tab = $state<'list' | 'nov' | 'dev' | 'open'>('list');
+  let tab = $state<'list' | 'nov' | 'dev' | 'open' | 'prog'>('list');
 
   let open = $state<string | null>(null);
   let limit = $state(100);
@@ -150,12 +151,14 @@
     </section>
 
     <div class="tabs">
-      {#each [['list', t('gm.tabList')], ['nov', t('gm.tabNov')], ['dev', t('gm.tabDev')], ['open', t('gm.tabOpen')]] as [id, label]}
+      {#each [['list', t('gm.tabList')], ['nov', t('gm.tabNov')], ['dev', t('gm.tabDev')], ['open', t('gm.tabOpen')], ['prog', t('gm.tabProg')]] as [id, label]}
         <button class:active={tab === id} onclick={() => (tab = id as typeof tab)}>{label}</button>
       {/each}
     </div>
 
-    {#if tab !== 'list'}
+    {#if tab === 'prog'}
+      <Prognose />
+    {:else if tab !== 'list'}
       <Report tab={tab as 'nov' | 'dev' | 'open'} />
     {:else}
     <section class="panel filters">

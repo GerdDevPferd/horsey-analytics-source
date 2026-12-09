@@ -1,0 +1,173 @@
+// Längere Stockfish-Rechnungen im Hintergrund (eigene Engine, damit Editor/Analyse frei bleiben):
+//   rateGames  – Bewertung am Repertoire-Ende für Partien ohne Lichess-Analyse
+//   runPrognosis – Prognose „fehlerfreies Repertoire“
+import { Chess } from 'chessops/chess';
+import { parseSan } from 'chessops/san';
+import { makeFen } from 'chessops/fen';
+import { Engine } from './engine';
+import { get, set } from './db';
+import { lichess } from './lichess.svelte';
+import { run } from './gamesRun.svelte';
+import { cpAt } from './report';
+import * as G from './games';
+import * as P from './prognose';
+import { t } from './i18n.svelte';
+
+export const RATE_MS = 1000; // wie lc_analyse_zeit im alten Programm (1 s je Stellung)
+
+class Job {
+  busy = $state(false);
+  kind = $state<'' | 'rate' | 'prog'>('');
+  text = $state('');
+  error = $state('');
+  abort = false;
+}
+export const job = new Job();
+
+let engine: Engine | null = null;
+function eng(): Engine {
+  engine ??= new Engine();
+  return engine;
+}
+
+export function cancel() {
+  job.abort = true;
+}
+
+// ------------------------------------------------------------------ Partien bewerten
+
+export function unrated(games: G.GameEntry[]): G.GameEntry[] {
+  return games.filter((g) => g.check && g.check.status !== 'nicht_im_rep' && cpAt(g, g.check.halbzuege) === null);
+}
+
+export async function rateGames() {
+  if (job.busy || !run.data) return;
+  const todo = unrated(Object.values(run.data.partien)).sort((a, b) => b.zeit_ms - a.zeit_ms);
+  if (!todo.length) return;
+  Object.assign(job, { busy: true, kind: 'rate', error: '', abort: false });
+  const e = eng();
+  await e.whenReady();
+  try {
+    for (let i = 0; i < todo.length && !job.abort; i++) {
+      const g = todo[i];
+      const ply = g.check!.halbzuege;
+      job.text = t('pg.rating', { i: i + 1, n: todo.length });
+      const pos = Chess.default();
+      let ok = true;
+      for (const s of g.moves.split(' ').filter(Boolean).slice(0, ply)) {
+        const m = parseSan(pos, s);
+        if (!m) {
+          ok = false;
+          break;
+        }
+        pos.play(m);
+      }
+      if (!ok) continue;
+      let cp: number;
+      if (pos.isEnd()) {
+        const o = pos.outcome();
+        cp = o?.winner === 'white' ? 10000 : o?.winner === 'black' ? -10000 : 0;
+      } else cp = (await e.evalOnce(makeFen(pos.toSetup()), RATE_MS)).cp;
+      (g.evals_lokal ??= {})[ply] = cp;
+      if (i % 20 === 19) {
+        await G.saveGames(run.data);
+        run.version++;
+      }
+    }
+  } catch (err) {
+    job.error = String((err as Error).message ?? err);
+  } finally {
+    await G.saveGames(run.data);
+    run.version++;
+    Object.assign(job, { busy: false, kind: '', text: '' });
+  }
+}
+
+// ------------------------------------------------------------------ Prognose
+
+export const SPEEDS_ALL = ['bullet', 'blitz', 'rapid', 'classical'];
+export const RATINGS_ALL = [0, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
+
+export interface ProgFilter {
+  speeds: string[];
+  ratings: number[];
+}
+
+/** Voreinstellung wie im alten Programm: Blitz + Schnellschach, deine Rapid-Gruppe und die Nachbarn. */
+export function defaultFilter(games: G.GameEntry[]): ProgFilter {
+  const rapid = games
+    .filter((g) => g.plattform === 'lichess' && g.tempo === 'Rapid' && g.eigeneElo)
+    .sort((a, b) => b.zeit_ms - a.zeit_ms)[0]?.eigeneElo;
+  let ratings = RATINGS_ALL;
+  if (rapid) {
+    const i = Math.max(...RATINGS_ALL.map((e, k) => (rapid >= e ? k : 0)));
+    ratings = RATINGS_ALL.slice(Math.max(0, i - 1), i + 2);
+  }
+  return { speeds: ['blitz', 'rapid'], ratings };
+}
+
+export async function loadFilter(games: G.GameEntry[]): Promise<ProgFilter> {
+  return (await get<ProgFilter>('prog-filter')) ?? defaultFilter(games);
+}
+export async function saveFilter(f: ProgFilter) {
+  await set('prog-filter', f);
+}
+const filterKey = (f: ProgFilter) => f.speeds.join(',') + '|' + f.ratings.join(',');
+
+export async function loadProg(): Promise<P.ProgData | null> {
+  return (await get<P.ProgData>('prognose')) ?? null;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function fetchStat(fen: string, f: ProgFilter): Promise<P.Stat | null> {
+  const params = new URLSearchParams({ variant: 'standard', fen, moves: '30', topGames: '0', recentGames: '0', speeds: f.speeds.join(','), ratings: f.ratings.join(',') });
+  for (let tries = 0; ; tries++) {
+    if (job.abort) throw new P.Aborted();
+    if (!lichess.token) throw new Error(t('pg.needLogin'));
+    const res = await fetch(`https://explorer.lichess.ovh/lichess?${params}`, { headers: { Authorization: `Bearer ${lichess.token}` } });
+    if (res.status === 429 && tries < 10) {
+      // Lichess bremst: eine Minute warten, dann weiter
+      job.text = t('pg.wait');
+      for (let s = 0; s < 60 && !job.abort; s++) await sleep(1000);
+      continue;
+    }
+    if (res.status === 401) throw new Error(t('pg.needLogin'));
+    if (!res.ok) throw new Error(`Lichess: ${res.status}`);
+    const d = (await res.json()) as { white: number; draws: number; black: number; moves: { uci: string; white: number; draws: number; black: number }[] };
+    return { summe: d.white + d.draws + d.black, zuege: d.moves.map((m) => [m.uci, m.white, m.draws, m.black]) };
+  }
+}
+
+export async function runPrognosis(filter: ProgFilter): Promise<P.ProgData | null> {
+  if (job.busy || !run.data || !run.index) return null;
+  if (!lichess.token) {
+    job.error = t('pg.needLogin');
+    return null;
+  }
+  Object.assign(job, { busy: true, kind: 'prog', error: '', abort: false, text: t('pg.prep') });
+  const key = filterKey(filter);
+  let data = await loadProg();
+  if (!data || data.version !== P.VERSION) data = P.emptyData(key);
+  if (data.filterKey !== key) Object.assign(data, { filterKey: key, stats: {} });
+  const e = eng();
+  await e.whenReady();
+  const store = (d: P.ProgData) => set('prognose', d);
+  try {
+    await P.compute(Object.values(run.data.partien), run.index, data, {
+      evalOnce: (fen, ms, moves) => e.evalOnce(fen, ms, moves),
+      fetchStat: (fen) => fetchStat(fen, filter),
+      progress: (phase, sf, req) => (job.text = t('pg.progress', { phase, sf, req })),
+      aborted: () => job.abort,
+      save: store,
+    });
+    await store(data);
+    return data;
+  } catch (err) {
+    await store(data); // schon bewertete Stellungen behalten; „Neu berechnen“ macht dort weiter
+    if (!(err instanceof P.Aborted)) job.error = String((err as Error).message ?? err);
+    return data;
+  } finally {
+    Object.assign(job, { busy: false, kind: '', text: '' });
+  }
+}

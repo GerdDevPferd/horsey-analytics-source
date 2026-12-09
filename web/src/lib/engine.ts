@@ -26,6 +26,8 @@ export class Engine {
   private currentFen = '';
   private lines: EngineLine[] = [];
   private listener: Listener | null = null;
+  private once: { resolve: (r: EvalResult) => void; lines: EngineLine[] } | null = null;
+  private onceChain: Promise<unknown> = Promise.resolve();
   readonly info: EngineInfo;
   multiPv = 3;
 
@@ -67,6 +69,27 @@ export class Engine {
     else this.startPending();
   }
 
+  /**
+   * Bewertet eine Stellung mit fester Rechenzeit (für Rechnungen im Hintergrund, eigene Instanz verwenden).
+   * moves: nur diese Züge betrachten (alle in einer Rechnung, also gleich tief).
+   */
+  evalOnce(fen: string, movetime: number, moves?: string[]): Promise<EvalResult> {
+    const job = this.onceChain.then(
+      () =>
+        new Promise<EvalResult>((resolve) => {
+          this.once = { resolve, lines: [] };
+          this.currentFen = fen;
+          this.searching = true;
+          const mpv = moves?.length ? moves.length : 1;
+          this.send(`setoption name MultiPV value ${mpv}`);
+          this.send(`position fen ${fen}`);
+          this.send(`go movetime ${movetime}${moves?.length ? ' searchmoves ' + moves.join(' ') : ''}`);
+        }),
+    );
+    this.onceChain = job.catch(() => undefined);
+    return job;
+  }
+
   stop() {
     this.pending = null;
     if (this.searching) this.send('stop');
@@ -95,15 +118,41 @@ export class Engine {
   private onLine(line: string) {
     if (line.startsWith('bestmove')) {
       this.searching = false;
+      if (this.once) {
+        const o = this.once;
+        this.once = null;
+        const best = line.split(' ')[1];
+        const byMove: Record<string, number> = {};
+        for (const l of o.lines) if (l?.pv[0]) byMove[l.pv[0]] = toCp(l);
+        const top = o.lines[0];
+        o.resolve({ cp: top ? toCp(top) : 0, best: best && best !== '(none)' ? best : null, byMove });
+        return;
+      }
       this.startPending();
       return;
     }
     if (!line.startsWith('info ') || !line.includes(' pv ') || this.pending) return;
     const parsed = parseInfo(line, this.currentFen);
     if (!parsed) return;
+    if (this.once) {
+      this.once.lines[parsed.multipv - 1] = parsed;
+      return;
+    }
     this.lines[parsed.multipv - 1] = parsed;
     this.listener?.(this.lines.filter(Boolean), this.currentFen);
   }
+}
+
+export interface EvalResult {
+  /** Bewertung aus Sicht von Weiß in Centipawns (Matt = ±10000) */
+  cp: number;
+  best: string | null;
+  /** bei moves: Bewertung je Zug (UCI), Sicht von Weiß */
+  byMove: Record<string, number>;
+}
+
+function toCp(l: EngineLine): number {
+  return l.mate !== undefined ? (l.mate >= 0 ? 10000 : -10000) : (l.cp ?? 0);
 }
 
 function parseInfo(line: string, fen: string): EngineLine | null {
