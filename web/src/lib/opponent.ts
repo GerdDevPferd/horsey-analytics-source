@@ -1,21 +1,23 @@
-// Gegner-Vorbereitung (wie gegner_auswerten/gegner_zuege im alten Programm): was ein Lichess-Spieler gegen dein
-// Repertoire spielt. Die Partien lädt fetchAccount aus derive.ts (gleiches Format), gespeichert unter „opponents“.
+// Gegner-Vorbereitung (wie gegner_auswerten/gegner_zuege/gegner_html im alten Programm): was ein Lichess-Spieler gegen
+// dein Repertoire spielt. Die Partien lädt fetchAccount aus derive.ts (gleiches Format), gespeichert unter „opponents“.
 import { Chess, type Position } from 'chessops/chess';
 import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 import { get, set } from './db';
 import { epd } from './trainer';
-import type { Account, DGame } from './derive';
+import { rund, type Account, type DGame } from './derive';
 import type { RepIndex, Color } from './games';
 
 export interface OppSettings {
-  sel: string;
+  sel: string; // zuletzt gewählter Spieler (EINST tr_gegner)
   anzahl: number;
-  gewichtet: boolean;
-  halbwert: number; // Monate
+  gewichtet: boolean; // gg_gewichtet
+  halbwert: number; // gg_halbwert, Monate
 }
 export const OPP_DEFAULTS: OppSettings = { sel: '', anzahl: 200, gewichtet: false, halbwert: 6 };
-export const OPP_MAX = 5000;
+export const OPP_MIN = 20;
+export const OPP_MAX = 1000;
+export const HALBWERTE = [1, 3, 6, 12, 24];
 
 export async function loadOpponents(): Promise<Record<string, Account>> {
   return (await get<Record<string, Account>>('opponents')) ?? {};
@@ -30,15 +32,15 @@ export async function saveOppSettings(s: OppSettings) {
   await set('opponent-settings', s);
 }
 
-/** Gewicht je Partie: mit „neue Partien zählen mehr“ halbiert sich das Gewicht alle `halbwert` Monate. */
+/** gegner_gewicht_fn: mit „Neuere Partien stärker gewichten“ ½^(Alter / Halbwertszeit), sonst 1. */
 export function weightFn(s: Pick<OppSettings, 'gewichtet' | 'halbwert'>): (g: DGame) => number {
   if (!s.gewichtet) return () => 1;
-  const hw = Math.max(1, s.halbwert) * 30.44 * 86400;
+  const hw = Math.max(1, s.halbwert || 6) * 30.44 * 86400;
   const now = Date.now() / 1000;
   return (g) => (g.t ? 0.5 ** (Math.max(0, now - g.t) / hw) : 1);
 }
 
-const ours = (heWhite: boolean): Color => (heWhite ? 'black' : 'white');
+export const ours = (heWhite: boolean): Color => (heWhite ? 'black' : 'white');
 
 function sanOf(pos: Position, uci: string): string | null {
   const m = parseUci(uci);
@@ -59,47 +61,69 @@ export function replay(weg: string[]): { pos: Position; sans: string[]; weg: str
   return { pos, sans, weg: weg.slice(0, sans.length) };
 }
 
-export interface ExRow {
-  uci: string;
-  san: string;
-  n: number;
-  share: number; // gewichtet
-  score: number | null; // seine Punkte, gewichtet
-  /** sein Zug: dein Repertoire kennt die Stellung danach; dein Zug: steht in deinem Repertoire */
-  rep: boolean;
-}
-export interface ExResult {
-  rows: ExRow[];
-  total: number;
-  prob: number | null; // Wahrscheinlichkeit der Linie (Produkt seiner Anteile)
-  hisTurn: boolean;
-  mine: string[]; // deine Repertoire-Züge hier (SAN)
-  inRep: boolean; // Stellung steht in deinem Repertoire
+/** Repertoire-Züge in einer Stellung (tr_karten: nur Stellungen, in denen du einen Zug hast). */
+const loesung = (idx: RepIndex | null, farbe: Color, pos: Position): Set<string> | undefined => {
+  const s = idx?.[farbe].get(epd(pos));
+  return s && s.size ? s : undefined;
+};
+
+function samePrefix(a: string[], b: string[], n: number): boolean {
+  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
-/** Explorer über seine Partien (er mit Weiß = heWhite) nach der Zugfolge weg. */
-export function explorer(acc: Account, heWhite: boolean, weg: string[], idx: RepIndex | null, w: (g: DGame) => number): ExResult {
-  const r = replay(weg);
-  weg = r.weg;
-  const n = weg.length;
+/** gegner_wahrsch: Produkt seiner Zuganteile entlang weg (gewichtet), null wenn keine Partie dorthin kommt. */
+export function wahrsch(acc: Account, heWhite: boolean, weg: string[], w: (g: DGame) => number): number | null {
   const his = acc.spiele.filter((g) => g.w === heWhite);
-  let prob: number | null = 1;
-  for (let i = 0; i < n && prob !== null; i++) {
+  let p = 1;
+  for (let i = 0; i < weg.length; i++) {
     if ((i % 2 === 0) !== heWhite) continue;
     let sum = 0;
     let hit = 0;
+    let any = false;
     for (const g of his) {
       if (g.z.length <= i || !samePrefix(g.z, weg, i)) continue;
+      any = true;
       const x = w(g);
       sum += x;
       if (g.z[i] === weg[i]) hit += x;
     }
-    prob = sum > 0 ? (prob * hit) / sum : null;
+    if (!any || sum <= 0) return null;
+    p *= hit / sum;
   }
-  const count = new Map<string, [number, number, number, number]>(); // n, Punkte·w, w mit Ergebnis, w
-  for (const g of his) {
-    if (g.z.length <= n || !samePrefix(g.z, weg, n)) continue;
-    const e = count.get(g.z[n]) ?? count.set(g.z[n], [0, 0, 0, 0]).get(g.z[n])!;
+  return p;
+}
+
+export interface ExRow {
+  u: string;
+  s: string;
+  n: number;
+  a: number; // Anteil in %, ganzzahlig (gewichtet)
+  p: number | null; // seine Punkte in %, ganzzahlig (gewichtet)
+  rep: boolean; // sein Zug: darauf hast du eine Antwort; dein Zug: dein Repertoire-Zug
+}
+export interface ExResult {
+  pos: Position;
+  weg: string[];
+  sans: string[];
+  seinZug: boolean;
+  wahrsch: number | null; // in %, eine Nachkommastelle
+  gesamt: number;
+  zeilen: ExRow[];
+  mein: { u: string; s: string }[];
+}
+
+/** gegner_zuege: Explorer über seine Partien (er mit Weiß = heWhite) nach der Zugfolge weg. */
+export function explorer(acc: Account, heWhite: boolean, wegIn: string[], idx: RepIndex | null, w: (g: DGame) => number): ExResult {
+  const r = replay(wegIn);
+  const weg = r.weg;
+  const n = weg.length;
+  const unser = ours(heWhite);
+  const ws = wahrsch(acc, heWhite, weg, w);
+  const zaehl = new Map<string, [number, number, number, number]>(); // n, Punkte·w, w mit Ergebnis, w
+  for (const g of acc.spiele) {
+    if (g.w !== heWhite || g.z.length <= n || !samePrefix(g.z, weg, n)) continue;
+    const e = zaehl.get(g.z[n]) ?? zaehl.set(g.z[n], [0, 0, 0, 0]).get(g.z[n])!;
     const x = w(g);
     e[0]++;
     e[3] += x;
@@ -108,97 +132,92 @@ export function explorer(acc: Account, heWhite: boolean, weg: string[], idx: Rep
       e[2] += x;
     }
   }
-  const map = idx?.[ours(heWhite)];
-  const hisTurn = (r.pos.turn === 'white') === heWhite;
-  const here = map?.get(epd(r.pos));
-  const totalW = [...count.values()].reduce((a, v) => a + v[3], 0);
-  const rows: ExRow[] = [];
-  for (const [u, [k, p, mit, kw]] of [...count.entries()].sort((a, b) => b[1][3] - a[1][3] || b[1][0] - a[1][0])) {
-    const san = sanOf(r.pos, u);
-    if (!san) continue;
-    let rep = false;
-    if (map) {
-      if (hisTurn) {
-        const np = r.pos.clone();
-        np.play(parseUci(u)!);
-        rep = map.has(epd(np));
-      } else rep = !!here?.has(u);
-    }
-    rows.push({ uci: u, san, n: k, share: totalW ? kw / totalW : 0, score: mit ? p / mit : null, rep });
+  const seinZug = (r.pos.turn === 'white') === heWhite;
+  const mein = [...(loesung(idx, unser, r.pos) ?? [])];
+  const gesamt = [...zaehl.values()].reduce((a, v) => a + v[0], 0);
+  const gesamtW = [...zaehl.values()].reduce((a, v) => a + v[3], 0);
+  const zeilen: ExRow[] = [];
+  for (const [u, [k, pkt, mit, kw]] of [...zaehl.entries()].sort((a, b) => b[1][3] - a[1][3] || b[1][0] - a[1][0])) {
+    const s = sanOf(r.pos, u);
+    if (!s) continue;
+    let rep: boolean;
+    if (seinZug) {
+      const np = r.pos.clone();
+      np.play(parseUci(u)!);
+      rep = !!loesung(idx, unser, np) || np.isEnd();
+    } else rep = mein.includes(u);
+    zeilen.push({ u, s, n: k, a: gesamtW ? rund((kw / gesamtW) * 100) : 0, p: mit ? rund((pkt / mit) * 100) : null, rep });
   }
-  const mine = !hisTurn && here ? [...here].map((u) => sanOf(r.pos, u)).filter((s): s is string => !!s) : [];
-  return { rows, total: rows.reduce((a, x) => a + x.n, 0), prob, hisTurn, mine, inRep: !!here };
+  return {
+    pos: r.pos,
+    weg,
+    sans: r.sans,
+    seinZug,
+    wahrsch: ws === null ? null : rund(ws * 1000) / 10,
+    gesamt,
+    zeilen,
+    mein: mein.map((u) => ({ u, s: sanOf(r.pos, u) ?? '' })).filter((m) => m.s),
+  };
 }
 
-function samePrefix(a: string[], b: string[], n: number): boolean {
-  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
-
-export interface Leak {
+export interface Stelle {
   farbe: Color; // dein Repertoire
-  weg: string[]; // UCI bis vor seinen Zug
+  weg: string[]; // UCI bis zu seinem Zug
   sans: string[];
-  uci: string; // sein Zug
-  san: string;
-  n: number; // so oft gespielt
-  of: number; // so oft war er in dieser Stellung
-  w: number; // gewichtet
+  n: number;
+  zuege: { san: string; n: number; gedeckt: boolean; uci: string }[];
 }
-export interface Summary {
-  games: Record<Color, number>; // Partien gegen dein Repertoire mit dieser Farbe
-  inRep: Record<Color, number>; // davon Partien, in denen er in deinem Repertoire gezogen hat
-  leaks: Leak[]; // seine Züge, auf die dein Repertoire keine Antwort hat
+export interface Auswertung {
+  partien: Record<Color, number>;
+  imRep: Record<Color, number>;
+  stellen: Stelle[];
 }
 
-/** Wie gegner_auswerten: jede Partie verfolgen, solange sein Gegner dein Repertoire spielte; wo er dann einen Zug
- *  macht, den dein Repertoire nicht kennt, ist eine Lücke. */
-export function summarize(acc: Account, idx: RepIndex, w: (g: DGame) => number): Summary {
-  const games = { white: 0, black: 0 };
-  const inRep = { white: 0, black: 0 };
-  const at = new Map<string, { farbe: Color; weg: string[]; n: number; moves: Map<string, [number, number]> }>();
+/** Wie gegner_auswerten: jede Partie verfolgen, solange sein Gegner dein Repertoire spielte; jede Stellung, in der er
+ *  dann am Zug war, mit seinen Zügen zählen (gedeckt = du hast danach einen Repertoire-Zug). */
+export function auswerten(acc: Account, idx: RepIndex): Auswertung {
+  const partien = { white: 0, black: 0 };
+  const imRep = { white: 0, black: 0 };
+  const at = new Map<string, { farbe: Color; weg: string[]; sans: string[]; n: number; zuege: Map<string, [number, boolean, string]> }>();
   for (const g of acc.spiele) {
-    const farbe = ours(g.w);
-    games[farbe]++;
-    const map = idx[farbe];
+    const unser = ours(g.w);
+    partien[unser]++;
     const pos = Chess.default();
+    const sans: string[] = [];
     let drin = false;
     for (let i = 0; i < g.z.length; i++) {
-      const key = epd(pos);
-      const set_ = map.get(key);
-      if (!set_) break;
       const u = g.z[i];
       const m = parseUci(u);
       if (!m || !pos.isLegal(m)) break;
-      if ((pos.turn === 'white') === (farbe === 'white')) {
-        if (!set_.has(u)) break; // sein Gegner spielte nicht dein Repertoire
+      const san = makeSan(pos, m);
+      if ((pos.turn === 'white') === (unser === 'white')) {
+        if (!loesung(idx, unser, pos)?.has(u)) break; // sein Gegner spielte nicht dein Repertoire
       } else {
         drin = true;
-        const k = farbe + '|' + key;
-        const st = at.get(k) ?? at.set(k, { farbe, weg: g.z.slice(0, i), n: 0, moves: new Map() }).get(k)!;
+        const k = unser + '|' + epd(pos);
+        const st = at.get(k) ?? at.set(k, { farbe: unser, weg: g.z.slice(0, i), sans: [...sans], n: 0, zuege: new Map() }).get(k)!;
         st.n++;
         const np = pos.clone();
         np.play(m);
-        if (!map.has(epd(np))) {
-          const e = st.moves.get(u) ?? st.moves.set(u, [0, 0]).get(u)!;
-          e[0]++;
-          e[1] += w(g);
-          break;
-        }
+        const gedeckt = !!loesung(idx, unser, np);
+        const z = st.zuege.get(san) ?? st.zuege.set(san, [0, gedeckt, u]).get(san)!;
+        z[0]++;
+        if (!gedeckt) break;
       }
+      sans.push(san);
       pos.play(m);
     }
-    if (drin) inRep[farbe]++;
+    if (drin) imRep[unser]++;
   }
-  const leaks: Leak[] = [];
-  for (const st of at.values()) {
-    if (!st.moves.size) continue;
-    const r = replay(st.weg);
-    for (const [u, [n, ww]] of st.moves) {
-      const san = sanOf(r.pos, u);
-      if (san) leaks.push({ farbe: st.farbe, weg: st.weg, sans: r.sans, uci: u, san, n, of: st.n, w: ww });
-    }
-  }
-  leaks.sort((a, b) => b.w - a.w || b.n - a.n);
-  return { games, inRep, leaks };
+  const stellen: Stelle[] = [...at.values()].map((st) => ({
+    farbe: st.farbe,
+    weg: st.weg,
+    sans: st.sans,
+    n: st.n,
+    zuege: [...st.zuege.entries()].map(([san, [n, gedeckt, uci]]) => ({ san, n, gedeckt, uci })).sort((a, b) => b.n - a.n),
+  }));
+  return { partien, imRep, stellen };
 }
+
+/** fmtP im Explorer (x schon in %) */
+export const fmtP = (x: number) => String(x >= 10 ? Math.round(x) : x >= 1 ? x.toFixed(1) : x.toFixed(2)).replace('.', ',') + ' %';

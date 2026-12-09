@@ -27,6 +27,9 @@ export const BRUSHES = {
   rc5: { key: 'rc5', color: '#558b2f', opacity: 0.8, lineWidth: 13 },
   rcG: { key: 'rcG', color: '#15781B', opacity: 0.8, lineWidth: 13 },
   rcO: { key: 'rcO', color: '#e65100', opacity: 0.87, lineWidth: 13 },
+  // Gegner-Explorer: grün = Antwort da / Repertoire-Zug, rot = fehlt (Breite nach Anteil)
+  ggG: { key: 'ggG', color: '#2e7d32', opacity: 0.75, lineWidth: 10 },
+  ggR: { key: 'ggR', color: '#c62828', opacity: 0.75, lineWidth: 10 },
 };
 // Merger (MG_FARBEN_NEU, grün = deiner, grau = bekannt): je Farbe „an“ (0,9) und „aus“ (0,35)
 export const MG_FARBEN = ['#e65100', '#8e24aa', '#c2185b', '#0277bd', '#6d4c41'];

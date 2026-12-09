@@ -1,254 +1,377 @@
 <script lang="ts">
-  // Repertoire › Gegner: Partien eines Lichess-Spielers gegen dein Repertoire (wie seite_gegner im alten Programm).
-  import { onMount } from 'svelte';
+  // Repertoire › Gegner wie seite_gegner/gegner_html im alten Programm: Kopfzeile (Name, letzte n Partien, Auswerten),
+  // gespeicherte Auswertungen, Explorer über seine Partien (GEGNER_EXPLORER_*) und darunter dieselben Stellungen als Liste.
+  import { onMount, tick } from 'svelte';
   import { parseUci, makeUci } from 'chessops/util';
-  import { normalizeMove } from 'chessops/chess';
+  import { normalizeMove, type Position } from 'chessops/chess';
   import type { Role } from 'chessops/types';
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
-  import { t } from '../lib/i18n.svelte';
+  import { t, i18n } from '../lib/i18n.svelte';
   import { lichess } from '../lib/lichess.svelte';
   import { folder, chooseFolder } from '../lib/files.svelte';
   import { loadAll } from '../lib/repertoires';
   import { buildIndex, type RepIndex } from '../lib/games';
   import { openInEditor } from '../lib/nav';
   import { moveText } from '../lib/check';
+  import { ask } from '../lib/dialog.svelte';
+  import { sortable } from '../lib/sortable';
   import * as D from '../lib/derive';
   import * as O from '../lib/opponent';
 
   let accounts = $state.raw<Record<string, D.Account>>({});
   let s = $state<O.OppSettings>({ ...O.OPP_DEFAULTS });
   let name = $state('');
-  let heWhite = $state(true);
+  let anzahl = $state(200);
+  let farbe = $state<'white' | 'black'>('white'); // Farbe des Gegners im Explorer
   let weg = $state<string[]>([]);
+  let vor = $state<string[]>([]);
+  let dreh = $state(false);
   let idx = $state.raw<RepIndex | null>(null);
   let loading = $state(false);
-  let progress = $state('');
+  let stand = $state('');
   let error = $state('');
-  let ctrl: AbortController | null = null;
+  let brettEl = $state<HTMLDivElement>();
+  const en = $derived(i18n.lang === 'en');
 
   onMount(async () => {
     accounts = await O.loadOpponents();
     s = await O.loadOppSettings();
-    if (!accounts[s.sel]) s.sel = Object.keys(accounts)[0] ?? '';
-    name = accounts[s.sel]?.name ?? '';
+    name = accounts[s.sel]?.name ?? s.sel;
     if (folder.status === 'ready') idx = buildIndex(await loadAll());
+    startFarbe();
   });
   $effect(() => {
     if (folder.status === 'ready' && !idx) loadAll().then((r) => (idx = buildIndex(r)));
   });
   const save = () => O.saveOppSettings($state.snapshot(s));
 
-  const acc = $derived(accounts[s.sel] ?? null);
+  const acc = $derived(loading ? null : (accounts[s.sel] ?? null));
   const w = $derived(O.weightFn(s));
+  const heWhite = $derived(farbe === 'white');
   const ex = $derived(acc ? O.explorer(acc, heWhite, weg, idx, w) : null);
-  const line = $derived(O.replay(weg));
-  const sum = $derived(acc && idx ? O.summarize(acc, idx, w) : null);
-  const leaks = $derived(sum ? sum.leaks.filter((l) => l.farbe === (heWhite ? 'black' : 'white')) : []);
-  const nWhite = $derived(acc ? acc.spiele.filter((g) => g.w).length : 0);
-  const ourColor = $derived<'white' | 'black'>(heWhite ? 'black' : 'white');
+  const aw = $derived(acc && idx ? O.auswerten(acc, idx) : null);
+  const chips = $derived(Object.entries(accounts).sort((a, b) => b[1].zeit - a[1].zeit));
 
+  // Explorer beginnt mit der Farbe, in der mehr Partien in dein Repertoire liefen (im_rep)
+  function startFarbe() {
+    const a = accounts[s.sel];
+    if (!a || !idx) {
+      farbe = 'white';
+      return;
+    }
+    const r = O.auswerten(a, idx).imRep;
+    farbe = r.black >= r.white ? 'white' : 'black';
+  }
+  $effect(() => {
+    if (idx && s.sel) untrackStart();
+  });
+  let gestartet = '';
+  function untrackStart() {
+    if (gestartet === s.sel) return;
+    gestartet = s.sel;
+    startFarbe();
+  }
+
+  const lastMove = $derived.by((): [Key, Key] | undefined => {
+    const u = ex?.weg.at(-1);
+    return u ? [u.slice(0, 2) as Key, u.slice(2, 4) as Key] : undefined;
+  });
+  // Rochade als Königszug zeichnen (chessops: e1h1 → e1g1)
+  const ziel = (pos: Position, u: string): Key => {
+    const m = parseUci(u) as { from: number; to: number } | undefined;
+    if (m && pos.board.get(m.from)?.role === 'king' && Math.abs((m.from % 8) - (m.to % 8)) > 1)
+      return (((m.to % 8) > (m.from % 8) ? 'g' : 'c') + u[3]) as Key;
+    return u.slice(2, 4) as Key;
+  };
   const shapes = $derived.by<DrawShape[]>(() => {
     if (!ex) return [];
-    return ex.rows.slice(0, 5).map((r) => {
-      const m = parseUci(r.uci) as { from: number; to: number };
-      const sq = (n: number) => ('abcdefgh'[n % 8] + (Math.floor(n / 8) + 1)) as Key;
-      return { orig: sq(m.from), dest: sq(m.to), brush: r.rep ? 'paleGreen' : ex.hisTurn ? 'paleRed' : 'paleBlue' };
-    });
+    const pf: DrawShape[] = ex.zeilen.slice(0, 5).map((z) => ({
+      orig: z.u.slice(0, 2) as Key,
+      dest: ziel(ex.pos, z.u),
+      brush: z.rep ? 'ggG' : 'ggR',
+      modifiers: { lineWidth: Math.round(4 + 10 * Math.min(1, z.a / 60)) },
+    }));
+    for (const m of ex.mein) if (!ex.zeilen.slice(0, 5).some((z) => z.u === m.u)) pf.push({ orig: m.u.slice(0, 2) as Key, dest: ziel(ex.pos, m.u), brush: 'rep' });
+    return pf;
   });
+  const pfad = $derived(ex && ex.sans.length ? ex.sans.map((x, i) => (i % 2 === 0 ? `${i / 2 + 1}. ` : '') + x).join(' ') : t('gg.grund'));
 
-  async function load() {
+  async function auswerten(e: SubmitEvent) {
+    e.preventDefault();
+    if (loading) return;
     error = '';
     loading = true;
-    ctrl = new AbortController();
-    const anzahl = Math.min(O.OPP_MAX, Math.max(10, s.anzahl || 200));
-    const store = async (a: D.Account) => {
-      accounts = { ...accounts, [a.name.toLowerCase()]: { ...a, spiele: [...a.spiele] } };
-      await O.saveOpponents(accounts);
-    };
+    stand = t('ab.lade');
+    const n = Math.min(O.OPP_MAX, Math.max(O.OPP_MIN, Math.round(anzahl) || 200));
     try {
-      const a = await D.fetchAccount(name.trim(), { anzahl, tempi: [], von: '', bis: '' }, lichess.token, ctrl.signal, (n) => (progress = t('ab.progress', { n, max: anzahl })), store);
+      const a = await D.fetchAccount(name.trim(), { anzahl: n, tempi: [], von: '', bis: '' }, lichess.token, new AbortController().signal, () => {}, async () => {});
+      stand = t('gg.werteAus');
       if (!a.spiele.length) throw new Error(t('ab.noGames'));
-      await store(a);
+      accounts = { ...accounts, [a.name.toLowerCase()]: a };
+      await O.saveOpponents(accounts);
       s.sel = a.name.toLowerCase();
-      weg = [];
       save();
-    } catch (e) {
-      const m = (e as Error).message;
+      weg = [];
+      vor = [];
+      gestartet = '';
+    } catch (err) {
+      const m = (err as Error).message;
       error = m === 'name' ? t('ab.badName') : m === 'notfound' ? t('ab.notFound') : m;
     } finally {
       loading = false;
-      progress = '';
-      ctrl = null;
+      stand = '';
     }
   }
-  async function remove() {
-    const { [s.sel]: _, ...rest } = accounts;
+  function waehle(k: string) {
+    s.sel = k;
+    name = accounts[k]?.name ?? '';
+    save();
+    weg = [];
+    vor = [];
+  }
+  async function remove(k: string) {
+    const nm = (accounts[k]?.name ?? k).replace(/[^A-Za-z0-9_-]/g, '');
+    if (!(await ask(t('gg.loeschenFrage', { n: nm })))) return;
+    const { [k]: _, ...rest } = accounts;
     accounts = rest;
     await O.saveOpponents(rest);
-    s.sel = Object.keys(rest)[0] ?? '';
-    weg = [];
+    if (s.sel === k) {
+      s.sel = '';
+      weg = [];
+    }
     save();
   }
-  function side(white: boolean) {
-    heWhite = white;
-    weg = [];
-  }
-  function play(uci: string) {
-    weg = [...line.weg, uci];
+
+  // Navigation wie GEGNER_EXPLORER_JS
+  function zug(u: string) {
+    if (vor.length && vor[vor.length - 1] === u) vor = vor.slice(0, -1);
+    else vor = [];
+    weg = [...(ex?.weg ?? weg), u];
   }
   function onBoardMove(orig: string, dest: string, promotion?: Role) {
+    if (!ex) return;
     const m = parseUci(orig + dest + (promotion ? promotion[0] : ''));
     if (!m) return;
-    const nm = normalizeMove(line.pos, m);
-    if (line.pos.isLegal(nm)) play(makeUci(nm));
+    const nm = normalizeMove(ex.pos, m);
+    if (ex.pos.isLegal(nm)) zug(makeUci(nm));
   }
-  function back(i: number) {
-    weg = line.weg.slice(0, i);
+  function zurueck() {
+    if (!ex?.weg.length) return;
+    vor = [...vor, ex.weg[ex.weg.length - 1]];
+    weg = ex.weg.slice(0, -1);
+  }
+  function vorwaerts() {
+    if (vor.length) {
+      weg = [...weg, vor[vor.length - 1]];
+      vor = vor.slice(0, -1);
+    } else if (ex?.zeilen.length) weg = [...ex.weg, ex.zeilen[0].u];
+  }
+  function anfang() {
+    vor = [...vor, ...[...weg].reverse()];
+    weg = [];
+  }
+  function ende() {
+    if (!vor.length) return;
+    weg = [...weg, ...[...vor].reverse()];
+    vor = [];
+  }
+  function nachbar(r: number) {
+    if (!acc || !weg.length) return;
+    const oben = weg.slice(0, -1);
+    const d = O.explorer(acc, heWhite, oben, idx, w);
+    const i = d.zeilen.findIndex((z) => z.u === weg[weg.length - 1]);
+    const j = i + r;
+    if (i < 0 || j < 0 || j >= d.zeilen.length) return;
+    weg = [...oben, d.zeilen[j].u];
+    vor = [];
+  }
+  function seite(f: 'white' | 'black') {
+    farbe = f;
+    weg = [];
+    vor = [];
   }
   function keys(e: KeyboardEvent) {
-    if ((e.target as HTMLElement).closest('input,select,textarea')) return;
-    if (e.key === 'ArrowLeft' && line.weg.length) {
-      back(line.weg.length - 1);
-      e.preventDefault();
-    } else if (e.key === 'ArrowRight' && ex?.rows.length) {
-      play(ex.rows[0].uci);
-      e.preventDefault();
-    }
+    if (!acc || (e.target as HTMLElement).closest('input,select,textarea')) return;
+    const k = e.key;
+    if (k === 'ArrowLeft') zurueck();
+    else if (k === 'ArrowRight') vorwaerts();
+    else if (k === 'ArrowUp') nachbar(-1);
+    else if (k === 'ArrowDown') nachbar(1);
+    else if (k === 'Home') anfang();
+    else if (k === 'End') ende();
+    else if ((k === 'f' || k === 'F') && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      dreh = !dreh;
+      return;
+    } else return;
+    e.preventDefault();
   }
-  function openLeak(l: O.Leak) {
-    heWhite = l.farbe === 'black';
-    weg = [...l.weg, l.uci];
+  async function oeffne(f: 'white' | 'black', u: string[]) {
+    farbe = f;
+    weg = u;
+    vor = [];
+    await tick();
+    brettEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  const pc = (x: number) => (x * 100).toLocaleString(navigator.language, { maximumFractionDigits: x < 0.1 ? 1 : 0 }) + ' %';
+  function zumEditor() {
+    if (!ex) return;
+    openInEditor(heWhite ? 'black' : 'white', ex.sans);
+  }
+  function gewSetzen() {
+    save();
+  }
+  const hwText = (m: number) => t(m === 1 ? 'gg.hw1' : 'gg.hwN', { n: m });
+  const datum = (ms: number) => new Date(ms).toLocaleString(en ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
 </script>
 
 <svelte:window onkeydown={keys} />
 
-<section class="panel form">
-  <label>Lichess <input bind:value={name} placeholder={t('gm.name')} size="14" onkeydown={(e) => e.key === 'Enter' && name.trim() && !loading && load()} /></label>
-  <label>{t('gg.last')} <input type="number" min="10" max={O.OPP_MAX} step="50" bind:value={s.anzahl} class="n" /> {t('rp.games')}</label>
-  {#if loading}<button onclick={() => ctrl?.abort()}>{t('pg.cancel')}</button> <span class="muted small">{progress}</span>
-  {:else}<button class="primary" onclick={load} disabled={!name.trim()}>{t('gg.load')}</button>{/if}
-  {#if Object.keys(accounts).length}
-    <select bind:value={s.sel} onchange={() => { weg = []; name = accounts[s.sel]?.name ?? ''; save(); }}>
-      {#each Object.entries(accounts) as [k, a]}<option value={k}>{a.name} · {a.spiele.length} {t('rp.games')} · {new Date(a.zeit).toLocaleDateString()}</option>{/each}
-    </select>
-    <button class="x" title={t('ab.delete')} onclick={remove}>×</button>
-  {/if}
-  {#if error}<span class="error small">{error}</span>{/if}
-</section>
+<form class="panel kopf" onsubmit={auswerten}>
+  {t('ab.lichessName')} <input bind:value={name} class="name" required />
+  {t('ab.letzte')} <input type="number" bind:value={anzahl} min={O.OPP_MIN} max={O.OPP_MAX} step="10" class="anz" /> {t('rp.games')}
+  <button class="primary" disabled={loading}>{t('gg.auswerten')}</button>
+</form>
 
-{#if !acc}
-  <p class="muted">{t('gg.hint')}</p>
-{:else}
-  <div class="row">
-    <span class="seg">
-      <button class:active={heWhite} onclick={() => side(true)}>{t('gg.withWhite', { name: acc.name })} ({nWhite})</button>
-      <button class:active={!heWhite} onclick={() => side(false)}>{t('gg.withBlack', { name: acc.name })} ({acc.spiele.length - nWhite})</button>
-    </span>
-    <label class="small" title={t('ab.gewTip')}><input type="checkbox" bind:checked={s.gewichtet} onchange={save} /> {t('ab.gew')}</label>
-    {#if s.gewichtet}<label class="small">{t('ab.halbwert')} <input type="number" min="1" bind:value={s.halbwert} onchange={save} class="n s" /></label>{/if}
-    {#if sum}
-      <span class="muted small">{t('gg.inRep', { n: sum.inRep[ourColor], of: sum.games[ourColor] })}</span>
-    {:else if folder.status !== 'ready'}
-      <span class="small">{t('gg.noFolder')} <button onclick={chooseFolder}>{t('ed.choose')}</button></span>
-    {/if}
-  </div>
-
-  <div class="gg">
-    <div class="center">
-      <Board pos={line.pos} orientation={ourColor} {shapes} onmove={onBoardMove} />
-      <div class="path small">
-        <button class="chip" onclick={() => back(0)}>{t('gg.start')}</button>
-        {#each line.sans as san, i}<button class="mv" onclick={() => back(i + 1)}>{i % 2 === 0 ? `${i / 2 + 1}.` : ''}{san}</button>{/each}
-      </div>
+<div class="gegner">
+  {#if chips.length}
+    <div class="gchips">
+      <span class="klein">{t('ab.gespeichert')}</span>
+      {#each chips as [k, a]}
+        <span class="gchip" class:akt={k === s.sel}>
+          <button class="link" title={`${t('ab.stand')} ${datum(a.zeit)}`} onclick={() => waehle(k)}>{a.name}</button>
+          <button class="x" title={t('gg.loeschenT')} onclick={() => remove(k)}>×</button>
+        </span>
+      {/each}
     </div>
-    <div class="right">
-      <section class="panel">
-        <div class="head small">
-          {#if ex}
-            <span>{ex.hisTurn ? t('gg.hisMoves', { name: acc.name }) : t('gg.yourMoves', { name: acc.name })}</span>
-            {#if ex.prob !== null && line.weg.length}<span class="muted" title={t('gg.probTip')}>{t('gg.prob')}: {pc(ex.prob)}</span>{/if}
+  {/if}
+  {#if loading}<p class="klein">{stand}</p>{/if}
+  {#if error}<div class="fehler">{error}</div>{/if}
+
+  {#if acc && ex}
+    <h3>{acc.name} <span class="klein">· {t('ab.stand')} {datum(acc.zeit)}</span></h3>
+    {#if folder.status !== 'ready'}
+      <p class="klein">{t('gg.noFolder')} <button onclick={chooseFolder}>{t('ed.choose')}</button></p>
+    {/if}
+    <div class="gx">
+      <div class="links" bind:this={brettEl}>
+        <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} />
+        <div class="nav">
+          <button title={t('gg.anfT')} onclick={anfang}>⏮</button>
+          <button title={t('gg.zurT')} onclick={zurueck}>◀</button>
+          <button class="ikon" title={t('gg.repT')} aria-label={t('gg.repT')} onclick={zumEditor}>
+            <svg viewBox="0 0 24 24"><path d="M4 5h10v2H4zm0 4h10v2H4zm0 4h6v2H4zm11.5-1.5 2 2L13 19h-2v-2zm3-3 2 2-1.5 1.5-2-2z" fill="currentColor" /></svg>
+          </button>
+        </div>
+        <div class="pfad">{pfad}</div>
+      </div>
+      <div class="panel gx-r">
+        <div class="gx-tabs">
+          <button class:primary={farbe === 'white'} onclick={() => seite('white')}>{t('gg.withWhite', { name: acc.name })}</button>
+          <button class:primary={farbe === 'black'} onclick={() => seite('black')}>{t('gg.withBlack', { name: acc.name })}</button>
+          <span style="flex:1"></span>
+          <label class="schalter" title={t('gg.gewT')}><input type="checkbox" bind:checked={s.gewichtet} onchange={gewSetzen} /> {t('gg.gew')}</label>
+          {#if s.gewichtet}
+            <select bind:value={s.halbwert} onchange={gewSetzen}>
+              {#each O.HALBWERTE as m}<option value={m}>{hwText(m)}</option>{/each}
+            </select>
           {/if}
         </div>
-        {#if ex && ex.rows.length}
-          <table>
-            <thead><tr><th>{t('gg.move')}</th><th class="num">{t('rp.games')}</th><th class="num">{t('gg.share')}</th><th class="num" title={t('gg.scoreTip', { name: acc.name })}>{t('gg.score', { name: acc.name })}</th><th></th></tr></thead>
+        {#if ex.weg.length && ex.wahrsch !== null}
+          <div class="wahr" title={t('gg.wlT', { name: acc.name })}>{t('gg.wl')}<b>{O.fmtP(ex.wahrsch)}</b></div>
+        {/if}
+        <div class="klein info">{ex.gesamt ? (ex.seinZug ? t('gg.istAmZug', { name: acc.name }) + ' · ' : '') + ex.gesamt + ' ' + t('rp.games') : t('gg.keine', { name: acc.name })}</div>
+        {#if ex.zeilen.length}
+          <table class="db">
+            <thead><tr><th>{t('gg.move')}</th><th class="n">{t('rp.games')}</th><th class="n">{t('gg.share')}</th><th class="n">{t('gg.score', { name: acc.name })}</th><th></th></tr></thead>
             <tbody>
-              {#each ex.rows as r}
-                <tr class:unsure={r.n < 5} onclick={() => play(r.uci)}>
-                  <td><b>{r.san}</b></td>
-                  <td class="num">{r.n}</td>
-                  <td class="num">{pc(r.share)}</td>
-                  <td class="num">{r.score === null ? '–' : pc(r.score)}</td>
-                  <td>{#if idx}{#if r.rep}<span class="ok" title={ex.hisTurn ? t('gg.coveredTip') : t('gg.repTip')}>●</span>{:else if ex.hisTurn && ex.inRep}<span class="bad" title={t('gg.gapTip')}>●</span>{/if}{/if}</td>
+              {#each ex.zeilen as z}
+                <tr onclick={() => zug(z.u)}>
+                  <td class={z.rep ? 'in-rep' : 'fehlt'}>{z.s}</td>
+                  <td class="n">{z.n}</td>
+                  <td class="n">{z.a} %</td>
+                  <td class="n">{z.p === null ? '–' : z.p + ' %'}</td>
+                  <td class="klein">{ex.seinZug ? (z.rep ? t('gg.ja') : t('gg.nein')) : z.rep ? t('gg.rep') : t('gg.nrep')}</td>
                 </tr>
               {/each}
             </tbody>
           </table>
-        {:else}
-          <p class="muted small">{t('gg.noGames')}</p>
         {/if}
-        {#if ex && !ex.hisTurn && idx}
-          <p class="small">{#if ex.mine.length}{t('gg.yourRep')}: <b>{ex.mine.join(', ')}</b>{:else}<span class="muted">{t('gg.notInRep')}</span>{/if}</p>
+        {#if !ex.seinZug}
+          <div class="klein mein">{t('gg.meinHier')}{#if ex.mein.length}<b>{ex.mein.map((m) => m.s).join(', ')}</b>{:else}{t('gg.keinRep')}{/if}</div>
         {/if}
-        <p class="small"><button onclick={() => openInEditor(ourColor, line.sans)}>{t('rp.editor')}</button></p>
-      </section>
+        <p class="klein legende" title={t('gg.legende')}><span style="color:#2e7d32">●</span> {t('gg.antwortDa')} &nbsp; <span style="color:#c62828">●</span> {t('gg.fehlt')}</p>
+      </div>
+    </div>
 
-      {#if sum}
-        <section class="panel">
-          <h3>{t('gg.leaks', { name: acc.name })}</h3>
-          {#if leaks.length}
-            <table>
-              <thead><tr><th>{t('ab.line')}</th><th class="num">{t('gg.times')}</th><th></th></tr></thead>
+    {#if aw}
+      <h3 class="liste">{t('gg.alsListe')}</h3>
+      {#each [{ unser: 'black' as const, titel: t('gg.gegenSchwarz', { name: acc.name }), sym: '♚' }, { unser: 'white' as const, titel: t('gg.gegenWeiss', { name: acc.name }), sym: '♔' }] as sek}
+        {@const st = aw.stellen.filter((x) => x.farbe === sek.unser).sort((a, b) => b.n - a.n || a.sans.length - b.sans.length)}
+        <h3>{sek.sym} {sek.titel} <span class="klein">{t('gg.listeKlein', { p: aw.partien[sek.unser], r: aw.imRep[sek.unser] })}</span></h3>
+        {#if !st.length}
+          <p class="klein">{t('gg.listeLeer', { name: acc.name })}</p>
+        {:else}
+          {#key st}
+            <table class="gg" use:sortable={t('lb.sortTip')}>
+              <thead><tr><th>{t('gg.stellung', { name: acc.name })}</th><th>{t('rp.games')}</th><th title={t('gg.wahrschT', { name: acc.name })}>{t('gg.wahrsch')}</th><th>{t('gg.zuegeVon', { name: acc.name })}</th></tr></thead>
               <tbody>
-                {#each leaks.slice(0, 40) as l}
+                {#each st.slice(0, 40) as x}
+                  {@const ws = O.wahrsch(acc, sek.unser === 'black', x.weg, w)}
                   <tr>
-                    <td class="link-row" onclick={() => openLeak(l)}>{moveText(l.sans)} <b class="bad-t">{moveText([...l.sans, l.san]).split(' ').at(-1)}</b></td>
-                    <td class="num">{l.n} / {l.of}</td>
-                    <td><button class="small" onclick={() => openInEditor(l.farbe, l.sans)}>{t('rp.editor')}</button></td>
+                    <td><a href="#opponent" title={t('gg.imExplorer')} onclick={(e) => { e.preventDefault(); oeffne(sek.unser === 'black' ? 'white' : 'black', x.weg); }}>{x.sans.length ? moveText(x.sans) : t('gg.grund')}</a></td>
+                    <td>{x.n}</td>
+                    {#if ws !== null}<td data-s={ws.toFixed(4)}>{D.prozText(ws, en)}</td>{:else}<td>–</td>{/if}
+                    <td>{#each x.zuege as z, i}{#if i}{', '}{/if}<span class={z.gedeckt ? 'ok' : 'luecke'} title={z.gedeckt ? t('gg.ja') : t('gg.nein')}>{z.san} ({z.n}×)</span>{/each}</td>
                   </tr>
                 {/each}
               </tbody>
             </table>
-          {:else}
-            <p class="muted small">{t('gg.noLeaks')}</p>
-          {/if}
-        </section>
-      {/if}
-    </div>
-  </div>
-{/if}
+          {/key}
+        {/if}
+      {/each}
+    {/if}
+  {/if}
+</div>
 
 <style>
-  .form, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .row { margin: 0 0 10px; }
-  input.n { width: 70px; }
-  input.n.s { width: 52px; }
-  select { font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); padding: 3px 6px; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  .seg button { border: none; border-radius: 0; background: none; padding: 4px 10px; }
-  .seg button.active { background: var(--accent-soft); }
-  .x { border: none; background: none; color: var(--muted); font-size: 15px; }
-  .gg { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
-  .center { flex: 0 1 min(560px, calc(100vh - 210px)); min-width: 280px; }
-  .right { flex: 1 1 340px; display: flex; flex-direction: column; gap: 12px; min-width: 280px; }
-  .path { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 8px; }
-  .path .mv { border: none; background: none; padding: 1px 3px; }
-  .path .mv:last-child { font-weight: 600; }
-  .chip { padding: 1px 8px; }
-  .head { display: flex; justify-content: space-between; margin-bottom: 6px; }
-  h3 { margin: 0 0 8px; font-size: 14px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 4px 6px; }
-  td { padding: 3px 6px; border-bottom: 1px solid var(--line); }
-  tbody tr { cursor: pointer; }
-  tbody tr:hover { background: var(--accent-soft); }
-  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  tr.unsure td { color: var(--muted); }
+  .kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .kopf .name { width: 160px; }
+  .kopf .anz { width: 70px; }
+  .gegner { padding: 10px 4px; }
+  .klein { font-size: 12.5px; color: var(--muted); }
+  .fehler { color: #c62828; margin: 6px 0; }
+  .gchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+  .gchip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 14px; padding: 1px 4px 1px 10px; font-size: 13px; }
+  .gchip.akt { background: var(--accent-soft); border-color: var(--accent); }
+  .gchip .link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
+  .gchip .x { border: none; background: none; color: var(--muted); font-size: 15px; padding: 0 4px; cursor: pointer; }
+  h3 { font-size: 15px; margin: 12px 0 8px; }
+  h3.liste { margin-top: 18px; }
+  .gx { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .links { width: min(440px, calc(100vh - 200px)); min-width: 260px; }
+  .nav { display: flex; gap: 6px; margin-top: 8px; justify-content: center; align-items: center; }
+  .ikon svg { width: 16px; height: 16px; display: block; }
+  .pfad { margin-top: 6px; font-size: 13px; text-align: center; }
+  .gx-r { flex: 1; min-width: 320px; }
+  .gx-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+  .gx-tabs select { width: auto; font: inherit; font-size: 13px; }
+  .wahr { margin: 8px 0 2px; }
+  .info { margin: 6px 0; }
+  table.db { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.db th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 3px 6px; }
+  table.db td { padding: 3px 6px; border-top: 1px solid var(--line); }
+  table.db tbody tr { cursor: pointer; }
+  table.db tbody tr:hover td { background: var(--accent-soft); }
+  .n, table.db th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  td.in-rep { color: #2e7d32; font-weight: 600; }
+  td.fehlt { color: #c62828; font-weight: 600; }
+  .mein { margin-top: 8px; }
+  .legende { margin-top: 10px; }
+  table.gg { border-collapse: collapse; font-size: 13.5px; margin-bottom: 10px; }
+  table.gg :global(td), table.gg :global(th) { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  table.gg :global(th) { cursor: pointer; }
   .ok { color: #2e7d32; }
-  .bad, .bad-t { color: #c62828; }
-  .error { color: #c62828; }
+  .luecke { color: #c62828; font-weight: 600; }
 </style>
