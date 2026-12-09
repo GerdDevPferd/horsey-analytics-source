@@ -12,12 +12,15 @@ import { cpAt } from './report';
 import * as G from './games';
 import * as P from './prognose';
 import { t } from './i18n.svelte';
+import * as FA from './traps';
+import { explore, RateLimited, NeedsLogin, type ExplorerResult } from './explorer.svelte';
+import { parseUci } from 'chessops/util';
 
 export const RATE_MS = 1000; // wie lc_analyse_zeit im alten Programm (1 s je Stellung)
 
 class Job {
   busy = $state(false);
-  kind = $state<'' | 'rate' | 'prog' | 'weak'>('');
+  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps'>('');
   text = $state('');
   error = $state('');
   abort = false;
@@ -216,6 +219,88 @@ export async function runWeak(reps: LoadedRep[], onSaved: (d: WK.WeakData) => vo
     job.error = String((err as Error).message ?? err);
   } finally {
     await WK.saveWeak(d);
+    onSaved({ ...d });
+    Object.assign(job, { busy: false, kind: '', text: '' });
+  }
+}
+
+// ------------------------------------------------------------------ Fallen
+
+/** Datenbank-Züge des Gegners in jeder Gegner-Stellung holen, häufige mit Stockfish prüfen (wie fa_suchen). */
+export async function runTraps(reps: LoadedRep[], filterSig: string, onSaved: (d: FA.TrapData) => void) {
+  if (job.busy) return;
+  if (!lichess.token) {
+    job.error = t('fa.needLogin');
+    return;
+  }
+  Object.assign(job, { busy: true, kind: 'traps', error: '', abort: false });
+  let d = await FA.loadTraps();
+  if (d.filter !== filterSig) d = { filter: filterSig, stellungen: {} };
+  const list = FA.todo(FA.oppPositions(reps), d);
+  const e = eng();
+  await e.whenReady();
+  let saved = Date.now();
+  try {
+    for (let i = 0; i < list.length && !job.abort; i++) {
+      const x = list[i];
+      job.text = t('fa.progress', { i: i + 1, n: list.length });
+      const pos = Chess.fromSetup(parseFen(x.fen).unwrap()).unwrap();
+      if (pos.isEnd()) {
+        d.stellungen[x.epd] = { n: 0, zuege: {} };
+        continue;
+      }
+      let st: ExplorerResult | null = null;
+      for (let tries = 0; !st && !job.abort; tries++) {
+        try {
+          st = await explore(x.fen);
+        } catch (err) {
+          if (!(err instanceof RateLimited) || tries > 10) throw err;
+          job.text = t('pg.wait');
+          for (let k = 0; k < 60 && !job.abort; k++) await sleep(1000);
+        }
+      }
+      if (!st) break;
+      const sum = st.white + st.draws + st.black;
+      const entry: FA.TrapData['stellungen'][string] = { n: sum, zuege: {} };
+      const oppWhite = pos.turn === 'white';
+      const kand = sum >= FA.FA_MIN_GAMES ? st.moves.filter((m) => {
+        const n = m.white + m.draws + m.black;
+        const mv = parseUci(m.uci);
+        return n / sum >= FA.FA_MIN_SHARE && mv && pos.isLegal(mv);
+      }) : [];
+      if (kand.length) {
+        const best = await e.evalOnce(x.fen, FA.FA_MS);
+        if (best.best) {
+          const cpBest = best.byMove[best.best] ?? best.cp;
+          entry.best = [best.best, cpBest];
+          const vals = (await e.evalOnce(x.fen, FA.FA_MS, kand.map((m) => m.uci))).byMove;
+          for (const m of kand) {
+            const cp = vals[m.uci];
+            if (cp === undefined) continue;
+            const loss = P.winChance(cpBest, oppWhite) - P.winChance(cp, oppWhite);
+            if (loss < FA.FA_MIN_LOSS) continue;
+            const nb = pos.clone();
+            nb.play(parseUci(m.uci)!);
+            let strafe = '';
+            if (!nb.isEnd()) strafe = (await e.evalOnce(makeFen(nb.toSetup()), FA.FA_MS)).best ?? '';
+            const n = m.white + m.draws + m.black;
+            const mine = (oppWhite ? m.black : m.white) + m.draws / 2;
+            entry.zuege[m.uci] = { n, anteil: n / sum, cp, verlust: loss, punkte: mine / n, strafe };
+          }
+        }
+      }
+      d.stellungen[x.epd] = entry;
+      if (Date.now() - saved > 30000) {
+        saved = Date.now();
+        await FA.saveTraps(d);
+        onSaved({ ...d });
+      }
+    }
+    d.zeit = Date.now();
+  } catch (err) {
+    job.error = err instanceof NeedsLogin ? t('fa.needLogin') : String((err as Error).message ?? err);
+  } finally {
+    await FA.saveTraps(d);
     onSaved({ ...d });
     Object.assign(job, { busy: false, kind: '', text: '' });
   }

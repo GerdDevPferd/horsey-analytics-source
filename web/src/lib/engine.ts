@@ -1,5 +1,8 @@
 // Stockfish im Browser (WebAssembly, läuft in einem Web Worker).
 // Mit "cross-origin isolation" die Fassung mit mehreren Threads, sonst die mit einem.
+import { Chess, normalizeMove } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
+import { parseUci, makeUci } from 'chessops/util';
 
 export interface EngineLine {
   multipv: number;
@@ -83,8 +86,14 @@ export class Engine {
           const mpv = moves?.length ? moves.length : multipv;
           this.send(`setoption name MultiPV value ${mpv}`);
           this.send(`position fen ${fen}`);
-          this.send(`go movetime ${movetime}${moves?.length ? ' searchmoves ' + moves.join(' ') : ''}`);
+          this.send(`go movetime ${movetime}${moves?.length ? ' searchmoves ' + moves.map((u) => toEngineUci(fen, u)).join(' ') : ''}`);
         }),
+    ).then((r) => {
+      // Rochade zurück in chessops-Schreibweise (König schlägt Turm), wie in den Repertoire-Zügen
+      const byMove: Record<string, number> = {};
+      for (const [u, cp] of Object.entries(r.byMove)) byMove[fromEngineUci(fen, u)] = cp;
+      return { ...r, best: r.best ? fromEngineUci(fen, r.best) : null, byMove };
+    }
     );
     this.onceChain = job.catch(() => undefined);
     return job;
@@ -186,4 +195,29 @@ export function formatScore(l: EngineLine): string {
   if (l.mate !== undefined) return l.mate >= 0 ? `#${l.mate}` : `#−${-l.mate}`;
   const v = (l.cp ?? 0) / 100;
   return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
+}
+
+/** chessops schreibt Rochaden als „König schlägt Turm“ (e1h1), Stockfish als e1g1. */
+function castleInfo(fen: string, u: string): { from: number; to: number; rook: boolean } | null {
+  const pos = Chess.fromSetup(parseFen(fen).unwrap());
+  if (pos.isErr) return null;
+  const m = parseUci(u);
+  if (!m || !('from' in m)) return null;
+  const p = pos.value.board.get(m.from);
+  if (p?.role !== 'king') return null;
+  const target = pos.value.board.get(m.to);
+  return { from: m.from, to: m.to, rook: target?.role === 'rook' && target.color === p.color };
+}
+export function toEngineUci(fen: string, u: string): string {
+  const c = castleInfo(fen, u);
+  if (!c || !c.rook) return u;
+  const rank = u[1];
+  return u.slice(0, 2) + (c.to > c.from ? 'g' : 'c') + rank;
+}
+export function fromEngineUci(fen: string, u: string): string {
+  const c = castleInfo(fen, u);
+  if (!c || c.rook || Math.abs(c.to - c.from) !== 2) return u;
+  const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+  const m = parseUci(u)!;
+  return makeUci(normalizeMove(pos, m));
 }

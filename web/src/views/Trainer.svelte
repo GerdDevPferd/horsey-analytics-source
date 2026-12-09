@@ -13,11 +13,14 @@
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
   import * as TR from '../lib/trainer';
+  import * as FA from '../lib/traps';
+  import { buildIndex } from '../lib/games';
+  import { get } from '../lib/db';
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
 
   type Phase = 'loading' | 'ask' | 'second' | 'correct' | 'wrong' | 'done' | 'empty';
 
-  let tab = $state<'openings' | 'progress'>('openings');
+  let tab = $state<'openings' | 'traps' | 'progress'>('openings');
   let reps = $state.raw<LoadedRep[]>([]);
   let cards = $state.raw<Map<string, TR.Card>>(new Map());
   let data = $state<TR.TrainerData | null>(null);
@@ -50,7 +53,11 @@
   async function rebuild() {
     phase = 'loading';
     reps = await loadAll();
-    cards = TR.buildCards(selected.map((r) => ({ name: r.name, color: r.color, games: r.games })));
+    if (tab === 'traps') {
+      const fs = (await get<{ share: number; loss: number }>('traps-settings')) ?? { share: 10, loss: 15 };
+      const list = FA.entries(FA.oppPositions(selected), await FA.loadTraps(), buildIndex(selected), fs.share, fs.loss);
+      cards = FA.cards(list, (x) => t(x.antwort.length ? 'fa.cardText' : 'fa.cardTextSf', { mv: x.san, a: Math.round(x.m.anteil * 100), l: Math.round(x.m.verlust) }));
+    } else cards = TR.buildCards(selected.map((r) => ({ name: r.name, color: r.color, games: r.games })));
     data = await TR.loadData();
     next();
   }
@@ -187,7 +194,7 @@
 
   function onKey(e: KeyboardEvent) {
     const tag = (e.target as HTMLElement)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tab !== 'openings') return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tab === 'progress') return;
     if (phase === 'correct' && ['1', '2', '3', '4'].includes(e.key)) rateCard(Number(e.key) as 1 | 2 | 3 | 4);
     else if (phase === 'correct' && (e.key === ' ' || e.key === 'Enter')) rateCard(3);
     else if (phase === 'wrong' && (e.key === ' ' || e.key === 'Enter')) next();
@@ -224,7 +231,8 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="tabs">
-  <button class:active={tab === 'openings'} onclick={() => (tab = 'openings')}>{t('tr.openings')}</button>
+  <button class:active={tab === 'openings'} onclick={() => { tab = 'openings'; rebuild(); }}>{t('tr.openings')}</button>
+  <button class:active={tab === 'traps'} onclick={() => { tab = 'traps'; rebuild(); }}>{t('tr.traps')}</button>
   <button class:active={tab === 'progress'} onclick={() => (tab = 'progress')}>{t('tr.progress')}</button>
 </div>
 
@@ -245,7 +253,7 @@
       {:else}
         <div class="placeholder panel">
           {#if phase === 'loading'}<p class="muted">{t('tr.loading')}</p>
-          {:else if phase === 'empty'}<p>{t('tr.empty')}</p>
+          {:else if phase === 'empty'}<p>{tab === 'traps' ? t('fa.trEmpty') : t('tr.empty')}</p>
           {:else if phase === 'done'}<p class="big">{t('tr.done')}</p>{/if}
         </div>
       {/if}
@@ -287,7 +295,8 @@
         <section class="panel">
           <p class="file muted">{card.datei} · {data?.karten[card.key] ? t('tr.interval', { iv: ivText(TR.interval(data.karten[card.key])) }) : t('tr.newCard')}</p>
           <p class="line">{lineText || t('ed.start')}</p>
-          <p class="task">{phase === 'ask' ? t(card.farbe === 'white' ? 'tr.findWhite' : 'tr.findBlack') : note}</p>
+          {#if card.text}<p class="small trap">{card.text}</p>{/if}
+          <p class="task">{phase === 'ask' ? (card.text ? t('fa.task') : t(card.farbe === 'white' ? 'tr.findWhite' : 'tr.findBlack')) : note}</p>
           {#if showComment && card.kom}<p class="comment">{card.kom}</p>{/if}
 
           {#if phase === 'correct'}
@@ -428,6 +437,9 @@
     gap: 6px;
     margin-top: 12px;
     flex-wrap: wrap;
+  }
+  .trap {
+    color: var(--muted);
   }
   .keys {
     font-size: 12px;

@@ -40,6 +40,8 @@ export interface Card {
   kom: string;
   ordnung: number;
   datei: string;
+  /** Erklärung (Trainer › Fallen) */
+  text?: string;
 }
 
 const TR_TAGE = [0, 1, 3, 7, 14, 30, 60, 120];

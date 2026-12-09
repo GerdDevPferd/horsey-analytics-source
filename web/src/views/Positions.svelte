@@ -18,6 +18,8 @@
   import * as PS from '../lib/positions';
   import * as RA from '../lib/rare';
   import * as WK from '../lib/weak';
+  import * as FA from '../lib/traps';
+  import { explorerFilter } from '../lib/explorer.svelte';
   import * as B from '../lib/batch.svelte';
   import { loadAll } from '../lib/repertoires';
   import { SPEEDS, RATINGS } from '../lib/explorer.svelte';
@@ -37,7 +39,7 @@
   let gen = 0;
   let started = false;
 
-  type Kat = 'neu' | 'selten' | 'schwach';
+  type Kat = 'neu' | 'selten' | 'schwach' | 'fallen';
   let kat = $state<Kat>('neu');
   let rare = $state.raw<RA.RareResult | null>(null);
   let rareN = $state(10000);
@@ -48,6 +50,10 @@
   let weakBasis = $state.raw<WK.Basis[]>([]);
   let maxLoss = $state(10);
   let maxEnd = $state(40);
+  let traps = $state.raw<FA.TrapData>({ filter: '', stellungen: {} });
+  let trapPos = $state.raw<FA.OppPos[]>([]);
+  let faShare = $state(10);
+  let faLoss = $state(15);
 
   interface Item {
     key: string;
@@ -58,6 +64,7 @@
     cut?: RA.Cut;
     gap?: RA.NoData;
     wk?: WK.WeakEntry;
+    fa?: FA.TrapEntry;
   }
 
   const ignoredSet = $derived(new Set(Object.keys(store.ignored)));
@@ -76,6 +83,11 @@
         for (const g of r.luecken) out.push({ key: `s|${f}|${g.ucis.join(',')}`, farbe: f, weg: g.ucis, small: t('ra.noDataSmall', { n: g.darunter }), gap: g });
       }
       return out.filter((x) => !ignoredSet.has(x.key));
+    }
+    if (kat === 'fallen') {
+      return FA.entries(trapPos, traps, run.index, faShare, faLoss)
+        .filter((x) => !ignoredSet.has(x.key))
+        .map((x) => ({ key: x.key, farbe: x.farbe, weg: x.weg, small: t('fa.small', { mv: x.san, a: Math.round(x.m.anteil * 100), l: Math.round(x.m.verlust) }) + (x.antwort.length ? '' : ' · ' + t('fa.noReply')), fa: x }));
     }
     return WK.entries(weakBasis, weak, maxLoss, maxEnd)
       .filter((w) => !ignoredSet.has(w.key))
@@ -128,6 +140,9 @@
     weak = await WK.loadWeak();
     const w = await get<{ loss: number; end: number }>('weak-settings');
     if (w) ({ loss: maxLoss, end: maxEnd } = w);
+    traps = await FA.loadTraps();
+    const fs = await get<{ share: number; loss: number }>('traps-settings');
+    if (fs) ({ share: faShare, loss: faLoss } = fs);
   });
 
   async function refreshBasis() {
@@ -137,6 +152,22 @@
     if (kat === 'schwach' && folder.status === 'ready') refreshBasis();
   });
   const weakTodo = $derived(WK.todo(weakBasis, weak).length);
+
+  const filterSig = () => JSON.stringify($state.snapshot(explorerFilter));
+  async function refreshTraps() {
+    trapPos = FA.oppPositions(await loadAll());
+  }
+  $effect(() => {
+    if (kat === 'fallen' && folder.status === 'ready') refreshTraps();
+  });
+  const trapTodo = $derived(traps.filter && traps.filter !== JSON.stringify(explorerFilter) ? trapPos.length : FA.todo(trapPos, traps).length);
+  async function startTraps() {
+    await refreshTraps();
+    await B.runTraps(await loadAll(), filterSig(), (d) => (traps = d));
+  }
+  function saveTrapSettings() {
+    set('traps-settings', { share: faShare, loss: faLoss });
+  }
 
   async function startWeak() {
     await refreshBasis();
@@ -340,6 +371,7 @@
         <button class:active={kat === 'neu'} onclick={() => (kat = 'neu')}>{t('ps.katNeu')}</button>
         <button class:active={kat === 'selten'} onclick={() => (kat = 'selten')}>{t('ps.katSelten')}</button>
         <button class:active={kat === 'schwach'} onclick={() => (kat = 'schwach')}>{t('ps.katSchwach')}</button>
+        <button class:active={kat === 'fallen'} onclick={() => (kat = 'fallen')}>{t('ps.katFallen')}</button>
       </div>
       {#if kat === 'neu'}
         <div class="settings">
@@ -365,6 +397,18 @@
           {:else if rare}{t('ra.stand', { n: (rare.farben.white?.gesamt ?? 0) + (rare.farben.black?.gesamt ?? 0), s: (rare.farben.white?.selten ?? 0) + (rare.farben.black?.selten ?? 0) })}
           {:else}{t('ra.hint')}{/if}
         </p>
+      {:else if kat === 'fallen'}
+        <div class="settings">
+          <label title={t('fa.shareTip')}>{t('fa.share')} <input type="number" min="5" max="100" bind:value={faShare} onchange={saveTrapSettings} class="n" />%</label>
+          <label title={t('fa.lossTip')}>{t('fa.loss')} <input type="number" min="10" max="100" bind:value={faLoss} onchange={saveTrapSettings} class="n" />Pp</label>
+        </div>
+        <p class="muted small status">
+          {#if B.job.kind === 'traps'}{B.job.text} <button onclick={B.cancel}>{t('pg.cancel')}</button>
+          {:else if !lichess.token}{t('fa.needLogin')}
+          {:else if trapTodo}<button class="primary" onclick={startTraps} disabled={B.job.busy}>{t('fa.start', { n: trapTodo })}</button>
+          {:else}{t('fa.done')}{/if}
+          {#if B.job.error}<span class="error">{B.job.error}</span>{/if}
+        </p>
       {:else}
         <div class="settings">
           <label title={t('wk.lossTip')}>{t('wk.loss')} <input type="number" min="1" max="100" bind:value={maxLoss} onchange={saveWeakSettings} class="n" />Pp</label>
@@ -378,7 +422,7 @@
         </p>
       {/if}
       {#if !list.length}
-        <p class="muted">{kat === 'neu' ? (run.index ? t('ps.none') : '…') : kat === 'selten' ? (rare ? t('ra.none') : '') : t('wk.none')}</p>
+        <p class="muted">{kat === 'neu' ? (run.index ? t('ps.none') : '…') : kat === 'selten' ? (rare ? t('ra.none') : '') : kat === 'fallen' ? (traps.zeit ? t('fa.none') : t('fa.hint')) : t('wk.none')}</p>
       {/if}
       <div class="list">
         {#each list as c (c.key)}
@@ -437,6 +481,13 @@
             <p class="small muted">{t('ra.cand')}</p>
           {:else if cur.gap}
             <p>{t('ra.noData')}</p>
+          {:else if cur.fa}
+            {@const x = cur.fa}
+            <p>{@html t('fa.info', { mv: x.san, a: Math.round(x.m.anteil * 100), n: x.m.n, l: Math.round(x.m.verlust), best: x.best || '?' })}</p>
+            <p>{@html t('fa.info2', { p: Math.round(x.m.punkte * 100) }) + (x.strafe ? ' · ' + t('fa.refute', { mv: x.strafe }) : '')}</p>
+            {#if x.antwortSan.length}<p>{@html t('fa.answer', { mv: x.antwortSan.join(', ') })}</p>
+            {:else}<p class="small muted">{t('fa.noAnswer')}</p>{/if}
+            {#if x.strafe && !x.antwort.includes(x.strafeUci)}<p class="small"><button class="chip" onclick={() => pick(x.strafeUci)}>{x.strafe}</button> <span class="muted">{x.file}</span></p>{/if}
           {:else if cur.wk}
             {@const w = cur.wk}
             {#if w.kind === 'move'}

@@ -6,6 +6,11 @@ Das bisherige Programm `Horsey Analytics.pyw` im Hauptordner bleibt unverändert
 
 ## Stand
 
+**Etappe 5, Teil 6 (Fallen):**
+- Repertoire › Stellungen › Fallen: Gegner-Stellungen deines Repertoires, in denen laut Lichess-Datenbank oft ein Zug kommt, der laut Stockfish klar schlecht ist (Grenzen Anteil/Verlust einstellbar); Bestrafung übernehmen
+- Trainer › Fallen: die Bestrafung üben (Lösung = deine Repertoire-Antwort, sonst Stockfish)
+- Stockfish-Hintergrundrechnungen sprechen Rochaden jetzt in derselben Schreibweise wie das Repertoire (betraf auch „Schwach“)
+
 **Etappe 5, Teil 5 (Gegner, Auswertung):**
 - Repertoire › Gegner: Partien eines Lichess-Spielers laden; Explorer über seine Partien (Anteil, Punkte, Wahrscheinlichkeit der Linie, optional nach Alter gewichtet), grün/rot, ob dein Repertoire eine Antwort hat; Liste, wo er dein Repertoire verlässt
 - Repertoire › Auswertung: Übersicht je Datei (Stellungen, Linien, Länge, häufigster Zug gegen „typisch“, seltene Züge), Abdeckungsziel mit größten Lücken, Stellungen je Zug, Linien und eigene Züge mit Datenbank-Zahlen; fehlende Zahlen werden auf Knopfdruck geholt und gespeichert
