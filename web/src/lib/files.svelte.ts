@@ -387,3 +387,29 @@ export async function repertoireLoeschen(f: RepFile): Promise<string | null> {
   await scan();
   return null;
 }
+
+/** export_ordner: <Ordner für deine Dateien>/Exports/<unter>/<name>. Ohne gewählten Ordner (oder ohne Zugriff) wird die
+ *  Datei heruntergeladen. Rückgabe: angezeigter Pfad bzw. Dateiname. */
+export async function exportSchreiben(unter: string, name: string, inhalt: string | Blob, typ = 'application/x-chess-pgn'): Promise<string> {
+  const blob = typeof inhalt === 'string' ? new Blob([inhalt], { type: typ }) : inhalt;
+  const h = await hauptOrdner(true).catch(() => null);
+  if (h) {
+    try {
+      const ex = await h.getDirectoryHandle('Exports', { create: true });
+      const sub = await ex.getDirectoryHandle(unter, { create: true });
+      const fh = await sub.getFileHandle(name, { create: true });
+      const w = await fh.createWritable();
+      await w.write(blob);
+      await w.close();
+      return `${h.name}/Exports/${unter}/${name}`;
+    } catch {
+      /* dann herunterladen */
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  return name;
+}

@@ -1,26 +1,43 @@
 <script lang="ts">
+  // Repertoire › Ableiten wie seite_ableiten + ab_html im alten Programm.
   import { onMount } from 'svelte';
   import { t, i18n } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
   import { lichess } from '../lib/lichess.svelte';
-  import { folder } from '../lib/files.svelte';
+  import { folder, exportSchreiben } from '../lib/files.svelte';
   import { loadAll } from '../lib/repertoires';
+  import { ask } from '../lib/dialog.svelte';
+  import Menu from '../lib/Menu.svelte';
+  import { openInAnalysis } from '../lib/analysis';
   import * as D from '../lib/derive';
   import * as M from '../lib/merge';
-  import { moveText } from '../lib/check';
 
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const en = $derived(i18n.lang === 'en');
+  const vorMonaten = (n: number) => {
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - n + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  };
+
+  interface Laden {
+    name: string;
+    anzahl: number;
+    tempi: string[];
+    von: string;
+    bis: string;
+  }
   let accounts = $state.raw<Record<string, D.Account>>({});
   let sel = $state('');
-  let name = $state('');
-  let anzahl = $state(2000);
-  let tempi = $state<string[]>(['blitz', 'rapid', 'classical']);
-  let von = $state('');
-  let bis = $state('');
+  let ld = $state<Laden>({ name: '', anzahl: 500, tempi: ['blitz', 'rapid'], von: vorMonaten(12), bis: '' });
   let s = $state<D.DSettings>({ ...D.DEFAULTS });
-  let white = $state(true);
+  let sEin = $state<D.DSettings>({ ...D.DEFAULTS });
+  let zrOffen = $state(false);
   let loading = $state(false);
   let progress = $state('');
   let error = $state('');
+  let meldung = $state('');
   let ctrl: AbortController | null = null;
 
   onMount(async () => {
@@ -30,26 +47,35 @@
       s = { ...D.DEFAULTS, ...st.s };
       sel = st.sel;
     }
-    if (!accounts[sel]) sel = Object.keys(accounts)[0] ?? '';
+    sEin = { ...s };
+    const l = await get<Laden>('derive-load');
+    if (l) ld = { ...ld, ...l };
+    else if (sel && accounts[sel]) ld.name = accounts[sel].name;
   });
   const saveSettings = () => set('derive-settings', { s: $state.snapshot(s), sel });
 
   const acc = $derived(accounts[sel] ?? null);
-  const tree = $derived(acc ? D.tree(acc.spiele, white, s) : null);
-  const lines = $derived(tree ? D.lines(tree) : []);
-  const nWhite = $derived(acc ? acc.spiele.filter((g) => g.w).length : 0);
+  const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+  const MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monat = (ym: string) => {
+    const m = /^(\d{4})-(\d{2})$/.exec(ym);
+    return m ? `${(en ? MON_EN : MON)[+m[2] - 1]} ${m[1]}` : '';
+  };
+  const zrKurz = $derived(ld.von || ld.bis ? `${monat(ld.von) || t('ab.anfang')} – ${monat(ld.bis) || t('ab.heute')}` : t('gm.all'));
 
   async function load() {
     error = '';
+    meldung = '';
     loading = true;
     ctrl = new AbortController();
-    const q = { anzahl: Math.min(D.MAX_GAMES, Math.max(1, anzahl)), tempi: [...tempi], von, bis };
+    const q = { anzahl: Math.min(D.MAX_GAMES, Math.max(50, Math.round(ld.anzahl) || 500)), tempi: [...ld.tempi], von: ld.von, bis: ld.bis };
+    await set('derive-load', $state.snapshot(ld));
     const store = async (a: D.Account) => {
       accounts = { ...accounts, [a.name.toLowerCase()]: { ...a, spiele: [...a.spiele] } };
       await D.saveAccounts(accounts);
     };
     try {
-      const a = await D.fetchAccount(name.trim(), q, lichess.token, ctrl.signal, (n) => (progress = t('ab.progress', { n, max: q.anzahl })), store);
+      const a = await D.fetchAccount(ld.name.trim(), q, lichess.token, ctrl.signal, (n) => (progress = t('ab.progress', { n, max: q.anzahl })), store);
       if (!a.spiele.length) throw new Error(t('ab.noGames'));
       await store(a);
       sel = a.name.toLowerCase();
@@ -63,104 +89,212 @@
       ctrl = null;
     }
   }
-  async function remove() {
-    const { [sel]: _, ...rest } = accounts;
+  async function remove(k: string) {
+    const nm = accounts[k]?.name.replace(/[^A-Za-z0-9_-]/g, '') ?? k;
+    if (!(await ask(t('ab.loeschenFrage', { n: nm }), t('ab.delete')))) return;
+    const { [k]: _, ...rest } = accounts;
     accounts = rest;
     await D.saveAccounts(rest);
-    sel = Object.keys(rest)[0] ?? '';
+    if (sel === k) sel = '';
+    saveSettings();
   }
-  function toggle(x: string) {
-    tempi = tempi.includes(x) ? tempi.filter((y) => y !== x) : [...tempi, x];
+  function waehle(k: string) {
+    sel = k;
+    ld.name = accounts[k].name;
+    saveSettings();
   }
-  function download() {
+  function anwenden(e: SubmitEvent) {
+    e.preventDefault();
+    const z = (v: number, max: number, std: number) => Math.max(1, Math.min(max, Math.round(Number(v)) || std));
+    s = { anteil: z(sEin.anteil, 100, 25), min: z(sEin.min, 100, 3), abdeckung: z(sEin.abdeckung, 100, 80), tiefe: z(sEin.tiefe, 100, 15), gewichtet: !!sEin.gewichtet, halbwert: z(sEin.halbwert, 120, 12) };
+    sEin = { ...s };
+    saveSettings();
+  }
+  function standard(e: MouseEvent) {
+    e.preventDefault();
+    s = { ...D.DEFAULTS };
+    sEin = { ...s };
+    saveSettings();
+  }
+  function zr(n: number) {
+    ld.von = n ? vorMonaten(n) : '';
+    ld.bis = '';
+  }
+
+  async function speichern(white: boolean) {
     if (!acc) return;
-    const blob = new Blob([D.pgn(acc, white, $state.snapshot(s), i18n.lang === 'en')], { type: 'application/x-chess-pgn' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `Derived ${acc.name.replace(/[^A-Za-z0-9_-]/g, '')} ${white ? 'White' : 'Black'} ${new Date().toISOString().slice(0, 10)}.pgn`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const name = `Derived ${acc.name.replace(/[^A-Za-z0-9_-]/g, '')} ${white ? 'White' : 'Black'} ${new Date().toISOString().slice(0, 10)}.pgn`;
+    meldung = '✓ ' + (await exportSchreiben('Derived Repertoires', name, D.pgn(acc, white, $state.snapshot(s), en)));
   }
-  async function toMerger() {
+  async function toMerger(white: boolean) {
     if (!acc) return;
     const reps = (await loadAll()).filter((r) => r.color === (white ? 'white' : 'black'));
     const old = await M.loadInput();
-    const target = reps.find((r) => r.file.path === old?.target)?.file.path ?? reps[0]?.file.path ?? '';
-    await M.saveInput({ name: `${acc.name} ${white ? t('ed.white') : t('ed.black')} (${t('ab.derived')})`, pgn: D.pgn(acc, white, $state.snapshot(s), i18n.lang === 'en'), target });
+    const target = reps.find((r) => r.file.path === old?.target)?.file.path ?? reps[0]?.file.path ?? old?.target ?? '';
+    await M.saveInput({ name: `${acc.name} ${white ? t('ed.white') : t('ed.black')} (${t('ab.derived')})`, pgn: D.pgn(acc, white, $state.snapshot(s), en), target });
     location.hash = '#merger';
   }
-  const pc = (x: number) => (x * 100).toLocaleString(navigator.language, { maximumFractionDigits: x < 0.1 ? 1 : 0 }) + ' %';
+
+  // je Farbe Baum, Linien, Stellungen; Tabellen sortierbar (TABELLEN_SORT_SKRIPT)
+  type SortK = 'linie' | 'n' | 'w' | 'p';
+  let sortW = $state<{ k: SortK; ab: boolean }>({ k: 'n', ab: true });
+  let sortB = $state<{ k: SortK; ab: boolean }>({ k: 'n', ab: true });
+  const farben = $derived.by(() => {
+    if (!acc) return [];
+    return [true, false].map((white) => {
+      const baum = D.tree(acc.spiele, white, s);
+      return { white, baum, lines: D.lines(baum), stell: D.stellungenAmZug(baum) };
+    });
+  });
+  function sortiert(l: D.DLine[], so: { k: SortK; ab: boolean }) {
+    const v = (x: D.DLine): number | string => (so.k === 'linie' ? D.sansOfLine(x).join(' ') : so.k === 'p' ? (x.p ?? -1) : x[so.k]);
+    return [...l].sort((a, b) => {
+      const x = v(a);
+      const y = v(b);
+      const c = typeof x === 'string' ? x.localeCompare(y as string) : (x as number) - (y as number);
+      return so.ab ? -c : c;
+    });
+  }
+  function sortSetzen(white: boolean, k: SortK) {
+    const so = white ? sortW : sortB;
+    const neu = { k, ab: so.k === k ? !so.ab : k !== 'linie' };
+    if (white) sortW = neu;
+    else sortB = neu;
+  }
+  const pfeil = (so: { k: SortK; ab: boolean }, k: SortK) => (so.k === k ? (so.ab ? '▼' : '▲') : '');
+  function zuege(l: D.DLine) {
+    let nr = 1;
+    let weiss = true;
+    return l.weg.map((c, i) => {
+      const s_ = (weiss ? `${nr}.` : i === 0 ? `${nr}…` : '') + c.san;
+      if (!weiss) nr++;
+      weiss = !weiss;
+      return { s: s_, eigen: c.eigen, tip: `${c.n} ${t('rp.games')}, ${D.rund(c.a * 100)} %` };
+    });
+  }
+  const datum = (ms: number) => {
+    const d = new Date(ms);
+    return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  const sortiertNachZeit = $derived(Object.entries(accounts).sort((a, b) => b[1].zeit - a[1].zeit));
 </script>
 
-<section class="panel form">
-  <label>Lichess <input bind:value={name} placeholder={t('gm.name')} size="14" /></label>
-  <label title={t('ab.maxTip')}>{t('ab.max')} <input type="number" min="1" max={D.MAX_GAMES} step="100" bind:value={anzahl} class="n" /></label>
-  <span class="tempi">{#each D.TEMPI as x}<label class="small"><input type="checkbox" checked={tempi.includes(x)} onchange={() => toggle(x)} /> {x}</label>{/each}</span>
-  <label class="small">{t('ab.from')} <input type="month" bind:value={von} /></label>
-  <label class="small">{t('ab.to')} <input type="month" bind:value={bis} /></label>
-  {#if loading}<button onclick={() => ctrl?.abort()}>{t('pg.cancel')}</button> <span class="muted small">{progress}</span>
-  {:else}<button class="primary" onclick={load} disabled={!name.trim()}>{t('ab.load')}</button>{/if}
-  {#if error}<span class="error small">{error}</span>{/if}
-</section>
+<form class="panel kopf" onsubmit={(e) => { e.preventDefault(); if (!loading) load(); }}>
+  {t('ab.lichessName')} <input bind:value={ld.name} class="name" required />
+  {t('ab.letzte')} <input type="number" bind:value={ld.anzahl} min="50" max={D.MAX_GAMES} step="50" class="anz" /> {t('rp.games')}
+  <span class="klein">{#each D.TEMPI as x}<label><input type="checkbox" checked={ld.tempi.includes(x)} onchange={() => (ld.tempi = ld.tempi.includes(x) ? ld.tempi.filter((y) => y !== x) : [...ld.tempi, x])} /> {x}</label> {/each}</span>
+  <Menu label={`${t('ab.zeitraum')}: ${zrKurz}`} title={t('ab.zeitraumT')} bind:open={zrOffen}>
+    <div class="menue">
+      <div title={t('ab.leerT')}>{t('ab.from')} <input type="month" bind:value={ld.von} /> {t('ab.to')} <input type="month" bind:value={ld.bis} /></div>
+      <span class="klein">{t('ab.schnell')}: <a href="#derive" onclick={(e) => { e.preventDefault(); zr(12); }}>12 {t('ab.monate')}</a> ·
+        <a href="#derive" onclick={(e) => { e.preventDefault(); zr(6); }}>6 {t('ab.monate')}</a> ·
+        <a href="#derive" onclick={(e) => { e.preventDefault(); zr(0); }}>{t('ab.alles')}</a></span>
+    </div>
+  </Menu>
+  {#if loading}<button type="button" onclick={() => ctrl?.abort()}>{t('pg.cancel')}</button>
+  {:else}<button class="primary">{t('ab.load')}</button>{/if}
+</form>
 
-{#if Object.keys(accounts).length}
-  <section class="panel">
-    <div class="row">
-      <select bind:value={sel} onchange={saveSettings}>
-        {#each Object.entries(accounts) as [k, a]}<option value={k}>{a.name} · {a.spiele.length} {t('rp.games')}{a.fertig ? '' : ' …'}</option>{/each}
-      </select>
-      <button class="x" title={t('ab.delete')} onclick={remove}>×</button>
-      <span class="seg">
-        <button class:active={white} onclick={() => (white = true)}>♔ {t('ed.white')} ({nWhite})</button>
-        <button class:active={!white} onclick={() => (white = false)}>♚ {t('ed.black')} ({acc ? acc.spiele.length - nWhite : 0})</button>
-      </span>
+<form class="ab-e" onsubmit={anwenden}>
+  <label title={t('ab.anteilTip')}>{t('ab.anteil')} <input type="number" bind:value={sEin.anteil} min="1" max="100" /> %</label>
+  <label title={t('ab.minTip')}>{t('ab.mindestens')} <input type="number" bind:value={sEin.min} min="1" max="100" /> {t('rp.games')}</label>
+  <label title={t('ab.abdeckungTip')}>{t('ab.abdeckung')} <input type="number" bind:value={sEin.abdeckung} min="1" max="100" /> % {t('ab.abdeckungW')}</label>
+  <label>{t('ab.tiefe')} <input type="number" bind:value={sEin.tiefe} min="1" max="30" /></label>
+  <label title={t('ab.gewTip')}><input type="checkbox" bind:checked={sEin.gewichtet} /> {t('ab.gew')}</label>
+  <label><input type="number" bind:value={sEin.halbwert} min="1" max="120" /> {t('ab.monate')}</label>
+  <button>{t('rs.anwenden')}</button> <a href="#derive" class="klein" onclick={standard}>{t('ab.standard')}</a>
+  <span class="klein">{meldung}</span>
+</form>
+
+<div class="inhalt">
+  {#if sortiertNachZeit.length}
+    <div class="gchips">
+      <span class="klein">{t('ab.gespeichert')}</span>
+      {#each sortiertNachZeit as [k, a] (k)}
+        <span class="gchip" class:akt={k === sel}>
+          <button class="link" title={`${t('ab.stand')} ${datum(a.zeit)} · ${a.spiele.length} ${t('rp.games')}`} onclick={() => waehle(k)}>{a.name}</button>
+          <button class="x" title={t('ab.delete')} onclick={() => remove(k)}>×</button>
+        </span>
+      {/each}
     </div>
-    <div class="row small">
-      <label title={t('ab.anteilTip')}>{t('ab.anteil')} <input type="number" min="1" max="100" bind:value={s.anteil} onchange={saveSettings} class="n s" />%</label>
-      <label title={t('ab.minTip')}>{t('ab.min')} <input type="number" min="1" bind:value={s.min} onchange={saveSettings} class="n s" /></label>
-      <label title={t('ab.abdeckungTip')}>{t('ab.abdeckung')} <input type="number" min="1" max="100" bind:value={s.abdeckung} onchange={saveSettings} class="n s" />%</label>
-      <label title={t('ab.tiefeTip')}>{t('ab.tiefe')} <input type="number" min="1" max="30" bind:value={s.tiefe} onchange={saveSettings} class="n s" /></label>
-      <label title={t('ab.gewTip')}><input type="checkbox" bind:checked={s.gewichtet} onchange={saveSettings} /> {t('ab.gew')}</label>
-      {#if s.gewichtet}<label>{t('ab.halbwert')} <input type="number" min="1" bind:value={s.halbwert} onchange={saveSettings} class="n s" /></label>{/if}
-    </div>
-    <div class="row">
-      <button onclick={download} disabled={!lines.length}>{t('ab.download')}</button>
-      <button class="primary" onclick={toMerger} disabled={!lines.length || folder.status !== 'ready'}>{t('ab.toMerger')}</button>
-      <span class="muted small">{t('ab.lines', { n: lines.length })}</span>
-    </div>
-    <table>
-      <thead><tr><th>{t('ab.line')}</th><th class="num">{t('rp.games')}</th><th class="num" title={t('ab.probTip')}>{t('ab.prob')}</th><th class="num">{t('rp.points')}</th></tr></thead>
-      <tbody>
-        {#each lines.slice(0, 200) as l}
-          <tr class:unsure={l.n < 10}>
-            <td>{moveText(D.sansOfLine(l))}</td>
-            <td class="num">{l.n}</td>
-            <td class="num">{pc(l.w)}</td>
-            <td class="num">{l.p === null ? '–' : pc(l.p)}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </section>
-{:else}
-  <p class="muted">{t('ab.hint')}</p>
-{/if}
+  {/if}
+  {#if loading}<p class="klein">{progress || t('ab.lade')}</p>{/if}
+  {#if error}<div class="fehler">{error}</div>{/if}
+  {#if !acc || loading}
+    {#if !sortiertNachZeit.length && !loading}<p class="klein">{t('ab.hint')}</p>{/if}
+  {:else}
+    {@const q = acc.quelle}
+    <h3>{acc.name} <span class="klein">· {t('ab.stand')} {datum(acc.zeit)} · {acc.spiele.length} {t('rp.games')}{q?.tempi?.length ? ' · ' + q.tempi.join(', ') : ''}</span></h3>
+    {#each farben as f (f.white)}
+      {@const so = f.white ? sortW : sortB}
+      <details open>
+        <summary>
+          <b>{f.white ? '♔' : '♚'} {t(f.white ? 'ab.mitWeiss' : 'ab.mitSchwarz', { n: acc.name })}</b>
+          <span class="klein">{f.baum.n} {t('rp.games')} · {f.lines.length} {t('ab.linien')} · {f.stell} {t('ab.stellAmZug')}</span>
+          {#if f.lines.length}
+            <button title={t('ab.speichernT')} onclick={(e) => { e.preventDefault(); speichern(f.white); }}>{t('ab.speichern')}</button>
+            <button title={t('ab.mergerT')} disabled={folder.status !== 'ready'} onclick={(e) => { e.preventDefault(); toMerger(f.white); }}>{t('ab.toMerger')}</button>
+          {/if}
+        </summary>
+        {#if !f.lines.length}
+          <p class="klein">{t('ab.keineLinie')}</p>
+        {:else}
+          <div class="wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="click" onclick={() => sortSetzen(f.white, 'linie')}>{t('ab.line')}{pfeil(so, 'linie')}</th>
+                  <th class="click num" title={t('ab.partienT')} onclick={() => sortSetzen(f.white, 'n')}>{t('rp.games')}{pfeil(so, 'n')}</th>
+                  <th class="click num" title={t('ab.probTip')} onclick={() => sortSetzen(f.white, 'w')}>{t('ab.prob')}{pfeil(so, 'w')}</th>
+                  <th class="click num" title={t('ab.punkteT')} onclick={() => sortSetzen(f.white, 'p')}>{t('rp.points')}{pfeil(so, 'p')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each sortiert(f.lines, so) as l}
+                  <tr class="klick" onclick={() => openInAnalysis(START, l.weg.map((c) => c.u), l.weg.length, '', !f.white)}>
+                    <td class="linie">{#each zuege(l) as z, i}{#if i}{' '}{/if}<span title={z.tip}>{#if z.eigen}<b>{z.s}</b>{:else}{z.s}{/if}</span>{/each}</td>
+                    <td class="num">{l.n}</td>
+                    <td class="num">{D.prozText(l.w, en)}</td>
+                    <td class="num">{l.p === null ? '–' : D.rund(l.p * 100) + ' %'}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+      </details>
+    {/each}
+  {/if}
+</div>
 
 <style>
-  .form, .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .row { margin-bottom: 8px; }
-  .tempi label { margin-right: 6px; }
-  input.n { width: 80px; }
-  input.n.s { width: 52px; }
-  select { font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); padding: 3px 6px; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  .seg button { border: none; border-radius: 0; background: none; padding: 4px 10px; }
-  .seg button.active { background: var(--accent-soft); }
-  .x { border: none; background: none; color: var(--muted); font-size: 15px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 4px 6px; }
+  .kopf { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; }
+  .name { width: 150px; }
+  .anz { width: 80px; }
+  .klein { font-size: 12.5px; color: var(--muted); }
+  .klein label { margin-right: 6px; }
+  .menue { display: flex; flex-direction: column; gap: 8px; min-width: 340px; }
+  .ab-e { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 6px 16px; font-size: 13px; }
+  .ab-e input[type='number'] { width: 58px; }
+  .ab-e label { white-space: nowrap; }
+  .inhalt { padding: 4px 16px 16px; }
+  .gchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+  .gchip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 14px; padding: 1px 4px 1px 10px; font-size: 13px; }
+  .gchip.akt { background: var(--accent-soft); border-color: var(--accent); }
+  .link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; }
+  .x { border: none; background: none; color: var(--muted); font-size: 14px; padding: 0 4px; }
+  .fehler { background: #fde7e7; border: 1px solid #e08080; padding: 8px 12px; border-radius: 6px; color: #222; }
+  h3 { font-size: 16px; margin: 10px 0 4px; }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; }
+  summary button { margin-left: 8px; font-size: 12px; padding: 1px 8px; }
+  .wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 4px 6px; white-space: nowrap; }
+  th.click { cursor: pointer; user-select: none; }
   td { padding: 3px 6px; border-bottom: 1px solid var(--line); }
+  td.linie { min-width: 320px; }
+  tr.klick { cursor: pointer; }
+  tr.klick:hover td { background: var(--accent-soft); }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  tr.unsure td { color: var(--muted); }
-  .error { color: #c62828; }
 </style>

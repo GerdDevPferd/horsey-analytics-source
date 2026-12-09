@@ -3,6 +3,7 @@
 import { Chess, type Position } from 'chessops/chess';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
+import { makeFen } from 'chessops/fen';
 import { ndjson } from './games';
 import { parsePgn, makePgn, ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
 import { get, set } from './db';
@@ -90,7 +91,8 @@ export async function fetchAccount(
         pos.play(m);
       }
       if (!z.length) continue;
-      const r = g.winner === 'white' ? 1 : g.winner === 'black' ? 0 : ['draw', 'stalemate', 'outoftime', 'timeout'].includes(g.status) && !g.winner ? 0.5 : null;
+      // wie der Result-Tag: Sieger 1/0, sonst bei beendeten Partien remis
+      const r = g.winner === 'white' ? 1 : g.winner === 'black' ? 0 : ['created', 'started', 'aborted', 'noStart', 'unknownFinish'].includes(g.status) ? null : 0.5;
       acc.spiele.push({ w, z, t: Math.round(g.createdAt / 1000), e: r === null ? null : w ? r : 1 - r });
     }
     acc.fertig = true;
@@ -100,6 +102,12 @@ export async function fetchAccount(
   onProgress(read);
   return acc;
 }
+
+/** Rundung wie Python round() (bei .5 zur geraden Zahl). */
+export const rund = (x: number) => {
+  const r = Math.round(x);
+  return Math.abs(x % 1) === 0.5 && r % 2 ? r - 1 : r;
+};
 
 export interface DNode {
   u: string;
@@ -188,7 +196,7 @@ export function pgn(acc: Account, white: boolean, s: DSettings, en: boolean): st
     `[Result "*"]`,
     `[Orientation "${white ? 'white' : 'black'}"]`,
   ].join('\n');
-  const text = (c: DNode) => `${c.n} ${en ? 'games' : 'Partien'}, ${Math.round(c.a * 100)} %${c.p !== null ? `, ${en ? 'score' : 'Punkte'} ${Math.round(c.p * 100)} %` : ''}`;
+  const text = (c: DNode) => `${c.n} ${en ? 'games' : 'Partien'}, ${rund(c.a * 100)} %${c.p !== null ? `, ${en ? 'score' : 'Punkte'} ${rund(c.p * 100)} %` : ''}`;
   const g = parsePgn(`${head}\n\n*`)[0];
   const add = (parent: Node<PgnNodeData>, kids: DNode[]) => {
     for (const c of kids) {
@@ -202,3 +210,27 @@ export function pgn(acc: Account, white: boolean, s: DSettings, en: boolean): st
 }
 
 export const sansOfLine = (l: DLine) => l.weg.map((x) => x.san);
+
+/** Stellungen, in denen du am Zug bist (zaehle in ab_html) */
+export function stellungenAmZug(t: { kinder: DNode[] }): number {
+  const set_ = new Set<string>();
+  const lauf = (k: { kinder: DNode[] }, pos: Position) => {
+    for (const c of k.kinder) {
+      if (c.eigen) set_.add(makeFen(pos.toSetup()).split(' ').slice(0, 4).join(' '));
+      const m = parseUci(c.u);
+      if (!m) continue;
+      const nb = pos.clone();
+      nb.play(m);
+      lauf(c, nb);
+    }
+  };
+  lauf(t, Chess.default());
+  return set_.size;
+}
+
+/** _proz_text: 2 Nachkommastellen unter 1 %, 1 unter 10 % */
+export function prozText(x: number, en = false): string {
+  const p = x * 100;
+  const t = p >= 10 ? p.toFixed(0) : p >= 1 ? p.toFixed(1) : p.toFixed(2);
+  return (en ? t : t.replace('.', ',')) + ' %';
+}
