@@ -50,6 +50,13 @@
     tabs = d.tabs;
     ti = d.aktiv;
     saved = await A.loadSaved();
+    // wie seite_analyse: ältere gespeicherte Analysen einmalig als PGN in <Ordner>/Analyses
+    void (async () => {
+      const ohne = saved.filter((a) => !a.datei);
+      if (!ohne.length) return;
+      for (const a of ohne) await A.anPgnSchreiben(a, saved);
+      if (ohne.some((a) => a.datei)) await A.storeSaved(saved);
+    })();
     try {
       const l = localStorage.getItem('an-sflim');
       if (l) limit = l;
@@ -225,6 +232,7 @@
     a.akt = k.akt;
     a.dreh = tab.dreh;
     a.zeit = Date.now() / 1000;
+    await A.anPgnSchreiben(a, saved);
     await A.storeSaved(saved);
     tab.knoten = k.knoten;
     tab.akt = k.akt;
@@ -239,11 +247,13 @@
     if (!nm) return;
     a.name = nm.slice(0, 120);
     for (const x of tabs) if (x.id === a.id) x.name = a.name;
+    await A.anPgnSchreiben(a, saved);
     await A.storeSaved(saved);
     sichern();
   }
   async function loeschenGespeichert(a: A.Saved) {
     if (!(await ask(t('an.delAsk')))) return;
+    await A.anPgnLoeschen(a);
     saved = saved.filter((x) => x.id !== a.id);
     await A.storeSaved(saved);
     for (const x of tabs) if (x.id === a.id) {

@@ -5,6 +5,7 @@ import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci, makeUci } from 'chessops/util';
 import { get, set } from './db';
+import { hauptOrdner } from './files.svelte';
 
 /** Knoten: f = FEN, u = Zug dorthin (UCI, chessops-Schreibweise), s = SAN, p = Elternknoten, k = Kinder (erstes = Hauptlinie). */
 export interface Knoten {
@@ -33,6 +34,8 @@ export interface Saved {
   akt: number;
   dreh: boolean;
   zeit: number;
+  /** Dateiname in <Ordner für deine Dateien>/Analyses */
+  datei?: string;
 }
 
 export const START = INITIAL_FEN;
@@ -193,6 +196,58 @@ export function pgnText(N: (Knoten | null)[]): string {
   };
   const kopf = N[0]!.f !== START ? '[SetUp "1"]\n[FEN "' + N[0]!.f + '"]\n\n' : '';
   return kopf + (lin(0, true) || '*');
+}
+
+/** an_pgn: gespeicherte Analyse als PGN mit allen Varianten */
+export function anPgn(a: Saved): string {
+  const N = a.knoten;
+  if (!N.length) return '';
+  const d = new Date((a.zeit || Date.now() / 1000) * 1000);
+  const p = (x: number) => String(x).padStart(2, '0');
+  const esc = (x: string) => x.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  let kopf = `[Event "${esc(a.name)}"]\n[Site "Horsey Analytics"]\n[Date "${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}"]\n[Result "*"]\n`;
+  if (N[0].f.split(' ').slice(0, 4).join(' ') !== START.split(' ').slice(0, 4).join(' ')) kopf += `[SetUp "1"]\n[FEN "${N[0].f}"]\n`;
+  const t = pgnText(N).replace(/^\[SetUp[^\n]*\n\[FEN[^\n]*\n\n/, '');
+  return kopf + '\n' + (t === '*' ? '*' : t + ' *') + '\n';
+}
+
+const dateiname = (name: string) => (name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/^[ .]+|[ .]+$/g, '') || 'Analyse').slice(0, 100) + '.pgn';
+
+async function anOrdner(): Promise<FileSystemDirectoryHandle | null> {
+  const h = await hauptOrdner().catch(() => null);
+  return h ? h.getDirectoryHandle('Analyses', { create: true }).catch(() => null) : null;
+}
+async function gibt(o: FileSystemDirectoryHandle, n: string) {
+  return o.getFileHandle(n).then(() => true, () => false);
+}
+
+/** an_pgn_schreiben: <Ordner für deine Dateien>/Analyses/<Name>.pgn; fremde Dateien werden nie überschrieben */
+export async function anPgnSchreiben(a: Saved, alle: Saved[]) {
+  try {
+    const o = await anOrdner();
+    if (!o) return;
+    const belegt = new Set(alle.filter((x) => x !== a && x.id !== a.id).map((x) => x.datei));
+    let name = dateiname(a.name);
+    const stamm = name.slice(0, -4);
+    const alt = a.datei;
+    for (let i = 2; belegt.has(name) || (name !== alt && (await gibt(o, name))); i++) name = `${stamm} (${i}).pgn`;
+    const w = await (await o.getFileHandle(name, { create: true })).createWritable();
+    await w.write(anPgn(a));
+    await w.close();
+    a.datei = name;
+    if (alt && alt !== name && (await gibt(o, alt))) await o.removeEntry(alt);
+  } catch (ex) {
+    console.log('Analyse als PGN speichern:', ex);
+  }
+}
+
+export async function anPgnLoeschen(a: Saved) {
+  try {
+    const o = await anOrdner();
+    if (o && a.datei && (await gibt(o, a.datei))) await o.removeEntry(a.datei);
+  } catch (ex) {
+    console.log('Analyse-PGN löschen:', ex);
+  }
 }
 
 export function lichessUrl(N: (Knoten | null)[]): string {
