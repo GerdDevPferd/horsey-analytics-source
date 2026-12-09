@@ -261,6 +261,21 @@ export async function computeRare(
 }
 
 
+/** selten_schnitte: Stellungen nach einem Gegnerzug, ab denen eine Linie selten wird (für „Ohne seltene Stellungen“). */
+export function rareCuts(r: RareResult | null): Record<Color, Set<string>> | null {
+  if (!r) return null;
+  const out = { white: new Set<string>(), black: new Set<string>() };
+  for (const farbe of ['white', 'black'] as Color[]) {
+    for (const c of r.farben[farbe]?.schnitte ?? []) {
+      if (!c.ucis.length) continue;
+      let pos: Position | null = Chess.default();
+      for (const u of c.ucis) pos = pos && play(pos, u);
+      if (pos) out[farbe].add(epd(pos));
+    }
+  }
+  return out;
+}
+
 /**
  * „Ohne seltene Linien“ (selten_dateien_erstellen): je Repertoire-Datei eine Kopie „Name (without rare).pgn“ daneben,
  * in der die Gegnerzüge zu den seltenen Stellungen samt allem danach fehlen. „Ohne Daten“-Linien bleiben, das Original

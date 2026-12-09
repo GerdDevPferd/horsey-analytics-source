@@ -69,7 +69,10 @@ export async function saveData(d: TrainerData) {
 
 /** Karten aus allen Dateien. Reihenfolge wie im alten Programm: Hauptlinie bis zum Ende,
  *  dann die Abzweigungen – so bauen die Stellungen aufeinander auf. */
-export function buildCards(files: { name: string; color: 'white' | 'black'; games: PgnGame[] }[]): Map<string, Card> {
+export function buildCards(
+  files: { name: string; color: 'white' | 'black'; games: PgnGame[] }[],
+  schnitte?: Record<'white' | 'black', Set<string>> | null,
+): Map<string, Card> {
   const cards = new Map<string, Card>();
   let ordnung = 0;
   for (const f of files) {
@@ -105,7 +108,11 @@ export function buildCards(files: { name: string; color: 'white' | 'black'; game
             cards.set(key, { key, farbe: f.color, start: startFen, weg, loesung: loes, kom, ordnung: ordnung++, datei: f.name });
           }
         }
-        for (let i = kids.length - 1; i >= 0; i--) stack.push([kids[i][0], kids[i][2], [...weg, kids[i][1]]]);
+        for (let i = kids.length - 1; i >= 0; i--) {
+          // „Ohne seltene Stellungen“: Gegnerzüge in seltene Stellungen beim Training weglassen
+          if (schnitte && pos.turn !== f.color && schnitte[f.color]?.has(epd(kids[i][2]))) continue;
+          stack.push([kids[i][0], kids[i][2], [...weg, kids[i][1]]]);
+        }
       }
     }
   }
@@ -136,6 +143,15 @@ export function queue(d: TrainerData, cards: Map<string, Card>, newPerDay: numbe
   return [...due, ...fresh].sort((a, b) => cards.get(a)!.ordnung - cards.get(b)!.ordnung);
 }
 
+/** tr_modus_liste für Kritisch/Fallen: neue und fällige Stellungen, neue zuerst, sonst in Repertoire-Reihenfolge. */
+export function queueAll(d: TrainerData, cards: Map<string, Card>): string[] {
+  const t = now();
+  return [...cards.values()]
+    .filter((c) => (d.karten[c.key]?.faellig ?? 0) <= t)
+    .sort((a, b) => Number(a.key in d.karten) - Number(b.key in d.karten) || a.ordnung - b.ordnung)
+    .map((c) => c.key);
+}
+
 export function counts(d: TrainerData, cards: Map<string, Card>, newPerDay: number) {
   const t = now();
   let due = 0;
@@ -152,8 +168,11 @@ export function counts(d: TrainerData, cards: Map<string, Card>, newPerDay: numb
   return { total: cards.size, due, learned, newToday: Math.min(fresh, Math.max(0, newPerDay - d.tag.neu)) };
 }
 
-function log(d: TrainerData, art: string, ok: boolean) {
-  const v = ((d.verlauf ??= {})[today()] ??= {});
+/** tr_log: eine Wiederholung im Verlauf zählen (Tag der Wiederholung), dazu Stand von heute. */
+function log(d: TrainerData, art: string, ok: boolean, t?: number) {
+  const dt = t ? new Date(t * 1000) : new Date();
+  const day = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  const v = ((d.verlauf ??= {})[day] ??= {});
   v[art] = (v[art] ?? 0) + 1;
   if (!ok) v[`${art}_f`] = (v[`${art}_f`] ?? 0) + 1;
   d.verlauf_seit ??= today();
@@ -280,7 +299,7 @@ export function applyGames(
               x.richtig = (x.richtig ?? 0) + 1;
               x.zuletzt = t;
               x.partie = { t, link: g.link, ok: true, halbzug: i };
-              logAt(d, 'partie', true, t);
+              log(d, 'partie', true, t);
               n++;
             }
           } else if (i === r && g.check!.status === 'abweichung' && !card.loesung.includes(u)) {
@@ -291,7 +310,7 @@ export function applyGames(
             x.falsch = (x.falsch ?? 0) + 1;
             x.zuletzt = t;
             x.partie = { t, link: g.link, ok: false, halbzug: i, zug: sans[i] };
-            logAt(d, 'partie', false, t);
+            log(d, 'partie', false, t);
             n++;
           }
         }
@@ -300,12 +319,4 @@ export function applyGames(
     }
   }
   return n;
-}
-
-function logAt(d: TrainerData, art: string, ok: boolean, t: number) {
-  const dt = new Date(t * 1000);
-  const day = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-  const v = ((d.verlauf ??= {})[day] ??= {});
-  v[art] = (v[art] ?? 0) + 1;
-  if (!ok) v[`${art}_f`] = (v[`${art}_f`] ?? 0) + 1;
 }

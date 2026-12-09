@@ -7,6 +7,7 @@ export const trSettings = $state({
   commentMode: 'nachher' as 'nachher' | 'vorher' | 'falsch',
   files: [] as string[], // leer = alle
   fromGames: true, // Partien zählen als Wiederholung
+  ohneSelten: false, // Ohne seltene Stellungen (tr_ohne_selten)
 });
 
 export async function loadTrSettings() {

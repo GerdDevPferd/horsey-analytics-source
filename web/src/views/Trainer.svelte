@@ -1,220 +1,384 @@
 <script lang="ts">
+  // Trainer wie seite_trainer im alten Programm: Unterreiter Eröffnungen, Kritische Stellungen, Fallen, Fortschritt.
+  // Ablauf wie TRAINER_JS (Züge davor vorspielen, Antwort, Bewertung 1–4 oder „Kommt wieder“, Hinweis in drei Stufen),
+  // Rechnung wie tr_naechste/tr_antwort/tr_bewerten/tr_partien_einarbeiten.
   import { openInAnalysis as openAnalysisTab } from '../lib/analysis';
-  import { normalizeMove, type Position } from 'chessops/chess';
-  import { makeSanVariation, makeSan } from 'chessops/san';
+  import { normalizeMove, Chess, type Position } from 'chessops/chess';
+  import { makeSan } from 'chessops/san';
+  import { parseFen } from 'chessops/fen';
   import { parseUci, makeUci, parseSquare, makeSquare } from 'chessops/util';
-  import { chessgroundMove } from 'chessops/compat';
   import type { NormalMove, Role } from 'chessops/types';
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
+  import Menu from '../lib/Menu.svelte';
+  import Help from '../lib/Help.svelte';
   import Progress from './Progress.svelte';
-  import { t } from '../lib/i18n.svelte';
-  import { set } from '../lib/db';
+  import { t, i18n } from '../lib/i18n.svelte';
+  import { get, set } from '../lib/db';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
+  import { openInEditor } from '../lib/nav';
   import * as TR from '../lib/trainer';
   import * as FA from '../lib/traps';
   import * as KR from '../lib/critical';
   import * as B from '../lib/batch.svelte';
-  import { buildIndex } from '../lib/games';
-  import { get } from '../lib/db';
+  import { rareCuts, type RareResult } from '../lib/rare';
+  import { buildIndex, loadGames, checkGame, type RepIndex } from '../lib/games';
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
 
-  type Phase = 'loading' | 'ask' | 'second' | 'correct' | 'wrong' | 'done' | 'empty';
+  type Modus = 'wiederholen' | 'kritisch' | 'fallen' | 'fortschritt';
+  const MODI: Modus[] = ['wiederholen', 'kritisch', 'fallen', 'fortschritt'];
+  const NAMEN: Record<Modus, string> = { wiederholen: 'tr.openings', kritisch: 'tr.critical', fallen: 'tr.traps', fortschritt: 'tr.progress' };
+  const fromHash = (): Modus => {
+    const m = location.hash.slice(1).split('/')[1] as Modus;
+    return MODI.includes(m) ? m : 'wiederholen';
+  };
+  let modus = $state<Modus>(fromHash());
+  const en = $derived(i18n.lang === 'en');
 
-  let tab = $state<'openings' | 'critical' | 'traps' | 'progress'>('openings');
-  let crit = $state.raw<KR.CriticalData>({ geprueft: {} });
-  let stufe = $state<KR.Stufe>('mittel');
-  let allCards = $state.raw<Map<string, TR.Card>>(new Map());
   let reps = $state.raw<LoadedRep[]>([]);
   let cards = $state.raw<Map<string, TR.Card>>(new Map());
+  let allCards = $state.raw<Map<string, TR.Card>>(new Map());
+  let zKarten = $state.raw<Map<string, TR.Card>>(new Map()); // tr_zahlen zählt immer die gewählten Repertoire-Stellungen
   let data = $state<TR.TrainerData | null>(null);
-  let phase = $state<Phase>('loading');
+  let crit = $state.raw<KR.CriticalData>({ geprueft: {} });
+  let stufe = $state<KR.Stufe>('mittel');
+  let fallenZeit = $state<number | undefined>();
+  let rare = $state.raw<RareResult | null>(null);
+  let geladen = $state(false);
+
+  // Karte und Brett
   let card = $state.raw<TR.Card | null>(null);
+  let leer = $state(false);
   let shown = $state.raw<Position | null>(null);
   let lastMove = $state<[string, string] | undefined>();
-  let shapes = $state<DrawShape[]>([]);
-  let orientation = $state<'white' | 'black'>('white');
-  let note = $state('');
-  let showComment = $state(false);
-  let previewDays = $state<Record<number, number>>({});
-  let showFiles = $state(false);
-  let skipKey = '';
+  let rahmen = $state('');
+  let zeich = $state<{ h: number; shapes: DrawShape[] }>({ h: 0, shapes: [] });
+  let umg = $state(false); // F: Brett gedreht
+  let fertig = $state(false);
+  let offen = $state(false); // Bewertung 1–4 offen
+  let laeuft = $state(false); // Züge werden vorgespielt
+  let zweiter = $state(false); // zweiter Versuch nach Kommentar-Hinweis
+  let knoepfe = $state<'frage' | 'weiter' | 'noten' | ''>('');
+  let aufgabe = $state(''); // HTML
+  let info = $state(''); // HTML
+  let vorschau = $state<Record<number, number>>({});
+  let gezeigt: { start: string; weg: string[] } | null = null;
+  let anim = 0;
+  let idxAlle: RepIndex | null = null;
+  let menuOffen = $state(false);
+  let wahl = $state<string[]>([]);
 
-  const selected = $derived(reps.filter((r) => !trSettings.files.length || trSettings.files.includes(r.file.path)));
-  const c = $derived(data ? TR.counts(data, cards, trSettings.newPerDay) : null);
   const askPos = $derived(card ? TR.positionOf(card) : null);
+  const orientation = $derived<'white' | 'black'>(((card?.farbe ?? 'white') === 'black') !== umg ? 'black' : 'white');
+  const z = $derived(data ? TR.counts(data, zKarten, trSettings.newPerDay) : null);
+  const selected = $derived(reps.filter((r) => !trSettings.files.length || trSettings.files.includes(r.file.path)));
+  const kurz = $derived(selected.length === reps.length ? t('tr.alle') : t('tr.nVon', { n: selected.length, m: reps.length }));
 
-  const lineText = $derived.by(() => {
-    if (!card) return '';
-    const p = TR.positionOf({ ...card, weg: [] });
-    try {
-      return makeSanVariation(p, card.weg.map((u) => parseUci(u)!));
-    } catch {
-      return '';
-    }
-  });
+  function go(m: Modus) {
+    modus = m;
+    history.replaceState(null, '', `#trainer/${m}`);
+    if (m !== 'fortschritt') rebuild();
+  }
+
+  const esc = (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const files = (rs: LoadedRep[]) => rs.map((r) => ({ name: r.name, color: r.color, games: r.games }));
 
   async function rebuild() {
-    phase = 'loading';
+    geladen = false;
     reps = await loadAll();
-    if (tab === 'traps') {
+    idxAlle = null;
+    rare = (await get<RareResult>('rare')) ?? null;
+    const cuts = trSettings.ohneSelten ? rareCuts(rare) : null;
+    if (modus === 'fallen') {
       const fs = (await get<{ share: number; loss: number }>('traps-settings')) ?? { share: 10, loss: 15 };
-      const list = FA.entries(FA.oppPositions(selected), await FA.loadTraps(), buildIndex(selected), fs.share, fs.loss);
+      const td = await FA.loadTraps();
+      fallenZeit = td.zeit;
+      const list = FA.entries(FA.oppPositions(reps), td, buildIndex(reps), fs.share, fs.loss);
+      zKarten = TR.buildCards(files(selected), cuts);
       cards = FA.cards(list, (x) => t(x.antwort.length ? 'fa.cardText' : 'fa.cardTextSf', { mv: x.san, a: Math.round(x.m.anteil * 100), l: Math.round(x.m.verlust) }));
-    } else if (tab === 'critical') {
+    } else if (modus === 'kritisch') {
       crit = await KR.loadCritical();
       stufe = (await get<KR.Stufe>('kr-stufe')) ?? 'mittel';
-      allCards = TR.buildCards(reps.map((r) => ({ name: r.name, color: r.color, games: r.games })));
-      cards = KR.visible(TR.buildCards(selected.map((r) => ({ name: r.name, color: r.color, games: r.games }))), crit, stufe);
-    } else cards = TR.buildCards(selected.map((r) => ({ name: r.name, color: r.color, games: r.games })));
-    data = await TR.loadData();
-    next();
-  }
-
-  function next() {
-    if (!data) return;
-    note = '';
-    shapes = [];
-    showComment = false;
-    const q = TR.queue(data, cards, trSettings.newPerDay);
-    const list = q.filter((k) => k !== skipKey);
-    const key = list[0] ?? q[0];
-    skipKey = '';
-    if (!key) {
-      card = null;
-      phase = cards.size ? 'done' : 'empty';
-      return;
-    }
-    card = cards.get(key)!;
-    orientation = card.farbe;
-    phase = 'ask';
-    showComment = trSettings.commentMode === 'vorher' && !!card.kom;
-    // Stellung vor dem letzten Gegnerzug zeigen, dann den Zug vorspielen
-    const full = TR.positionOf(card);
-    if (card.weg.length) {
-      const before = TR.positionOf({ ...card, weg: card.weg.slice(0, -1) });
-      shown = before;
-      lastMove = undefined;
-      const mv = parseUci(card.weg[card.weg.length - 1])!;
-      const k = card.key;
-      setTimeout(() => {
-        if (card?.key !== k) return;
-        shown = full;
-        const [a, b] = chessgroundMove(mv);
-        lastMove = [a, b];
-      }, 350);
+      allCards = TR.buildCards(files(reps));
+      zKarten = TR.buildCards(files(selected), cuts);
+      cards = KR.visible(zKarten, crit, stufe);
     } else {
-      shown = full;
-      lastMove = undefined;
+      cards = TR.buildCards(files(selected), cuts);
+      allCards = zKarten = cards;
     }
-  }
-
-  function solutionShapes(): DrawShape[] {
-    if (!card) return [];
-    return card.loesung.map((u) => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'green' }));
+    data = await TR.loadData();
+    geladen = true;
+    gezeigt = null;
+    naechste();
   }
 
   async function save() {
     if (data) await TR.saveData($state.snapshot(data) as TR.TrainerData);
   }
 
+  // tr_partien_einarbeiten: vor jeder Karte im Modus Eröffnungen
+  async function partienEinarbeiten() {
+    if (!data || !trSettings.fromGames) return;
+    const g = await loadGames();
+    // ergebnis_check: gespeicherten Abgleich nehmen, sonst jetzt gegen alle Repertoires prüfen
+    idxAlle ??= buildIndex(reps);
+    const list = Object.values(g.partien).map((e) => (e.check ? e : { ...e, check: checkGame(e, idxAlle!) }));
+    if (TR.applyGames(data, cards, list as never) > 0) await save();
+  }
+
+  const ivText = (n: number) => `${n} ${n === 1 ? t('tr.tag') : t('tr.tage')}`;
+  const tageText = (n: number) => (n === 0 ? t('tr.jetzt') : t('tr.inTagen', { n, t: n === 1 ? t('tr.tag') : t('tr.tageDat') }));
+
+  function startPos(c: TR.Card): Position {
+    return Chess.fromSetup(parseFen(c.start).unwrap()).unwrap();
+  }
+  function sansOf(c: TR.Card, weg = c.weg): string[] {
+    const p = startPos(c);
+    const out: string[] = [];
+    for (const u of weg) {
+      const m = parseUci(u)!;
+      out.push(makeSan(p, m));
+      p.play(m);
+    }
+    return out;
+  }
+  function wegText(c: TR.Card): string {
+    const sans = sansOf(c);
+    if (!sans.length) return t('tr.start');
+    const p = startPos(c);
+    let nr = p.fullmoves;
+    let w = p.turn === 'white';
+    return sans
+      .map((s, i) => {
+        const x = (w ? nr + '. ' : i === 0 ? nr + '… ' : '') + s;
+        if (!w) nr++;
+        w = !w;
+        return x;
+      })
+      .join(' ');
+  }
+  const pfad = $derived(card ? wegText(card) : '');
+
+  async function naechste(skip = '') {
+    if (laeuft || !data) return;
+    if (modus === 'wiederholen') await partienEinarbeiten();
+    const alle = modus === 'wiederholen' ? TR.queue(data, cards, trSettings.newPerDay) : TR.queueAll(data, cards);
+    const liste = alle.filter((k) => k !== skip);
+    const k = (liste.length ? liste : alle)[0];
+    fertig = false;
+    offen = false;
+    zweiter = false;
+    rahmen = '';
+    zeich = { h: 0, shapes: [] };
+    knoepfe = 'frage';
+    if (!k) {
+      card = null;
+      leer = true;
+      shown = null;
+      aufgabe = esc(t('tr.leer'));
+      info = '';
+      knoepfe = '';
+      return;
+    }
+    leer = false;
+    const c = cards.get(k)!;
+    card = c;
+    const x = data.karten[k];
+    aufgabe =
+      `<b>${esc(t('tr.dran'))}</b> (${esc(c.farbe === 'white' ? t('ed.white') : t('ed.black'))})` +
+      (c.datei ? ` · <span class=klein>${esc(c.datei)}</span>` : '') +
+      (x ? ` · <span class=klein>${esc(t('tr.iv'))} ${esc(ivText(TR.interval(x)))}</span>` : ` · <span class=klein>${esc(t('tr.neuK'))}</span>`);
+    let inf = '';
+    if (modus === 'kritisch') {
+      const e = crit.geprueft[KR.sig(c)];
+      if (e) inf = esc(t('tr.krit', { v: String(e.vorsprung).replace('.', en ? '.' : ',') })) + '. ' + (e.anteil !== null ? esc(t('tr.kritB', { a: e.anteil })) + ' ' : '') + (e.flach ? esc(t('tr.kritC')) : '');
+    } else if (modus === 'fallen') inf = esc(c.text ?? '');
+    else if (x?.partie) {
+      const p = x.partie as { t: number; link?: string; ok: boolean; halbzug?: number; zug?: string };
+      const dt = new Date(p.t * 1000).toLocaleDateString(en ? 'en-GB' : 'de-DE');
+      inf =
+        esc(t('tr.partieP')) +
+        (p.link ? `<a href="${esc(p.link)}${p.halbzug ? '#' + p.halbzug : ''}" target="_blank" rel="noopener">${dt}</a>` : dt) +
+        ': ' +
+        (p.ok ? esc(t('tr.partieOk')) : esc(t('tr.partieAb')) + (p.zug ? ` (${esc(p.zug)})` : ''));
+    }
+    if (c.kom && trSettings.commentMode === 'vorher') inf += (inf ? '<br>' : '') + `<i>${esc(c.kom)}</i>`;
+    info = inf;
+    vorspielen(c);
+  }
+
+  // Züge davor rasch vorspielen – ab der Stelle, an der sich die Linie vom gerade gezeigten Brett trennt
+  function vorspielen(c: TR.Card) {
+    const id = ++anim;
+    let ab = 0;
+    if (gezeigt && gezeigt.start === c.start) while (ab < gezeigt.weg.length && ab < c.weg.length && gezeigt.weg[ab] === c.weg[ab]) ab++;
+    const stellungen: { pos: Position; last?: string }[] = [];
+    const p = startPos(c);
+    for (let i = 0; i <= c.weg.length; i++) {
+      if (i >= ab) stellungen.push({ pos: p.clone(), last: c.weg[i - 1] });
+      if (i < c.weg.length) p.play(parseUci(c.weg[i])!);
+    }
+    const zeig = (s: { pos: Position; last?: string }) => {
+      shown = s.pos;
+      lastMove = s.last ? [s.last.slice(0, 2), s.last.slice(2, 4)] : undefined;
+    };
+    const los = () => {
+      laeuft = false;
+      zeig(stellungen[stellungen.length - 1]);
+      gezeigt = { start: c.start, weg: [...c.weg] };
+    };
+    if (stellungen.length <= 1) return los();
+    laeuft = true;
+    const ms = stellungen.length > 8 ? 220 : 320;
+    let i = 0;
+    const schritt = () => {
+      if (id !== anim) return;
+      if (i >= stellungen.length - 1) return los();
+      zeig(stellungen[i++]);
+      setTimeout(schritt, ms);
+    };
+    schritt();
+  }
+
+  function zugZeigen(c: TR.Card, uci: string, farbe: string) {
+    const p = TR.positionOf(c);
+    const m = parseUci(uci);
+    if (m && p.isLegal(m)) p.play(m);
+    shown = p;
+    lastMove = [uci.slice(0, 2), uci.slice(2, 4)];
+    rahmen = farbe;
+    gezeigt = { start: c.start, weg: [...c.weg, uci] };
+  }
+
+  function loesungText(c: TR.Card): string {
+    const p = TR.positionOf(c);
+    return c.loesung.map((u) => esc(makeSan(p, parseUci(u)!))).join(', ');
+  }
+
+  async function antworten(uci: string, aufgeben: boolean) {
+    if (!card || !data || fertig || laeuft) return;
+    const c = card;
+    const richtig = !aufgeben && c.loesung.includes(uci);
+    if (zweiter) {
+      // zweiter Versuch: ändert die Lernstände nicht mehr
+      fertig = true;
+      zugZeigen(c, richtig ? uci : c.loesung[0], richtig ? '#2e7d32' : '#c62828');
+      aufgabe =
+        (richtig ? `<span class=ok>${esc(t('tr.richtig'))}${esc(t('tr.imZweiten'))}</span>` : `<span class=falsch>${esc(t('tr.falsch'))}</span>`) +
+        ` ${esc(t('tr.loes'))}<b>${loesungText(c)}</b>` +
+        (c.kom ? `<br><i>${esc(c.kom)}</i>` : '') +
+        `<br><span class=klein>${esc(t('tr.wieder'))}${esc(t('tr.jetzt'))}</span>`;
+      knoepfe = 'weiter';
+      return;
+    }
+    TR.answer(data, c, richtig ? uci : '\u0000');
+    await save();
+    if (!richtig && !aufgeben && c.kom && trSettings.commentMode === 'falsch') {
+      // Kommentar als Hinweis, zweiter Versuch (zählt trotzdem als falsch)
+      zweiter = true;
+      shown = TR.positionOf(c);
+      lastMove = c.weg.length ? [c.weg[c.weg.length - 1].slice(0, 2), c.weg[c.weg.length - 1].slice(2, 4)] : undefined;
+      info = `<span class=falsch>${esc(t('tr.falsch'))}</span> ${esc(t('tr.ausKom'))}<i>${esc(c.kom)}</i><br><span class=klein>${esc(t('tr.nochmal'))}</span>`;
+      return;
+    }
+    fertig = true;
+    zugZeigen(c, richtig ? uci : c.loesung[0], richtig ? '#2e7d32' : '#c62828');
+    let h =
+      (richtig ? `<span class=ok>${esc(t('tr.richtig'))}</span>` : `<span class=falsch>${aufgeben ? '' : esc(t('tr.falsch'))}</span>`) +
+      ` ${esc(t('tr.loes'))}<b>${loesungText(c)}</b>` +
+      (c.kom ? `<br><i>${esc(c.kom)}</i>` : '');
+    if (richtig) vorschau = TR.preview(data.karten[c.key]);
+    if (richtig && trSettings.rating) {
+      offen = true;
+      h += `<br><span class=klein>${esc(t('tr.bewerten'))}</span>`;
+      knoepfe = 'noten';
+    } else if (richtig) {
+      TR.rate(data, c, 3);
+      await save();
+      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(tageText(vorschau[3]))}</span>`;
+      knoepfe = 'weiter';
+    } else {
+      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(t('tr.jetzt'))}</span>`;
+      knoepfe = 'weiter';
+    }
+    aufgabe = h;
+  }
+
+  async function bewerten(n: 1 | 2 | 3 | 4) {
+    if (!offen || !card || !data) return;
+    offen = false;
+    TR.rate(data, card, n);
+    await save();
+    naechste();
+  }
+
   function tryMove(orig: string, dest: string, promotion?: Role) {
-    if (!card || !askPos || !data) return;
-    if (phase !== 'ask' && phase !== 'second') return;
+    if (!askPos || fertig || laeuft) return;
     const m = parseUci(orig + dest) as NormalMove;
     if (promotion) m.promotion = promotion;
     const nm = normalizeMove(askPos, m);
     if (!askPos.isLegal(nm)) return;
-    const uci = makeUci(nm);
-    const after = askPos.clone();
-    const san = makeSan(askPos, nm);
-    after.play(nm);
-    shown = after;
-    lastMove = [orig, dest];
+    antworten(makeUci(nm), false);
+  }
 
-    if (phase === 'second') {
-      const ok = card.loesung.includes(uci);
-      note = ok ? t('tr.rightSecond') : t('tr.wrong', { san });
-      shapes = ok ? [] : solutionShapes();
-      phase = 'wrong';
-      showComment = !!card.kom;
+  // 1 Klick: ein Klick aufs Zielfeld genügt; können mehrere Figuren dorthin, zählt der Repertoire-Zug
+  function oneClick(sq: string) {
+    if (!trSettings.oneClick || !askPos || !card || fertig || laeuft) return;
+    const to = parseSquare(sq)!;
+    const kand: string[] = [];
+    for (const [from, dests] of askPos.allDests()) {
+      if (!dests.has(to)) continue;
+      const piece = askPos.board.get(from);
+      const promo = piece?.role === 'pawn' && (sq[1] === '8' || sq[1] === '1');
+      const u = makeUci(normalizeMove(askPos, { from, to } as NormalMove));
+      kand.push(promo ? makeSquare(from) + sq + 'q' : u);
+    }
+    if (!kand.length) return;
+    const ohneUmw = kand.filter((m) => m.length === 4 || m[4] === 'q');
+    if (ohneUmw.length === 1) return antworten(ohneUmw[0], false);
+    const z = card.loesung.find((m) => kand.includes(m));
+    antworten(z || ohneUmw[0] || kand[0], false);
+  }
+
+  // Hinweis in drei Stufen: Startfeld(er) → Zug → wieder weg
+  function hinweis() {
+    if (!card || fertig || laeuft) return;
+    const BLAU = 'hover';
+    if (zeich.h === 2) {
+      zeich = { h: 0, shapes: [] };
       return;
     }
-
-    const ok = TR.answer(data, card, uci);
-    save();
-    if (ok) {
-      previewDays = TR.preview(data.karten[card.key]);
-      showComment = !!card.kom;
-      note = t('tr.right');
-      if (trSettings.rating) phase = 'correct';
-      else {
-        rateCard(3);
-      }
-    } else if (trSettings.commentMode === 'falsch' && card.kom && !showComment) {
-      // Kommentar als Hinweis, zweiter Versuch (die Karte zählt trotzdem als falsch)
-      showComment = true;
-      note = t('tr.hintSecond');
-      phase = 'second';
-      setTimeout(() => {
-        shown = askPos;
-        lastMove = undefined;
-      }, 500);
-    } else {
-      note = t('tr.wrong', { san });
-      shapes = solutionShapes();
-      showComment = !!card.kom;
-      phase = 'wrong';
+    if (zeich.h === 1) {
+      zeich = { h: 2, shapes: card.loesung.map((u) => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: BLAU })) };
+      return;
     }
+    zeich = { h: 1, shapes: [...new Set(card.loesung.map((u) => u.slice(0, 2)))].sort().map((s) => ({ orig: s as Key, brush: BLAU })) };
   }
 
-  function rateCard(n: 1 | 2 | 3 | 4) {
-    if (!card || !data || (phase !== 'correct' && trSettings.rating)) return;
-    TR.rate(data, card, n);
-    save();
-    setTimeout(next, trSettings.rating ? 0 : 500);
-    if (trSettings.rating) phase = 'loading';
-  }
-
-  function oneClick(sq: string) {
-    if (!trSettings.oneClick || !askPos || !card || (phase !== 'ask' && phase !== 'second')) return;
-    const to = parseSquare(sq)!;
-    const cands: string[] = [];
-    for (const [from, dests] of askPos.allDests()) if (dests.has(to)) cands.push(makeSquare(from));
-    if (!cands.length) return;
-    const fromRep = card.loesung.find((u) => u.slice(2, 4) === sq && cands.includes(u.slice(0, 2)));
-    const from = cands.length === 1 ? cands[0] : fromRep?.slice(0, 2);
-    if (!from) return;
-    const piece = askPos.board.get(parseSquare(from)!);
-    const promo = piece?.role === 'pawn' && (sq[1] === '8' || sq[1] === '1') ? ('queen' as Role) : undefined;
-    tryMove(from, sq, promo);
-  }
-
-  function hint() {
-    if (!card || (phase !== 'ask' && phase !== 'second')) return;
-    shapes = [...new Set(card.loesung.map((u) => u.slice(0, 2)))].map((s) => ({ orig: s as Key, brush: 'green' }));
-  }
-
-  async function openInAnalysis() {
+  async function zurAnalyse() {
     if (!card) return;
-    await openAnalysisTab(card.start, card.weg, card.weg.length, '', orientation === 'black');
+    const name = (modus === 'kritisch' ? t('tr.kritPrefix') : '') + wegText(card);
+    await openAnalysisTab(card.start, card.weg, card.weg.length, name, card.farbe === 'black');
+  }
+  function zumEditor() {
+    if (!card) return;
+    openInEditor(card.farbe, sansOf(card));
   }
 
   function onKey(e: KeyboardEvent) {
-    const tag = (e.target as HTMLElement)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tab === 'progress') return;
-    if (phase === 'correct' && ['1', '2', '3', '4'].includes(e.key)) rateCard(Number(e.key) as 1 | 2 | 3 | 4);
-    else if (phase === 'correct' && (e.key === ' ' || e.key === 'Enter')) rateCard(3);
-    else if (phase === 'wrong' && (e.key === ' ' || e.key === 'Enter')) next();
-    else if (e.key === 'h' || e.key === 'H') hint();
-    else if (e.key === 'f' || e.key === 'F') orientation = orientation === 'white' ? 'black' : 'white';
-    else if (e.key === 'a' || e.key === 'A') openInAnalysis();
-    else if ((e.key === 's' || e.key === 'S') && card) {
-      skipKey = card.key;
-      next();
-    } else return;
+    if (modus === 'fortschritt' || (e.target as HTMLElement)?.closest?.('input,textarea,select') || e.ctrlKey || e.altKey || e.metaKey) return;
+    const k = e.key;
+    if ((k === 'v' || k === 'V') && knoepfe === 'frage') antworten('', true);
+    else if ((k === 's' || k === 'S') && knoepfe === 'frage') naechste(card?.key);
+    else if ((k === 'h' || k === 'H') && knoepfe === 'frage') hinweis();
+    else if (k === 'a' || k === 'A') zurAnalyse();
+    else if (k === 'f' || k === 'F') umg = !umg;
+    else if (offen && /^[1-4]$/.test(k)) bewerten(Number(k) as 1 | 2 | 3 | 4);
+    else if (offen && (k === ' ' || k === 'Enter')) bewerten(3);
+    else if (fertig && !offen && (k === ' ' || k === 'Enter')) naechste();
+    else return;
     e.preventDefault();
   }
 
@@ -222,34 +386,43 @@
     await B.runCritical([...allCards.values()], (d) => (crit = d));
     rebuild();
   }
-
-  function toggleFile(path: string) {
-    const all = reps.map((r) => r.file.path);
-    const cur = trSettings.files.length ? trSettings.files : all;
-    const nextSel = cur.includes(path) ? cur.filter((x) => x !== path) : [...cur, path];
-    trSettings.files = nextSel.length === all.length ? [] : nextSel;
+  function uebernehmen(e: SubmitEvent) {
+    e.preventDefault();
+    trSettings.files = wahl.length === reps.length ? [] : [...wahl];
     saveTrSettings();
+    menuOffen = false;
     rebuild();
+  }
+  $effect(() => {
+    if (menuOffen) wahl = selected.map((r) => r.file.path);
+  });
+  function schalter(neu: boolean) {
+    saveTrSettings();
+    if (neu) rebuild();
   }
 
   let started = false;
   $effect(() => {
     if (folder.status === 'ready' && !started) {
       started = true;
-      rebuild();
+      if (modus !== 'fortschritt') rebuild();
+      else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData())));
     }
   });
+  $effect(() => {
+    if (modus === 'fortschritt' && folder.status === 'ready' && !data) TR.loadData().then((d) => (data = d));
+  });
 
-  const ivText = (d: number) => (d === 0 ? t('tr.now') : d === 1 ? t('tr.day1') : t('tr.days', { n: d }));
+  const shapes = $derived(zeich.shapes);
+  const selten = $derived(rare ? rare.farben.white.schnitte.length + rare.farben.black.schnitte.length : 0);
+  const nKrit = $derived(modus === 'kritisch' ? cards.size : 0);
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus) go(m); }} />
 
 <div class="tabs">
-  <button class:active={tab === 'openings'} onclick={() => { tab = 'openings'; rebuild(); }}>{t('tr.openings')}</button>
-  <button class:active={tab === 'critical'} onclick={() => { tab = 'critical'; rebuild(); }}>{t('tr.critical')}</button>
-  <button class:active={tab === 'traps'} onclick={() => { tab = 'traps'; rebuild(); }}>{t('tr.traps')}</button>
-  <button class:active={tab === 'progress'} onclick={() => (tab = 'progress')}>{t('tr.progress')}</button>
+  {#each MODI as m}<button class:active={modus === m} onclick={() => go(m)}>{t(NAMEN[m] as never)}</button>{/each}
+  <span class="rechts"><Help text={t('tr.hilfe')} /></span>
 </div>
 
 {#if folder.status === 'none'}
@@ -259,222 +432,150 @@
   </div>
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
-{:else if tab === 'progress'}
+{:else if modus === 'fortschritt'}
   <Progress {reps} {data} />
 {:else}
-  <div class="trainer">
-    <div class="col-board">
-      {#if shown}
-        <Board pos={shown} {orientation} {lastMove} {shapes} interactive={phase === 'ask' || phase === 'second'} onmove={tryMove} ontarget={oneClick} />
+  <div class="kopf">
+    {#if modus !== 'fallen'}
+      <Menu label={t('tr.repsMenu', { x: kurz })} bind:open={menuOffen}>
+        <form class="auswahl" onsubmit={uebernehmen}>
+          {#each ['white', 'black'] as const as c}
+            {@const rs = reps.filter((r) => r.color === c)}
+            {#if rs.length}
+              <b class="klein">{c === 'white' ? t('ed.white') : t('ed.black')}</b>
+              {#each rs as r}<label><input type="checkbox" checked={wahl.includes(r.file.path)} onchange={(e) => (wahl = e.currentTarget.checked ? [...wahl, r.file.path] : wahl.filter((p) => p !== r.file.path))} /> {r.name}</label>{/each}
+            {/if}
+          {/each}
+          {#if !reps.length}<span class="klein">{t('tr.keineDateien')}</span>{/if}
+          <div class="zeile"><button class="primary">{t('tr.uebernehmen')}</button></div>
+        </form>
+      </Menu>
+    {/if}
+    <label class="schalter" title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => schalter(false)} /> {t('tr.rating')}</label>
+    {#if modus !== 'fallen'}
+      <label class="schalter" title={rare ? t('tr.seltenT', { n: selten }) : t('tr.seltenErst')}><input type="checkbox" bind:checked={trSettings.ohneSelten} disabled={!rare} onchange={() => schalter(true)} /> {t('tr.ohneSelten')}</label>
+    {/if}
+    <label class="schalter" title={t('tr.partienT')}><input type="checkbox" bind:checked={trSettings.fromGames} onchange={() => schalter(true)} /> {t('gm.asReview')}</label>
+    <label class="schalter" title={t('tr.einklickT')}><input type="checkbox" bind:checked={trSettings.oneClick} onchange={() => schalter(false)} /> {t('tr.oneClick')}</label>
+    <label class="schalter" title={t('tr.komT')}>{t('ed.comment')}
+      <select bind:value={trSettings.commentMode} onchange={() => schalter(false)}>
+        <option value="nachher">{t('tr.comAfter')}</option>
+        <option value="vorher">{t('tr.comBefore')}</option>
+        <option value="falsch">{t('tr.comWrong')}</option>
+      </select>
+    </label>
+    {#if modus === 'kritisch'}
+      {#if B.job.kind === 'critical'}
+        <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein">{B.job.text}</span>
       {:else}
-        <div class="placeholder panel">
-          {#if phase === 'loading'}<p class="muted">{t('tr.loading')}</p>
-          {:else if phase === 'empty'}<p>{tab === 'traps' ? t('fa.trEmpty') : tab === 'critical' ? t('kr.empty') : t('tr.empty')}</p>
-          {:else if phase === 'done'}<p class="big">{t('tr.done')}</p>{/if}
-        </div>
+        <button class:primary={true} onclick={searchCritical} disabled={B.job.busy} title={t('kr.searchTip')}>{crit.zeit ? t('kr.again') : t('kr.search')}</button>
+        <select bind:value={stufe} onchange={() => { set('kr-stufe', stufe); rebuild(); }} title={t('kr.stufeTip')}>
+          <option value="streng" title={t('kr.strengT')}>{t('kr.streng')}</option>
+          <option value="mittel" title={t('kr.mittelT')}>{t('kr.mittel')}</option>
+          <option value="locker" title={t('kr.lockerT')}>{t('kr.locker')}</option>
+        </select>
+        <span class="klein">{crit.zeit ? t('kr.stand', { d: new Date(crit.zeit).toLocaleString(en ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ''), n: nKrit, of: allCards.size }) : t('kr.never')}</span>
       {/if}
-    </div>
+      {#if B.job.error}<span class="fehler">{B.job.error}</span>{/if}
+    {:else if modus === 'fallen'}
+      <span class="klein">{fallenZeit ? t('tr.fallenStand', { n: cards.size, d: new Date(fallenZeit).toLocaleString(en ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') }) : t('tr.fallenNie')}
+        · {t('tr.fallenWo')} <a href="#positions/fallen">{t('tr.fallenLink')}</a></span>
+    {/if}
+  </div>
 
-    <div class="col-side">
-      <section class="panel head">
-        <div class="row">
-          <div class="menu">
-            <button onclick={() => (showFiles = !showFiles)}>{t('tr.repertoires')} ▾</button>
-            {#if showFiles}
-              <div class="dropdown panel">
-                {#each reps as r}
-                  <label><input type="checkbox" checked={!trSettings.files.length || trSettings.files.includes(r.file.path)} onchange={() => toggleFile(r.file.path)} /> {r.color === 'white' ? '♔' : '♚'} {r.file.path.replace(/\.pgn$/i, '')}</label>
+  <div class="tr">
+    <div class="tr-m">
+      <div class="brett" style:--rahmen={rahmen || 'transparent'}>
+        {#if shown}
+          <Board pos={shown} {orientation} {lastMove} {shapes} interactive={!!card && !fertig && !laeuft} onmove={tryMove} ontarget={oneClick} />
+        {:else}
+          <div class="leer-brett"></div>
+        {/if}
+      </div>
+      <div class="pfad">{pfad}</div>
+    </div>
+    <div class="tr-r">
+      <div class="kasten zahlen">
+        {#if z && data}
+          <span><b>{z.due}</b>{t('tr.due')}</span>
+          <span><b>{z.newToday}</b>{t('tr.neuHeute')}</span>
+          <span><b>{z.learned} / {z.total}</b>{t('tr.learned')}</span>
+          <span><b>{data.tag.richtig} / {data.tag.richtig + data.tag.falsch}</b>{t('tr.richtigHeute')}</span>
+        {/if}
+      </div>
+      <div class="kasten">
+        {#if !geladen}
+          <div class="gross klein">{t('tr.loading')}</div>
+        {:else}
+          <div class="gross">{@html aufgabe}</div>
+          <div class="klein info">{@html info}</div>
+          <div class="knoepfe">
+            {#if knoepfe === 'frage'}
+              <button title={t('tr.hintT')} onclick={hinweis}>{t('tr.hint')}</button>
+              <button title={t('tr.loesT')} onclick={() => antworten('', true)}>{t('tr.loesZeigen')}</button>
+              <button title={t('tr.skipT')} onclick={() => naechste(card?.key)}>{t('tr.skip')}</button>
+            {:else if knoepfe === 'weiter'}
+              <button class="primary" title={t('tr.weiterT')} onclick={() => naechste()}>{t('tr.weiterL')}</button>
+            {:else if knoepfe === 'noten'}
+              <span class="noten">
+                {#each [1, 2, 3, 4] as const as n}
+                  <button class="note{n}" class:primary={n === 3} title={t(`tr.n${n}T` as never)} onclick={() => bewerten(n)}><span><b>{n}</b> {t(`tr.r${n}` as never)}</span><span class="klein">{tageText(vorschau[n] ?? 0)}</span></button>
                 {/each}
-              </div>
+              </span>
+            {/if}
+            <span style="flex:1"></span>
+            {#if card}
+              <button class="ikon" title={t('tr.anT')} aria-label={t('tr.anT')} onclick={zurAnalyse}>
+                <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 13h7v7h-7zM13 4h7v7h-7zM4 13h7v7H4z" fill="currentColor" /></svg>
+              </button>
+              <button class="ikon" title={t('tr.edT')} aria-label={t('tr.edT')} onclick={zumEditor}>
+                <svg viewBox="0 0 24 24"><path d="M4 5h10v2H4zm0 4h10v2H4zm0 4h6v2H4zm11.5-1.5 2 2L13 19h-2v-2zm3-3 2 2-1.5 1.5-2-2z" fill="currentColor" /></svg>
+              </button>
             {/if}
           </div>
-          {#if c}
-            <span class="stat"><strong>{c.due}</strong> {t('tr.due')}</span>
-            <span class="stat"><strong>{c.newToday}</strong> {t('tr.new')}</span>
-            <span class="stat muted">{c.learned} / {c.total} {t('tr.learned')}</span>
-          {/if}
-        </div>
-        {#if tab === 'critical'}
-          <div class="row switches">
-            <select bind:value={stufe} onchange={() => { set('kr-stufe', stufe); rebuild(); }} title={t('kr.stufeTip')}>
-              <option value="streng">{t('kr.streng')}</option>
-              <option value="mittel">{t('kr.mittel')}</option>
-              <option value="locker">{t('kr.locker')}</option>
-            </select>
-            {#if B.job.kind === 'critical'}<span class="muted">{B.job.text}</span> <button onclick={B.cancel}>{t('pg.cancel')}</button>
-            {:else}<button class:primary={!crit.zeit} onclick={searchCritical} disabled={B.job.busy} title={t('kr.searchTip')}>{crit.zeit ? t('kr.again') : t('kr.search')}</button>
-              <span class="muted">{crit.zeit ? t('kr.stand', { d: new Date(crit.zeit).toLocaleDateString(), n: cards.size, of: allCards.size }) : t('kr.never')}</span>{/if}
-            {#if B.job.error}<span class="error">{B.job.error}</span>{/if}
-          </div>
         {/if}
-        <div class="row switches">
-          <label><input type="checkbox" bind:checked={trSettings.rating} onchange={saveTrSettings} /> {t('tr.rating')}</label>
-          <label><input type="checkbox" bind:checked={trSettings.oneClick} onchange={saveTrSettings} /> {t('tr.oneClick')}</label>
-          <label><input type="checkbox" bind:checked={trSettings.fromGames} onchange={saveTrSettings} /> {t('gm.asReview')}</label>
-          <label>{t('ed.comment')}
-            <select bind:value={trSettings.commentMode} onchange={saveTrSettings}>
-              <option value="nachher">{t('tr.comAfter')}</option>
-              <option value="vorher">{t('tr.comBefore')}</option>
-              <option value="falsch">{t('tr.comWrong')}</option>
-            </select>
-          </label>
-        </div>
-      </section>
-
-      {#if card}
-        <section class="panel">
-          <p class="file muted">{card.datei} · {data?.karten[card.key] ? t('tr.interval', { iv: ivText(TR.interval(data.karten[card.key])) }) : t('tr.newCard')}</p>
-          <p class="line">{lineText || t('ed.start')}</p>
-          {#if card.text}<p class="small trap">{card.text}</p>{/if}
-          <p class="task">{phase === 'ask' ? (card.text ? t('fa.task') : t(card.farbe === 'white' ? 'tr.findWhite' : 'tr.findBlack')) : note}</p>
-          {#if showComment && card.kom}<p class="comment">{card.kom}</p>{/if}
-
-          {#if phase === 'correct'}
-            <div class="rate">
-              {#each [1, 2, 3, 4] as n}
-                <button class:primary={n === 3} onclick={() => rateCard(n as 1 | 2 | 3 | 4)}>
-                  <span>{n} {t(`tr.r${n}` as never)}</span>
-                  <small>{ivText(previewDays[n] ?? 0)}</small>
-                </button>
-              {/each}
-            </div>
-          {:else if phase === 'wrong'}
-            <button class="primary" onclick={next}>{t('tr.next')}</button>
-          {/if}
-          <div class="tools">
-            <button onclick={hint} disabled={phase !== 'ask' && phase !== 'second'}>{t('tr.hint')}</button>
-            <button onclick={() => { if (card) { skipKey = card.key; next(); } }}>{t('tr.skip')}</button>
-            <button onclick={openInAnalysis}>{t('tr.analysis')}</button>
-          </div>
-        </section>
-      {/if}
-      <p class="muted keys">{t('tr.keys')}</p>
+      </div>
     </div>
   </div>
 {/if}
 
 <style>
-  .tabs {
-    display: flex;
-    gap: 4px;
-    margin-bottom: 16px;
-  }
-  .tabs button {
-    border: none;
-    background: none;
-    padding: 6px 12px;
-    border-radius: 6px;
-    font-weight: 500;
-    color: var(--muted);
-  }
-  .tabs button.active {
-    background: var(--panel);
-    color: var(--text);
-    box-shadow: 0 0 0 1px var(--line);
-  }
-  .narrow {
-    max-width: 560px;
-  }
-  .trainer {
-    display: grid;
-    grid-template-columns: minmax(300px, 620px) minmax(300px, 440px);
-    gap: 20px;
-    align-items: start;
-  }
-  .placeholder {
-    aspect-ratio: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-  }
-  .big {
-    font-size: 18px;
-  }
-  .col-side {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .row {
-    display: flex;
-    gap: 14px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .switches {
-    margin-top: 10px;
-    font-size: 13px;
-  }
-  .menu {
-    position: relative;
-  }
-  .dropdown {
-    position: absolute;
-    top: 34px;
-    left: 0;
-    z-index: 20;
-    min-width: 260px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
-  }
-  .stat {
-    font-size: 13px;
-  }
-  select {
-    font: inherit;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--panel);
-    color: var(--text);
-    padding: 2px 4px;
-  }
-  .file {
-    font-size: 12px;
-  }
-  .line {
-    font-size: 14px;
-    line-height: 1.5;
-  }
-  .task {
-    font-size: 16px;
-    font-weight: 600;
-    margin: 10px 0;
-  }
-  .comment {
-    color: var(--accent);
-  }
-  .rate {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 6px;
-    margin: 8px 0;
-  }
-  .rate button {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 6px 4px;
-  }
-  .rate small {
-    opacity: 0.75;
-    font-size: 11px;
-  }
-  .tools {
-    display: flex;
-    gap: 6px;
-    margin-top: 12px;
-    flex-wrap: wrap;
-  }
-  .error {
-    color: #c62828;
-  }
-  .trap {
-    color: var(--muted);
-  }
-  .keys {
-    font-size: 12px;
-  }
+  .tabs { display: flex; gap: 4px; margin: -8px 0 10px; align-items: center; }
+  .tabs button { border: none; background: none; padding: 6px 12px; border-radius: 6px; color: var(--muted); }
+  .tabs button.active { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+  .tabs .rechts { margin-left: auto; }
+  .narrow { max-width: 560px; }
+  .kopf { display: flex; gap: 6px 4px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-left: 10px; }
+  .schalter input { margin: 0; }
+  .kopf select { font: inherit; font-size: 13px; width: auto; }
+  .auswahl { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 260px; }
+  .auswahl label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .zeile { margin-top: 6px; }
+  .klein { font-size: 12.5px; color: var(--muted); }
+  .fehler { color: #c62828; }
+  .tr { display: flex; gap: 10px; align-items: flex-start; }
+  .tr-m { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .brett { width: min(560px, calc(100vh - 182px), calc(100vw - 720px)); min-width: 280px; border-radius: 2px; }
+  .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
+  .pfad { font-size: 13px; text-align: center; max-width: min(560px, calc(100vh - 182px)); }
+  .tr-r { flex: 1; min-width: 280px; display: flex; flex-direction: column; gap: 8px; }
+  .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .zahlen { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; min-height: 22px; }
+  .zahlen b { font-size: 18px; display: block; }
+  .gross { font-size: 15px; line-height: 1.5; }
+  .gross :global(.ok) { color: #2e7d32; font-weight: 600; }
+  .gross :global(.falsch), .info :global(.falsch) { color: #c62828; font-weight: 600; }
+  .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }
+  .info { margin-top: 6px; }
+  .knoepfe { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+  .noten { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .noten button { display: flex; flex-direction: column; align-items: center; min-width: 78px; line-height: 1.25; }
+  .noten .klein { font-size: 11px; opacity: 0.8; color: inherit; }
+  .note1 { border-color: #c62828 !important; }
+  .note2 { border-color: #ef6c00 !important; }
+  .note4 { border-color: #2e7d32 !important; }
+  .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
+  .ikon svg { width: 16px; height: 16px; display: block; }
+  @media (max-width: 900px) { .tr { flex-direction: column; } .brett { width: min(560px, 92vw); } }
 </style>
