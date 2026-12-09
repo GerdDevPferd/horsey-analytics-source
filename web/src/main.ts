@@ -16,6 +16,9 @@ import { loadOptionen, opt } from './lib/options.svelte';
 import { get } from './lib/db';
 import { pruefen, names } from './lib/gamesRun.svelte';
 import { rateGames } from './lib/batch.svelte';
+import { initLog } from './lib/log.svelte';
+
+initLog();
 
 registerSW({ immediate: true });
 
@@ -28,11 +31,13 @@ async function start() {
   requestPersistence();
   // „Beim Programmstart prüfen“ (lc_autostart, Standard an): einmal den vollen Partien-Check laufen lassen
   await Promise.allSettled([ordner, li]);
+  if (location.hash.startsWith('#report')) return;
   // Sicherungskopien: beim Start und danach stündlich (Optionen › Automatisch sichern)
   loadExtraOrdner();
   const sichern = () => opt.sich_aktiv && sichernAlle(opt).catch(() => {});
   setTimeout(sichern, 15000);
   setInterval(sichern, 3600 * 1000);
+  if (location.hash.startsWith('#report')) return; // Druckansicht des Reports in eigenem Tab
   if ((await get<boolean>('lc-autostart')) === false) return;
   const n = await names();
   if (n.lichess || n.chesscom) await pruefen('voll', () => rateGames());

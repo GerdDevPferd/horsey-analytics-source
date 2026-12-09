@@ -46,3 +46,8 @@ export async function storageInfo(): Promise<StorageInfo> {
   const est = (await navigator.storage?.estimate?.()) ?? {};
   return { persisted, usage: est.usage ?? 0, quota: est.quota ?? 0 };
 }
+
+/** Alle Schlüssel (Protokoll › Daten & Listen) */
+export async function keys(): Promise<string[]> {
+  return (await (await db()).getAllKeys('kv')).map(String);
+}

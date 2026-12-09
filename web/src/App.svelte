@@ -5,17 +5,21 @@
   import Games from './views/Games.svelte';
   import Analysis from './views/Analysis.svelte';
   import Settings from './views/Settings.svelte';
+  import Export from './views/Export.svelte';
+  import Protocol from './views/Protocol.svelte';
+  import Report from './views/Report.svelte';
   import Dialog from './lib/Dialog.svelte';
   import Icon from './lib/Icon.svelte';
   import { t } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
 
-  type View = 'start' | 'trainer' | 'editor' | 'analysis' | 'games' | 'settings';
-  const all: View[] = ['start', 'trainer', 'editor', 'analysis', 'games', 'settings'];
+  type View = 'start' | 'trainer' | 'editor' | 'analysis' | 'games' | 'export' | 'settings' | 'log';
+  const all: View[] = ['start', 'trainer', 'editor', 'analysis', 'games', 'export', 'settings', 'log'];
   // in der Leiste; die Startseite öffnet das Logo
-  // Reihenfolge wie im Original (tr, rb, lc, an); Optionen unten
-  const views: View[] = ['trainer', 'editor', 'games', 'analysis'];
-  const unten: View[] = ['settings'];
+  // Reihenfolge wie im Original (tr, rb, lc, an, ex); unten Optionen und Protokoll
+  const views: View[] = ['trainer', 'editor', 'games', 'analysis', 'export'];
+  const unten: View[] = ['settings', 'log'];
+  const druck = location.hash.startsWith('#report');
 
   // Design-Knopf unten: System → Hell → Dunkel (wie Original)
   const NAECHST: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
@@ -31,14 +35,16 @@
   let view = $state<View>(fromHash());
 
   // Tabler-Icons (lib/Icon.svelte); Repertoire = eigener Zugbaum, Analyse = Brett
-  const icons: Record<View, string> = { start: 'home', trainer: 'trainer', editor: 'baum', analysis: 'brett', games: 'games', settings: 'settings' };
+  const icons: Record<View, string> = { start: 'home', trainer: 'trainer', editor: 'baum', analysis: 'brett', games: 'games', export: 'export', settings: 'settings', log: 'log' };
   const labels: Record<View, () => string> = {
     start: () => t('nav.start'),
     trainer: () => t('nav.trainer'),
     editor: () => t('nav.editor'),
     analysis: () => t('nav.analysis'),
     games: () => t('nav.games'),
+    export: () => t('nav.export'),
     settings: () => t('nav.settings'),
+    log: () => t('nav.log'),
   };
 
   function goTo(v: View) {
@@ -59,6 +65,9 @@
 
 <svelte:window onkeydown={onKey} onhashchange={() => (view = fromHash())} />
 
+{#if druck}
+  <Report />
+{:else}
 <div class="shell">
   <nav>
     <button class="brand" onclick={() => goTo('start')} title="Horsey Analytics">
@@ -97,11 +106,16 @@
       <Analysis />
     {:else if view === 'games'}
       <Games />
+    {:else if view === 'export'}
+      <Export />
+    {:else if view === 'log'}
+      <Protocol />
     {:else}
       <Settings />
     {/if}
   </main>
 </div>
+{/if}
 <Dialog />
 
 <style>

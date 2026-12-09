@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { druck } from '../lib/druck.svelte';
   // Reiter „Neuerungen & Repertoire-Ende“ wie im alten Bericht: Schwelle „Zählen ab n ×“, zwei Ranglisten
   // (aufklappbar), je Stellung Diagramm (Klick → Editor), Häufigkeit, Punkte, Zugfolge, deine Antworten, Partien.
   import { Chess } from 'chessops/chess';
@@ -71,8 +72,8 @@
 {#each [['neu', nov, t('lr.novTitle', { n: schwelle }), t('lr.novHint'), t('lr.novEmpty', { n: schwelle })], ['ende', end, t('lr.endTitle', { n: schwelle }), t('lr.endHint'), t('lr.endEmpty', { n: schwelle })]] as [k, groups, title, hint, empty] (k)}
   {@const list = (groups as R.Group[]).filter((g) => g.games.length >= schwelle)}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-  <h3 class="klapp" class:zu={zu[k as string]} onclick={(e) => klapp(k as string, e)}>{title}<Help text={hint as string} /></h3>
-  {#if !zu[k as string]}
+  <h3 class="klapp" class:zu={zu[k as string] && !druck.an} onclick={(e) => klapp(k as string, e)}>{title}<Help text={hint as string} /></h3>
+  {#if !zu[k as string] || druck.an}
     {#if !list.length}
       <p class="hinweis"><i>{empty}</i></p>
     {/if}
