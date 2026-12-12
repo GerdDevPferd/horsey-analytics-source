@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { starte } from './prozesse.svelte';
   // Partie-Review (Idee aus Ruru): Gewinnchance-Kurve, Genauigkeit je Seite, Ungenauigkeiten/Fehler/Patzer.
   import { onDestroy } from 'svelte';
   import { Engine } from './engine';
@@ -37,10 +38,12 @@
     laeuft = true;
     abbruch = false;
     fortschritt = { n: 0, von: offen.length };
+    const pr = starte(t('rv.titel'), () => (abbruch = true));
     eng ??= new Engine();
     await eng.whenReady();
     for (const id of offen) {
       if (abbruch) break;
+      pr.status(`${fortschritt.n}/${fortschritt.von}`);
       const kn = N[id];
       if (!kn) continue;
       const r = await eng.evalOnce(kn.f, Math.round(sek * 1000));
@@ -49,6 +52,7 @@
       fortschritt.n++;
       onaendern({ sek, cp: { ...d.cp } });
     }
+    pr.fertig(abbruch ? t('pr.abgebrochen') : `${fortschritt.n}/${fortschritt.von}`);
     laeuft = false;
   }
   // Endstellung ohne legalen Zug: Matt (Seite am Zug verliert) oder Patt (0); Stockfish liefert dann 0 bzw. mate 0

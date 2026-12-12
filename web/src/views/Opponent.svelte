@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { starte } from '../lib/prozesse.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
   // Repertoire › Gegner wie seite_gegner/gegner_html im alten Programm: Kopfzeile (Name, letzte n Partien, Auswerten),
@@ -107,9 +108,11 @@
     loading = true;
     stand = t('ab.lade');
     const n = Math.min(O.OPP_MAX, Math.max(O.OPP_MIN, Math.round(anzahl) || 200));
+    const pr = starte(t('pr.gegner', { n: name.trim() }));
     try {
-      const a = await D.fetchAccount(name.trim(), { anzahl: n, tempi: [], von: '', bis: '' }, lichess.token, new AbortController().signal, () => {}, async () => {});
+      const a = await D.fetchAccount(name.trim(), { anzahl: n, tempi: [], von: '', bis: '' }, lichess.token, new AbortController().signal, (k) => pr.status(t('ab.progress', { n: k, max: n })), async () => {});
       stand = t('gg.werteAus');
+      pr.fertig(t('ab.progress', { n: a.spiele.length, max: n }));
       if (!a.spiele.length) throw new Error(t('ab.noGames'));
       accounts = { ...accounts, [a.name.toLowerCase()]: a };
       await O.saveOpponents(accounts);
@@ -121,6 +124,7 @@
     } catch (err) {
       const m = (err as Error).message;
       error = m === 'name' ? t('ab.badName') : m === 'notfound' ? t('ab.notFound') : m;
+      pr.fehler(error);
     } finally {
       loading = false;
       stand = '';

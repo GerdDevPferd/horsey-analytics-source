@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { starte } from '../lib/prozesse.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
   // Repertoire › Stellungen wie im alten Programm (seite_stellungen/ST_JS): Kategorien Neue | Seltene | Schwache | Fallen
@@ -734,6 +735,7 @@
       return;
     }
     aheadState = 'running';
+    const pr = starte(t('pr.vorausschau'), () => { gen++; aheadState = 'idle'; });
     const found = new Map<string, PS.Ahead>();
     ahead = found;
     let requests = 0;
@@ -749,6 +751,7 @@
               const r = await explore(fen, $state.snapshot(rbEinst.filter) as RbFilter);
               requests++;
               aheadText = t('ps.requests', { n: requests });
+              pr.status(aheadText);
               return conv(r);
             } catch (e) {
               if (e instanceof RateLimited) {
@@ -770,13 +773,21 @@
         },
         () => my !== gen,
       );
-      if (my !== gen) return;
+      if (my !== gen) {
+        pr.fertig(t('pr.abgebrochen'));
+        return;
+      }
       ahead = new Map(found);
       aheadState = 'done';
+      pr.fertig(t('pr.stellungen', { n: found.size, q: requests }));
       // wie im alten Programm: nach jeder Vorausschau die seltenen Stellungen neu berechnen
       startRare();
     } catch (e) {
-      if (my !== gen) return;
+      if (my !== gen) {
+        pr.fertig(t('pr.abgebrochen'));
+        return;
+      }
+      pr.fehler(e);
       ahead = new Map(found);
       aheadState = e instanceof NeedsLogin ? 'login' : 'error';
       aheadText = String((e as Error).message ?? e);
@@ -794,6 +805,7 @@
     if (!rbIdx || !lichess.token) return;
     const my = ++rareGen;
     rareState = 'running';
+    const pr = starte(t('pr.selten'), () => { rareGen++; rareState = 'idle'; });
     const n = Math.max(100, +rareEingabe.n || 10000);
     const s = Math.max(0.01, parseFloat(String(rareEingabe.s).replace(',', '.')) || 0.69);
     let abfragen = 0;
@@ -819,15 +831,24 @@
         (q) => {
           abfragen = q;
           rareText = t('ps.requests', { n: q });
+          pr.status(rareText);
         },
         () => my !== rareGen,
       );
-      if (my !== rareGen || !r) return;
+      if (my !== rareGen || !r) {
+        pr.fertig(t('pr.abgebrochen'));
+        return;
+      }
+      pr.fertig(t('ps.requests', { n: abfragen }));
       rare = { ...r, abfragen };
       await set('rare', rare);
       rareState = 'idle';
     } catch (e) {
-      if (my !== rareGen) return;
+      if (my !== rareGen) {
+        pr.fertig(t('pr.abgebrochen'));
+        return;
+      }
+      pr.fehler(e);
       rareState = 'error';
       rareText = String((e as Error).message ?? e);
     }
@@ -923,6 +944,7 @@
           <div><button class="primary" title={t('st.filterUebnT')}>{t('st.filterUebn')}</button></div>
         </form>
       </Menu>
+      {#if aheadState === 'running'}<button onclick={() => { gen++; aheadState = 'idle'; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startAhead} disabled={!rbIdx}>{t('st.suche')}</button>{/if}
       {#if aheadState === 'running'}<span class="klein">{t('st.vorausschau')}: {aheadText || '…'}</span>
       {:else if aheadState === 'login'}<span class="klein">{t('ps.login')}</span>
       {:else if aheadState === 'error'}<span class="fehler">{aheadText}</span>{/if}
@@ -954,6 +976,7 @@
           {/if}
         </div>
       </Menu>
+      {#if rareState === 'running'}<button onclick={() => { rareGen++; rareState = 'idle'; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startRare} disabled={!rbIdx || !lichess.token}>{t('st.suche')}</button>{/if}
       <span class="rechtsbuendig"></span>
       <span class="klein">
         {#if rareState === 'running'}{t('st.rareLaeuft')} {rareText}

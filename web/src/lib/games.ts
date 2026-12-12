@@ -42,6 +42,8 @@ export interface GameEntry {
   /** Züge in SAN, durch Leerzeichen getrennt */
   moves: string;
   opening?: string;
+  /** Name aus der Lichess-Eröffnungsliste bestimmt (Chess.com-Partien, wie eroeffnung_bestimmen) */
+  opTab?: boolean;
   /** Bewertung je Halbzug aus Sicht von Weiß in Centipawns, gekappt auf ±1000 (Matt = ±1000), soweit Lichess analysiert hat.
    *  undefined = noch nicht nachgefragt, null = Lichess hat keine Analyse */
   evals?: (number | null)[] | null;
@@ -232,7 +234,29 @@ const CC_CLASS: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rap
 
 export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: GameEntry) => void, signal?: AbortSignal): Promise<number> {
   const base = `https://api.chess.com/pub/player/${encodeURIComponent(user.toLowerCase())}`;
-  const res = await fetch(`${base}/games/archives`, { signal });
+  // Chess.com antwortet manchmal mit 429 (zu viele Anfragen) oder bricht ab: einmal nach kurzer Pause wiederholen
+  const holen = async (url: string): Promise<Response> => {
+    for (let versuch = 0; ; versuch++) {
+      let r: Response;
+      try {
+        r = await fetch(url, { signal });
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') throw e;
+        if (versuch < 1) {
+          await new Promise((ok) => setTimeout(ok, 3000));
+          continue;
+        }
+        throw new Error(`Chess.com nicht erreichbar (${url}): ${(e as Error).message}`);
+      }
+      if (r.status === 429 && versuch < 2) {
+        console.warn('Chess.com: zu viele Anfragen, warte 30 s');
+        await new Promise((ok) => setTimeout(ok, 30000));
+        continue;
+      }
+      return r;
+    }
+  };
+  const res = await holen(`${base}/games/archives`);
   if (res.status === 404) throw new Error(`Chess.com-Benutzer „${user}“ nicht gefunden.`);
   if (!res.ok) throw new Error(`Chess.com: Fehler ${res.status}`);
   let archives: string[] = (await res.json()).archives ?? [];
@@ -244,9 +268,16 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
     });
   }
   const collected: GameEntry[] = [];
+  console.info(`Chess.com: ${archives.length} Monatsarchive für ${user}${sinceMs ? ' seit ' + new Date(sinceMs).toLocaleDateString() : ''}`);
+  let fehler = 0;
   for (const url of archives.reverse()) {
-    const r = await fetch(url, { signal });
-    if (!r.ok) break;
+    const r = await holen(url);
+    if (!r.ok) {
+      // ein fehlender Monat soll nicht alle anderen verhindern
+      console.warn(`Chess.com: ${url} → Fehler ${r.status}`);
+      if (++fehler >= 3) throw new Error(`Chess.com: Fehler ${r.status} (${url})`);
+      continue;
+    }
     const games = ((await r.json()).games ?? []) as Record<string, any>[];
     for (const g of games) {
       if ((g.rules ?? 'chess') !== 'chess' || !CC_CLASS[g.time_class] || !g.pgn) continue;
@@ -261,7 +292,6 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
       const opp = farbe === 'white' ? g.black : g.white;
       const sans: string[] = [];
       for (const n of parsed.moves.mainline()) sans.push(n.san);
-      const eco = parsed.headers.get('ECOUrl')?.split('/').pop()?.replace(/-/g, ' ');
       const id = String(g.url).split('/').pop();
       collected.push({
         id: `cc-${id}`,
@@ -276,7 +306,6 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
         rated: !!g.rated,
         plattform: 'chesscom',
         moves: sans.join(' '),
-        opening: eco ? `${parsed.headers.get('ECO') ?? ''} ${eco}`.trim() : undefined,
         tc: parsed.headers.get('TimeControl') ?? '-',
       });
     }
@@ -285,6 +314,7 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
   }
   const keep = sinceMs ? collected : collected.sort((a, b) => a.zeit_ms - b.zeit_ms).slice(-FIRST_RUN);
   keep.forEach(onGame);
+  console.info(`Chess.com: ${keep.length} Partien geladen`);
   return keep.length;
 }
 

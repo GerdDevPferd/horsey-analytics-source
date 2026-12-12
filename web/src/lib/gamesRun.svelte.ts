@@ -1,6 +1,7 @@
 // Gemeinsamer Zustand des Partien-Checks (Reiter Partien, Startseite).
 // „Prüfen“ läuft wie im alten Programm: neue Partien laden (Lichess, Chess.com, ggf. ältere für den Zeitraum),
 // mit dem Repertoire abgleichen, Lichess-Analysen nachholen, dann Stockfish für Partien ohne Lichess-Analyse.
+import { eroeffnungenErgaenzen } from './eroeffnungsTabelle';
 import { get, set } from './db';
 import { lichess } from './lichess.svelte';
 import { folder } from './files.svelte';
@@ -44,7 +45,11 @@ export function saveLc() {
 
 export async function ensureLoaded() {
   await ensureLc();
-  run.data ??= await G.loadGames();
+  if (!run.data) {
+    run.data = await G.loadGames();
+    // ältere Chess.com-Partien hatten den Namen aus der Chess.com-Adresse (mit Zügen): einmal aus der Lichess-Liste neu
+    if (await eroeffnungenErgaenzen(Object.values(run.data.partien))) await G.saveGames(run.data);
+  }
   if (folder.status === 'ready' && run.checkedFor !== folder.name + ':' + folder.files.length) {
     run.checkedFor = folder.name + ':' + folder.files.length;
     await recheck();
@@ -115,6 +120,7 @@ export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?
   const signal = run.abort.signal;
   const opt = run.lc;
   let n = 0;
+  let ccFehler = '';
   const add = (neu: boolean) => (g: G.GameEntry) => {
     if (g.plattform === 'lichess') {
       if (neu) data.letzte_partie_ms = Math.max(data.letzte_partie_ms, g.zeit_ms);
@@ -133,6 +139,7 @@ export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?
       for (const g of Object.values(data.partien)) g.neu = false;
       const { lichess: ln, chesscom: cn } = await names();
       if (!ln && !cn) throw new Error(t('gm.noName'));
+      console.info(`Partien laden: Lichess ${ln || '–'}, Chess.com ${cn || '– (kein Name in den Optionen)'}`);
       if (ln) {
         run.progress = t('gm.loadingLichess');
         await G.fetchLichess(ln, data.letzte_partie_ms ? data.letzte_partie_ms + 1000 : 0, lichess.token, add(true), signal);
@@ -146,9 +153,18 @@ export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?
       }
       if (cn) {
         run.progress = t('gm.loadingChesscom');
-        await G.fetchChesscom(cn, data.letzte_cc_ms, add(true), signal);
+        try {
+          await G.fetchChesscom(cn, data.letzte_cc_ms, add(true), signal);
+        } catch (e) {
+          // Chess.com-Fehler sollen den Lichess-Teil nicht verhindern; Meldung am Ende
+          if ((e as Error).name === 'AbortError') throw e;
+          ccFehler = String((e as Error).message ?? e);
+          console.error(ccFehler);
+        }
       }
       data.zuletzt_geladen = Date.now();
+      await eroeffnungenErgaenzen(Object.values(data.partien));
+      console.info(`Partien: ${n} neue Partien`);
       // Lichess-Analysen nachholen (Partien, bei denen noch nicht gefragt wurde; mit Option auch die ohne Analyse)
       const open = Object.values(data.partien).filter(
         (g) => g.plattform === 'lichess' && (g.evals === undefined || (opt.bewertungenNeu && g.evals === null)),
@@ -177,6 +193,7 @@ export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?
     await G.saveGames(data);
     const counted = mode === 'voll' ? await countInTrainer() : 0;
     run.progress = (mode === 'voll' ? t('gm.done', { n }) : t('gm.rechecked', { n: changed })) + (counted ? ' ' + t('gm.counted', { n: counted }) : '');
+    if (ccFehler) run.error = ccFehler;
   } catch (e) {
     if ((e as Error).name !== 'AbortError') run.error = String((e as Error).message ?? e);
     else run.progress = t('gm.aborted');
@@ -187,7 +204,7 @@ export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?
     run.version++;
   }
   // danach Stockfish für Partien ohne Lichess-Analyse (der Bericht ist schon fertig, Abbrechen schadet nicht)
-  if (mode === 'voll' && !opt.ohneStockfish && optionen.lc_lokale_analyse && !run.error && afterwards) await afterwards();
+  if (mode === 'voll' && !opt.ohneStockfish && optionen.lc_lokale_analyse && (!run.error || run.error === ccFehler) && afterwards) await afterwards();
 }
 
 /** Für die Startseite (Autostart): wie „Prüfen“. */

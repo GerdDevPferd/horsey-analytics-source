@@ -11,6 +11,7 @@
   import Hilfe from './views/Hilfe.svelte';
   import Report from './views/Report.svelte';
   import Dialog from './lib/Dialog.svelte';
+  import Prozesse from './lib/Prozesse.svelte';
   import Icon from './lib/Icon.svelte';
   import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
@@ -120,6 +121,7 @@
 </div>
 {/if}
 <Dialog />
+<Prozesse />
 
 <style>
   .shell {

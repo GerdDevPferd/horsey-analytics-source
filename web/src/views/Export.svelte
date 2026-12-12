@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { starte } from '../lib/prozesse.svelte';
   // Reiter Export wie seite_export im alten Programm: Repertoire Report (PDF), Berichte, Taktiken (PGN),
   // Lichess-Studie je Repertoire-Datei bzw. alle Repertoires; Ausgabe der Studien-Übertragung darunter.
   import { t, i18n } from '../lib/i18n.svelte';
@@ -78,14 +79,17 @@
     }
     laeuft = true;
     ausgabe = '';
+    const pr = starte(t('pr.studie', { n: name ?? t('pr.alle') }));
     const schreib = (z: string) => {
       ausgabe += z + '\n';
-      log(z);
+      pr.zeile(z);
     };
     try {
       await ST.exportieren(reps, pfad, neu, links[pfad] ?? '', schreib);
+      pr.fertig();
     } catch (ex) {
-      schreib('Fehler: ' + (ex instanceof Error ? ex.message : String(ex)));
+      ausgabe += 'Fehler: ' + (ex instanceof Error ? ex.message : String(ex)) + '\n';
+      pr.fehler(ex);
     }
     laeuft = false;
     await laden();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { starte } from '../lib/prozesse.svelte';
   // Repertoire › Prüfen wie seite_rc + repertoire_check.py (baue_html, RC_BERICHT_SKRIPT) im alten Programm.
   import { get, set } from '../lib/db';
   import { parseFen } from 'chessops/fen';
@@ -89,6 +90,7 @@
 
   async function pruefen(extra: Partial<Bericht> = {}) {
     busy = 'pruefen';
+    const pr = starte(t('pr.pruefen'));
     try {
       reps = await loadAll();
       await set('rc-alle', $state.snapshot(alle));
@@ -113,6 +115,10 @@
       const sum = (f: (a: C.Analysis) => number) => erg.reduce((x, e) => x + f(e.an), 0);
       verlauf = [...verlauf, { zeit, w: w?.n ?? 0, s: s?.n ?? 0, k: sum((a) => a.conflicts.length), l: sum((a) => a.gaps.length), v: sum((a) => a.sides.length) }].slice(-60);
       await set('rc-verlauf', $state.snapshot(verlauf));
+      pr.fertig(erg.map((e) => `${e.dateien.length} ${e.farbe === 'white' ? '○' : '●'} · ${e.n}`).join(' | '));
+    } catch (e) {
+      pr.fehler(e);
+      throw e;
     } finally {
       busy = '';
     }
@@ -142,6 +148,7 @@
     if (!(await ask(art === 'namen' ? t('rc.namenFrage') + ' ' + warn : warn, t('dlg.yes')))) return;
     busy = art;
     meldung = '';
+    const pr = starte(t(('pr.rc.' + art) as never));
     try {
       if (art === 'fuellen') {
         const g = await C.fillGaps(nur());
@@ -163,7 +170,9 @@
         meldung = r.map((x) => (x.n ? t('rc.namenN', { d: x.datei, n: x.n }) : t('rc.namenKeine', { d: x.datei }))).join(' · ');
         await nachAenderung({});
       }
+      pr.fertig(meldung);
     } catch (e) {
+      pr.fehler(e);
       meldung = String((e as Error).message ?? e);
     } finally {
       busy = '';

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { starte } from './prozesse.svelte';
   // „Beste praktische Züge“: auf Knopfdruck für die aktuelle Stellung (lib/praktisch.ts).
   import { onDestroy } from 'svelte';
   import type { Position } from 'chessops/chess';
@@ -10,6 +11,7 @@
   import { get, set, del } from './db';
   import * as P from './praktisch';
   import { t } from './i18n.svelte';
+  import { log } from './log.svelte';
 
   interface Props {
     pos: Position;
@@ -68,6 +70,7 @@
       } catch (e) {
         if (!(e instanceof RateLimited)) throw e;
         warten = true;
+        log(t('pz.warten'));
         await pause(60000);
         warten = false;
         if (abbruch) throw new P.Aborted();
@@ -84,6 +87,7 @@
     fehler = '';
     erg = null;
     fortschritt = { sf: 0, db: 0 };
+    const pr = starte(t('pz.titel'), () => (abbruch = true));
     try {
       eng ??= new Engine();
       await eng.whenReady();
@@ -92,13 +96,19 @@
         evalOnce: (x, ms, moves, mpv) => e.evalOnce(x, ms, moves, mpv),
         explore: mitWarten,
         aborted: () => abbruch,
-        progress: (sf, db) => (fortschritt = { sf, db }),
+        progress: (sf, db) => {
+          fortschritt = { sf, db };
+          pr.status(t('pz.fort', { sf: String(sf), db: String(db) }));
+        },
       });
       await set(schluessel(f, d), $state.snapshot(r));
       if (f === fen) erg = r;
+      pr.fertig(r.kandidaten[0] ? `${r.kandidaten[0].san} ${pz(r.kandidaten[0].praktisch)} %` : '');
     } catch (e) {
       if (e instanceof NeedsLogin) fehler = t('ex.login');
       else if (!(e instanceof P.Aborted)) fehler = String((e as Error).message ?? e);
+      if (fehler) pr.fehler(fehler);
+      else pr.fertig(t('pr.abgebrochen'));
     } finally {
       laeuft = false;
       warten = false;

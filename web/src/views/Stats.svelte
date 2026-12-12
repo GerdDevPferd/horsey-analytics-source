@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { starte } from '../lib/prozesse.svelte';
   // Repertoire › Auswertung (wie seite_repstat im alten Programm).
   import { onMount, onDestroy } from 'svelte';
   import { t, zeigeSan } from '../lib/i18n.svelte';
@@ -88,9 +89,11 @@
     error = '';
     const todo = [...missing];
     const m = new Map(stats);
+    const pr = starte(t('pr.zahlen'), cancel);
     try {
       for (let i = 0; i < todo.length && my === gen; i++) {
         fetchText = t('rs.fetching', { i: i + 1, n: todo.length });
+        pr.status(fetchText);
         for (;;) {
           try {
             m.set(todo[i], await explore(todo[i], filt()));
@@ -107,8 +110,10 @@
           missing = todo.slice(i + 1);
         }
       }
+      pr.fertig(my === gen ? t('rs.fetching', { i: todo.length, n: todo.length }) : t('pr.abgebrochen'));
     } catch (e) {
       error = e instanceof NeedsLogin ? t('rs.needLogin') : String((e as Error).message ?? e);
+      pr.fehler(error);
     } finally {
       if (my === gen) {
         stats = m;

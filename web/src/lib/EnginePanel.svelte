@@ -174,8 +174,10 @@
 <style>
   header {
     display: flex;
-    gap: 12px;
+    gap: 6px 10px;
     align-items: baseline;
+    flex-wrap: wrap;
+    min-width: 0;
   }
   h2 {
     font-size: 15px;

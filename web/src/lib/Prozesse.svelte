@@ -1,0 +1,154 @@
+<script lang="ts">
+  // Schwebende Anzeige unten rechts (wie details.log.schwebend im alten Programm): sichtbar, solange etwas läuft,
+  // 4 s nach dem Ende und bei Fehlern (bis ✕). Klick klappt die Ausgabe auf.
+  import { prozesse, starte, type Griff } from './prozesse.svelte';
+  import { job, cancel as jobCancel } from './batch.svelte';
+  import { run, cancel as runCancel } from './gamesRun.svelte';
+  import { t } from './i18n.svelte';
+  import { untrack } from 'svelte';
+
+  // Hintergrund-Läufe aus batch (Bewerten, Prognose, Schwache, Fallen, Kritische, Taktik, Endspiele)
+  let jg: Griff | null = null;
+  $effect(() => {
+    const busy = job.busy;
+    const kind = job.kind;
+    const text = job.text;
+    const err = job.error;
+    untrack(() => {
+    if (busy && !jg) jg = starte(t(('pr.' + (kind || 'job')) as never), jobCancel);
+    if (busy && jg && text) jg.status(text);
+    if (!busy && jg) {
+      if (err) jg.fehler(err);
+      else jg.fertig();
+      jg = null;
+    }
+    });
+  });
+  // Partien prüfen (neue Partien laden, Analysen, Abgleich)
+  let rg: Griff | null = null;
+  $effect(() => {
+    const busy = run.busy;
+    const text = run.progress;
+    const err = run.error;
+    untrack(() => {
+    if (busy && !rg) rg = starte(t('pr.partien'), runCancel);
+    if (busy && rg && text) rg.status(text);
+    if (!busy && rg) {
+      if (err) rg.fehler(err);
+      else rg.fertig(text);
+      rg = null;
+    }
+    });
+  });
+
+  let jetzt = $state(Date.now());
+  $effect(() => {
+    const iv = setInterval(() => (jetzt = Date.now()), 1000);
+    return () => clearInterval(iv);
+  });
+  let weg = $state<number[]>([]);
+  let offen = $state(false);
+  const sichtbar = $derived(prozesse.liste.filter((p) => !weg.includes(p.id) && (p.laeuft || p.fehler || jetzt - p.ende < (offen ? 600000 : 4000))));
+  const fehler = $derived(sichtbar.some((p) => p.fehler));
+  const laeuft = $derived(sichtbar.some((p) => p.laeuft));
+  let pre = $state<HTMLPreElement>();
+  $effect(() => {
+    void sichtbar.map((p) => p.zeilen.length);
+    if (pre) pre.scrollTop = pre.scrollHeight;
+  });
+</script>
+
+{#if sichtbar.length}
+  <details class="schwebend" class:mitfehler={fehler && !laeuft} bind:open={offen}>
+    <summary>
+      {#if laeuft}<span class="dreh"></span>{/if}
+      <span class="st">
+        {#each sichtbar as p, i (p.id)}{i ? ' · ' : ''}<b>{p.name}</b>{p.fehler ? ': ' + p.fehler : p.status ? ': ' + p.status : p.laeuft ? ' …' : ' ✓'}{/each}
+      </span>
+      {#each sichtbar.filter((p) => p.laeuft && p.abbrechen) as p (p.id)}
+        <button type="button" class="ab" title={t('pr.abbrechenT', { n: p.name })} onclick={(e) => { e.preventDefault(); p.abbrechen?.(); }}>{t('rv.stop')}</button>
+      {/each}
+      <span class="zu" role="button" tabindex="0" title={t('pr.ausblenden')} onclick={(e) => { e.preventDefault(); e.stopPropagation(); weg = [...weg, ...sichtbar.map((p) => p.id)]; offen = false; }} onkeydown={() => {}}>✕</span>
+    </summary>
+    <pre bind:this={pre}>{#each sichtbar as p (p.id)}{p.name}
+{p.zeilen.map((z) => '  ' + z).join('\n')}{p.laeuft && p.status && p.zeilen[p.zeilen.length - 1] !== p.status ? '\n  ' + p.status : ''}
+{/each}</pre>
+  </details>
+{/if}
+
+<style>
+  .schwebend {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 60;
+    max-width: min(720px, calc(100vw - 32px));
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+    background: #1e1e1e;
+    color: #ddd;
+  }
+  .schwebend[open] {
+    width: min(720px, calc(100vw - 32px));
+  }
+  summary {
+    list-style: none;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    background: #2b2b2b;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  .st {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .mitfehler summary {
+    background: #7a2323;
+  }
+  .zu {
+    margin-left: auto;
+    padding: 0 2px 0 8px;
+    opacity: 0.7;
+    cursor: pointer;
+  }
+  .zu:hover {
+    opacity: 1;
+  }
+  .ab {
+    font-size: 11.5px;
+    padding: 0 6px;
+    flex: none;
+  }
+  .dreh {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border: 2px solid #8ab4ff;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: dreh 1s linear infinite;
+    flex: none;
+  }
+  @keyframes dreh {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  pre {
+    margin: 0;
+    padding: 10px 14px;
+    font: 12.5px Consolas, monospace;
+    white-space: pre-wrap;
+    overflow: auto;
+    max-height: 260px;
+  }
+</style>

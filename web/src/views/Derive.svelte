@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { starte } from '../lib/prozesse.svelte';
   // Repertoire › Ableiten wie seite_ableiten + ab_html im alten Programm.
   import { onMount } from 'svelte';
   import { t, i18n, zeigeZuege as zz } from '../lib/i18n.svelte';
@@ -74,15 +75,20 @@
       accounts = { ...accounts, [a.name.toLowerCase()]: { ...a, spiele: [...a.spiele] } };
       await D.saveAccounts(accounts);
     };
+    const c = ctrl;
+    const pr = starte(t('pr.ableiten', { n: ld.name.trim() }), () => c.abort());
     try {
-      const a = await D.fetchAccount(ld.name.trim(), q, lichess.token, ctrl.signal, (n) => (progress = t('ab.progress', { n, max: q.anzahl })), store);
+      const a = await D.fetchAccount(ld.name.trim(), q, lichess.token, ctrl.signal, (n) => pr.status((progress = t('ab.progress', { n, max: q.anzahl }))), store);
       if (!a.spiele.length) throw new Error(t('ab.noGames'));
+      pr.fertig(t('ab.progress', { n: a.spiele.length, max: q.anzahl }));
       await store(a);
       sel = a.name.toLowerCase();
       saveSettings();
     } catch (e) {
       const m = (e as Error).message;
       error = m === 'name' ? t('ab.badName') : m === 'notfound' ? t('ab.notFound') : m;
+      if ((e as Error).name === 'AbortError') pr.fertig(t('pr.abgebrochen'));
+      else pr.fehler(error);
     } finally {
       loading = false;
       progress = '';
