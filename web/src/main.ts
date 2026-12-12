@@ -12,6 +12,7 @@ import { requestPersistence } from './lib/db';
 import { initFolder, loadExtraOrdner, sichernAlle } from './lib/files.svelte';
 import { loadExplorerFilter } from './lib/explorer.svelte';
 import { loadTrSettings } from './lib/trainerSettings.svelte';
+import { loadTasten } from './lib/tasten.svelte';
 import { loadOptionen, opt } from './lib/options.svelte';
 import { get } from './lib/db';
 import { pruefen, names } from './lib/gamesRun.svelte';
@@ -23,7 +24,7 @@ initLog();
 registerSW({ immediate: true });
 
 async function start() {
-  await Promise.all([loadLang(), loadTheme(), loadExplorerFilter(), loadTrSettings(), loadOptionen()]);
+  await Promise.all([loadLang(), loadTheme(), loadExplorerFilter(), loadTrSettings(), loadOptionen(), loadTasten()]);
   const ordner = initFolder();
   mount(App, { target: document.getElementById('app')! });
   // im Hintergrund: Lichess-Anmeldung abschließen/prüfen, Speicher dauerhaft machen

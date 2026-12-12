@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as TB from '../lib/tasten.svelte';
   // Analysebrett wie im alten Programm (ANALYSE_HTML/ANALYSE_JS): Tabs, Variantenbaum, gespeicherte Analysen,
   // Stockfish mit eigener Grenze, Lichess-Datenbank, „In Lichess öffnen“ mit allen Varianten.
   import { onMount } from 'svelte';
@@ -286,26 +287,22 @@
   // ---------------- Tasten
   function onKey(e: KeyboardEvent) {
     if (!ready || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')) return;
-    const strg = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
-    if (strg && k === 's') { e.preventDefault(); speichern(); return; }
-    if (strg && k === 't') { e.preventDefault(); tabNeu(); return; }
-    if (strg && k === 'w') { e.preventDefault(); tabZu(ti); return; }
-    if (strg && !e.altKey && k === 'z') { e.preventDefault(); rueckgaengig(); return; }
-    if (e.key === ' ' && e.shiftKey && !strg && !e.altKey) {
-      e.preventDefault();
-      if (engineOn && lines[0]?.pv[0]) spielen(lines[0].pv[0]);
-      return;
-    }
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.key === ' ') { e.preventDefault(); engineOn = !engineOn; }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); zurueck(); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); vor(); }
-    else if (e.key === 'Home') anfang();
-    else if (e.key === 'End') ende();
-    else if (k === 'f') drehen();
-    else if (e.key === 'Delete') loeschen();
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); nachbar(e.key === 'ArrowDown' ? 1 : -1); }
+    const a = TB.welche(e, ['speichern', 'tabNeu', 'tabZu', 'rueckgaengig', 'besterZug', 'stockfish', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'loeschen', 'varHoch', 'varRunter']);
+    if (!a) return;
+    e.preventDefault();
+    if (a === 'speichern') speichern();
+    else if (a === 'tabNeu') tabNeu();
+    else if (a === 'tabZu') tabZu(ti);
+    else if (a === 'rueckgaengig') rueckgaengig();
+    else if (a === 'besterZug') { if (engineOn && lines[0]?.pv[0]) spielen(lines[0].pv[0]); }
+    else if (a === 'stockfish') engineOn = !engineOn;
+    else if (a === 'zurueck') zurueck();
+    else if (a === 'vor') vor();
+    else if (a === 'anfang') anfang();
+    else if (a === 'ende') ende();
+    else if (a === 'drehen') drehen();
+    else if (a === 'loeschen') loeschen();
+    else nachbar(a === 'varRunter' ? 1 : -1);
   }
 
   const zugNr = (f: string, w: boolean) => (w ? +f.split(' ')[5] + '.' : +f.split(' ')[5] + '…');

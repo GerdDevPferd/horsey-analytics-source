@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
   // Repertoire › Merger wie seite_merger + MERGER_JS im alten Programm: links die Unterschiede, in der Mitte das Brett,
   // rechts die Entscheidung. Tasten ↑/↓, M/T/B bzw. 1–3, N, F.
@@ -149,19 +150,20 @@
 
   function onKey(ev: KeyboardEvent) {
     const tg = ev.target as HTMLElement;
-    if (/INPUT|TEXTAREA|SELECT/.test(tg.tagName) || ev.ctrlKey || ev.altKey || ev.metaKey || document.querySelector('.dlg')) return;
-    const k = ev.key;
-    if (k === 'ArrowDown' || k === 'ArrowRight') {
+    if (/INPUT|TEXTAREA|SELECT/.test(tg.tagName) || document.querySelector('.dlg')) return;
+    const a = TB.welche(ev, ['mgMeins', 'mgNeu', 'mgBeide', 'mgOffen', 'varRunter', 'vor', 'varHoch', 'zurueck', 'drehen']);
+    const k = ev.ctrlKey || ev.altKey || ev.metaKey ? '' : ev.key;
+    const w = a === 'mgMeins' ? 1 : a === 'mgNeu' ? 2 : a === 'mgBeide' ? 3 : '123'.includes(k) && k.length === 1 ? +k : 0;
+    if (a === 'varRunter' || a === 'vor') {
       ev.preventDefault();
       geh(1);
-    } else if (k === 'ArrowUp' || k === 'ArrowLeft') {
+    } else if (a === 'varHoch' || a === 'zurueck') {
       ev.preventDefault();
       geh(-1);
-    } else if ('123mtbMTB'.includes(k) && k.length === 1) {
-      const w = ({ m: 1, t: 2, b: 3 } as Record<string, number>)[k.toLowerCase()] || +k;
+    } else if (w) {
       const e = eintraege[akt];
       if (e && (w !== 3 || e.kind === 'konflikt')) waehle(w);
-    } else if (k === 'n' || k === 'N') {
+    } else if (a === 'mgOffen') {
       const n = eintraege.length;
       for (let j = 1; j <= n; j++) {
         const i = (akt + j) % n;
@@ -170,7 +172,7 @@
           break;
         }
       }
-    } else if (k === 'f' || k === 'F') dreh = !dreh;
+    } else if (a === 'drehen') dreh = !dreh;
   }
 
   async function uebernehmen() {

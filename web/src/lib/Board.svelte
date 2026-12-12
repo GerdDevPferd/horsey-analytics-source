@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import * as TB from './tasten.svelte';
   // gemeinsam für alle Bretter: wurde zuletzt getippt? Taste Z fokussiert das sichtbare Feld.
   export const typing = { on: false };
   let zInstalled = false;
@@ -9,7 +10,7 @@
       if (!(e.target as HTMLElement)?.closest?.('input.brett-tasten')) typing.on = false;
     }, true);
     document.addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.altKey || e.metaKey || (e.key !== 'm' && e.key !== 'M')) return;
+      if (!TB.ist(e, 'zugEingabe')) return;
       if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')) return;
       const f = [...document.querySelectorAll<HTMLInputElement>('input.brett-tasten')].find((x) => x.offsetParent !== null);
       if (f) {

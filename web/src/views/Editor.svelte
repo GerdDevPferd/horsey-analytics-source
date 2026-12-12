@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as TB from '../lib/tasten.svelte';
   // Repertoire › Editor wie im alten Programm (EDITOR_HTML/EDITOR_JS): alle Kapitel der Datei in einem Baum,
   // Zugumstellungen (⇄) innerhalb der Datei abgleichen, Rückfragen beim zweiten eigenen Zug und beim Löschen,
   // + Repertoire / Papierkorb / + Kapitel, Kommentar mit Autosave, Strg+Z für eben eingegebene Züge.
@@ -486,31 +487,25 @@
 
   // ---------------- Tasten
   function onKey(e: KeyboardEvent) {
-    const strg = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
-    if (strg && !e.altKey && k === 's') {
+    if (TB.ist(e, 'speichern')) {
       e.preventDefault();
       komSichern(true);
       return;
     }
     if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '') || !cur) return;
-    if (strg && !e.altKey && k === 'z') {
-      e.preventDefault();
-      rueckgaengig();
-      return;
-    }
-    if (strg || e.altKey) return;
-    if (e.key === ' ') engineOn = !engineOn;
-    else if (e.key === 'Delete') aktion('loeschen');
-    else if (e.key === 'ArrowLeft') waehle(cur.parent);
-    else if (e.key === 'ArrowRight') waehle(cur.kids[0]);
-    else if (e.key === 'Home') anfang();
-    else if (e.key === 'End') ende();
-    else if (k === 'f') dreh = !dreh;
-    else if (k === 't' && trans) naechsteUmstellung();
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    const a = TB.welche(e, ['rueckgaengig', 'stockfish', 'loeschen', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'umstellung', 'varHoch', 'varRunter']);
+    if (a === 'rueckgaengig') rueckgaengig();
+    else if (a === 'stockfish') engineOn = !engineOn;
+    else if (a === 'loeschen') aktion('loeschen');
+    else if (a === 'zurueck') waehle(cur.parent);
+    else if (a === 'vor') waehle(cur.kids[0]);
+    else if (a === 'anfang') anfang();
+    else if (a === 'ende') ende();
+    else if (a === 'drehen') dreh = !dreh;
+    else if (a === 'umstellung' && trans) naechsteUmstellung();
+    else if (a === 'varHoch' || a === 'varRunter') {
       const g = cur.parent?.kids;
-      const j = (g?.indexOf(cur) ?? -1) + (e.key === 'ArrowDown' ? 1 : -1);
+      const j = (g?.indexOf(cur) ?? -1) + (a === 'varRunter' ? 1 : -1);
       if (!g?.[j]) return;
       waehle(g[j]);
     } else return;

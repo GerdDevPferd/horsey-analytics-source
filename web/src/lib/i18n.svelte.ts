@@ -1,4 +1,5 @@
 // Deutsch/Englisch. Die Texte aus der alten Fassung (i18n/en.json) kommen in späteren Etappen dazu.
+import { tasten, zeige as zeigeTaste } from './tasten.svelte';
 import { get, set } from './db';
 
 export type Lang = 'de' | 'en';
@@ -1038,6 +1039,17 @@ const de = {
   'op.akz.tuerkis': 'Türkis',
   'op.akz.cyan': 'Cyan',
   'op.akz.grau': 'Grau',
+  'op.g.tasten': 'Tastenkürzel',
+  'op.tastenH': 'Klick auf eine Taste, dann die neue Taste oder Kombination drücken (Esc bricht ab). ↺ stellt die Standardtaste wieder her. Gilt nach „Speichern“. Doppelt belegte Tasten werden rot angezeigt; dann gilt die erste passende Aktion.',
+  'op.tb.global': 'Überall',
+  'op.tb.brett': 'Bretter (Editor, Analysebrett, Stellungen, Gegner)',
+  'op.tb.trainer': 'Trainer (Eröffnungen, Kritisch, Fallen, Taktik)',
+  'op.tb.endspiel': 'Trainer › Endspiele',
+  'op.tb.merger': 'Merger',
+  'op.tbDruecken': 'Taste drücken …',
+  'op.tbStd': 'Standard: {k}',
+  'op.tbDoppelt': 'auch: {a}',
+  'op.tbAlle': 'Alle Tasten zurücksetzen',
   'op.brett': 'Brett-Farben',
   'op.braun': 'Braun',
   'op.blau': 'Blau',
@@ -2768,6 +2780,17 @@ const en: Record<Key, string> = {
   'op.akz.tuerkis': 'Teal',
   'op.akz.cyan': 'Cyan',
   'op.akz.grau': 'Grey',
+  'op.g.tasten': 'Keyboard shortcuts',
+  'op.tastenH': 'Click a key, then press the new key or combination (Esc cancels). ↺ restores the default key. Applies after “Save”. Keys used twice are shown in red; the first matching action then wins.',
+  'op.tb.global': 'Everywhere',
+  'op.tb.brett': 'Boards (editor, analysis board, positions, opponent)',
+  'op.tb.trainer': 'Trainer (openings, critical, traps, tactics)',
+  'op.tb.endspiel': 'Trainer › Endgames',
+  'op.tb.merger': 'Merger',
+  'op.tbDruecken': 'Press a key …',
+  'op.tbStd': 'Default: {k}',
+  'op.tbDoppelt': 'also: {a}',
+  'op.tbAlle': 'Reset all keys',
   'op.brett': 'Board colours',
   'op.braun': 'Brown',
   'op.blau': 'Blue',
@@ -3485,9 +3508,16 @@ export async function setLang(v: Lang | 'auto') {
   await set('lang', v);
 }
 
+/** Texte, die am Ende eine Taste in Klammern nennen: zeigt die Taste aus Optionen › Tastenkürzel, wenn sie geändert wurde. */
+const MIT_TASTE: Record<string, string> = { 'an.save': 'speichern', 'an.newTab': 'tabNeu', 'an.closeTab': 'tabZu', 'an.first': 'anfang', 'an.prev': 'zurueck', 'an.next': 'vor', 'an.last': 'ende', 'an.flipT': 'drehen', 'an.undo': 'rueckgaengig', 'an.delMoveT': 'loeschen', 'ed.anfangT': 'anfang', 'ed.zurueckT': 'zurueck', 'ed.vorT': 'vor', 'ed.endeT': 'ende', 'ed.drehT': 'drehen', 'ed.transT': 'umstellung', 'ed.komSpT': 'speichern', 'ed.deleteT': 'loeschen', 'st.undoT': 'rueckgaengig', 'st.anT': 'analyse', 'st.edT': 'editor', 'mg.drehT': 'drehen', 'mg.zurT': 'varHoch', 'mg.vorT': 'varRunter', 'gg.anfT': 'anfang', 'gg.zurT': 'zurueck', 'tr.hintT': 'hinweis', 'tr.loesT': 'loesung', 'tr.skipT': 'ueberspringen', 'tr.weiterT': 'weiter', 'tr.weiterL': 'weiter', 'tr.n1T': 'nochmal', 'tr.n2T': 'schwer', 'tr.n3T': 'gut', 'tr.n4T': 'leicht', 'tr.anT': 'analyse', 'tk.anT': 'analyse', 'tk.delT': 'loeschen', 'es.weiterT': 'weiter', 'es.nochmalT': 'esNochmal', 'es.loeT': 'loeschen', 'es.runterT': 'esLeichter', 'es.hochT': 'esSchwerer', 'es.zurT': 'rueckgaengig', 'es.hintT': 'hinweis', 'es.sfT': 'esStockfish', 'es.aufT': 'esAufgeben', 'es.drehT': 'drehen', 'es.anT': 'analyse', 'bt.placeholder': 'zugEingabe' };
+
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
   let s = dicts[i18n.lang][key] ?? de[key];
   for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+  const id = MIT_TASTE[key];
+  if (id && tasten.eigene[id]) {
+    s = s.replace(/\(([^()]*)\)( …)?$/, (_m, alt: string, rest = '') => `(${/^(Taste|key) /.test(alt) ? alt.split(' ')[0] + ' ' : ''}${zeigeTaste(tasten.eigene[id], i18n.lang === 'en')})${rest}`);
+  }
   return s;
 }
 

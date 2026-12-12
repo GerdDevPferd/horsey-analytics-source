@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
   // Repertoire › Stellungen wie im alten Programm (seite_stellungen/ST_JS): Kategorien Neue | Seltene | Schwache | Fallen
   // mit Zahlen, Kopfzeile je Kategorie, Liste links (× ignorieren, ✎ Entwurf), Brett in der Mitte, rechts Stockfish,
@@ -591,40 +592,31 @@
 
   function onKey(e: KeyboardEvent) {
     if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
-    const strg = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
-    if (strg && !e.altKey && k === 'z') {
-      e.preventDefault();
-      undo();
-      return;
-    }
-    if (e.key === ' ' && e.shiftKey && !strg && !e.altKey) {
-      e.preventDefault();
+    const a = TB.welche(e, ['rueckgaengig', 'besterZug', 'stockfish', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'loeschen', 'analyse', 'editor', 'varHoch', 'varRunter', 'listeVor', 'listeZurueck']);
+    if (a === 'rueckgaengig') undo();
+    else if (a === 'besterZug') {
       const u = sfLines[0]?.pv[0];
       if (u) spielen(parseUci(u)!);
-      return;
-    }
-    if (strg || e.altKey) return;
-    if (e.key === ' ') engineOn = !engineOn;
-    else if (e.key === 'ArrowLeft') zurueck();
-    else if (e.key === 'ArrowRight') vor();
-    else if (e.key === 'Home') anfang();
-    else if (e.key === 'End') ende();
-    else if (k === 'f') dreh = !dreh;
-    else if (e.key === 'Delete') loeschen();
-    else if (k === 'a') zurAnalyse();
-    else if (k === 'e') zumEditor();
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    } else if (a === 'stockfish') engineOn = !engineOn;
+    else if (a === 'zurueck') zurueck();
+    else if (a === 'vor') vor();
+    else if (a === 'anfang') anfang();
+    else if (a === 'ende') ende();
+    else if (a === 'drehen') dreh = !dreh;
+    else if (a === 'loeschen') loeschen();
+    else if (a === 'analyse') zurAnalyse();
+    else if (a === 'editor') zumEditor();
+    else if (a === 'varHoch' || a === 'varRunter') {
       const p = N[akt]?.p;
       if (p === undefined) return;
       const g = N[p]!.k.filter((c) => N[c]);
-      const j = g.indexOf(akt) + (e.key === 'ArrowDown' ? 1 : -1);
+      const j = g.indexOf(akt) + (a === 'varRunter' ? 1 : -1);
       if (g[j] === undefined) return;
       waehle(g[j]);
-    } else if (e.key === 'PageDown' || e.key === 'PageUp') {
+    } else if (a === 'listeVor' || a === 'listeZurueck') {
       const z = [...document.querySelectorAll<HTMLElement>('.st-liste .st-e')];
       const i = z.findIndex((x) => x.classList.contains('akt'));
-      const n = z[i + (e.key === 'PageDown' ? 1 : -1)] ?? z[0];
+      const n = z[i + (a === 'listeVor' ? 1 : -1)] ?? z[0];
       if (n) oeffne(n.dataset.k!);
     } else return;
     e.preventDefault();

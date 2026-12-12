@@ -3,6 +3,7 @@
   import * as ES from '../lib/endgames';
   import { onMount, onDestroy } from 'svelte';
   import Help from '../lib/Help.svelte';
+  import * as TB from '../lib/tasten.svelte';
   import { opt, saveOptionen, ladeFiguren, FIGUREN, AKZENTE, setzeAkzent, type Optionen } from '../lib/options.svelte';
   import { kerne } from '../lib/engine';
   import { extraOrdner, chooseExtraOrdner, extraZugriff, sicherung, sichernAlle } from '../lib/files.svelte';
@@ -163,6 +164,25 @@
   let sprache = $state<Lang | 'auto'>(i18n.auto ? 'auto' : i18n.lang);
   let design = $state<Theme>(theme.value);
   let gespeichert = $state(false);
+  // Tastenkürzel: eigene Belegung (nur Abweichungen), Erfassen per Klick auf die Taste
+  let fT = $state<Record<string, string>>({ ...TB.tasten.eigene });
+  let erfasse = $state('');
+  const tKonflikte = $derived(TB.konflikte(fT));
+  const BEREICHE: TB.Bereich[] = ['global', 'brett', 'trainer', 'endspiel', 'merger'];
+  function erfassen(e: KeyboardEvent) {
+    if (!erfasse) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape') {
+      erfasse = '';
+      return;
+    }
+    const k = TB.kombi(e);
+    if (!k) return;
+    fT[erfasse] = k;
+    erfasse = '';
+  }
+  const tName = (id: string) => (i18n.lang === 'en' ? TB.AKTIONEN.find((a) => a.id === id)?.en : TB.AKTIONEN.find((a) => a.id === id)?.de) ?? id;
   const hwKerne = navigator.hardwareConcurrency || 2;
   onMount(async () => {
     autostart = (await get<boolean>('lc-autostart')) !== false;
@@ -178,6 +198,7 @@
   });
 
   async function speichern() {
+    await TB.saveTasten($state.snapshot(fT));
     await saveOptionen({ ...$state.snapshot(f), threads: f.threads === kerne() && !opt.threads ? 0 : f.threads });
     await set('lichess-name', lichessName.trim());
     await set('chesscom-name', chesscom.trim());
@@ -212,12 +233,15 @@
     ['lc', 'op.g.lc'],
     ['rb', 'op.g.rb'],
     ['dar', 'op.g.dar'],
+    ['tasten', 'op.g.tasten'],
     ['sich', 'op.g.sich'],
     ['web', 'op.g.web'],
   ];
   const springe = (id: string) => document.getElementById('g-' + id)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   const VORSCHAU = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
 </script>
+
+<svelte:window onkeydowncapture={erfassen} />
 
 <div class="einst">
   <div class="kopf">
@@ -434,6 +458,28 @@
         ><select bind:value={f.unsicher}><option value="grau">{t('op.grauZeigen')}</option><option value="aus">{t('op.ausblenden')}</option></select></span
       >
     </div>
+  </section>
+
+  <!-- Tastenkürzel (Idee aus En Croissant) -->
+  <section class="gruppe" id="g-tasten">
+    <h2>{t('op.g.tasten')}<Help text={t('op.tastenH')} /></h2>
+    {#each BEREICHE as b (b)}
+      <div class="tb-kopf">{t(('op.tb.' + b) as never)}</div>
+      {#each TB.AKTIONEN.filter((a) => a.b === b) as a (a.id)}
+        {@const k = fT[a.id] ?? a.std}
+        <div class="zeile tb-zeile">
+          <span class="lab">{i18n.lang === 'en' ? a.en : a.de}</span>
+          <span class="feld">
+            <button type="button" class="tb-taste" class:erfasse={erfasse === a.id} class:geaendert={k !== a.std} onclick={() => (erfasse = erfasse === a.id ? '' : a.id)}
+              >{erfasse === a.id ? t('op.tbDruecken') : TB.zeige(k, i18n.lang === 'en')}</button
+            >
+            {#if k !== a.std}<button type="button" class="ik" title={t('op.tbStd', { k: TB.zeige(a.std, i18n.lang === 'en') })} onclick={() => delete fT[a.id]}>↺</button>{/if}
+            {#if tKonflikte.has(a.id)}<span class="error">{t('op.tbDoppelt', { a: tKonflikte.get(a.id)!.map(tName).join(', ') })}</span>{/if}
+          </span>
+        </div>
+      {/each}
+    {/each}
+    <div class="zeile"><span class="lab"></span><span class="feld"><button type="button" onclick={() => (fT = {})}>{t('op.tbAlle')}</button></span></div>
   </section>
 
   <!-- Sicherungskopien -->
@@ -670,5 +716,27 @@
   .akz.akt {
     outline: 2px solid var(--text);
     outline-offset: 2px;
+  }
+  .tb-kopf {
+    font-weight: 600;
+    padding: 10px 16px 2px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .tb-zeile {
+    padding-top: 3px !important;
+    padding-bottom: 3px !important;
+  }
+  .tb-taste {
+    min-width: 110px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+  }
+  .tb-taste.geaendert {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .tb-taste.erfasse {
+    background: var(--accent-soft);
   }
 </style>

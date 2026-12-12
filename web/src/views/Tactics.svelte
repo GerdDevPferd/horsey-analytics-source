@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as TB from '../lib/tasten.svelte';
   // Trainer › Taktik wie im alten Programm (taktik_kopf, TAKTIK_HTML, TAKTIK_JS, tk_naechste/tk_zug/tk_loeschen):
   // Aufgaben aus deinen Partien, fällige zuerst; Hinweis in drei Stufen, Lösung zeigen, Bewertung 1–4, Löschen mit
   // Rückgängig, ←/→ durch die gezeigten Stellungen.
@@ -324,21 +325,23 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if ((e.target as HTMLElement)?.closest?.('input,textarea,select') || e.ctrlKey || e.altKey || e.metaKey) return;
-    const k = e.key;
-    if ((k === 'v' || k === 'V') && knoepfe === 'frage') aufgeben();
-    else if ((k === 's' || k === 'S') && knoepfe === 'frage') naechste(A?.id);
-    else if ((k === 'h' || k === 'H') && knoepfe === 'frage') hinweis();
-    else if (k === 'a' || k === 'A') zurAnalyse();
-    else if (k === 'f' || k === 'F') umg = !umg;
-    else if (offen && /^[1-4]$/.test(k)) bewerten(Number(k) as 1 | 2 | 3 | 4);
-    else if (offen && (k === ' ' || k === 'Enter')) bewerten(3);
-    else if (fertig && !offen && (k === ' ' || k === 'Enter')) naechste();
-    else if (k === 'Delete') loeschen();
-    else if (k === 'ArrowLeft') hZeigen(hi - 1);
-    else if (k === 'ArrowRight') hZeigen(hi + 1);
-    else if (k === 'Home') hZeigen(0);
-    else if (k === 'End') hZeigen(H.length - 1);
+    if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
+    const a = TB.welche(e, ['loesung', 'ueberspringen', 'hinweis', 'analyse', 'drehen', 'nochmal', 'schwer', 'gut', 'leicht', 'weiter', 'loeschen', 'zurueck', 'vor', 'anfang', 'ende']);
+    const weiter = a === 'weiter' || (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey);
+    const note = ({ nochmal: 1, schwer: 2, gut: 3, leicht: 4 } as Record<string, 1 | 2 | 3 | 4>)[a ?? ''];
+    if (a === 'loesung' && knoepfe === 'frage') aufgeben();
+    else if (a === 'ueberspringen' && knoepfe === 'frage') naechste(A?.id);
+    else if (a === 'hinweis' && knoepfe === 'frage') hinweis();
+    else if (a === 'analyse') zurAnalyse();
+    else if (a === 'drehen') umg = !umg;
+    else if (offen && note) bewerten(note);
+    else if (offen && weiter) bewerten(3);
+    else if (fertig && !offen && weiter) naechste();
+    else if (a === 'loeschen') loeschen();
+    else if (a === 'zurueck') hZeigen(hi - 1);
+    else if (a === 'vor') hZeigen(hi + 1);
+    else if (a === 'anfang') hZeigen(0);
+    else if (a === 'ende') hZeigen(H.length - 1);
     else return;
     e.preventDefault();
   }

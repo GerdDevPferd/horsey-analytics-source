@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as TB from '../lib/tasten.svelte';
   // Trainer › Endspiele wie im alten Programm (endspiele_html, ENDSPIEL_JS, sp_*/es_*): verschenkte Endspiele aus deinen
   // Partien gegen Stockfish nachspielen; Stand per Tablebase/Stockfish mit Kipp-Anzeige, Hinweis in drei Stufen,
   // eigene Schwierigkeit (7 Stufen), Filter Steine/Art/Sortierung.
@@ -324,43 +325,38 @@
 
   function onKey(e: KeyboardEvent) {
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
-    const strg = e.ctrlKey || e.metaKey;
-    const k = e.key.toLowerCase();
-    if (strg && !e.altKey && k === 'z') {
+    const a = TB.welche(e, ['rueckgaengig', 'esStockfish', 'esNochmal', 'hinweis', 'esAufgeben', 'weiter', 'loeschen', 'esSchwerer', 'esLeichter', 'drehen', 'analyse']);
+    const fertig = !!st?.ergebnis;
+    const weiter = a === 'weiter' || (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey);
+    if (a === 'rueckgaengig') {
       e.preventDefault();
       zuruecknehmen();
-      return;
-    }
-    if (strg && !e.altKey && e.key === ' ') {
+    } else if (a === 'esStockfish') {
       e.preventDefault();
       sfFuerMich();
-      return;
-    }
-    if (strg || e.altKey) return;
-    const fertig = !!st?.ergebnis;
-    if (k === 'r') {
+    } else if (a === 'esNochmal') {
       e.preventDefault();
       if (st) starten(st.endspiel);
-    } else if (k === 'h') {
+    } else if (a === 'hinweis') {
       e.preventDefault();
       hinweis();
-    } else if (k === 'q' && !fertig) {
+    } else if (a === 'esAufgeben' && !fertig) {
       e.preventDefault();
       aufgeben();
-    } else if (fertig && (e.key === ' ' || e.key === 'Enter')) {
+    } else if (fertig && weiter) {
       e.preventDefault();
       naechstes();
-    } else if (fertig && e.key === 'Delete') {
+    } else if (fertig && a === 'loeschen') {
       e.preventDefault();
       loeschenAkt();
-    } else if (e.key === '+') {
+    } else if (a === 'esSchwerer') {
       e.preventDefault();
       stufe(1);
-    } else if (e.key === '-') {
+    } else if (a === 'esLeichter') {
       e.preventDefault();
       stufe(-1);
-    } else if (k === 'f') dreh = !dreh;
-    else if (k === 'a') zurAnalyse();
+    } else if (a === 'drehen') dreh = !dreh;
+    else if (a === 'analyse') zurAnalyse();
   }
 
   const datum = (z: number) => (z ? new Date(z).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');

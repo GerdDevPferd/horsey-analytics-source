@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as TB from './lib/tasten.svelte';
   import Start from './views/Start.svelte';
   import Repertoire from './views/Repertoire.svelte';
   import Trainer from './views/Trainer.svelte';
@@ -11,7 +12,7 @@
   import Report from './views/Report.svelte';
   import Dialog from './lib/Dialog.svelte';
   import Icon from './lib/Icon.svelte';
-  import { t } from './lib/i18n.svelte';
+  import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
 
   type View = 'start' | 'trainer' | 'editor' | 'analysis' | 'games' | 'export' | 'settings' | 'log' | 'hilfe';
@@ -56,17 +57,10 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'F1') {
-      e.preventDefault();
-      goTo('hilfe');
-      return;
-    }
-    if (!e.ctrlKey || e.altKey) return;
-    const i = Number(e.key) - 1;
-    if (i >= 0 && i < views.length) {
-      goTo(views[i]);
-      e.preventDefault();
-    }
+    const a = TB.welche(e, ['hilfe', 'nav1', 'nav2', 'nav3', 'nav4', 'nav5']);
+    if (!a) return;
+    e.preventDefault();
+    goTo(a === 'hilfe' ? 'hilfe' : views[+a.slice(3) - 1]);
   }
 </script>
 
@@ -81,14 +75,14 @@
       <img src="./icons/logo.svg" alt="Horsey Analytics" />
     </button>
     {#each views as v, i (v)}
-      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (Strg+${i + 1})`}>
+      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`}>
         <Icon name={icons[v]} size={22} stroke={1.75} />
         <span>{labels[v]()}</span>
       </button>
     {/each}
     <div class="luecke"></div>
     {#each unten as v (v)}
-      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (F1)` : labels[v]()}>
+      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : labels[v]()}>
         <Icon name={icons[v]} size={22} stroke={1.75} />
         <span>{labels[v]()}</span>
       </button>

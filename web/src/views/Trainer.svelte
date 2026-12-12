@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
   // Trainer wie seite_trainer im alten Programm: Unterreiter Eröffnungen, Kritische Stellungen, Fallen, Fortschritt.
   // Ablauf wie TRAINER_JS (Züge davor vorspielen, Antwort, Bewertung 1–4 oder „Kommt wieder“, Hinweis in drei Stufen),
@@ -371,16 +372,18 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (modus === 'fortschritt' || modus === 'taktik' || modus === 'endspiele' || (e.target as HTMLElement)?.closest?.('input,textarea,select') || e.ctrlKey || e.altKey || e.metaKey) return;
-    const k = e.key;
-    if ((k === 'v' || k === 'V') && knoepfe === 'frage') antworten('', true);
-    else if ((k === 's' || k === 'S') && knoepfe === 'frage') naechste(card?.key);
-    else if ((k === 'h' || k === 'H') && knoepfe === 'frage') hinweis();
-    else if (k === 'a' || k === 'A') zurAnalyse();
-    else if (k === 'f' || k === 'F') umg = !umg;
-    else if (offen && /^[1-4]$/.test(k)) bewerten(Number(k) as 1 | 2 | 3 | 4);
-    else if (offen && (k === ' ' || k === 'Enter')) bewerten(3);
-    else if (fertig && !offen && (k === ' ' || k === 'Enter')) naechste();
+    if (modus === 'fortschritt' || modus === 'taktik' || modus === 'endspiele' || (e.target as HTMLElement)?.closest?.('input,textarea,select') ) return;
+    const a = TB.welche(e, ['loesung', 'ueberspringen', 'hinweis', 'analyse', 'drehen', 'nochmal', 'schwer', 'gut', 'leicht', 'weiter']);
+    const weiter = a === 'weiter' || (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey);
+    const note = ({ nochmal: 1, schwer: 2, gut: 3, leicht: 4 } as Record<string, 1 | 2 | 3 | 4>)[a ?? ''];
+    if (a === 'loesung' && knoepfe === 'frage') antworten('', true);
+    else if (a === 'ueberspringen' && knoepfe === 'frage') naechste(card?.key);
+    else if (a === 'hinweis' && knoepfe === 'frage') hinweis();
+    else if (a === 'analyse') zurAnalyse();
+    else if (a === 'drehen') umg = !umg;
+    else if (offen && note) bewerten(note);
+    else if (offen && weiter) bewerten(3);
+    else if (fertig && !offen && weiter) naechste();
     else return;
     e.preventDefault();
   }

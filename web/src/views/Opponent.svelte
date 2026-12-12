@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
   // Repertoire › Gegner wie seite_gegner/gegner_html im alten Programm: Kopfzeile (Name, letzte n Partien, Auswerten),
   // gespeicherte Auswertungen, Explorer über seine Partien (GEGNER_EXPLORER_*) und darunter dieselben Stellungen als Liste.
@@ -195,14 +196,14 @@
   }
   function keys(e: KeyboardEvent) {
     if (!acc || (e.target as HTMLElement).closest('input,select,textarea')) return;
-    const k = e.key;
-    if (k === 'ArrowLeft') zurueck();
-    else if (k === 'ArrowRight') vorwaerts();
-    else if (k === 'ArrowUp') nachbar(-1);
-    else if (k === 'ArrowDown') nachbar(1);
-    else if (k === 'Home') anfang();
-    else if (k === 'End') ende();
-    else if ((k === 'f' || k === 'F') && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    const a = TB.welche(e, ['zurueck', 'vor', 'varHoch', 'varRunter', 'anfang', 'ende', 'drehen']);
+    if (a === 'zurueck') zurueck();
+    else if (a === 'vor') vorwaerts();
+    else if (a === 'varHoch') nachbar(-1);
+    else if (a === 'varRunter') nachbar(1);
+    else if (a === 'anfang') anfang();
+    else if (a === 'ende') ende();
+    else if (a === 'drehen') {
       dreh = !dreh;
       return;
     } else return;
