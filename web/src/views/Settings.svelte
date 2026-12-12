@@ -4,6 +4,7 @@
   import { onMount, onDestroy } from 'svelte';
   import Help from '../lib/Help.svelte';
   import * as TB from '../lib/tasten.svelte';
+  import { ton, TON_SAETZE } from '../lib/toene';
   import { opt, saveOptionen, ladeFiguren, FIGUREN, AKZENTE, setzeAkzent, type Optionen } from '../lib/options.svelte';
   import { kerne } from '../lib/engine';
   import { extraOrdner, chooseExtraOrdner, extraZugriff, sicherung, sichernAlle } from '../lib/files.svelte';
@@ -424,6 +425,17 @@
       </span>
     </div>
     <div class="zeile">
+      <span class="lab">{t('op.toene')}<Help text={t('op.toeneH')} /></span>
+      <span class="feld">
+        <select bind:value={f.ton_satz} onchange={() => ton('Move', f.ton_satz, f.ton_lautstaerke)}>
+          {#each TON_SAETZE as s (s)}<option value={s}>{t(('op.ton.' + s) as never)}</option>{/each}
+        </select>
+        <input type="range" class="laut" min="0" max="100" step="5" bind:value={f.ton_lautstaerke} disabled={f.ton_satz === 'aus'} onchange={() => ton('Move', f.ton_satz, f.ton_lautstaerke)} title={t('op.tonLaut')} />
+        <span class="muted">{f.ton_lautstaerke} %</span>
+        <button type="button" class="ik" disabled={f.ton_satz === 'aus'} title={t('op.tonTest')} onclick={() => ton('Capture', f.ton_satz, f.ton_lautstaerke)}>▶</button>
+      </span>
+    </div>
+    <div class="zeile">
       <span class="lab">{t('op.brett')}</span>
       <span class="feld"
         ><select bind:value={f.brett}>
@@ -738,5 +750,9 @@
   }
   .tb-taste.erfasse {
     background: var(--accent-soft);
+  }
+  .laut {
+    width: 160px;
+    accent-color: var(--accent);
   }
 </style>

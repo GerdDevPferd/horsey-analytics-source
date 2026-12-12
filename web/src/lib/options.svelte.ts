@@ -28,6 +28,9 @@ export interface Optionen {
   brett_hinweise: boolean;
   /** Akzentfarbe (Idee aus En Croissant): Knöpfe, Auswahl, Links */
   akzent: string;
+  /** Zugtöne: Satz (aus, sfx, nes, piano, futuristic) und Lautstärke 0–100 */
+  ton_satz: string;
+  ton_lautstaerke: number;
   figuren: string;
   unsicher: 'grau' | 'aus';
   sich_aktiv: boolean;
@@ -53,6 +56,8 @@ export const OPT_STANDARD: Optionen = {
   brett: 'braun',
   brett_hinweise: true,
   akzent: 'blau',
+  ton_satz: 'sfx',
+  ton_lautstaerke: 50,
   figuren: 'standard',
   unsicher: 'grau',
   sich_aktiv: true,

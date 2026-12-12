@@ -23,6 +23,7 @@
 
 <script lang="ts">
   import { opt } from './options.svelte';
+  import { ton } from './toene';
   // Gemeinsames Brett für alle Ansichten: Chessground (das Brett von Lichess),
   // Zugregeln kommen von chessops. Rechte Maustaste zeichnet Pfeile und Kreise.
   import { onMount } from 'svelte';
@@ -127,6 +128,17 @@
     return () => cg?.destroy();
   });
 
+  // Zugton, wenn sich Stellung und letzter Zug ändern (auch beim Blättern, wie Lichess)
+  let tonVorher: { fen: string; n: number; lm: string } | null = null;
+  $effect(() => {
+    const fen = makeFen(pos.toSetup());
+    const n = pos.board.occupied.size();
+    const lm = lastMove ? lastMove.join('') : '';
+    const v = tonVorher;
+    tonVorher = { fen, n, lm };
+    if (!v || v.fen === fen || !lm || !interactive) return;
+    ton(pos.isCheck() ? 'Check' : n < v.n ? 'Capture' : 'Move');
+  });
   $effect(() => {
     cg?.set(config());
     cg?.setAutoShapes(shapes);
