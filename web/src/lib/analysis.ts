@@ -25,6 +25,8 @@ export interface Tab {
   geaendert: boolean;
   /** zuletzt eingegebene Züge (für Strg+Z) */
   neu?: number[];
+  /** Partie-Review: Bewertungen der Hauptlinie */
+  review?: import('./review').ReviewDaten;
 }
 
 export interface Saved {
@@ -145,7 +147,7 @@ export function tabName(t: Tab, start: string): string {
 }
 
 /** Ohne gelöschte Knoten (für Speichern). */
-export function kompakt(N: (Knoten | null)[], akt: number): { knoten: Knoten[]; akt: number } {
+export function kompakt(N: (Knoten | null)[], akt: number): { knoten: Knoten[]; akt: number; map: Record<number, number> } {
   const map: Record<number, number> = {};
   const neu: Knoten[] = [];
   N.forEach((n, i) => {
@@ -165,6 +167,7 @@ export function kompakt(N: (Knoten | null)[], akt: number): { knoten: Knoten[]; 
       return x;
     }),
     akt: map[akt] ?? 0,
+    map,
   };
 }
 

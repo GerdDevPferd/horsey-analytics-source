@@ -14,6 +14,8 @@
   import type { EngineLine } from '../lib/engine';
   import EnginePanel from '../lib/EnginePanel.svelte';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
+  import ReviewPanel from '../lib/ReviewPanel.svelte';
+  import * as RV from '../lib/review';
   import { t, zeigeSan, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { ask, promptText } from '../lib/dialog.svelte';
   import { sfArrows, hoverArrow } from '../lib/arrows';
@@ -31,6 +33,8 @@
   let meldung = $state('');
 
   const tab = $derived(tabs[ti]);
+  const rvErg = $derived(RV.auswerten(tab.knoten, tab.review));
+  const rvUrteil = $derived(new Map(rvErg.zuege.filter((z) => z.urteil).map((z) => [z.id, z.urteil!])));
   const N = $derived(tab.knoten);
   const akt = $derived(N[tab.akt] ? tab.akt : 0);
   const node = $derived(N[akt]!);
@@ -235,6 +239,11 @@
     a.zeit = Date.now() / 1000;
     await A.anPgnSchreiben(a, saved);
     await A.storeSaved(saved);
+    if (tab.review) {
+      const cp: Record<number, number> = {};
+      for (const [i, v] of Object.entries(tab.review.cp)) if (k.map[+i] !== undefined) cp[k.map[+i]] = v;
+      tab.review = { sek: tab.review.sek, cp };
+    }
     tab.knoten = k.knoten;
     tab.akt = k.akt;
     tab.neu = [];
@@ -325,7 +334,7 @@
   {@const n = N[id]!}
   {@const p = N[n.p!]!}
   {@const w = p.f.split(' ')[1] === 'w'}
-  <button class="z" class:akt={id === akt} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}</button>{' '}
+  <button class="z" class:akt={id === akt} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}{#if rvUrteil.get(id)}<span class="rv rv-{rvUrteil.get(id)}">{RV.URTEIL_ZEICHEN[rvUrteil.get(id)!]}</span>{/if}</button>{' '}
 {/snippet}
 
 {#snippet linie(id: number, erste: boolean)}
@@ -408,6 +417,7 @@
     <div class="rechts" use:passHoehe>
       {#if ready}
         <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
+        <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
       {/if}
       <div class="db-scroll">
         <ExplorerPanel {pos} ls="an" onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
@@ -634,5 +644,18 @@
   }
   .small {
     font-size: 12px;
+  }
+  .rv {
+    font-weight: 700;
+    margin-left: 1px;
+  }
+  .rv-ungenau {
+    color: #56b4e9;
+  }
+  .rv-fehler {
+    color: #e69f00;
+  }
+  .rv-patzer {
+    color: #df5353;
   }
 </style>
