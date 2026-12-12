@@ -1194,7 +1194,7 @@
   .ed {
     display: grid;
     grid-template-columns: 300px auto minmax(280px, 1fr);
-    gap: 10px;
+    gap: 10px 26px; /* Brett an derselben Stelle wie im Editor */
     align-items: start;
   }
   .links {
@@ -1258,7 +1258,7 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    width: min(560px, calc(100vh - 182px), calc(100vw - 700px));
+    width: min(var(--brett), calc(100vw - 700px));
     min-width: 280px;
   }
   .nav {

@@ -340,7 +340,7 @@
   .rechts-ab { margin-left: auto; }
   .mg-name { font-size: 13.5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .klein { font-size: 12px; }
-  .ed { display: grid; grid-template-columns: 330px auto minmax(280px, 1fr); gap: 10px; align-items: start; }
+  .ed { display: grid; grid-template-columns: 300px auto minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
   .links { display: flex; flex-direction: column; gap: 6px; height: calc(100vh - 150px); min-height: 320px; }
   .listenkopf { flex: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 10px; }
   .listenkopf b { font-size: 14px; }
@@ -354,7 +354,7 @@
   .mg-z .st { flex: none; font-size: 11.5px; padding: 0 5px; border-radius: 8px; background: #eceff3; color: #444; }
   .mg-z .st.neu { background: #ffe0cc; color: #8a3200; }
   .mg-z .st.beide { background: #e8dcf5; color: #4a1f7a; }
-  .mitte { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(560px, calc(100vh - 182px), calc(100vw - 730px)); min-width: 280px; }
+  .mitte { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(var(--brett), calc(100vw - 730px)); min-width: 280px; }
   .nav { display: flex; gap: 4px; }
   .nav button { min-width: 34px; }
   .pfad { font-size: 12.5px; text-align: center; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
   // Startseite wie im alten Programm (seite_start): 3 × 3 Kacheln – Seit dem letzten Abgleich, Rating je Tempo,
   // Spielvolumen, Wie die Partien das Repertoire verlassen, Repertoire-Tiefe, Repertoire, Stärkste/Schwächste Eröffnungen.
@@ -115,10 +116,10 @@
   const nachZeit = $derived([...partien].sort((a, b) => (b.zeit_ms || 0) - (a.zeit_ms || 0)));
   const neu = $derived(nachZeit.filter((g) => g.neu));
   // als eigene Objekte, damit die Liste nach dem Abgleich (Status ändert sich in denselben Partien) neu gezeichnet wird
-  type Zeile = { id: string; sym: string; kl: string; datum: string; farbe: G.Color; gegner: string; ergebnis: string; tempo: string; zug: string } | null;
+  type Zeile = { id: string; sym: string; kl: string; datum: string; farbe: G.Color; gegner: string; ergebnis: string; tempo: string; zug: string; ich: string } | null;
   const zeile = (g: G.GameEntry): Zeile => {
     const [sym, kl] = SYM[g.check?.status ?? ''] ?? ['–', 'na'];
-    return { id: g.id, sym, kl, datum: datum(g.zeit_ms), farbe: g.farbe, gegner: g.gegner, ergebnis: g.ergebnis, tempo: LC.tempoVon(g), zug: zugText(g) };
+    return { id: g.id, sym, kl, datum: datum(g.zeit_ms), farbe: g.farbe, gegner: g.gegner, ergebnis: g.ergebnis, tempo: LC.tempoVon(g), zug: zugText(g), ich: g.plattform === 'chesscom' ? ccName : lichessName };
   };
   const zeigen = $derived.by((): Zeile[] => {
     void run.version;
@@ -404,7 +405,7 @@
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
               <li onclick={() => geh(`#games/partie-${g.id}`)} title={t('sx.showGame')}>
                 <span class="s {g.kl}">{g.sym}</span><span class="klein">{g.datum}</span>
-                <span>{g.farbe === 'white' ? '♔' : '♚'} {t('sx.vs')} <b>{g.gegner}</b> · {g.ergebnis} <span class="klein">{g.tempo}</span></span>
+                <span><Paarung farbe={g.farbe} gegner={g.gegner} ergebnis={g.ergebnis} ich={g.ich} /> · {g.ergebnis} <span class="klein">{g.tempo}</span></span>
                 <span class="klein">{zz(g.zug)}</span>
               </li>
             {/if}

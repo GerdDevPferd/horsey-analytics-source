@@ -555,7 +555,9 @@
   .tabs button.active { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
   .tabs .rechts { margin-left: auto; }
   .narrow { max-width: 560px; }
-  .kopf { display: flex; gap: 6px 4px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  /* eine Zeile, feste Höhe: das Brett steht in allen Trainer-Reitern an derselben Stelle (Leons Liste 10) */
+  .kopf { display: flex; gap: 6px 4px; align-items: center; flex-wrap: nowrap; min-height: 32px; margin-bottom: 8px; white-space: nowrap; }
+  .kopf > .klein { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-left: 10px; }
   .schalter input { margin: 0; }
   .kopf select { font: inherit; font-size: 13px; width: auto; }
@@ -566,9 +568,9 @@
   .fehler { color: #c62828; }
   .tr { display: flex; gap: 10px; align-items: flex-start; }
   .tr-m { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-  .brett { width: min(560px, calc(100vh - 182px), calc(100vw - 720px)); min-width: 280px; border-radius: 2px; }
+  .brett { width: min(var(--brett), calc(100vw - 720px)); min-width: 280px; border-radius: 2px; }
   .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
-  .pfad { font-size: 13px; text-align: center; max-width: min(560px, calc(100vh - 182px)); }
+  .pfad { font-size: 13px; text-align: center; max-width: min(var(--brett), calc(100vw - 720px)); }
   .tr-r { flex: 1; min-width: 280px; display: flex; flex-direction: column; gap: 8px; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .zahlen { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; min-height: 22px; }
@@ -587,5 +589,5 @@
   .note4 { border-color: #2e7d32 !important; }
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  @media (max-width: 900px) { .tr { flex-direction: column; } .brett { width: min(560px, 92vw); } }
+  @media (max-width: 900px) { .tr { flex-direction: column; } .brett { width: min(var(--brett), 92vw); } }
 </style>

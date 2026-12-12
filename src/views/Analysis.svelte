@@ -516,15 +516,15 @@
   }
   .ed {
     display: grid;
-    grid-template-columns: minmax(200px, 260px) minmax(280px, 760px) minmax(300px, 1fr);
-    gap: 16px;
+    grid-template-columns: 300px auto minmax(280px, 1fr);
+    gap: 10px 26px; /* Platz für den Bewertungsbalken links am Brett */
     align-items: start;
   }
   .links {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    height: min(760px, calc(100vh - 100px));
+    height: min(var(--brett), calc(100vw - 700px));
   }
   .steuer {
     flex: none;
@@ -614,6 +614,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    width: min(var(--brett), calc(100vw - 700px));
+    min-width: 280px;
   }
   .nav {
     display: flex;

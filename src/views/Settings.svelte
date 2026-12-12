@@ -432,7 +432,7 @@
         </select>
         <input type="range" class="laut" min="0" max="100" step="5" bind:value={f.ton_lautstaerke} disabled={f.ton_satz === 'aus'} onchange={() => ton('Move', f.ton_satz, f.ton_lautstaerke)} title={t('op.tonLaut')} />
         <span class="muted">{f.ton_lautstaerke} %</span>
-        <button type="button" class="ik" disabled={f.ton_satz === 'aus'} title={t('op.tonTest')} onclick={() => ton('Capture', f.ton_satz, f.ton_lautstaerke)}>▶</button>
+        <button type="button" class="ik" disabled={f.ton_satz === 'aus'} title={t('op.tonTest')} onclick={() => ton('Move', f.ton_satz, f.ton_lautstaerke)}>▶</button>
       </span>
     </div>
     <div class="zeile">

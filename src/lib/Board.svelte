@@ -41,6 +41,7 @@
   import { matchTyped } from './moveinput';
   import { BRUSHES } from './arrows';
   import { t } from './i18n.svelte';
+  import { brett, setBrett } from './brettGroesse.svelte';
 
   interface Props {
     pos: Position;
@@ -70,6 +71,28 @@
   }
 
   let el: HTMLDivElement;
+  let wrapEl: HTMLDivElement;
+
+  // Größe am Eck unten rechts ziehen (wie Lichess), gilt für alle Bretter; Doppelklick = Standard.
+  // Vorschau-Bretter ohne Koordinaten (Listen, Karten) haben keinen Griff.
+  const ziehbar = $derived(coords);
+  function griffDown(e: PointerEvent) {
+    e.preventDefault();
+    const start = wrapEl.getBoundingClientRect().width;
+    const [x0, y0] = [e.clientX, e.clientY];
+    const griff = e.currentTarget as HTMLElement;
+    griff.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => setBrett(start + Math.max(ev.clientX - x0, ev.clientY - y0));
+    const up = () => {
+      griff.removeEventListener('pointermove', move);
+      griff.removeEventListener('pointerup', up);
+      griff.removeEventListener('pointercancel', up);
+      setBrett(brett.px, true);
+    };
+    griff.addEventListener('pointermove', move);
+    griff.addEventListener('pointerup', up);
+    griff.addEventListener('pointercancel', up);
+  }
   let cg: Api | undefined;
   let promo = $state<{ orig: string; dest: string; color: 'white' | 'black'; file: number } | null>(null);
 
@@ -219,7 +242,7 @@
   const promoTop = $derived(promo && (promo.dest[1] === '8') !== (orientation === 'black'));
 </script>
 
-<div class="board-wrap" class:gross>
+<div class="board-wrap" class:gross bind:this={wrapEl}>
   {#if balken}
     <div class="eval-balken" class:schwarz-unten={orientation === 'black'} title={formatScore(balken)}>
       <div class="weiss" style:height="{balkenWeiss}%"></div>
@@ -227,6 +250,10 @@
     </div>
   {/if}
   <div class="board" bind:this={el}></div>
+  {#if ziehbar}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="griff" title={t('bt.groesse')} onpointerdown={griffDown} ondblclick={() => setBrett(null, true)}></div>
+  {/if}
   {#if promo}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="promo-bg" onclick={() => choose(null)}>
@@ -274,16 +301,34 @@
   .board-wrap {
     position: relative;
     width: 100%;
-    max-width: min(560px, calc(100vh - 182px));
     aspect-ratio: 1;
   }
   .board-wrap.gross {
-    max-width: min(760px, calc(100vh - 100px), calc(100vw - 820px));
     min-width: 280px;
   }
   .board {
     width: 100%;
     height: 100%;
+  }
+  .griff {
+    position: absolute;
+    right: -9px;
+    bottom: -9px;
+    width: 18px;
+    height: 18px;
+    cursor: nwse-resize;
+    z-index: 5;
+    touch-action: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    background: linear-gradient(135deg, transparent 45%, var(--muted) 45% 55%, transparent 55% 65%, var(--muted) 65% 75%, transparent 75%);
+  }
+  .board-wrap:hover .griff {
+    opacity: 0.8;
+  }
+  /* abgerundete Ecken wie bei Lichess */
+  .board :global(cg-board) {
+    border-radius: 4px;
   }
   .eval-balken {
     position: absolute;

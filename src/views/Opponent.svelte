@@ -355,7 +355,7 @@
   h3 { font-size: 15px; margin: 12px 0 8px; }
   h3.liste { margin-top: 18px; }
   .gx { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
-  .links { width: min(440px, calc(100vh - 200px)); min-width: 260px; }
+  .links { width: min(var(--brett), calc(100vw - 700px)); min-width: 260px; }
   .nav { display: flex; gap: 6px; margin-top: 8px; justify-content: center; align-items: center; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   .pfad { margin-top: 6px; font-size: 13px; text-align: center; }

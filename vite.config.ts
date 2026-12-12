@@ -26,8 +26,10 @@ export default defineConfig({
         start_url: './',
         scope: './',
         display: 'standalone',
+        // eigene Kopfzeile statt der Windows-Titelleiste (kein doppelter Name/Logo)
+        display_override: ['window-controls-overlay', 'standalone'],
         background_color: '#f7f7f5',
-        theme_color: '#1f1f1f',
+        theme_color: '#f7f7f5',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

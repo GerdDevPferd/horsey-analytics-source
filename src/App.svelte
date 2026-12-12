@@ -71,30 +71,30 @@
   <Report />
 {:else}
 <div class="shell">
+  <!-- installierte App mit eigener Kopfzeile: Streifen zum Verschieben des Fensters -->
+  <div class="kopf"></div>
   <nav>
-    <button class="brand" onclick={() => goTo('start')} title="Horsey Analytics">
+    <button class="brand" onclick={() => goTo('start')} title={labels.start()}>
       <img src="./icons/logo.svg" alt="Horsey Analytics" />
     </button>
     {#each views as v, i (v)}
-      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`}>
+      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={22} stroke={1.75} />
-        <span>{labels[v]()}</span>
       </button>
     {/each}
     <div class="luecke"></div>
     {#each unten as v (v)}
-      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : labels[v]()}>
-        <Icon name={icons[v]} size={22} stroke={1.75} />
-        <span>{labels[v]()}</span>
+      <button class="nav klein" class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : labels[v]()} aria-label={labels[v]()}>
+        <Icon name={icons[v]} size={18} stroke={1.75} />
       </button>
     {/each}
     <button
-      class="nav"
+      class="nav klein"
       onclick={() => setTheme(NAECHST[theme.value])}
       title={t('theme.btn.title', { a: tName(theme.value), b: t(('theme.btn.next.' + NAECHST[theme.value]) as never) })}
+      aria-label={tName(theme.value)}
     >
-      <Icon name={T_ICON[theme.value]} size={22} stroke={1.75} />
-      <span>{tName(theme.value)}</span>
+      <Icon name={T_ICON[theme.value]} size={18} stroke={1.75} />
     </button>
   </nav>
   <main>
@@ -128,57 +128,85 @@
     display: flex;
     min-height: 100vh;
   }
+  /* Window Controls Overlay (Edge/Chrome, installierte App): env(titlebar-area-*) ist sonst 0 */
+  .kopf {
+    position: fixed;
+    top: env(titlebar-area-y, 0);
+    left: env(titlebar-area-x, 0);
+    width: env(titlebar-area-width, 0);
+    height: env(titlebar-area-height, 0);
+    -webkit-app-region: drag;
+    z-index: 50;
+  }
   nav {
-    width: 76px;
+    width: 52px;
     flex: none;
     background: var(--nav);
+    border-right: 1px solid var(--line);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    padding: 12px 0;
+    gap: 2px;
+    padding: 10px 0 8px;
     position: sticky;
     top: 0;
     height: 100vh;
     box-sizing: border-box;
+    z-index: 51; /* über dem Zieh-Streifen: Logo bleibt klickbar */
   }
   .brand {
     border: none;
     background: none;
-    padding: 4px;
-    margin-bottom: 12px;
+    padding: 2px;
+    margin-bottom: 10px;
   }
   .brand img {
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
+    display: block;
+  }
+  :global(.dark) .brand img {
     filter: invert(1);
   }
   .nav {
-    width: 64px;
+    width: 40px;
+    height: 40px;
     border: none;
     background: none;
     color: var(--nav-text);
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 4px;
-    padding: 8px 0;
-    font-size: 11px;
-    border-radius: 8px;
+    justify-content: center;
+    padding: 0;
+    border-radius: 0;
+    position: relative;
+  }
+  .nav.klein {
+    height: 30px;
   }
   .luecke {
     flex: 1;
   }
-  .nav:hover {
-    background: rgba(255, 255, 255, 0.08);
+  .nav:hover:not(.active) {
+    color: var(--nav-active);
   }
   .nav.active {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.14);
+    color: var(--accent);
+  }
+  /* aktiver Reiter: schmaler Strich am linken Rand statt Kachel */
+  .nav.active::before {
+    content: '';
+    position: absolute;
+    left: -6px;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--accent);
   }
   main {
     flex: 1;
-    padding: 24px 28px;
+    padding: max(24px, calc(env(titlebar-area-height, 0px) + 8px)) 24px 24px;
     min-width: 0;
   }
 </style>

@@ -10,8 +10,11 @@
   --accent-soft: var(--akzent-soft-hell, #dde8f3);
   --accent-text: #fff;
   --error: #b3261e;
-  --nav: #1f1f1f;
-  --nav-text: #a9a9a9;
+  /* Seitenleiste in der Hintergrundfarbe: hell im hellen Modus, Symbole dunkel */
+  --nav: var(--bg);
+  --nav-text: #6b6b68;
+  --nav-active: #1f1f1f;
+  --nav-hover: rgba(0, 0, 0, 0.06);
   color-scheme: light;
 }
 :root.dark {
@@ -24,7 +27,10 @@
   --accent-soft: var(--akzent-soft-dunkel, #2b3b4d);
   --accent-text: var(--akzent-text-dunkel, #fff);
   --error: #f2948d;
-  --nav: #0d0d0d;
+  --nav: var(--bg);
+  --nav-text: #8f8f8f;
+  --nav-active: #f2f2f2;
+  --nav-hover: rgba(255, 255, 255, 0.08);
   color-scheme: dark;
 }
 * {

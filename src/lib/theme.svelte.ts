@@ -8,6 +8,9 @@ const media = matchMedia('(prefers-color-scheme: dark)');
 function apply() {
   const dark = theme.value === 'dark' || (theme.value === 'system' && media.matches);
   document.documentElement.classList.toggle('dark', dark);
+  // Fenster-Kopfzeile (installierte App) in der Hintergrundfarbe
+  const farbe = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', farbe || (dark ? '#161616' : '#f7f7f5'));
 }
 
 export async function loadTheme() {

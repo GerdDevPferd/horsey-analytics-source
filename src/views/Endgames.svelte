@@ -509,17 +509,17 @@
 </div>
 
 <style>
-  .kopf { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
+  .kopf { display: flex; gap: 6px 10px; align-items: center; flex-wrap: nowrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; font-size: 13px; }
   .kopf select { font: inherit; font-size: 13px; width: auto; }
   .kopf select.mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  .ed { display: flex; gap: 10px; align-items: flex-start; }
+  .ed { display: flex; gap: 10px 26px; align-items: flex-start; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .ed-r .kasten { overflow-wrap: anywhere; }
   td:first-child, th:first-child { white-space: nowrap; }
   .ed-l { width: 300px; flex: none; max-height: calc(100vh - 150px); overflow: auto; }
   .ed-m { flex: none; display: flex; flex-direction: column; gap: 6px; }
-  .brett { width: min(560px, calc(100vh - 182px), calc(100vw - 720px)); min-width: 280px; }
+  .brett { width: min(var(--brett), calc(100vw - 720px)); min-width: 280px; }
   .meldung { font-size: 13px; color: #c62828; }
   .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 150px); }
   table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
@@ -557,5 +557,5 @@
   .sp-zuege .z.letzt { font-weight: 700; }
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l { width: auto; } .brett { width: min(560px, 92vw); } }
+  @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
 </style>

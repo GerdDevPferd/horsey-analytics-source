@@ -7,6 +7,7 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.svelte';
 import { loadLang } from './lib/i18n.svelte';
 import { loadTheme } from './lib/theme.svelte';
+import { loadBrett } from './lib/brettGroesse.svelte';
 import { initLichess } from './lib/lichess.svelte';
 import { requestPersistence } from './lib/db';
 import { initFolder, loadExtraOrdner, sichernAlle } from './lib/files.svelte';
@@ -24,7 +25,7 @@ initLog();
 registerSW({ immediate: true });
 
 async function start() {
-  await Promise.all([loadLang(), loadTheme(), loadExplorerFilter(), loadTrSettings(), loadOptionen(), loadTasten()]);
+  await Promise.all([loadLang(), loadTheme(), loadBrett(), loadExplorerFilter(), loadTrSettings(), loadOptionen(), loadTasten()]);
   const ordner = initFolder();
   mount(App, { target: document.getElementById('app')! });
   // im Hintergrund: Lichess-Anmeldung abschließen/prüfen, Speicher dauerhaft machen

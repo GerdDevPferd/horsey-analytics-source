@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
   // Reiter „Partien“ (Partien-Check) wie im alten Programm: Kopfleiste mit Prüfen, Optionen ▾, Repertoires ▾,
   // Zeitraum ▾, Abbrechen und Zugfolgen-Suche; darunter der Bericht mit seinen Reitern.
@@ -48,6 +49,8 @@
   }
 
   let user = $state('');
+
+  let ccUser = $state('');
   let optOpen = $state(false);
   let repOpen = $state(false);
   let zrOpen = $state(false);
@@ -175,7 +178,9 @@
   const working = $derived(run.busy || B.job.kind === 'rate');
 
   onMount(async () => {
-    user = (await names()).lichess;
+    const nn = await names();
+    user = nn.lichess;
+    ccUser = nn.chesscom.trim();
     await ensureLoaded();
     // Sprung von der Startseite: #games/partie-<id>
     const m = /partie-([\w-]+)/.exec(location.hash);
@@ -298,7 +303,7 @@
     return out;
   }
   async function toAnalysis(g: G.GameEntry) {
-    const ich = user || t('gm.you');
+    const ich = (g.plattform === 'chesscom' ? ccUser : user) || t('gm.you');
     const [w, s] = g.farbe === 'white' ? [ich, g.gegner] : [g.gegner, ich];
     const d = g.zeit_ms ? new Date(g.zeit_ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
     await openAnalysisTab('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ucis(g), bis(g), `${w} – ${s}${d ? ', ' + d : ''}`, g.farbe === 'black');
@@ -473,7 +478,7 @@
             <div class="kopf">
               <span class="sym" title={c ? statusName(st) : ''}>{SYM[st]}</span>
               {#if c && zugInfo(c)}<span class="zugnr">{zugInfo(c)}</span>{/if}
-              {fmtDate(g.zeit_ms)} · {g.farbe === 'white' ? t('ed.white') : t('ed.black')} vs <b>{g.gegner}</b> · {g.ergebnis} · {g.tempo}
+              {fmtDate(g.zeit_ms)} · <Paarung farbe={g.farbe} gegner={g.gegner} ergebnis={g.ergebnis} ich={g.plattform === 'chesscom' ? ccUser : user} /> · {g.ergebnis} · {g.tempo}
               {#if vm.neu}<span class="badge neu">{t('gm.new')}</span>{/if}
               {#if vm.vorher}<span class="badge geaendert">{t('gm.changed', { s: statusName(vm.vorher) })}</span>{/if}
               <span class="pk">
