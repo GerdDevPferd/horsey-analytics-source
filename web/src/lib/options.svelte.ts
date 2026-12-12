@@ -26,6 +26,8 @@ export interface Optionen {
   rb_tempo: string;
   brett: 'braun' | 'blau' | 'gruen' | 'grau' | 'lila';
   brett_hinweise: boolean;
+  /** Akzentfarbe (Idee aus En Croissant): Knöpfe, Auswahl, Links */
+  akzent: string;
   figuren: string;
   unsicher: 'grau' | 'aus';
   sich_aktiv: boolean;
@@ -50,6 +52,7 @@ export const OPT_STANDARD: Optionen = {
   rb_tempo: 'blitz,rapid,classical',
   brett: 'braun',
   brett_hinweise: true,
+  akzent: 'blau',
   figuren: 'standard',
   unsicher: 'grau',
   sich_aktiv: true,
@@ -79,6 +82,38 @@ function anwenden() {
   c.add('brett-' + opt.brett, 'fig-' + opt.figuren);
   c.toggle('unsicher-aus', opt.unsicher === 'aus');
   ladeFiguren(opt.figuren);
+  setzeAkzent(opt.akzent);
+}
+
+/** Akzentfarben: [hell, dunkel]; Blau = bisherige Farben. Töne aus der Open-Color-Palette (MIT), wie Mantine/En Croissant. */
+export const AKZENTE: [string, string, string][] = [
+  ['blau', '#3b6ea5', '#7aa7d6'],
+  ['indigo', '#4263eb', '#91a7ff'],
+  ['violett', '#7048e8', '#b197fc'],
+  ['traube', '#ae3ec9', '#e599f7'],
+  ['pink', '#d6336c', '#faa2c1'],
+  ['rot', '#e03131', '#ffa8a8'],
+  ['orange', '#e8590c', '#ffc078'],
+  ['gelb', '#e67700', '#ffe066'],
+  ['gruen', '#2f9e44', '#8ce99a'],
+  ['tuerkis', '#099268', '#63e6be'],
+  ['cyan', '#0c8599', '#66d9e8'],
+  ['grau', '#495057', '#ced4da'],
+];
+
+/** Akzentfarbe als CSS-Variablen am <html> setzen (Blau = Standardwerte aus app.css). */
+export function setzeAkzent(name: string) {
+  const st = document.documentElement.style;
+  const a = AKZENTE.find(([k]) => k === name);
+  if (!a || name === 'blau') {
+    for (const v of ['--akzent-hell', '--akzent-dunkel', '--akzent-soft-hell', '--akzent-soft-dunkel', '--akzent-text-dunkel']) st.removeProperty(v);
+    return;
+  }
+  st.setProperty('--akzent-hell', a[1]);
+  st.setProperty('--akzent-dunkel', a[2]);
+  st.setProperty('--akzent-soft-hell', `color-mix(in srgb, ${a[1]} 16%, #fff)`);
+  st.setProperty('--akzent-text-dunkel', '#141414');
+  st.setProperty('--akzent-soft-dunkel', `color-mix(in srgb, ${a[2]} 24%, #202020)`);
 }
 
 /** Figurensatz als eigene CSS-Datei (public/pieces/<satz>.css) nachladen; „standard“ = cburnett aus chessground. */

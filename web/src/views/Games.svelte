@@ -647,8 +647,8 @@
     border-left: 1px solid var(--line);
   }
   .seg button.akt {
-    background: #1565c0;
-    color: #fff;
+    background: var(--accent);
+    color: var(--accent-text);
   }
   .n {
     color: var(--muted);
@@ -739,7 +739,7 @@
     border-radius: 4px;
   }
   .pk a {
-    color: #1565c0;
+    color: var(--accent);
     opacity: 1;
   }
   .wdh {
@@ -764,8 +764,8 @@
     padding: 0;
   }
   .op:hover {
-    color: #1565c0;
-    border-bottom-color: #1565c0;
+    color: var(--accent);
+    border-bottom-color: var(--accent);
   }
   .detail {
     font-size: 0.9rem;

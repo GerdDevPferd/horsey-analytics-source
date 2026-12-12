@@ -5,8 +5,10 @@
   --text: #1f1f1f;
   --muted: #6b6b6b;
   --line: #e2e2de;
-  --accent: #3b6ea5;
-  --accent-soft: #dde8f3;
+  /* Akzentfarbe (Optionen › Darstellung): --akzent-hell/-dunkel setzt options.svelte.ts, sonst Blau */
+  --accent: var(--akzent-hell, #3b6ea5);
+  --accent-soft: var(--akzent-soft-hell, #dde8f3);
+  --accent-text: #fff;
   --error: #b3261e;
   --nav: #1f1f1f;
   --nav-text: #a9a9a9;
@@ -18,8 +20,9 @@
   --text: #e6e6e6;
   --muted: #9a9a9a;
   --line: #333;
-  --accent: #7aa7d6;
-  --accent-soft: #2b3b4d;
+  --accent: var(--akzent-dunkel, #7aa7d6);
+  --accent-soft: var(--akzent-soft-dunkel, #2b3b4d);
+  --accent-text: var(--akzent-text-dunkel, #fff);
   --error: #f2948d;
   --nav: #0d0d0d;
   color-scheme: dark;
@@ -61,7 +64,7 @@ button.primary,
 a.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-text);
 }
 input {
   background: var(--panel);
@@ -123,7 +126,7 @@ th.sortierbar:hover {
 th .pfeil {
   display: inline-block;
   width: 0.9em;
-  color: #1565c0;
+  color: var(--accent);
   font-size: 0.8em;
 }
 .bericht-tab table {

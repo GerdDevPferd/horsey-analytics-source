@@ -141,8 +141,8 @@
     border-left: 1px solid var(--line);
   }
   .seg button.akt {
-    background: #1565c0;
-    color: #fff;
+    background: var(--accent);
+    color: var(--accent-text);
   }
   tr.erzeile {
     cursor: pointer;

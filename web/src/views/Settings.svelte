@@ -3,7 +3,7 @@
   import * as ES from '../lib/endgames';
   import { onMount, onDestroy } from 'svelte';
   import Help from '../lib/Help.svelte';
-  import { opt, saveOptionen, ladeFiguren, FIGUREN, type Optionen } from '../lib/options.svelte';
+  import { opt, saveOptionen, ladeFiguren, FIGUREN, AKZENTE, setzeAkzent, type Optionen } from '../lib/options.svelte';
   import { kerne } from '../lib/engine';
   import { extraOrdner, chooseExtraOrdner, extraZugriff, sicherung, sichernAlle } from '../lib/files.svelte';
   import { t, i18n, setLang, type Lang } from '../lib/i18n.svelte';
@@ -171,7 +171,11 @@
   });
   // Figuren-Vorschau beim Auswählen; ohne Speichern gilt beim Verlassen wieder der gespeicherte Satz
   $effect(() => ladeFiguren(f.figuren));
-  onDestroy(() => ladeFiguren(opt.figuren));
+  $effect(() => setzeAkzent(f.akzent));
+  onDestroy(() => {
+    ladeFiguren(opt.figuren);
+    setzeAkzent(opt.akzent);
+  });
 
   async function speichern() {
     await saveOptionen({ ...$state.snapshot(f), threads: f.threads === kerne() && !opt.threads ? 0 : f.threads });
@@ -378,6 +382,22 @@
           ><option value="system">{t('op.wieWin')}</option><option value="light">{t('op.hell')}</option><option value="dark">{t('op.dunkel')}</option></select
         ></span
       >
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.akzent')}<Help text={t('op.akzentH')} /></span>
+      <span class="feld akzente">
+        {#each AKZENTE as [k, hell, dunkel] (k)}
+          <button
+            type="button"
+            class="akz"
+            class:akt={f.akzent === k}
+            style="--h:{hell};--d:{dunkel}"
+            title={t(('op.akz.' + k) as never)}
+            aria-label={t(('op.akz.' + k) as never)}
+            onclick={() => (f.akzent = k)}
+          ></button>
+        {/each}
+      </span>
     </div>
     <div class="zeile">
       <span class="lab">{t('op.brett')}</span>
@@ -629,5 +649,26 @@
       grid-template-columns: 1fr;
       gap: 6px;
     }
+  }
+  .akzente {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .akz {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    background: var(--h);
+    cursor: pointer;
+  }
+  :global(:root.dark) .akz {
+    background: var(--d);
+  }
+  .akz.akt {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
   }
 </style>

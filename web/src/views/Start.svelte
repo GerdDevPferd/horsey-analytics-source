@@ -737,8 +737,8 @@
     border-left: 1px solid var(--line);
   }
   .fseg button.akt {
-    background: #2f6fd6 !important;
-    color: #fff !important;
+    background: var(--accent) !important;
+    color: var(--accent-text) !important;
   }
   .ratings {
     display: flex;
