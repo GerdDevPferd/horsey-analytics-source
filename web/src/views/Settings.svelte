@@ -444,6 +444,10 @@
       >
     </div>
     <div class="zeile">
+      <span class="lab">{t('op.balken')}<Help text={t('op.balkenH')} /></span>
+      <span class="feld"><label><input type="checkbox" bind:checked={f.bewertungsbalken} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
       <span class="lab">{t('op.hinweise')}<Help text={t('op.hinweiseH')} /></span>
       <span class="feld"><label><input type="checkbox" bind:checked={f.brett_hinweise} /> {t('op.ja')}</label></span>
     </div>

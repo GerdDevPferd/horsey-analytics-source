@@ -7,8 +7,10 @@
   import type { Move } from 'chessops/types';
   import { formatScore, type EngineLine } from './engine';
   import { getEngine } from './engineStore';
-  import { t, zeigeSan } from './i18n.svelte';
+  import { t, zeigeSan, i18n } from './i18n.svelte';
   import { sfGrenze, opt, saveOptionen } from './options.svelte';
+  import { anzeige, bedrohungRechnen, tablebase, type TbErgebnis } from './analyseAnzeige.svelte';
+  import * as TB from './tasten.svelte';
 
   interface Props {
     pos: Position;
@@ -37,7 +39,49 @@
   onDestroy(() => {
     engine.onUpdate(null);
     engine.stop();
+    anzeige.linie = null;
+    anzeige.fen = '';
   });
+
+  // Bewertungsbalken: beste Linie für das Brett
+  $effect(() => {
+    anzeige.fen = fen;
+    anzeige.linie = on && lines[0] ? lines[0] : null;
+  });
+  // Bedrohung (Taste X): bester Zug der Gegenseite, wenn sie jetzt am Zug wäre
+  $effect(() => {
+    if (anzeige.bedrohungAn && !pos.isEnd()) bedrohungRechnen(fen, pos.isCheck());
+  });
+  function tasteDroh(e: KeyboardEvent) {
+    if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '') || !TB.ist(e, 'bedrohung')) return;
+    e.preventDefault();
+    anzeige.bedrohungAn = !anzeige.bedrohungAn;
+  }
+  // Lichess-Tablebase bis 7 Steine
+  let tb = $state<TbErgebnis | null>(null);
+  let tbLaedt = $state(false);
+  const steine = $derived(pos.board.occupied.size());
+  $effect(() => {
+    const f = fen;
+    tb = null;
+    if (steine > 7 || pos.isEnd()) return;
+    tbLaedt = true;
+    tablebase(f).then((d) => {
+      if (f === fen) {
+        tb = d;
+        tbLaedt = false;
+      }
+    });
+  });
+  // Kategorie aus Sicht der Seite am Zug; Zug-Kategorien gibt Lichess aus Sicht des Gegners nach dem Zug
+  const UMKEHR: Record<string, string> = { win: 'loss', loss: 'win', 'cursed-win': 'blessed-loss', 'blessed-loss': 'cursed-win', 'maybe-win': 'maybe-loss', 'maybe-loss': 'maybe-win' };
+  const kat = (c: string, umkehren = false) => t(('tb.' + (umkehren ? (UMKEHR[c] ?? c) : c)) as never);
+  const katKlasse = (c: string, umkehren = false) => {
+    const k = umkehren ? (UMKEHR[c] ?? c) : c;
+    return k === 'win' || k === 'maybe-win' || k === 'cursed-win' ? 'tb-g' : k === 'loss' || k === 'maybe-loss' || k === 'blessed-loss' ? 'tb-v' : 'tb-r';
+  };
+  const dtx = (m: { dtz?: number | null; dtm?: number | null }) =>
+    m.dtm !== null && m.dtm !== undefined ? `DTM ${Math.abs(m.dtm)}` : m.dtz !== null && m.dtz !== undefined && m.dtz !== 0 ? `DTZ ${Math.abs(m.dtz)}` : '';
 
   $effect(() => {
     const f = fen;
@@ -87,6 +131,7 @@
     <select class="small" title={t('an.linienT')} value={opt.sf_linien || 3} onchange={(e) => saveOptionen({ ...opt, sf_linien: +e.currentTarget.value })}>
       {#each [1, 2, 3, 4, 5] as n}<option value={n}>{t(n === 1 ? 'an.linie1' : 'an.linienN', { n })}</option>{/each}
     </select>
+    <button type="button" class="droh" class:akt={anzeige.bedrohungAn} title={t('an.drohT', { k: TB.zeige(TB.belegung('bedrohung'), i18n.lang === 'en') })} onclick={() => (anzeige.bedrohungAn = !anzeige.bedrohungAn)}>{t('an.droh')}</button>
     {#if on && lines[0]}<span class="muted depth">{t('an.depth')} {lines[0].depth}</span>{/if}
   </header>
   {#if !ready}
@@ -101,7 +146,30 @@
       {/each}
     </ol>
   {/if}
+  {#if steine <= 7 && !pos.isEnd()}
+    <div class="tb">
+      <div class="tb-kopf">
+        <b>{t('tb.titel')}</b>
+        {#if tb}<span class={katKlasse(tb.category)}>{kat(tb.category)}</span> <span class="muted">{dtx(tb)}</span>
+        {:else if tbLaedt}<span class="muted">{t('ex.loading')}</span>
+        {:else}<span class="muted">{t('tb.fehlt')}</span>{/if}
+      </div>
+      {#if tb?.moves?.length}
+        <ul>
+          {#each tb.moves.slice(0, 8) as m (m.uci)}
+            <li>
+              <button class="tb-zug" onclick={() => onplay?.(parseUci(m.uci)!)}>{zeigeSan(m.san)}</button>
+              <span class={katKlasse(m.category, true)}>{kat(m.category, true)}</span>
+              <span class="muted">{dtx(m)}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {/if}
 </section>
+
+<svelte:window onkeydown={tasteDroh} />
 
 <style>
   header {
@@ -141,5 +209,52 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .droh {
+    font-size: 12px;
+    padding: 1px 8px;
+  }
+  .droh.akt {
+    background: #c62828;
+    border-color: #c62828;
+    color: #fff;
+  }
+  .tb {
+    margin-top: 10px;
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+    font-size: 13px;
+  }
+  .tb-kopf {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .tb ul {
+    list-style: none;
+    padding: 0;
+    margin: 6px 0 0;
+  }
+  .tb li {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    padding: 1px 0;
+  }
+  .tb-zug {
+    min-width: 62px;
+    font-weight: 600;
+  }
+  .tb-g {
+    color: #2e7d32;
+    font-weight: 600;
+  }
+  .tb-v {
+    color: #c62828;
+    font-weight: 600;
+  }
+  .tb-r {
+    color: var(--muted);
+    font-weight: 600;
   }
 </style>

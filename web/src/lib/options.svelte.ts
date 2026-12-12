@@ -30,6 +30,8 @@ export interface Optionen {
   akzent: string;
   /** Zugtöne: Satz (aus, sfx, nes, piano, futuristic) und Lautstärke 0–100 */
   ton_satz: string;
+  /** Bewertungsbalken neben dem Brett (Analyse, Editor, Stellungen) */
+  bewertungsbalken: boolean;
   ton_lautstaerke: number;
   figuren: string;
   unsicher: 'grau' | 'aus';
@@ -57,6 +59,7 @@ export const OPT_STANDARD: Optionen = {
   brett_hinweise: true,
   akzent: 'blau',
   ton_satz: 'sfx',
+  bewertungsbalken: true,
   ton_lautstaerke: 50,
   figuren: 'standard',
   unsicher: 'grau',

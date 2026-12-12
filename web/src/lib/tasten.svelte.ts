@@ -29,6 +29,7 @@ export const AKTIONEN: Aktion[] = [
   { id: 'drehen', b: 'brett', std: 'f', de: 'Brett drehen', en: 'Flip board' },
   { id: 'zugEingabe', b: 'brett', std: 'm', de: 'Zug tippen (Feld unter dem Brett)', en: 'Type a move (field below the board)' },
   { id: 'stockfish', b: 'brett', std: 'Space', de: 'Stockfish an / aus', en: 'Stockfish on / off' },
+  { id: 'bedrohung', b: 'brett', std: 'x', de: 'Bedrohung zeigen (Stockfish-Kasten)', en: 'Show threat (Stockfish box)' },
   { id: 'besterZug', b: 'brett', std: 'Shift+Space', de: 'Besten Zug spielen', en: 'Play the best move' },
   { id: 'loeschen', b: 'brett', std: 'Delete', de: 'Zug löschen bzw. Aufgabe löschen', en: 'Delete move or puzzle' },
   { id: 'rueckgaengig', b: 'brett', std: 'Ctrl+z', de: 'Zug zurücknehmen', en: 'Undo move' },

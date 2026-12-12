@@ -13,6 +13,8 @@ export const BRUSHES = {
   lpBlue: { key: 'lpB', color: '#003088', opacity: 0.4, lineWidth: 15 },
   lpGrey: { key: 'lpG', color: '#4a4a4a', opacity: 0.35, lineWidth: 15 },
   hover: { key: 'hov', color: '#003088', opacity: 0.4, lineWidth: 15 },
+  // Bedrohung (Was droht, wenn der Gegner jetzt zöge?)
+  droh: { key: 'drh', color: '#c62828', opacity: 0.55, lineWidth: 12 },
   rep: { key: 'rep', color: '#15781B', opacity: 0.75, lineWidth: 5 },
   // Repertoire › Prüfen (PFEILFARBEN in repertoire_check.py, dazu grün/orange)
   rc0: { key: 'rc0', color: '#1565c0', opacity: 0.8, lineWidth: 13 },

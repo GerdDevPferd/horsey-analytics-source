@@ -24,6 +24,8 @@
 <script lang="ts">
   import { opt } from './options.svelte';
   import { ton } from './toene';
+  import { anzeige, gewinnchance } from './analyseAnzeige.svelte';
+  import { formatScore } from './engine';
   // Gemeinsames Brett für alle Ansichten: Chessground (das Brett von Lichess),
   // Zugregeln kommen von chessops. Rechte Maustaste zeichnet Pfeile und Kreise.
   import { onMount } from 'svelte';
@@ -128,6 +130,16 @@
     return () => cg?.destroy();
   });
 
+  // Bewertungsbalken und Bedrohungspfeil (Ideen aus Ruru), nur auf Brettern mit Stockfish-Kasten
+  const fenJetzt = $derived(makeFen(pos.toSetup()));
+  const balken = $derived(interactive && opt.bewertungsbalken && anzeige.linie && anzeige.fen === fenJetzt ? anzeige.linie : null);
+  const balkenWeiss = $derived(balken ? gewinnchance(balken) : 50);
+  const drohPfeil = $derived<DrawShape[]>(
+    interactive && anzeige.bedrohungAn && anzeige.bedrohung?.fen === fenJetzt
+      ? [{ orig: anzeige.bedrohung.orig as Key, dest: anzeige.bedrohung.dest as Key, brush: 'droh' }]
+      : [],
+  );
+
   // Zugton, wenn sich Stellung und letzter Zug ändern (auch beim Blättern, wie Lichess)
   let tonVorher: { fen: string; n: number; lm: string } | null = null;
   $effect(() => {
@@ -141,7 +153,7 @@
   });
   $effect(() => {
     cg?.set(config());
-    cg?.setAutoShapes(shapes);
+    cg?.setAutoShapes([...shapes, ...drohPfeil]);
   });
 
   // ---- Zugeingabe per Tastatur (wie BRETT_JS im alten Programm)
@@ -208,6 +220,12 @@
 </script>
 
 <div class="board-wrap" class:gross>
+  {#if balken}
+    <div class="eval-balken" class:schwarz-unten={orientation === 'black'} title={formatScore(balken)}>
+      <div class="weiss" style:height="{balkenWeiss}%"></div>
+      <span class="wert" class:oben={(orientation === 'white') === balkenWeiss < 50} class:hell={balkenWeiss < 50}>{formatScore(balken).replace(/^\+/, '')}</span>
+    </div>
+  {/if}
   <div class="board" bind:this={el}></div>
   {#if promo}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -266,6 +284,43 @@
   .board {
     width: 100%;
     height: 100%;
+  }
+  .eval-balken {
+    position: absolute;
+    right: calc(100% + 6px);
+    top: 0;
+    bottom: 0;
+    width: 14px;
+    background: #403d39;
+    border-radius: 3px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .eval-balken.schwarz-unten {
+    flex-direction: column;
+  }
+  .eval-balken .weiss {
+    background: #f0f0f0;
+    transition: height 0.4s;
+  }
+  .eval-balken .wert {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 2px;
+    font-size: 8px;
+    font-weight: 700;
+    text-align: center;
+    color: #403d39;
+    letter-spacing: -0.3px;
+  }
+  .eval-balken .wert.oben {
+    bottom: auto;
+    top: 2px;
+  }
+  .eval-balken .wert.hell {
+    color: #f0f0f0;
   }
   .promo-bg {
     position: absolute;
