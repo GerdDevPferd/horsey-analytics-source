@@ -1,28 +1,8 @@
 {
-  "name": "horsey-analytics-web",
+  "name": "horsey-analytics-cloudflare-uebergang",
   "private": true,
-  "version": "0.1.0",
-  "type": "module",
-  "license": "GPL-3.0-or-later",
+  "description": "Übergang: Die Web-App liegt jetzt im Hauptverzeichnis. Solange Cloudflare Pages noch das Stammverzeichnis 'web' nutzt, baut dieses Skript die App dort und legt das Ergebnis nach web/dist. Kann gelöscht werden, sobald Cloudflare auf das Hauptverzeichnis umgestellt ist.",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json"
-  },
-  "dependencies": {
-    "@lichess-org/chessground": "^10.1.1",
-    "chessops": "^0.15.2",
-    "idb": "^8.0.4",
-    "stockfish": "^19.0.1"
-  },
-  "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
-    "@tsconfig/svelte": "^5.0.9",
-    "svelte": "^5.60.2",
-    "svelte-check": "^4.7.9",
-    "typescript": "^5.9.3",
-    "vite": "^8.4.2",
-    "vite-plugin-pwa": "^2.0.0"
+    "build": "cd .. && npm ci && npm run build && rm -rf web/dist && cp -r dist web/dist"
   }
 }

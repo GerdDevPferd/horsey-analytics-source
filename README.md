@@ -1,71 +1,72 @@
 # Horsey Analytics
 
 **Build, check and train your chess opening repertoire – with your own games from Lichess and Chess.com, the Lichess
-opening database and Stockfish.** A desktop program for Windows, written in Python. German and English.
+opening database and Stockfish.** A web app that runs entirely in your browser: no installation, no server, your
+data stays on your computer. Installable as an app (PWA) in Edge or Chrome. German and English.
 
 *Deutsch: [weiter unten](#deutsch).*
 
-![Editor](screenshots/editor.png)
-
 ## Features
 
-- **Trainer** – your repertoire with spaced repetition, line by line. Games you actually played count as reviews.
-  Plus tactics puzzles and endgames you let slip in your own games, critical positions, traps and a progress page.
-- **Repertoire editor** – PGN files as a move tree, live Stockfish, the Lichess database or your own games next to the
-  board, thin green arrows for your repertoire moves, transpositions marked ⇄, comments.
+- **Repertoire editor** – your PGN files as a move tree, live Stockfish, the Lichess database or your own games next
+  to the board, repertoire arrows, transpositions marked ⇄, comments, opening explanations from Wikibooks.
+- **Trainer** – your repertoire with spaced repetition, line by line; games you actually played count as reviews.
+  Plus critical positions, traps, tactics and endgames from your own games, and a progress page.
 - **Positions** – new positions from your games that your repertoire does not cover yet, rare lines, weak moves
   (Stockfish) and traps you can set.
 - **Check** – conflicts, gaps and transpositions across all files of one colour; take them over with one click.
-- **Merger** – merge a foreign PGN (book, course, study) into your repertoire, decision by decision.
-- **Games check** – where you or your opponent left the repertoire, how well you come out of the opening, a forecast of
-  what a flawless repertoire would be worth.
-- **Analysis board** with tabs and saved analyses; **export** as PDF report, PGN or Lichess study.
+- **Merger** and **Derive** – merge a foreign PGN into your repertoire, or build a repertoire from a player's games.
+- **Opponent** – what a Lichess player plays against your repertoire.
+- **Games** – load your games from Lichess and Chess.com, see where you or your opponent left the repertoire, how
+  well you come out of the opening, and a forecast of what a flawless repertoire would be worth.
+- **Analysis board** with Stockfish 19 (WebAssembly, multi-threaded), game review and practical best moves;
+  **export** as PDF report, PGN or Lichess study.
 
-| Trainer | Positions |
-|---|---|
-| ![Trainer](screenshots/trainer.png) | ![Positions](screenshots/positions.png) |
+## How it works
 
-## Installation (Windows)
+- Your repertoire PGN files stay in a folder on your computer; the app reads and writes them via the File System
+  Access API (Edge/Chrome). Before the first change of a session it saves a backup to `Web-Backups/`.
+- Learning progress, games and cached database figures are stored in the browser (IndexedDB).
+- Network requests go only to Lichess (games, opening database, login via OAuth with PKCE), Chess.com (games) and
+  Wikibooks (opening explanations).
 
-1. Install [Python 3](https://www.python.org/downloads/) – tick **“Add Python to PATH”**.
-2. Open a command prompt and run: `pip install chess pywebview`
-3. Download `Horsey Analytics.pyw` from this repository, put it in a folder of its own and double-click it.
-4. In **Settings › General** enter your Lichess name (optionally your Chess.com name) and a
-   [Lichess token](https://lichess.org/account/oauth/token) (no scopes needed – used for the opening database).
-5. In **Settings › Stockfish** click “Download Stockfish”.
-6. Put your repertoire PGN files into the `Repertoires` folder next to the program (or choose another folder in the
-   settings), or create a new repertoire in the editor.
-
-Full manual: [MANUAL.md](MANUAL.md) (English) · [ANLEITUNG.md](ANLEITUNG.md) (Deutsch).
-
-Your settings stay next to the program (`repertoire_tools_settings.json`), learning progress and cached data in
-`%LOCALAPPDATA%\RepertoireTools`. Nothing is sent anywhere except requests to Lichess and Chess.com for your games and
-database figures.
-
-## Building from source
-
-`Horsey Analytics.pyw` is one file built from `src/`:
+## Development
 
 ```
-python src/baue_einzeldatei.py "Horsey Analytics.pyw"
+npm install
+npm run dev      # http://localhost:5173
+npm run check    # type check
+npm run build    # output in dist/
 ```
 
-- `src/Repertoire Tools.pyw` – main program (internal file name kept from the earlier name)
-- `src/lichess_check.py`, `src/repertoire_check.py`, `src/repertoire_builder.py` – games check, repertoire check, builder
-- `src/i18n/` – English translations (`tr/*.py`), built into the program by `baue_tabelle.py`
+Svelte 5 + TypeScript, Vite, [Chessground](https://github.com/lichess-org/chessground) (board),
+[chessops](https://github.com/niklasf/chessops) (rules), [Stockfish.js](https://github.com/nmrugg/stockfish.js)
+(engine), [idb](https://github.com/jakearchibald/idb) (storage), vite-plugin-pwa.
+
+Multi-threaded Stockfish needs the headers `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp`. Vite sets them locally; on Cloudflare Pages they come from
+`public/_headers`. Without them the app falls back to single-threaded Stockfish.
+
+Deployment: Cloudflare Pages – build command `npm run build`, output directory `dist`, root directory empty.
+
+## Old desktop version
+
+The earlier Windows program written in Python (`Horsey Analytics.pyw`) is in [legacy/](legacy/).
 
 ## Licence
 
-Horsey Analytics is free software under the [GNU General Public License v3.0](LICENSE) (it builds on python-chess,
-which is GPL-3.0).
+Horsey Analytics is free software under the [GNU General Public License v3.0](LICENSE) (like Chessground and
+Stockfish).
 
 Third-party parts:
-- [python-chess](https://github.com/niklasf/python-chess) (GPL-3.0), [pywebview](https://pywebview.flowrl.com/) (BSD-3-Clause)
-- [Stockfish](https://stockfishchess.org/) is downloaded on request from its official site (GPL-3.0)
-- Piece sets from [Lichess](https://github.com/lichess-org/lila): cburnett and Merida (GPLv2+), Chessnut (Apache 2.0),
-  Celtic, Fantasy, Spatial (MIT, Maurizio Monge), MPChess (GPLv3+, Maxime Chupin), Papercut (CC BY 4.0, Nikolay Anzarov), Totoy (CC BY 4.0, Kosal Sen),
-  RhosGFX (CC0); Maestro, Tatiana, Staunty, Fresca, Cardinal (sadsnake1) and California (Jerry S.) under CC BY-NC-SA 4.0 –
-  non-commercial use only
+- [Chessground](https://github.com/lichess-org/chessground), [chessops](https://github.com/niklasf/chessops),
+  [Stockfish](https://stockfishchess.org/) (GPL-3.0)
+- [Tabler Icons](https://tabler.io/icons) (MIT), sounds from [Lichess](https://github.com/lichess-org/lila) – see
+  [public/licenses/](public/licenses/)
+- Piece sets from Lichess: cburnett and Merida (GPLv2+), Chessnut (Apache 2.0), Celtic, Fantasy, Spatial (MIT,
+  Maurizio Monge), MPChess (GPLv3+, Maxime Chupin), Papercut (CC BY 4.0, Nikolay Anzarov), Totoy (CC BY 4.0, Kosal
+  Sen), RhosGFX (CC0); Maestro, Tatiana, Staunty, Fresca, Cardinal (sadsnake1) and California (Jerry S.) under
+  CC BY-NC-SA 4.0 – non-commercial use only
 - Opening names: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0)
 
 Not affiliated with Lichess or Chess.com.
@@ -75,28 +76,18 @@ Not affiliated with Lichess or Chess.com.
 ## Deutsch
 
 **Eröffnungsrepertoire aufbauen, prüfen und trainieren – mit deinen eigenen Partien von Lichess und Chess.com, der
-Lichess-Datenbank und Stockfish.** Ein Windows-Programm in Python, auf Deutsch und Englisch.
+Lichess-Datenbank und Stockfish.** Eine Web-App, die komplett im Browser läuft: keine Installation, kein Server, deine
+Daten bleiben auf deinem Rechner. In Edge oder Chrome als App installierbar. Deutsch und Englisch.
 
-### Funktionen
+- **Editor**: PGN-Repertoires als Zugbaum mit Stockfish, Lichess-Datenbank oder eigenen Partien, Zugumstellungen ⇄,
+  Kommentare, Erklärungen aus Wikibooks.
+- **Trainer**: Spaced Repetition Linie für Linie, echte Partien zählen als Wiederholung; kritische Stellungen, Fallen,
+  Taktik und Endspiele aus deinen Partien, Fortschritt.
+- **Stellungen** (neu, selten, schwach, Fallen), **Prüfen**, **Merger**, **Ableiten**, **Gegner**.
+- **Partien** von Lichess und Chess.com mit Abgleich gegen das Repertoire und Prognose.
+- **Analysebrett** mit Stockfish 19, Partie-Review und praktischen Zügen; **Export** als PDF, PGN oder Lichess-Studie.
 
-- **Trainer**: Repertoire mit Spaced Repetition, Linie für Linie; echte Partien zählen als Wiederholung. Dazu
-  Taktik-Aufgaben und verschenkte Endspiele aus deinen Partien, kritische Stellungen, Fallen, Fortschritt.
-- **Editor**: PGN-Repertoires als Zugbaum, Stockfish, Lichess-Datenbank oder eigene Partien, grüne Pfeile für
-  Repertoire-Züge, Zugumstellungen ⇄, Kommentare.
-- **Stellungen**: neue, seltene und schwache Stellungen, Fallen. **Prüfen**: Konflikte, Lücken, Zugumstellungen – per
-  Klick übernehmen. **Merger** für fremde PGNs. **Partien-Check** mit Prognose. **Analysebrett**, **Export** (PDF, PGN,
-  Lichess-Studie).
-
-### Installation
-
-1. [Python 3](https://www.python.org/downloads/) installieren, dabei **„Add Python to PATH“** anhaken.
-2. In der Eingabeaufforderung: `pip install chess pywebview`
-3. `Horsey Analytics.pyw` in einen eigenen Ordner legen und per Doppelklick starten.
-4. Unter **Optionen › Allgemein** Lichess-Namen (optional Chess.com-Namen) und ein
-   [Lichess-Token](https://lichess.org/account/oauth/token) eintragen (keine Häkchen nötig).
-5. Unter **Optionen › Stockfish** „Stockfish herunterladen“ klicken.
-6. Repertoire-PGNs in den Ordner `Repertoires` neben dem Programm legen oder im Editor ein neues Repertoire anlegen.
-
-Ausführlich: [ANLEITUNG.md](ANLEITUNG.md).
+Die Repertoire-Dateien bleiben in einem Ordner auf deinem Rechner (Freigabe einmal in Edge/Chrome), Lernstände und
+Partien im Browser. Die alte Python-Fassung liegt in [legacy/](legacy/).
 
 Lizenz: GPL-3.0 (siehe oben und [LICENSE](LICENSE)).

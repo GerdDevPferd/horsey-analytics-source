@@ -1,5 +1,9 @@
+node_modules/
+dist/
+dev-dist/
+# alte Python-Fassung
 __pycache__/
 *.pyc
-src/i18n/en.json
+legacy/src/i18n/en.json
 repertoire_tools_settings.json
 *_data.json
