@@ -15,6 +15,7 @@
   import EnginePanel from '../lib/EnginePanel.svelte';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
   import ReviewPanel from '../lib/ReviewPanel.svelte';
+  import PraktischPanel from '../lib/PraktischPanel.svelte';
   import * as RV from '../lib/review';
   import { t, zeigeSan, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { ask, promptText } from '../lib/dialog.svelte';
@@ -418,6 +419,7 @@
       {#if ready}
         <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
         <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
+        <PraktischPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
       {/if}
       <div class="db-scroll">
         <ExplorerPanel {pos} ls="an" onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
