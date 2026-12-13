@@ -480,7 +480,6 @@
   .form { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .bar-row { display: flex; margin: 6px 0; }
   input.n { width: 56px; }
-  select { font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); padding: 3px 6px; }
   .wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 4px 6px; white-space: nowrap; }

@@ -37,6 +37,7 @@
   let stand = $state('');
   let error = $state('');
   let brettEl = $state<HTMLDivElement>();
+  let eingabeEl = $state<HTMLDivElement | null>(null);
   const en = $derived(i18n.lang === 'en');
 
   onMount(async () => {
@@ -242,35 +243,33 @@
 
 <svelte:window onkeydown={keys} />
 
-<form class="panel kopf" onsubmit={auswerten}>
+<form class="kopf" onsubmit={auswerten}>
   <select bind:value={plattform} title={t('ab.plattformT')}><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>
   {t('ab.name')} <input bind:value={name} class="name" required />
   {t('ab.letzte')} <input type="number" bind:value={anzahl} min={O.OPP_MIN} max={O.OPP_MAX} step="10" class="anz" /> {t('rp.games')}
   <button class="primary" disabled={loading}>{t('gg.auswerten')}</button>
+  {#if chips.length}
+    <span class="trenn"></span>
+    <span class="klein">{t('ab.gespeichert')}</span>
+      {#each chips as [k, a]}
+        <span class="gchip" class:akt={k === s.sel}>
+          <button type="button" class="link" title={`${t('ab.stand')} ${datum(a.zeit)}`} onclick={() => waehle(k)}>{a.name}{a.plattform === 'chesscom' ? ' (Chess.com)' : ''}</button>
+          <button type="button" class="x" title={t('gg.loeschenT')} onclick={() => remove(k)}>×</button>
+        </span>
+      {/each}
+  {/if}
+  {#if loading}<span class="klein">{stand}</span>{/if}
+  {#if error}<span class="fehler">{error}</span>{/if}
 </form>
 
 <div class="gegner">
-  {#if chips.length}
-    <div class="gchips">
-      <span class="klein">{t('ab.gespeichert')}</span>
-      {#each chips as [k, a]}
-        <span class="gchip" class:akt={k === s.sel}>
-          <button class="link" title={`${t('ab.stand')} ${datum(a.zeit)}`} onclick={() => waehle(k)}>{a.name}{a.plattform === 'chesscom' ? ' (Chess.com)' : ''}</button>
-          <button class="x" title={t('gg.loeschenT')} onclick={() => remove(k)}>×</button>
-        </span>
-      {/each}
-    </div>
-  {/if}
-  {#if loading}<p class="klein">{stand}</p>{/if}
-  {#if error}<div class="fehler">{error}</div>{/if}
-
   {#if acc && ex}
-    <h3>{acc.name} <span class="klein">· {t('ab.stand')} {datum(acc.zeit)}</span></h3>
-    {#if folder.status !== 'ready'}
-      <p class="klein">{t('gg.noFolder')} <button onclick={chooseFolder}>{t('ed.choose')}</button></p>
-    {/if}
     <div class="gx">
       <div class="panel gx-l">
+        <h3>{acc.name} <span class="klein">· {t('ab.stand')} {datum(acc.zeit)}</span></h3>
+        {#if folder.status !== 'ready'}
+          <p class="klein">{t('gg.noFolder')} <button onclick={chooseFolder}>{t('ed.choose')}</button></p>
+        {/if}
         <div class="gx-tabs">
           <button class:primary={farbe === 'white'} onclick={() => seite('white')}>{t('gg.withWhite', { name: acc.name })}</button>
           <button class:primary={farbe === 'black'} onclick={() => seite('black')}>{t('gg.withBlack', { name: acc.name })}</button>
@@ -296,11 +295,13 @@
             <Icon name="baum" />
           </button>
         </div>
+        <div class="eingabe" bind:this={eingabeEl}></div>
         <div class="pfad">{zz(pfad)}</div>
       </div>
       <div class="mitte" bind:this={brettEl}>
-        <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} />
+        <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} inputZiel={eingabeEl} />
       </div>
+      <div class="rechts">
       <div class="panel gx-r">
         {#if ex.zeilen.length}
           <table class="db">
@@ -323,9 +324,8 @@
         {/if}
         <p class="klein legende" title={t('gg.legende')}><span style="color:#2e7d32">●</span> {t('gg.antwortDa')} &nbsp; <span style="color:#c62828">●</span> {t('gg.fehlt')}</p>
       </div>
-    </div>
-
     {#if aw}
+      <div class="panel liste-p">
       <h3 class="liste">{t('gg.alsListe')}</h3>
       {#each [{ unser: 'black' as const, titel: t('gg.gegenSchwarz', { name: acc.name }), sym: '♚' }, { unser: 'white' as const, titel: t('gg.gegenWeiss', { name: acc.name }), sym: '♔' }] as sek}
         {@const st = aw.stellen.filter((x) => x.farbe === sek.unser).sort((a, b) => b.n - a.n || a.sans.length - b.sans.length)}
@@ -351,33 +351,45 @@
           {/key}
         {/if}
       {/each}
+      </div>
     {/if}
+      </div>
+    </div>
   {/if}
 </div>
 
 <style>
-  .kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  /* eine Zeile wie die Kopfzeile im Editor, damit das Brett an derselben Stelle steht (Leon 13.12.) */
+  .kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; min-height: 30px; }
+  .kopf .trenn { width: 10px; }
   .kopf .name { width: 160px; }
   .kopf .anz { width: 70px; }
-  .gegner { padding: 10px 4px; }
+  .gegner { padding: 0; }
   .klein { font-size: 12.5px; color: var(--muted); }
   .fehler { color: #c62828; margin: 6px 0; }
-  .gchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
   .gchip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 14px; padding: 1px 4px 1px 10px; font-size: 13px; }
   .gchip.akt { background: var(--accent-soft); border-color: var(--accent); }
   .gchip .link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
   .gchip .x { border: none; background: none; color: var(--muted); font-size: 15px; padding: 0 4px; cursor: pointer; }
-  h3 { font-size: 15px; margin: 12px 0 8px; }
-  h3.liste { margin-top: 18px; }
+  h3 { font-size: 15px; margin: 4px 0 8px; }
+  .gx-l h3 { margin: 0 0 4px; overflow-wrap: anywhere; }
+  .liste-p h3 { margin: 10px 0 6px; font-size: 13.5px; }
+  .liste-p a { color: var(--accent); }
+  table.db th, table.db td.n { white-space: nowrap; }
+  .liste-p h3.liste { margin-top: 0; }
   /* Brett in der Mitte wie Analyse/Editor (Leon 13.12.) */
-  .gx { --fit: min(var(--brett-fit), calc(100vh - 270px)); display: grid; grid-template-columns: 300px auto minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
+  .gx { --fit: min(var(--brett-fit), calc(100vh - 125px)); display: grid; grid-template-columns: 300px auto minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
   .gx-l { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .mitte { width: var(--fit); }
   @media (max-width: 1100px) { .gx { grid-template-columns: 1fr; } .mitte { width: min(var(--brett), 92vw); } }
   .nav { display: flex; gap: 6px; margin-top: 8px; justify-content: center; align-items: center; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   .pfad { margin-top: 6px; font-size: 13px; text-align: center; }
-  .gx-r { min-width: 0; max-height: var(--fit); overflow: auto; }
+  .rechts { min-width: 0; max-height: var(--fit); overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+  .gx-r { min-width: 0; }
+  .liste-p { min-width: 0; overflow-x: auto; }
+  .eingabe { display: flex; justify-content: center; }
+  .eingabe:empty { display: none; }
   .gx-tabs { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
   .gx-tabs select { width: auto; font: inherit; font-size: 13px; }
@@ -393,8 +405,8 @@
   td.fehlt { color: #c62828; font-weight: 600; }
   .mein { margin-top: 8px; }
   .legende { margin-top: 10px; }
-  table.gg { border-collapse: collapse; font-size: 13.5px; margin-bottom: 10px; }
-  table.gg :global(td), table.gg :global(th) { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  table.gg { border-collapse: collapse; font-size: 12.5px; margin-bottom: 10px; }
+  table.gg :global(td), table.gg :global(th) { padding: 3px 6px; border-bottom: 1px solid var(--line); text-align: left; }
   table.gg :global(th) { cursor: pointer; }
   .ok { color: #2e7d32; }
   .luecke { color: #c62828; font-weight: 600; }

@@ -243,7 +243,8 @@
   }
   select.small {
     font-size: 12px;
-    padding: 1px 4px;
+    padding: 1px 20px 1px 6px;
+    background-position: calc(100% - 10px) 55%, calc(100% - 6px) 55%;
   }
   .score {
     min-width: 52px;

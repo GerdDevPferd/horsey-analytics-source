@@ -339,7 +339,6 @@
   .datei { display: inline-flex; align-items: center; gap: 4px; }
   .fpunkt { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid #8a8f98; background: #fff; box-sizing: border-box; }
   .fpunkt.schwarz { background: #111; }
-  select { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
   .rechts-ab { margin-left: auto; }
   .mg-name { font-size: 13.5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .klein { font-size: 12px; }

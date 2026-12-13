@@ -77,9 +77,6 @@
   <!-- installierte App mit eigener Kopfzeile: Streifen zum Verschieben des Fensters -->
   <div class="kopf"></div>
   <nav>
-    <button class="brand" onclick={() => goTo('start')} title={labels.start()}>
-      <img src="./icons/logo.svg" alt="Horsey Analytics" />
-    </button>
     <div class="verlauf">
       <button onclick={zurueck} disabled={verlauf.pos <= 0} title={`${t('nav.zurueck')} (${TB.zeige(TB.belegung('verlaufZurueck'), i18n.lang === 'en')})`} aria-label={t('nav.zurueck')}>
         <Icon name="prev" size={16} stroke={2} />
@@ -88,6 +85,9 @@
         <Icon name="next" size={16} stroke={2} />
       </button>
     </div>
+    <button class="brand" onclick={() => goTo('start')} title={labels.start()}>
+      <img src="./icons/logo.svg" alt="Horsey Analytics" />
+    </button>
     {#each views as v, i (v)}
       <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={22} stroke={1.75} />
@@ -181,7 +181,7 @@
   }
   .verlauf {
     display: flex;
-    margin: -4px 0 8px;
+    margin: 0 0 4px;
   }
   .verlauf button {
     width: 22px;

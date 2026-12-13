@@ -859,7 +859,7 @@
           <button class="ik" title={t('ed.lichessT')} aria-label={t('ed.lichessT')} onclick={aufLichess}><LichessLogo size={16} /></button>
           {#if trans && cur}<button class="ik trans" title={t('ed.transT')} onclick={() => naechsteUmstellung()}><Icon name="trans" /> {trans.indexOf(cur) + 1}/{trans.length}</button>{/if}
         </div>
-        <div class="pfad muted">{pfad}</div>
+        <div class="pfad muted" title={pfad}><bdi>{pfad}</bdi></div>
         <div class="meldung">{meldung}</div>
       </section>
     </div>
@@ -977,12 +977,7 @@
     background: #111;
   }
   select {
-    font: inherit;
-    padding: 3px 6px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--panel);
-    color: var(--text);
+    padding: 3px 22px 3px 6px;
   }
   .ikon {
     width: 32px;
@@ -1095,17 +1090,26 @@
     width: var(--fit);
     min-width: 280px;
   }
+  /* bleibt in der Kachel, auch mit dem Zugumstellungs-Knopf (Leon 13.12.) */
   .nav {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 4px;
     align-items: center;
+    max-width: 100%;
   }
   .nav button {
-    min-width: 34px;
+    min-width: 30px;
   }
   .pfad {
     font-size: 12.5px;
     text-align: center;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    direction: rtl;
   }
   .meldung {
     font-size: 12.5px;

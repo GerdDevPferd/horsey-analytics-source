@@ -155,6 +155,31 @@
   --nav-text: #cfcfcf;
   --nav-active: #ffffff;
 }
+:root[data-schema='croissant']:not(.dark) {
+  /* wie En Croissant (Mantine-Standardfarben) */
+  --bg: #f8f9fa;
+  --panel: #ffffff;
+  --text: #212529;
+  --muted: #868e96;
+  --line: #dee2e6;
+  --accent: #228be6;
+  --accent-soft: #e7f5ff;
+  --accent-text: #fff;
+  --nav-text: #868e96;
+  --nav-active: #212529;
+}
+:root.dark[data-schema='croissant'] {
+  --bg: #1a1b1e;
+  --panel: #25262b;
+  --text: #c1c2c5;
+  --muted: #909296;
+  --line: #373a40;
+  --accent: #1971c2;
+  --accent-soft: #1c3a57;
+  --accent-text: #fff;
+  --nav-text: #909296;
+  --nav-active: #e9ecef;
+}
 * {
   box-sizing: border-box;
 }
@@ -200,6 +225,43 @@ input {
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 5px 8px;
+}
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+  accent-color: var(--accent);
+}
+/* Auswahllisten im Stil der Knöpfe (Leon 13.12.: passten nicht zum Design, im Dunkelmodus zu hell) */
+select {
+  font: inherit;
+  color: var(--text);
+  background-color: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 24px 4px 8px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 12px) 55%, calc(100% - 8px) 55%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+}
+select:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+option,
+optgroup {
+  background: var(--panel);
+  color: var(--text);
 }
 .panel {
   background: var(--panel);

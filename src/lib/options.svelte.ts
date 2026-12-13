@@ -103,6 +103,7 @@ export const SCHEMATA: [string, [string, string], [string, string]][] = [
   ['wald', ['#f1f4f0', '#2f7d4f'], ['#141a16', '#6fcf97']],
   ['violett', ['#f6f5fa', '#6d4fc2'], ['#17151f', '#b39dfa']],
   ['kontrast', ['#ffffff', '#0047ab'], ['#000000', '#ffd400']],
+  ['croissant', ['#f8f9fa', '#228be6'], ['#1a1b1e', '#1971c2']],
 ];
 
 /** Farbschema am <html> setzen (CSS in app.css). */
