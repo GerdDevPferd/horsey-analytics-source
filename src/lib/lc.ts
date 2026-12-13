@@ -130,6 +130,8 @@ export interface LcSettings {
   ohneStockfish: boolean;
   bewertungenNeu: boolean;
   offline: boolean;
+  /** Konten-Filter der Partien-Berichte (Schlüssel „li:name“/„cc:name“), leer = alle */
+  konten?: string[];
 }
 
 export const lcDefaults = (): LcSettings => ({
@@ -152,7 +154,11 @@ export async function saveLc(s: LcSettings) {
 }
 
 /** Liegt die Partie im Statistik-Zeitraum (von/bis als „JJJJ-MM“, Monate einschließlich)? */
+/** Konten-Filter (Partien › Konten ▾): gesetzt von gamesRun, damit alle Berichte ihn über imZeitraum beachten */
+export const kontoFilter: { an: Set<string>; erste: Record<string, string> } = { an: new Set(), erste: {} };
+export const kontoVon = (g: GameEntry) => g.konto ?? kontoFilter.erste[g.plattform] ?? (g.plattform === 'chesscom' ? 'cc:' : 'li:');
 export function imZeitraum(g: GameEntry, von: string, bis: string): boolean {
+  if (kontoFilter.an.size && !kontoFilter.an.has(kontoVon(g))) return false;
   if (!von && !bis) return true;
   const d = new Date(g.zeit_ms);
   const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;

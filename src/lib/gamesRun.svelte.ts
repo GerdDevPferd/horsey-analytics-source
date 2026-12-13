@@ -36,6 +36,8 @@ async function ensureLc() {
   if (lcLoaded) return;
   lcLoaded = true;
   run.lc = await LC.loadLc();
+  await kontoNamen();
+  LC.kontoFilter.an = new Set(run.lc.konten ?? []);
 }
 
 export function saveLc() {
@@ -83,11 +85,23 @@ export async function recheck() {
   return changed;
 }
 
+const teilen = (s: string) => s.split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+/** Alle Konten (Optionen: mehrere Namen durch Komma getrennt, Leons Liste 26) */
+export async function kontoNamen() {
+  const li = teilen((await get<string>('lichess-name')) || lichess.username || '');
+  const cc = teilen((await get<string>('chesscom-name')) ?? '');
+  LC.kontoFilter.erste = { lichess: 'li:' + (li[0] ?? '').toLowerCase(), chesscom: 'cc:' + (cc[0] ?? '').toLowerCase() };
+  return { lichess: li, chesscom: cc };
+}
+/** Erstes Konto je Plattform (eigener Name in Berichten) */
 export async function names() {
-  return {
-    lichess: (await get<string>('lichess-name')) || lichess.username || '',
-    chesscom: (await get<string>('chesscom-name')) ?? '',
-  };
+  const k = await kontoNamen();
+  return { lichess: k.lichess[0] ?? '', chesscom: k.chesscom[0] ?? '' };
+}
+/** Konten-Filter aus den Einstellungen übernehmen */
+export function kontoFilterSetzen() {
+  LC.kontoFilter.an = new Set(run.lc.konten ?? []);
+  run.version++;
 }
 
 async function countInTrainer() {
@@ -137,24 +151,48 @@ export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?
     const changed = folder.status === 'ready' ? await recheck() : 0;
     if (mode === 'voll' && !opt.offline) {
       for (const g of Object.values(data.partien)) g.neu = false;
-      const { lichess: ln, chesscom: cn } = await names();
-      if (!ln && !cn) throw new Error(t('gm.noName'));
-      console.info(`Partien laden: Lichess ${ln || '–'}, Chess.com ${cn || '– (kein Name in den Optionen)'}`);
-      if (ln) {
-        run.progress = t('gm.loadingLichess');
-        await G.fetchLichess(ln, data.letzte_partie_ms ? data.letzte_partie_ms + 1000 : 0, lichess.token, add(true), signal);
-        // Zeitraum ▾ „von“ vor der ältesten Partie: ältere Partien nachladen (gelten nicht als neu)
+      const konten = await kontoNamen();
+      const ln = konten.lichess[0] ?? '';
+      if (!konten.lichess.length && !konten.chesscom.length) throw new Error(t('gm.noName'));
+      console.info(`Partien laden: Lichess ${konten.lichess.join(', ') || '–'}, Chess.com ${konten.chesscom.join(', ') || '– (kein Name in den Optionen)'}`);
+      data.letzte_je ??= {};
+      const je = data.letzte_je;
+      for (const [i, name] of konten.lichess.entries()) {
+        const key = 'li:' + name.toLowerCase();
+        run.progress = t('gm.loadingLichess') + (konten.lichess.length > 1 ? ` (${name})` : '');
+        const seit = i === 0 ? data.letzte_partie_ms : (je[key] ?? 0);
+        await G.fetchLichess(name, seit ? seit + 1000 : 0, lichess.token, (g) => {
+          g.konto = key;
+          if (i > 0) je[key] = Math.max(je[key] ?? 0, g.zeit_ms);
+          add(i === 0)(g);
+          if (i > 0) g.neu = !!seit;
+        }, signal);
+        // Zeitraum ▾ „von“ vor der ältesten Partie: ältere Partien nachladen (gelten nicht als neu; nur erstes Konto)
+        if (i > 0) continue;
         const oldest = data.aeltestes_ms || Math.min(...Object.values(data.partien).filter((g) => g.plattform === 'lichess' && g.zeit_ms).map((g) => g.zeit_ms));
-        if (opt.von && Number.isFinite(oldest) && monthStart(opt.von) < oldest - 1000) {
+        if (run.lc.von && Number.isFinite(oldest) && monthStart(run.lc.von) < oldest - 1000) {
           run.progress = t('gm.loadingOlder');
-          await G.fetchLichess(ln, monthStart(opt.von), lichess.token, add(false), signal, oldest - 1);
-          data.aeltestes_ms = monthStart(opt.von);
+          await G.fetchLichess(name, monthStart(run.lc.von), lichess.token, (g) => {
+            g.konto = key;
+            add(false)(g);
+          }, signal, oldest - 1);
+          data.aeltestes_ms = monthStart(run.lc.von);
         }
       }
-      if (cn) {
-        run.progress = t('gm.loadingChesscom');
+      for (const [i, name] of konten.chesscom.entries()) {
+        const key = 'cc:' + name.toLowerCase();
+        run.progress = t('gm.loadingChesscom') + (konten.chesscom.length > 1 ? ` (${name})` : '');
         try {
-          await G.fetchChesscom(cn, data.letzte_cc_ms, add(true), signal);
+          const seit = i === 0 ? data.letzte_cc_ms : (je[key] ?? 0);
+          await G.fetchChesscom(name, seit, (g) => {
+            g.konto = key;
+            if (i > 0) {
+              je[key] = Math.max(je[key] ?? 0, g.zeit_ms);
+              const vorher = data.letzte_cc_ms;
+              add(true)(g);
+              data.letzte_cc_ms = vorher;
+            } else add(true)(g);
+          }, signal);
         } catch (e) {
           // Chess.com-Fehler sollen den Lichess-Teil nicht verhindern; Meldung am Ende
           if ((e as Error).name === 'AbortError') throw e;

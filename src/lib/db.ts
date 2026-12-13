@@ -1,31 +1,41 @@
 // Kleiner Schlüssel-Wert-Speicher in der Browser-Datenbank (IndexedDB).
 // Spätere Etappen legen hier weitere Tabellen an (Lernstände, Partien, Bewertungen).
 import { openDB, type IDBPDatabase } from 'idb';
+import { aktivesProfil, dbName, STANDARD_ID } from './profile';
 
-const DB_NAME = 'horsey-analytics';
 const DB_VERSION = 1;
 
-let dbPromise: Promise<IDBPDatabase> | null = null;
+/** Gelten für alle Profile und liegen immer in der Datenbank des Standardprofils (Leon 13.12.: Design, Sprache, Tasten) */
+export const GLOBAL = new Set(['theme', 'lang', 'tasten', 'notation-en', 'optionen', 'brett-px']);
 
-function db(): Promise<IDBPDatabase> {
-  dbPromise ??= openDB(DB_NAME, DB_VERSION, {
-    upgrade(d) {
-      if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
-    },
-  });
-  return dbPromise;
+const offen = new Map<string, Promise<IDBPDatabase>>();
+/** Datenbank eines Profils (ohne Angabe: das aktive) */
+export function profilDb(id = aktivesProfil().id): Promise<IDBPDatabase> {
+  const name = dbName(id);
+  let p = offen.get(name);
+  if (!p) {
+    p = openDB(name, DB_VERSION, {
+      upgrade(d) {
+        if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+      },
+    });
+    offen.set(name, p);
+  }
+  return p;
 }
+const db = (key?: string) => profilDb(key !== undefined && GLOBAL.has(key) ? STANDARD_ID : undefined);
+const mitGlobal = () => aktivesProfil().id !== STANDARD_ID;
 
 export async function get<T>(key: string): Promise<T | undefined> {
-  return (await db()).get('kv', key) as Promise<T | undefined>;
+  return (await db(key)).get('kv', key) as Promise<T | undefined>;
 }
 
 export async function set<T>(key: string, value: T): Promise<void> {
-  await (await db()).put('kv', value, key);
+  await (await db(key)).put('kv', value, key);
 }
 
 export async function del(key: string): Promise<void> {
-  await (await db()).delete('kv', key);
+  await (await db(key)).delete('kv', key);
 }
 
 export interface StorageInfo {
@@ -49,18 +59,36 @@ export async function storageInfo(): Promise<StorageInfo> {
 
 /** Alle Schlüssel (Protokoll › Daten & Listen) */
 export async function keys(): Promise<string[]> {
-  return (await (await db()).getAllKeys('kv')).map(String);
+  const k = (await (await db()).getAllKeys('kv')).map(String);
+  if (mitGlobal()) for (const g of (await (await profilDb(STANDARD_ID)).getAllKeys('kv')).map(String)) if (GLOBAL.has(g)) k.push(g);
+  return k;
 }
 
 /** Alle Einträge (für die Komplett-Sicherung) */
-export async function entries(): Promise<[string, unknown][]> {
-  const d = await db();
-  const tx = d.transaction('kv');
-  const out: [string, unknown][] = [];
-  let c = await tx.store.openCursor();
-  while (c) {
-    out.push([String(c.key), c.value]);
-    c = await c.continue();
-  }
+export async function entries(id?: string): Promise<[string, unknown][]> {
+  const lesen = async (d: IDBPDatabase, nur?: Set<string>) => {
+    const tx = d.transaction('kv');
+    const out: [string, unknown][] = [];
+    let c = await tx.store.openCursor();
+    while (c) {
+      if (!nur || nur.has(String(c.key))) out.push([String(c.key), c.value]);
+      c = await c.continue();
+    }
+    return out;
+  };
+  const out = await lesen(await profilDb(id));
+  if ((id ?? aktivesProfil().id) !== STANDARD_ID) out.push(...(await lesen(await profilDb(STANDARD_ID), GLOBAL)));
   return out;
+}
+
+/** Ordner-Zugriffe (Repertoire-, Haupt- und Sicherungsordner) eines anderen Profils übernehmen */
+export const ORDNER_KEYS = ['repertoire-dir', 'repertoire-intern', 'haupt-ordner', 'sich-ordner'];
+export async function ordnerUebernehmen(von: string, nach: string) {
+  const a = await profilDb(von);
+  const b = await profilDb(nach);
+  for (const k of ORDNER_KEYS) {
+    const v = await a.get('kv', k);
+    if (v === undefined) await b.delete('kv', k);
+    else await b.put('kv', v, k);
+  }
 }

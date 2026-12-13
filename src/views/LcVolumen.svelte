@@ -15,7 +15,8 @@
 
   const vol = $derived.by(() => {
     void run.version;
-    const partien = run.data ? Object.values(run.data.partien) : [];
+    // nur der Konten-Filter (Konten ▾); das Spielvolumen hat sein eigenes Wochenfenster
+    const partien = run.data ? Object.values(run.data.partien).filter((g) => LC.imZeitraum(g, '', '')) : [];
     if (!partien.length) return null;
     const fenster = LC.wochenFenster(NW, wochenStart);
     const tempi: string[] = [];

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
+  import ProfilMenu from '../lib/ProfilMenu.svelte';
   // Startseite wie im alten Programm (seite_start): 3 × 3 Kacheln – Seit dem letzten Abgleich, Rating je Tempo,
   // Spielvolumen, Wie die Partien das Repertoire verlassen, Repertoire-Tiefe, Repertoire, Stärkste/Schwächste Eröffnungen.
   import { parseSan, makeSan } from 'chessops/san';
@@ -365,6 +366,7 @@
 <div class="sw">
   <h1>
     {gruss}{lichessName ? ', ' + lichessName : ''}
+    <span class="profil"><ProfilMenu /></span>
     <div class="zustand-k">
       <span title={zt(laufZeit)}>{t('sx.lcAt', { z: kurz(laufZeit) })}</span>
       <span title={zt(rcZeit)}>{t('sx.rcAt', { z: kurz(rcZeit) })}</span>
@@ -594,6 +596,10 @@
     display: flex;
     align-items: baseline;
     gap: 16px;
+  }
+  .profil {
+    font-size: 13px;
+    font-weight: normal;
   }
   .zustand-k {
     margin-left: auto;

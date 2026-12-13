@@ -13,6 +13,7 @@
   import Board from '../lib/Board.svelte';
   import SichtPanel from '../lib/SichtPanel.svelte';
   import MaiaPanel from '../lib/MaiaPanel.svelte';
+  import PlanPanel from '../lib/PlanPanel.svelte';
   import * as VS from '../lib/sichtbar';
   import Icon from '../lib/Icon.svelte';
   import type { EngineLine } from '../lib/engine';
@@ -353,13 +354,14 @@
   const status = $derived(tab.id ? (tab.geaendert ? '· ' + t('an.unsaved') : '· ' + t('an.saved') + ' ✓') : '');
   /** rechte Spalte nur so hoch wie das Fenster ab ihrer Oberkante; die Datenbank darin scrollt selbst */
   // Werkzeug-Leiste rechts (Leon 13.12.: mit allen Kästen rutschte die Datenbank aus dem Bild)
-  type Wz = '' | 'review' | 'maia' | 'sicht';
+  type Wz = '' | 'review' | 'maia' | 'plan' | 'sicht';
   const WZ: [Wz, () => string, () => string][] = [
     ['review', () => t('rv.titel'), () => t('wz.reviewT')],
     ['maia', () => 'Maia 3', () => t('mx.titelT')],
+    ['plan', () => t('pl.titel'), () => t('pl.titelT')],
     ['sicht', () => t('vs.titel'), () => t('vs.titelT')],
   ];
-  let werkzeug = $state<Wz>(((w) => (['review', 'maia', 'sicht'].includes(w) ? (w as Wz) : ''))(localStorage.getItem('an-wz') ?? ''));
+  let werkzeug = $state<Wz>(((w) => (['review', 'maia', 'plan', 'sicht'].includes(w) ? (w as Wz) : ''))(localStorage.getItem('an-wz') ?? ''));
   function wzWahl(k: Wz) {
     werkzeug = werkzeug === k ? '' : k;
     localStorage.setItem('an-wz', werkzeug);
@@ -476,6 +478,8 @@
           <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
         {:else if werkzeug === 'maia'}
           <MaiaPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
+        {:else if werkzeug === 'plan'}
+          <PlanPanel {pos} onhover={(u) => (hover = u)} onoeffne={(z, bis, name, dreh) => masterTab(A.START, z, bis, name, dreh)} />
         {:else if werkzeug === 'sicht'}
           <SichtPanel bind:sicht />
         {/if}

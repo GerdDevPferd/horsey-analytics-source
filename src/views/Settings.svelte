@@ -306,7 +306,7 @@
   <section class="gruppe" id="g-allg">
     <h2>{t('op.g.allg')}</h2>
     <div class="zeile">
-      <span class="lab">{t('op.lichessName')}</span>
+      <span class="lab">{t('op.lichessName')}<Help text={t('op.namenH')} /></span>
       <span class="feld"><input bind:value={lichessName} autocomplete="off" placeholder={lichess.username} /></span>
     </div>
     <div class="zeile">

@@ -22,7 +22,7 @@
   import * as LC from '../lib/lc';
   import * as R from '../lib/report';
   import * as B from '../lib/batch.svelte';
-  import { run, ensureLoaded, pruefen, saveLc, names, cancel } from '../lib/gamesRun.svelte';
+  import { run, ensureLoaded, pruefen, saveLc, names, cancel, kontoNamen, kontoFilterSetzen } from '../lib/gamesRun.svelte';
   import { openInEditor } from '../lib/nav';
   import LcBewertung from './LcBewertung.svelte';
   import LcEroeffnungen from './LcEroeffnungen.svelte';
@@ -180,7 +180,26 @@
   }
   const working = $derived(run.busy || B.job.kind === 'rate');
 
+  // Konten ▾ (Leons Liste 26): mehrere Lichess-/Chess.com-Konten, Berichte nach Konto filtern
+  let konten = $state<[string, string][]>([]);
+  let kontenOpen = $state(false);
+  async function kontenLaden() {
+    const k = await kontoNamen();
+    konten = [...k.lichess.map((n) => ['li:' + n.toLowerCase(), 'Lichess ' + n] as [string, string]), ...k.chesscom.map((n) => ['cc:' + n.toLowerCase(), 'Chess.com ' + n] as [string, string])];
+  }
+  const kontenSel = $derived(run.lc.konten ?? []);
+  const kontenShort = $derived(kontenSel.length ? ': ' + konten.filter(([k]) => kontenSel.includes(k)).map(([, n]) => n.replace(/^\S+ /, '')).join(', ') : '');
+  async function kontoUm(k: string, an: boolean) {
+    const basis = kontenSel.length ? kontenSel : konten.map(([x]) => x);
+    const neu = an ? [...new Set([...basis, k])] : basis.filter((x) => x !== k);
+    if (!neu.length) return;
+    run.lc.konten = neu.length === konten.length ? [] : neu;
+    kontoFilterSetzen();
+    await saveLc();
+  }
+
   onMount(async () => {
+    void kontenLaden();
     const nn = await names();
     user = nn.lichess;
     ccUser = nn.chesscom.trim();
@@ -386,6 +405,13 @@
       </span>
       <div><button onclick={applyZr} disabled={working} title={t('gm.applyZrT')}>{t('gm.apply')}</button></div>
     </Menu>
+    {#if konten.length > 1}
+      <Menu label={t('gm.konten') + kontenShort} title={t('gm.kontenT')} bind:open={kontenOpen}>
+        {#each konten as [k, n] (k)}
+          <label><input type="checkbox" checked={!kontenSel.length || kontenSel.includes(k)} onchange={(e) => kontoUm(k, e.currentTarget.checked)} /> {n}</label>
+        {/each}
+      </Menu>
+    {/if}
     <Menu label={t('gm.bew', { e: run.lc.bewEinheit === 'cp' ? t('gm.bewCp') : t('gm.bewChance'), m: run.lc.bewMass === 'median' ? 'Median' : t('lb.mean') })} title={t('gm.bewT')}>
       <b title={t('gm.bewEinheitT')}>{t('gm.bewEinheit')}</b>
       <label><input type="radio" name="bew_einheit" value="gewinn" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewChance')}</label>

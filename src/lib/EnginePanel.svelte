@@ -11,6 +11,7 @@
   import { sfGrenze, opt, saveOptionen } from './options.svelte';
   import { anzeige, bedrohungRechnen, tablebase, type TbErgebnis } from './analyseAnzeige.svelte';
   import * as TB from './tasten.svelte';
+  import { kandidaten, praxisRechnen, praxisStop, type PraxisErgebnis } from './praxis';
 
   interface Props {
     pos: Position;
@@ -101,6 +102,41 @@
     } else engine.stop();
   });
 
+  // Praktische Züge (Punkt 23): fast so gut wie der beste, Gegner hat nur eine gute Antwort
+  let praxisAn = $state(localStorage.getItem('an-praxis') === '1');
+  let praxis = $state<Record<string, PraxisErgebnis>>({});
+  let praxisFen = '';
+  let praxisSatz = '';
+  const PRAXIS_TIEFE = 14;
+  $effect(() => {
+    const f = fen;
+    if (f !== praxisFen) {
+      praxisFen = f;
+      praxisSatz = '';
+      praxis = {};
+    }
+    if (!praxisAn || !on || !lines[0] || pos.isEnd()) return;
+    if (lines[0].depth < PRAXIS_TIEFE && (limit === null || limit === 'frei')) return;
+    const k = kandidaten(f, lines);
+    if (k.length < 2) return;
+    const satz = k.join(' ');
+    if (satz === praxisSatz) return;
+    praxisSatz = satz;
+    praxisRechnen(f, k, (u, e) => {
+      if (f === fen) praxis = { ...praxis, [u]: e };
+    });
+  });
+  $effect(() => {
+    if (!praxisAn) praxisStop();
+  });
+  onDestroy(praxisStop);
+  function praxisUmschalten() {
+    praxisAn = !praxisAn;
+    localStorage.setItem('an-praxis', praxisAn ? '1' : '0');
+    praxisSatz = '';
+  }
+  const praxisText = (e: PraxisErgebnis) => (e.gut >= 5 && e.legal > 5 ? '5+' : String(e.gut));
+
   const pvSan = (l: EngineLine) => {
     try {
       // wie im alten Programm: Zugnummer nur vorn, dann die Züge (auf Deutsch mit S, L, T, D)
@@ -131,6 +167,7 @@
     <select class="small" title={t('an.linienT')} value={opt.sf_linien || 3} onchange={(e) => saveOptionen({ ...opt, sf_linien: +e.currentTarget.value })}>
       {#each [1, 2, 3, 4, 5] as n}<option value={n}>{t(n === 1 ? 'an.linie1' : 'an.linienN', { n })}</option>{/each}
     </select>
+    <button type="button" class="droh" class:praxis-an={praxisAn} title={t('an.praxisT')} onclick={praxisUmschalten}>{t('an.praxis')}</button>
     <button type="button" class="droh" class:akt={anzeige.bedrohungAn} title={t('an.drohT', { k: TB.zeige(TB.belegung('bedrohung'), i18n.lang === 'en') })} onclick={() => (anzeige.bedrohungAn = !anzeige.bedrohungAn)}>{t('an.droh')}</button>
     {#if on && lines[0]}<span class="muted depth">{t('an.depth')} {lines[0].depth}</span>{/if}
   </header>
@@ -141,6 +178,10 @@
       {#each lines as l (l.multipv)}
         <li>
           <button class="score" onclick={() => onplay?.(parseUci(l.pv[0])!)}>{formatScore(l)}</button>
+          {#if praxisAn && praxis[l.pv[0]]}
+            {@const e = praxis[l.pv[0]]}
+            <span class="antw" class:einzig={e.gut === 1 && e.legal > 1} title={t(e.gut === 1 && e.legal > 1 ? 'an.praxisEinzig' : 'an.praxisN', { n: praxisText(e) })}>{praxisText(e)}</span>
+          {/if}
           <span class="pv">{pvSan(l)}</span>
         </li>
       {/each}
@@ -221,6 +262,27 @@
   .droh {
     font-size: 12px;
     padding: 1px 8px;
+  }
+  .droh.praxis-an {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+  .antw {
+    min-width: 22px;
+    text-align: center;
+    font-size: 11px;
+    line-height: 16px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .antw.einzig {
+    background: #2e7d32;
+    border-color: #2e7d32;
+    color: #fff;
+    font-weight: 700;
   }
   .droh.akt {
     background: #c62828;

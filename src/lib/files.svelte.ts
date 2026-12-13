@@ -1,6 +1,7 @@
 // Repertoire-Ordner auf deinem Rechner (File System Access API, Edge/Chrome).
 // Die Freigabe wird in der Browser-Datenbank gemerkt; nach einem Neustart fragt der Browser
 // einmal per Klick nach, ob der Zugriff weiter gelten soll.
+import { aktivesProfil, STANDARD_ID } from './profile';
 import { get, set, del } from './db';
 
 type Perm = 'granted' | 'denied' | 'prompt';
@@ -43,7 +44,7 @@ const BACKUP_DIR = 'Web-Backups';
 
 export async function initFolder() {
   if (!PICKER) {
-    if (OPFS && (await get<boolean>('repertoire-intern'))) await internAn();
+    if (OPFS && (await get<boolean | string>('repertoire-intern'))) await internAn();
     return;
   }
   dir = (await get<FileSystemDirectoryHandle>('repertoire-dir')) ?? null;
@@ -58,8 +59,12 @@ export async function initFolder() {
 /** Browser-Speicher als Repertoire-Ordner einschalten (Ordner „Repertoires“ im OPFS) */
 async function internAn(scannen = true) {
   const root = await navigator.storage.getDirectory();
-  dir = await root.getDirectoryHandle('Repertoires', { create: true });
-  await set('repertoire-intern', true);
+  // je Profil ein eigener Ordner im Browser-Speicher; true = alter Stand (Standardprofil)
+  const alt = await get<boolean | string>('repertoire-intern');
+  const pid = aktivesProfil().id;
+  const name = typeof alt === 'string' ? alt : pid === STANDARD_ID || alt === true ? 'Repertoires' : 'Repertoires ' + pid;
+  dir = await root.getDirectoryHandle(name, { create: true });
+  await set('repertoire-intern', name);
   folder.intern = true;
   folder.name = 'Browser';
   if (scannen) await scan();

@@ -39,6 +39,8 @@ export interface GameEntry {
   tempo: string;
   rated?: boolean;
   plattform: 'lichess' | 'chesscom';
+  /** Konto, mit dem die Partie geladen wurde („li:name“ / „cc:name“, klein); fehlt = erstes Konto der Plattform (alte Daten) */
+  konto?: string;
   /** Züge in SAN, durch Leerzeichen getrennt */
   moves: string;
   opening?: string;
@@ -75,6 +77,8 @@ export interface GamesData {
   zuletzt_geladen?: number;
   /** ältester Zeitpunkt, ab dem Lichess-Partien geladen sind (nach „Zeitraum“ nachgeladen) */
   aeltestes_ms?: number;
+  /** je weiteres Konto (Profile, Leons Liste 26): letzte geladene Partie */
+  letzte_je?: Record<string, number>;
   lauf?: RunInfo;
 }
 
