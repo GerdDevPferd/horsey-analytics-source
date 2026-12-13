@@ -22,6 +22,7 @@
   import Progress from './Progress.svelte';
   import Tactics from './Tactics.svelte';
   import EndgameArea from './EndgameArea.svelte';
+  import Spielen from './Spielen.svelte';
   import { t, i18n, zeigeZuege as zz, zeigeSan } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
@@ -35,9 +36,9 @@
   import { buildIndex, loadGames, checkGame, type RepIndex } from '../lib/games';
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
 
-  type Modus = 'wiederholen' | 'taktik' | 'kritisch' | 'fallen' | 'endspiele' | 'fortschritt';
-  const MODI: Modus[] = ['wiederholen', 'taktik', 'kritisch', 'fallen', 'endspiele', 'fortschritt'];
-  const NAMEN: Record<Modus, string> = { wiederholen: 'tr.openings', taktik: 'tr.tactics', kritisch: 'tr.critical', fallen: 'tr.traps', endspiele: 'tr.endgames', fortschritt: 'tr.progress' };
+  type Modus = 'wiederholen' | 'taktik' | 'kritisch' | 'fallen' | 'endspiele' | 'spielen' | 'fortschritt';
+  const MODI: Modus[] = ['wiederholen', 'taktik', 'kritisch', 'fallen', 'endspiele', 'spielen', 'fortschritt'];
+  const NAMEN: Record<Modus, string> = { wiederholen: 'tr.openings', taktik: 'tr.tactics', kritisch: 'tr.critical', fallen: 'tr.traps', endspiele: 'tr.endgames', spielen: 'tr.play', fortschritt: 'tr.progress' };
   const fromHash = (): Modus => {
     const m = location.hash.slice(1).split('/')[1] as Modus;
     return MODI.includes(m) ? m : 'wiederholen';
@@ -87,7 +88,7 @@
   function go(m: Modus) {
     modus = m;
     schritt(`#trainer/${m}`);
-    if (m !== 'fortschritt' && m !== 'taktik' && m !== 'endspiele') rebuild();
+    if (m !== 'fortschritt' && m !== 'taktik' && m !== 'endspiele' && m !== 'spielen') rebuild();
   }
 
   const esc = (x: string) => escHtml(x);
@@ -376,7 +377,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (modus === 'fortschritt' || modus === 'taktik' || modus === 'endspiele' || (e.target as HTMLElement)?.closest?.('input,textarea,select') ) return;
+    if (modus === 'fortschritt' || modus === 'taktik' || modus === 'endspiele' || modus === 'spielen' || (e.target as HTMLElement)?.closest?.('input,textarea,select') ) return;
     const a = TB.welche(e, ['loesung', 'ueberspringen', 'hinweis', 'analyse', 'drehen', 'nochmal', 'schwer', 'gut', 'leicht', 'weiter']);
     const weiter = a === 'weiter' || (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey);
     const note = ({ nochmal: 1, schwer: 2, gut: 3, leicht: 4 } as Record<string, 1 | 2 | 3 | 4>)[a ?? ''];
@@ -415,7 +416,7 @@
   $effect(() => {
     if (folder.status === 'ready' && !started) {
       started = true;
-      if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele') rebuild();
+      if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen') rebuild();
       else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData())));
     }
   });
@@ -432,7 +433,7 @@
 <svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus) go(m); }} />
 
 <div class="tabs">
-  <TabLeiste tabs={MODI.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher="tr-tabs" standard={['wiederholen', 'kritisch', 'fallen', 'endspiele', 'fortschritt']}>
+  <TabLeiste tabs={MODI.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher="tr-tabs" standard={['wiederholen', 'kritisch', 'fallen', 'endspiele', 'spielen', 'fortschritt']}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
   <span class="rechts"><Help text={t('tr.hilfe')} /></span>
@@ -440,6 +441,8 @@
 
 {#if modus === 'endspiele'}
   <EndgameArea />
+{:else if modus === 'spielen'}
+  <Spielen />
 {:else if folder.status === 'none'}
   <KeinOrdner />
 {:else if folder.status === 'needs-permission'}

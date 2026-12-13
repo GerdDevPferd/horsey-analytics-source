@@ -110,6 +110,11 @@ export class Engine {
     return job;
   }
 
+  /** UCI-Option setzen (z. B. Spielstärke für den Reiter „Spielen“) */
+  setOption(name: string, value: string | number) {
+    this.send(`setoption name ${name} value ${value}`);
+  }
+
   stop() {
     this.pending = null;
     if (this.searching) this.send('stop');
