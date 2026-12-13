@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NavKachel from '../lib/NavKachel.svelte';
   import * as TB from '../lib/tasten.svelte';
   // Repertoire › Editor wie im alten Programm (EDITOR_HTML/EDITOR_JS): alle Kapitel der Datei in einem Baum,
   // Zugumstellungen (⇄) innerhalb der Datei abgleichen, Rückfragen beim zweiten eigenen Zug und beim Löschen,
@@ -868,21 +869,11 @@
           {/each}
         {/if}
       </div>
-      <section class="panel steuer">
-        <div bind:this={steuerEl}></div>
-        <div class="nav">
-          <button class="ik" title={t('ed.anfangT')} aria-label={t('ed.anfangT')} onclick={anfang}><Icon name="first" /></button>
-          <button class="ik" title={t('ed.zurueckT')} aria-label={t('ed.zurueckT')} onclick={() => waehle(cur?.parent)}><Icon name="prev" /></button>
-          <button class="ik" title={t('ed.vorT')} aria-label={t('ed.vorT')} onclick={() => waehle(cur?.kids[0])}><Icon name="next" /></button>
-          <button class="ik" title={t('ed.endeT')} aria-label={t('ed.endeT')} onclick={ende}><Icon name="last" /></button>
-          <button class="ik" title={t('ed.drehT')} aria-label={t('ed.drehT')} onclick={() => (dreh = !dreh)}><Icon name="flip" /></button>
-          <button class="ik" title={t('ed.anT')} aria-label={t('ed.anT')} onclick={zurAnalyse}><Icon name="brett" /></button>
-          <button class="ik" title={t('ed.lichessT')} aria-label={t('ed.lichessT')} onclick={aufLichess}><LichessLogo size={16} /></button>
-          {#if trans && cur}<button class="ik trans" title={t('ed.transT')} onclick={() => naechsteUmstellung()}><Icon name="trans" /> {trans.indexOf(cur) + 1}/{trans.length}</button>{/if}
-        </div>
-        <div class="pfad muted" title={pfad}><bdi>{pfad}</bdi></div>
-        <div class="meldung">{meldung}</div>
-      </section>
+      <NavKachel bind:eingabe={steuerEl} {anfang} zurueck={() => waehle(cur?.parent)} vor={() => waehle(cur?.kids[0])} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} lichess={aufLichess} pfad={pfad} {meldung}>
+        {#snippet extra()}
+          {#if trans && cur}<button class="nk-b breit" title={t('ed.transT')} onclick={() => naechsteUmstellung()}><Icon name="trans" size={14} /> {trans.indexOf(cur) + 1}/{trans.length}</button>{/if}
+        {/snippet}
+      </NavKachel>
     </div>
 
     <div class="mitte">
@@ -1022,7 +1013,7 @@
     margin-left: auto;
     font-size: 12px;
   }
-  .ed { --fit: min(var(--brett-fit), calc(100vh - 125px));
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 125px));
     display: grid;
     grid-template-columns: 300px auto minmax(280px, 1fr);
     gap: 10px 26px; /* Platz für den Bewertungsbalken links am Brett */
@@ -1112,31 +1103,6 @@
     min-width: 280px;
   }
   /* bleibt in der Kachel, auch mit dem Zugumstellungs-Knopf (Leon 13.12.) */
-  .nav {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 4px;
-    align-items: center;
-    max-width: 100%;
-  }
-  .nav button {
-    min-width: 30px;
-  }
-  .pfad {
-    font-size: 12.5px;
-    text-align: center;
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    direction: rtl;
-  }
-  .meldung {
-    font-size: 12.5px;
-    color: var(--error, #c62828);
-    min-height: 16px;
-  }
   .rechts {
     display: flex;
     flex-direction: column;
@@ -1192,14 +1158,6 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-  }
-  .steuer {
-    flex: none;
-    margin-top: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    align-items: center;
   }
   .kmenue {
     position: fixed;

@@ -643,7 +643,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-rows: repeat(3, minmax(0, 1fr));
     gap: 16px;
-    height: max(540px, calc(100vh - 100px));
+    height: max(540px, calc(var(--vh) - 100px));
   }
   .k-abg {
     grid-area: 1/1/3/2;

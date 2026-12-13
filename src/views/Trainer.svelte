@@ -566,7 +566,7 @@
   .tabs .rechts { margin-left: auto; }
   .narrow { max-width: 560px; }
   /* eine Zeile, feste Höhe: das Brett steht in allen Trainer-Reitern an derselben Stelle (Leons Liste 10) */
-  .kopf { display: flex; gap: 6px 4px; align-items: center; flex-wrap: nowrap; min-height: 32px; margin-bottom: 8px; white-space: nowrap; }
+  .kopf { display: flex; gap: 6px 4px; align-items: center; flex-wrap: wrap; min-height: 32px; margin-bottom: 8px; white-space: nowrap; }
   .kopf > .klein { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-left: 10px; }
   .schalter input { margin: 0; }
@@ -577,7 +577,7 @@
   .klein { font-size: 12.5px; color: var(--muted); }
   .fehler { color: #c62828; }
   /* Brett in der Mitte wie Analyse/Editor (Leon 13.12.): links Aufgabe, rechts Zahlen */
-  .tr { --fit: min(var(--brett-fit), calc(100vh - 150px)); display: grid; grid-template-columns: 300px auto minmax(260px, 1fr); gap: 10px 26px; align-items: start; }
+  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 150px)); display: grid; grid-template-columns: 300px auto minmax(260px, 1fr); gap: 10px 26px; align-items: start; }
   .tr-l { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .eingabe { order: 9; }
   .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }

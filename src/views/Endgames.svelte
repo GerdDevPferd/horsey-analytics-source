@@ -526,19 +526,19 @@
 </div>
 
 <style>
-  .kopf { display: flex; gap: 6px 10px; align-items: center; flex-wrap: nowrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; font-size: 13px; }
+  .kopf { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; font-size: 13px; }
   .kopf select { font: inherit; font-size: 13px; width: auto; }
   .kopf select.mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  .ed { --fit: min(var(--brett-fit), calc(100vh - 130px)); display: flex; gap: 10px 26px; align-items: flex-start; }
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: flex; gap: 10px 26px; align-items: flex-start; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .ed-r .kasten { overflow-wrap: anywhere; }
   td:first-child, th:first-child { white-space: nowrap; }
-  .ed-l { width: 300px; flex: none; max-height: calc(100vh - 150px); overflow: auto; }
+  .ed-l { width: 300px; flex: none; max-height: calc(var(--vh) - 150px); overflow: auto; }
   .ed-m { flex: none; display: flex; flex-direction: column; gap: 6px; }
   .brett { width: var(--fit); min-width: 280px; }
   .meldung { font-size: 13px; color: #c62828; }
-  .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 150px); }
+  .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(var(--vh) - 150px); }
   table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
   td, th { padding: 3px 4px; border-bottom: 1px solid rgba(128, 128, 128, 0.2); text-align: left; vertical-align: top; }
   tr.es-z { cursor: pointer; }

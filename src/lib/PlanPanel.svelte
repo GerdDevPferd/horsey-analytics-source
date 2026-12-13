@@ -59,6 +59,9 @@
   let erg = $state<P.PlanErgebnis | null>(null);
   let laedt = $state(false);
   let abfragen = $state(0);
+  let wartet = $state(false);
+  let ergFen = '';
+  let ergSeite = '';
   let fehler = $state('');
   let mehr = $state(0); // „weiter rechnen“: mehr Abfragen erlauben
   const fen = $derived(makeFen(pos.toSetup()));
@@ -68,18 +71,27 @@
     const q = [...quellen];
     const h = horizont;
     const e = nachElo;
-    const stufen = mehr ? [150 + mehr * 200] : [40, 150];
+    const stufen = mehr ? [250 + mehr * 250] : [60, 250];
     void fen;
     const abbruch = { ab: false };
     laedt = true;
     fehler = '';
     abfragen = 0;
+    wartet = false;
+    // alte Vorschläge nicht in der neuen Stellung stehen lassen (Leon 13.12.)
+    if (untrack(() => erg && (ergFen !== fen || ergSeite !== s))) {
+      erg = null;
+      fest = null;
+      hover = null;
+    }
     const tm = setTimeout(async () => {
       try {
         // erst ein schneller Überblick, dann genauer (die ersten Abfragen kommen dann aus dem Zwischenspeicher)
         for (const max of stufen) {
-          const r = await P.plaene(p, s, q, h, { nachElo: e, maxAbfragen: max, abbruch, fortschritt: (n) => (abfragen = n) });
+          const r = await P.plaene(p, s, q, h, { nachElo: e, maxAbfragen: max, abbruch, fortschritt: (n) => (abfragen = n), warten: (w) => (wartet = w) });
           if (abbruch.ab) break;
+          ergFen = makeFen(p.toSetup());
+          ergSeite = s;
           // Auswahl behalten, wenn es dasselbe Szenario/Ziel noch gibt
           const alt = fest && erg ? (fest.art === 's' ? erg.szenarien[fest.i]?.ziele.join() : erg.ziele[fest.i]?.key) : null;
           const altArt = fest?.art;
@@ -247,13 +259,13 @@
   {#if fehler}
     <p class="fehler">{fehler}</p>
   {:else if !erg}
-    <p class="muted">{t('ex.loading')}{abfragen ? ` (${abfragen})` : ''}</p>
+    <p class="muted">{wartet ? t('pl.wartet') : t('ex.loading')}{abfragen ? ` · ${t('pl.abfragen', { n: abfragen })}` : ''}</p>
   {:else if !erg.n}
     <p class="muted" class:laedt>{laedt ? t('ex.loading') : t('pl.keine')}</p>
   {:else}
     <p class="muted klein" class:laedt>
       {t('pl.summe2', { n: erg.anzahl, p: pct(erg.punkte) })}
-      {#if laedt && abfragen}· {t('pl.abfragen', { n: abfragen })}{/if}
+      {#if laedt && wartet}· {t('pl.wartet')}{:else if laedt && abfragen}· {t('pl.genauer')} {t('pl.abfragen', { n: abfragen })}{/if}
       {#if !laedt && erg.db?.unvollstaendig}· <button class="link" title={t('pl.weiterT')} onclick={() => mehr++}>{t('pl.weiter')}</button>{/if}
     </p>
     {#if erg.szenarien.length}

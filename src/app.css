@@ -1,7 +1,9 @@
 /* Schlichtes Design: wenig Farbe, viel Luft. Hell und dunkel über die Klasse .dark. */
 :root {
   /* Brettbreite, die immer ins Fenster passt: links 300 px, rechts mind. 300 px, Leiste, Abstände */
-  --brett-fit: max(280px, min(var(--brett), calc(100vw - 760px), calc(100vh - 100px)));
+  /* sichtbare Höhe ohne den Mehrabstand oben in der installierten App (Titelleiste), sonst scrollt es ein paar Pixel (Leon 13.12.) */
+  --vh: calc(100vh - max(0px, env(titlebar-area-height, 0px) - 16px));
+  --brett-fit: max(280px, min(var(--brett), calc(100vw - 760px), calc(var(--vh) - 100px)));
   --bg: #f7f7f5;
   --panel: #ffffff;
   --text: #1f1f1f;
@@ -179,6 +181,32 @@
   --accent-text: #fff;
   --nav-text: #909296;
   --nav-active: #e9ecef;
+}
+:root[data-schema='lichess']:not(.dark) {
+  /* Farben wie Lichess (hell) */
+  --bg: #edebe9;
+  --panel: #ffffff;
+  --text: #4d4d4d;
+  --muted: #787878;
+  --line: #d9d9d9;
+  --accent: #1b78d0;
+  --accent-soft: #dbe9f7;
+  --accent-text: #fff;
+  --nav-text: #787878;
+  --nav-active: #4d4d4d;
+}
+:root.dark[data-schema='lichess'] {
+  /* Farben wie Lichess (dunkel) */
+  --bg: #161512;
+  --panel: #262421;
+  --text: #bababa;
+  --muted: #8b8b8b;
+  --line: #3d3a36;
+  --accent: #3692e7;
+  --accent-soft: #23374d;
+  --accent-text: #fff;
+  --nav-text: #8b8b8b;
+  --nav-active: #e0e0e0;
 }
 * {
   box-sizing: border-box;

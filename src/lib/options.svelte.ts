@@ -104,6 +104,7 @@ export const SCHEMATA: [string, [string, string], [string, string]][] = [
   ['violett', ['#f6f5fa', '#6d4fc2'], ['#17151f', '#b39dfa']],
   ['kontrast', ['#ffffff', '#0047ab'], ['#000000', '#ffd400']],
   ['croissant', ['#f8f9fa', '#228be6'], ['#1a1b1e', '#1971c2']],
+  ['lichess', ['#edebe9', '#1b78d0'], ['#161512', '#3692e7']],
 ];
 
 /** Farbschema am <html> setzen (CSS in app.css). */

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NavKachel from '../lib/NavKachel.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
   // Repertoire › Merger wie seite_merger + MERGER_JS im alten Programm: links die Unterschiede, in der Mitte das Brett,
@@ -276,15 +277,7 @@
         {/each}
       </div>
       <!-- Zugnavigation links wie in Analyse/Editor (Leon 13.12.) -->
-      <section class="panel steuer">
-        <div class="nav">
-          <button class="ik" title={t('mg.zurT')} onclick={() => geh(-1)}><Icon name="prev" /></button>
-          <button class="ik" title={t('mg.vorT')} onclick={() => geh(1)}><Icon name="next" /></button>
-          <button class="ik" title={t('mg.drehT')} onclick={() => (dreh = !dreh)}><Icon name="flip" /></button>
-        </div>
-        <div class="pfad muted">{e ? deZeile(e.weg) || t('mg.start') : ''}</div>
-        <div class="meldung" class:ok={meldungOk}>{fehler || meldung}</div>
-      </section>
+      <NavKachel mitEingabe={false} zurueck={() => geh(-1)} vor={() => geh(1)} drehen={() => (dreh = !dreh)} pfad={e ? deZeile(e.weg) || t('mg.start') : ''} meldung={fehler || meldung} {meldungOk} />
     </div>
 
     <div class="mitte">
@@ -342,9 +335,8 @@
   .rechts-ab { margin-left: auto; }
   .mg-name { font-size: 13.5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .klein { font-size: 12px; }
-  .ed { --fit: min(var(--brett-fit), calc(100vh - 125px)); display: grid; grid-template-columns: 300px auto minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 125px)); display: grid; grid-template-columns: 300px auto minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
   .links { display: flex; flex-direction: column; gap: 6px; height: var(--fit); min-height: 320px; }
-  .steuer { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 10px; }
   .listenkopf { flex: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 10px; }
   .listenkopf b { font-size: 14px; }
   .liste { flex: 1; overflow: auto; font-size: 13px; padding: 4px; }
@@ -358,12 +350,7 @@
   .mg-z .st.neu { background: #ffe0cc; color: #8a3200; }
   .mg-z .st.beide { background: #e8dcf5; color: #4a1f7a; }
   .mitte { display: flex; flex-direction: column; align-items: center; gap: 6px; width: var(--fit); min-width: 280px; }
-  .nav { display: flex; gap: 4px; }
-  .nav button { min-width: 34px; }
-  .pfad { font-size: 12.5px; text-align: center; }
-  .meldung { font-size: 12.5px; color: var(--error, #c62828); min-height: 16px; }
-  .meldung.ok { color: #2e7d32; }
-  .detail { overflow: auto; max-height: calc(100vh - 150px); }
+  .detail { overflow: auto; max-height: calc(var(--vh) - 150px); }
   .mg-titel { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
   .mg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
   .mg-chip { border: 2px solid #999; border-radius: 14px; padding: 2px 10px; font-size: 13px; background: none; color: var(--text); }

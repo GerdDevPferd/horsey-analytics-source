@@ -58,7 +58,7 @@
       }),
       sort: r.spalten[0].length ? gew(r.spalten[0], 0) : -1e9,
     }));
-    rows.sort((a, b) => b.sort - a.sort || b.anzahl - a.anzahl);
+    rows.sort((a, b) => +(a.anzahl < 10) - +(b.anzahl < 10) || b.sort - a.sort || b.anzahl - a.anzahl);
     const streu = reihen.filter((r) => r.quote !== null && r.spalten[0].length >= 3).map((r) => ({ name: r.name, x: LC.mitte(r.spalten[0], mass)!, y: r.quote!, n: r.spalten[0].length }));
     let max = 0;
     if (streu.length >= 2) {

@@ -107,7 +107,7 @@
   .prot-tabs button.akt { background: rgba(128, 128, 128, 0.32); }
   .leiste { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  pre.log { height: calc(100vh - 130px); margin: 0; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12.5px; white-space: pre-wrap; }
+  pre.log { height: calc(var(--vh) - 130px); margin: 0; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12.5px; white-space: pre-wrap; }
   table.dl { border-collapse: collapse; width: 100%; font-size: 13px; }
   table.dl th, table.dl td { text-align: left; padding: 5px 8px; border-bottom: 1px solid rgba(128, 128, 128, 0.25); vertical-align: top; }
   table.dl th { font-size: 12px; color: var(--muted); font-weight: 600; }

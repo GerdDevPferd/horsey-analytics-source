@@ -102,29 +102,39 @@
 </div>
 
 <style>
+  /* Leon 13.12.: Platz links nutzen, Überschriften deutlicher */
   .hw {
     display: flex;
     gap: 24px;
-    max-width: 1000px;
-    margin: 0 auto;
-    padding: 16px 20px;
+    max-width: 1280px;
+    padding: 0;
   }
   .inhalt {
-    width: 210px;
+    width: 260px;
     flex: none;
     position: sticky;
-    top: 16px;
+    top: 0;
     align-self: flex-start;
-    max-height: calc(100vh - 32px);
+    max-height: calc(var(--vh) - 48px);
     overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 8px;
+    box-sizing: border-box;
   }
   .inhalt b {
     display: block;
-    padding: 12px 10px 2px;
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--muted);
+    margin-top: 8px;
+    padding: 8px 10px 3px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    border-top: 1px solid var(--line);
+  }
+  .suche + b {
+    border-top: 0;
+    margin-top: 2px;
   }
   .inhalt li.sub a {
     padding-left: 24px;
@@ -200,8 +210,21 @@
     line-height: 1.5;
   }
   section h2 {
-    font-size: 17px;
-    margin: 12px 0 6px;
+    font-size: 20px;
+    margin: 14px 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--accent);
+  }
+  section :global(h3) {
+    font-size: 15.5px;
+    margin: 16px 0 6px;
+    color: var(--accent);
+  }
+  section :global(b) {
+    color: var(--text);
+  }
+  section :global(a) {
+    color: var(--accent);
   }
   section :global(li) {
     margin: 3px 0;

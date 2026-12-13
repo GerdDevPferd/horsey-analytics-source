@@ -3,6 +3,7 @@
   // Welche Reiter direkt stehen, legt man im Menü mit dem Häkchen fest (localStorage <speicher>).
   import type { Snippet } from 'svelte';
   import { t } from './i18n.svelte';
+  import * as TB from './tasten.svelte';
 
   interface Props {
     tabs: [string, () => string][];
@@ -37,12 +38,21 @@
     sichtbar = tabs.map(([x]) => x).filter((x) => neu.includes(x));
     localStorage.setItem(speicher, JSON.stringify(sichtbar));
   }
+  // Alt+Bild↓/↑: durch alle Unterreiter blättern, auch die unter „Mehr“ (Leon 13.12.)
+  function taste(e: KeyboardEvent) {
+    const a = TB.welche(e, ['reiterVor', 'reiterZurueck']);
+    if (!a) return;
+    e.preventDefault();
+    const i = tabs.findIndex(([k]) => k === aktiv);
+    const n = tabs.length;
+    onwahl(tabs[(i + (a === 'reiterVor' ? 1 : -1) + n) % n][0]);
+  }
   function aussen(e: PointerEvent) {
     if (offen && el && !el.contains(e.target as Node)) offen = false;
   }
 </script>
 
-<svelte:document onpointerdown={aussen} onkeydown={(e) => offen && e.key === 'Escape' && (offen = false)} />
+<svelte:document onpointerdown={aussen} onkeydown={(e) => { if (offen && e.key === 'Escape') offen = false; else taste(e); }} />
 
 {#each direkt as [k, label] (k)}{@render knopf(k, label(), aktiv === k, () => onwahl(k))}{/each}
 <span class="mehr" bind:this={el}>

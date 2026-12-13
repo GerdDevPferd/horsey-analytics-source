@@ -28,6 +28,8 @@ export interface NoData {
   darunter: number;
 }
 export interface RareResult {
+  /** Fingerabdruck von Repertoire, Einstellungen und Filter (Leon 13.12.: nicht bei jedem Öffnen neu rechnen) */
+  sig?: string;
   partien: number;
   schwelle: number;
   zeit: number;
@@ -351,4 +353,23 @@ export async function ohneSelteneErstellen(
     }
   }
   return zeilen;
+}
+
+/** läuft gerade eine Berechnung? (über das Verlassen der Seite hinaus) */
+export const rareLauf = { an: false };
+
+/** Fingerabdruck des Repertoires samt Einstellungen */
+export function rareSig(idx: RepIndex, extra: unknown): string {
+  let h = 2166136261;
+  const add = (x: string) => {
+    for (let i = 0; i < x.length; i++) {
+      h ^= x.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+  };
+  for (const f of ['white', 'black'] as Color[]) {
+    for (const k of [...idx[f].keys()].sort()) add(f + k + [...(idx[f].get(k) ?? [])].sort().join(','));
+  }
+  add(JSON.stringify(extra));
+  return (h >>> 0).toString(36);
 }

@@ -414,20 +414,20 @@
   </select>
   <label class="schalter" title={t('tk.blunderT')}><input type="checkbox" bind:checked={s.blunder} disabled={s.stufe === 'locker'} onchange={einstellen} /> {t('tk.blunder')}</label>
   <label class="schalter" title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => saveTrSettings()} /> {t('tr.rating')}</label>
-  {#if B.job.kind === 'tactics'}
-    <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein">{B.job.text}</span>
-  {:else}
-    {#if offenePartien || !d.zeit}
-      <button class="primary" title={t('tk.suchenT')} disabled={B.job.busy} onclick={suchen}>{d.zeit ? t('tk.suchenNeu') : t('tk.suchen')}</button>
-    {/if}
-    <span class="klein">{standText}</span>
-  {/if}
   <Menu label={t('tk.import')} bind:open={importOffen}>
     <div class="auswahl">
       <label class="button" title={t('tk.importRT')}>{t('tk.importR')}<input type="file" accept=".csv,text/csv" hidden onchange={raetselImport} /></label>
       <label class="button" title={t('tk.importPT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
     </div>
   </Menu>
+  {#if B.job.kind === 'tactics'}
+    <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein">{B.job.text}</span>
+  {:else}
+    {#if offenePartien || !d.zeit}
+      <button class="primary" title={t('tk.suchenT')} disabled={B.job.busy} onclick={suchen}>{d.zeit ? t('tk.suchenNeu') : t('tk.suchen')}</button>
+    {/if}
+    <span class="klein stand" title={standText}>{standText}</span>
+  {/if}
   {#if importMeldung}<span class="klein">{importMeldung}</span>{/if}
   {#if B.job.error && !B.job.busy}<span class="fehler">{B.job.error}</span>{/if}
 </div>
@@ -489,7 +489,9 @@
 </div>
 
 <style>
-  .kopf { display: flex; gap: 6px 4px; align-items: center; flex-wrap: nowrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; }
+  .kopf { display: flex; gap: 6px 4px; align-items: center; flex-wrap: wrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; max-width: 100%; }
+  /* langer Stand-Text wird gekürzt statt die Kopfzeile aus dem Bild zu schieben (Leon 13.12.) */
+  .stand { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .kopf select { font: inherit; font-size: 13px; width: auto; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-left: 10px; }
   .schalter input { margin: 0; }
@@ -497,7 +499,7 @@
   .auswahl label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
   .klein { font-size: 12.5px; color: var(--muted); }
   .fehler { color: #c62828; }
-  .tr { --fit: min(var(--brett-fit), calc(100vh - 150px)); display: grid; grid-template-columns: 300px auto minmax(260px, 1fr); gap: 10px 26px; align-items: start; }
+  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 150px)); display: grid; grid-template-columns: 300px auto minmax(260px, 1fr); gap: 10px 26px; align-items: start; }
   .tr-l { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .eingabe { order: 9; }
   .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }

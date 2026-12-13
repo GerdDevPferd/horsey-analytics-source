@@ -2,7 +2,7 @@
 // Welche Pläne wurden aus dieser Stellung gespielt?
 // Grundlage: Lichess-Datenbank (Zugbaum, Standard) und/oder Partien (eigene, Gegner, Ableiten).
 // Ein „Ziel“ ist Figur + Zielfeld (ohne Schlagzüge) der gewählten Seite in den nächsten Zügen;
-// ein „Szenario“ ist eine häufige Kombination von 2–4 Zielen, die in denselben Linien vorkommen.
+// ein „Szenario“ ist eine häufige Kombination von 2–6 Zielen, die in denselben Linien vorkommen.
 // Längere Kombinationen zählen mehr (Leon); optional zählen stärkere Spieler mehr.
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
@@ -121,10 +121,13 @@ export interface DbOptionen {
   nurCache?: boolean;
   abbruch?: { ab: boolean };
   fortschritt?: (abfragen: number) => void;
+  /** Lichess bremst (zu viele Anfragen): true = wartet, false = weiter */
+  warten?: (an: boolean) => void;
 }
 export const DB_MIN_PARTIEN = 30;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const ZEITLIMIT = 15000;
 async function holen(fen: string, o: DbOptionen, zaehler: { n: number }): Promise<ExplorerResult | null> {
   const k = await peek(fen);
   if (k) return k;
@@ -133,10 +136,13 @@ async function holen(fen: string, o: DbOptionen, zaehler: { n: number }): Promis
     try {
       zaehler.n++;
       o.fortschritt?.(zaehler.n);
-      return await explore(fen);
+      // hängt eine Anfrage, endet die Linie hier statt die ganze Rechnung aufzuhalten
+      return await Promise.race([explore(fen), sleep(ZEITLIMIT).then(() => null)]);
     } catch (e) {
       if (!(e instanceof RateLimited)) throw e;
+      o.warten?.(true);
       for (let s = 0; s < 60 && !o.abbruch?.ab; s++) await sleep(1000);
+      o.warten?.(false);
     }
   }
   return null;
@@ -173,30 +179,32 @@ async function dbProben(pos: Position, seite: Color, horizont: number, nachElo: 
     const gew = r.moves.map((m) => (m.white + m.draws + m.black) * (nachElo ? eloGewicht(m.averageRating) : 1));
     const gs = gew.reduce((a, b) => a + b, 0) || 1;
     let rest = 1;
-    // höchstens 4 Fortsetzungen, bis 85 % der Partien abgedeckt sind
+    // höchstens 3 Fortsetzungen, bis 80 % der Partien abgedeckt sind; die Abfragen dazu gleichzeitig
     const folge = r.moves.map((_, i) => i).sort((a, b) => gew[b] - gew[a]);
+    const kinder: { m: ExplorerResult['moves'][number]; anteil: number; k: Position; kz: string[] }[] = [];
     let gedeckt = 0;
-    let zahl = 0;
     for (const i of folge) {
       const m = r.moves[i];
       const anteil = gew[i] / gs;
-      if (anteil < minAnteil || gedeckt >= 0.85 || zahl >= 4) break;
+      if (anteil < minAnteil || gedeckt >= 0.8 || kinder.length >= 3) break;
       gedeckt += anteil;
-      zahl++;
       const mz = parseUci(m.uci);
       const mm = mz && normalizeMove(q, mz);
       if (!mm || !q.isLegal(mm)) continue;
       const k = q.clone();
       k.play(mm);
-      const kz = [...z, makeUci(mm)];
-      const kr = await holen(makeFen(k.toSetup()), o, zaehler);
+      kinder.push({ m, anteil, k, kz: [...z, makeUci(mm)] });
+    }
+    const antworten = await Promise.all(kinder.map((c) => holen(makeFen(c.k.toSetup()), o, zaehler)));
+    kinder.forEach(({ m, anteil, k, kz }, i) => {
+      const kr = antworten[i];
       if (!kr) {
         unvollstaendig = true;
         const ww = (m.white + m.draws / 2) / Math.max(1, m.white + m.draws + m.black);
         proben.push({ z: kz, g: w * anteil * N, p: seite === 'white' ? ww : 1 - ww });
       } else offen.push({ q: k, r: kr, z: kz, w: w * anteil });
       rest -= anteil;
-    }
+    });
     // seltene Züge: die Linie endet hier
     if (rest > 0.001) proben.push({ z, g: w * rest * N, p: punkte(r) });
   }
@@ -217,11 +225,13 @@ export interface PlanZiel {
   ply: number;
   partien: number[];
 }
+/** Szenarien aus 2 bis 6 Zielen (Leon 13.12.) */
+export const KOMBI_MAX = 6;
 export interface PlanSzenario {
   ziele: string[];
   n: number;
   punkte: number;
-  /** Rangwert: Häufigkeit × Länge */
+  /** Rangwert: Häufigkeit × Länge² (längere Kombinationen nach oben) */
   rang: number;
   partien: number[];
   /** häufigste Linie, die alle Ziele enthält (UCI ab der Stellung) */
@@ -325,7 +335,7 @@ function auswerten(pos: Position, seite: Color, proben: Probe[], games: PGame[],
   const kombis = new Map<string, S>();
   for (const { pr, keys } of jeProbe) {
     const k = keys.filter((x) => top.has(x)).sort();
-    const bis = Math.min(4, k.length);
+    const bis = Math.min(KOMBI_MAX, k.length);
     const rek = (ab: number, wahl: string[]) => {
       if (wahl.length >= 2) {
         const id = wahl.join('|');
@@ -344,19 +354,19 @@ function auswerten(pos: Position, seite: Color, proben: Probe[], games: PGame[],
     };
     rek(0, []);
   }
-  const minS = n * 0.08;
+  const minS = n * 0.03;
   let alle = [...kombis.values()].filter((s) => s.n >= minS && s.n > 0);
   // Teilmengen weglassen, wenn eine längere Kombination fast genauso oft vorkommt
-  alle = alle.filter((s) => !alle.some((o) => o.ziele.length > s.ziele.length && o.n >= s.n * 0.85 && s.ziele.every((x) => o.ziele.includes(x))));
+  alle = alle.filter((s) => !alle.some((o) => o.ziele.length > s.ziele.length && o.n >= s.n * 0.7 && s.ziele.every((x) => o.ziele.includes(x))));
   const szenarien: PlanSzenario[] = alle
     .map(({ bestG, ...s }) => ({
       ...s,
       ziele: [...s.ziele].sort((a, b) => (plyVon.get(a) ?? 0) - (plyVon.get(b) ?? 0)),
       punkte: s.punkte / s.n,
-      rang: s.n * s.ziele.length,
+      rang: s.n * s.ziele.length ** 2,
     }))
     .sort((a, b) => b.rang - a.rang)
-    .slice(0, 10);
+    .slice(0, 12);
   return { n, anzahl, punkte: n ? summe / n : 0, ziele: liste, szenarien, games, ply, db };
 }
 

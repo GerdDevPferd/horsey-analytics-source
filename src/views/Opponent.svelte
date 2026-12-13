@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NavKachel from '../lib/NavKachel.svelte';
   import { starte } from '../lib/prozesse.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -17,7 +18,7 @@
   import { loadAll } from '../lib/repertoires';
   import { buildIndex, type RepIndex } from '../lib/games';
   import { openInEditor } from '../lib/nav';
-  import { openInAnalysis, START } from '../lib/analysis';
+  import { openInAnalysis, START, lichessUrl, lineKnoten } from '../lib/analysis';
   import { moveText } from '../lib/check';
   import { ask } from '../lib/dialog.svelte';
   import { sortable } from '../lib/sortable';
@@ -285,18 +286,7 @@
           <div class="wahr" title={t('gg.wlT', { name: acc.name })}>{t('gg.wl')}<b>{O.fmtP(ex.wahrsch)}</b></div>
         {/if}
         <div class="klein info">{ex.gesamt ? (ex.seinZug ? t('gg.istAmZug', { name: acc.name }) + ' · ' : '') + ex.gesamt + ' ' + t('rp.games') : t('gg.keine', { name: acc.name })}</div>
-        <div class="nav">
-          <button class="ik" title={t('gg.anfT')} onclick={anfang}><Icon name="first" /></button>
-          <button class="ik" title={t('gg.zurT')} onclick={zurueck}><Icon name="prev" /></button>
-          <button class="ikon" title={t('gg.anT')} aria-label={t('gg.anT')} onclick={zurAnalyse}>
-            <Icon name="brett" />
-          </button>
-          <button class="ikon" title={t('gg.repT')} aria-label={t('gg.repT')} onclick={zumEditor}>
-            <Icon name="baum" />
-          </button>
-        </div>
-        <div class="eingabe" bind:this={eingabeEl}></div>
-        <div class="pfad">{zz(pfad)}</div>
+<NavKachel eingebettet bind:eingabe={eingabeEl} {anfang} {zurueck} vor={vorwaerts} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => ex && window.open(lichessUrl(lineKnoten(START, ex.weg)), '_blank', 'noopener')} pfad={zz(pfad)} />
       </div>
       <div class="mitte" bind:this={brettEl}>
         <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} inputZiel={eingabeEl} />
@@ -378,18 +368,13 @@
   table.db th, table.db td.n { white-space: nowrap; }
   .liste-p h3.liste { margin-top: 0; }
   /* Brett in der Mitte wie Analyse/Editor (Leon 13.12.) */
-  .gx { --fit: min(var(--brett-fit), calc(100vh - 125px)); display: grid; grid-template-columns: 300px auto minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
+  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 125px)); display: grid; grid-template-columns: 300px auto minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
   .gx-l { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .mitte { width: var(--fit); }
   @media (max-width: 1100px) { .gx { grid-template-columns: 1fr; } .mitte { width: min(var(--brett), 92vw); } }
-  .nav { display: flex; gap: 6px; margin-top: 8px; justify-content: center; align-items: center; }
-  .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  .pfad { margin-top: 6px; font-size: 13px; text-align: center; }
   .rechts { min-width: 0; max-height: var(--fit); overflow: auto; display: flex; flex-direction: column; gap: 10px; }
   .gx-r { min-width: 0; }
   .liste-p { min-width: 0; overflow-x: auto; }
-  .eingabe { display: flex; justify-content: center; }
-  .eingabe:empty { display: none; }
   .gx-tabs { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
   .gx-tabs select { width: auto; font: inherit; font-size: 13px; }

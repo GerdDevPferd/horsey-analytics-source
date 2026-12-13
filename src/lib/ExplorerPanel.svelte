@@ -157,6 +157,8 @@
     <input type="checkbox" class="an" title={t('ex.anT')} bind:checked={an} onchange={() => lsSet(ls + '-db', an ? '1' : '0')} />
     {#if !eigen}<button class="small" onclick={() => (showFilter = !showFilter)}>{t('ex.filter')} ▾</button>{/if}
     {#if loading}<span class="muted">…</span>{/if}
+    <!-- Studien-Link oben im Kopf, damit er nicht unter der Liste verschwindet (Leon 13.12.) -->
+    {#if result?.opening}<a class="studien kopf-s" href={`https://lichess.org/study/search?q=${encodeURIComponent(result.opening.name)}`} target="_blank" rel="noopener" title={t('ex.studienT')}><LichessLogo size={12} /> {t('ex.studien')}</a>{/if}
     {#if result && !needsLogin && !error}<span class="muted total" title={eigen ? t(farbe === 'white' ? 'ex.meineW' : 'ex.meineS', { n: EIGENE_MAX_PLY / 2 }) : ''}>{fmt(total(result))} {t('ex.games')}</span>{/if}
   </header>
 
@@ -231,9 +233,7 @@
         </table>
       {/if}
     </details>{/if}
-    {#if result.opening}<div class="opening"><span title={t('ex.openingT')}>{result.opening.name}</span>
-        <!-- Lichess-Studien zur Eröffnung (Leons Liste 25): Lichess hat keine Suche nach Stellungen, darum nach dem Namen -->
-        <a class="studien" href={`https://lichess.org/study/search?q=${encodeURIComponent(result.opening.name)}`} target="_blank" rel="noopener" title={t('ex.studienT')}><LichessLogo size={11} /> {t('ex.studien')}</a></div>{/if}
+    {#if result.opening}<div class="opening"><span title={t('ex.openingT')}>{result.opening.name}</span></div>{/if}
   {/if}
 </section>
 
@@ -278,6 +278,8 @@
   }
   .studien {
     margin-left: 6px;
+    font-size: 12px;
+    text-decoration: none;
     white-space: nowrap;
     color: var(--accent);
   }

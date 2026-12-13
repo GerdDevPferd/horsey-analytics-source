@@ -19,6 +19,10 @@ export const AKTIONEN: Aktion[] = [
   { id: 'nav4', b: 'global', std: 'Ctrl+4', de: 'Reiter Analyse', en: 'Analysis tab' },
   { id: 'nav5', b: 'global', std: 'Ctrl+5', de: 'Reiter Export', en: 'Export tab' },
   { id: 'hilfe', b: 'global', std: 'F1', de: 'Hilfe öffnen', en: 'Open help' },
+  { id: 'optionen', b: 'global', std: 'Ctrl+,', de: 'Optionen öffnen', en: 'Open settings' },
+  // Strg+Tab behält der Browser für sich; darum Alt+Bild↓/↑ (in den Optionen änderbar)
+  { id: 'reiterVor', b: 'global', std: 'Alt+PageDown', de: 'Nächster Unterreiter bzw. Analyse-Tab', en: 'Next sub-tab or analysis tab' },
+  { id: 'reiterZurueck', b: 'global', std: 'Alt+PageUp', de: 'Voriger Unterreiter bzw. Analyse-Tab', en: 'Previous sub-tab or analysis tab' },
   { id: 'verlaufZurueck', b: 'global', std: 'Alt+ArrowLeft', de: 'Zurück zur vorigen Ansicht', en: 'Back to the previous view' },
   { id: 'verlaufVor', b: 'global', std: 'Alt+ArrowRight', de: 'Vor zur nächsten Ansicht', en: 'Forward to the next view' },
 

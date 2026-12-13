@@ -74,6 +74,9 @@ export function sortable(tab: HTMLTableElement, tip = 'Klicken zum Sortieren, dr
       th.dataset.richtung = ab ? 'ab' : 'auf';
       pfeile(th, ab ? '▼' : '▲');
       mitte.sort((a, b) => {
+        // Zeilen mit wenigen Partien (class „unsicher“, unter 10) bleiben bei jeder Sortierung unten (Leon 13.12.)
+        const ua = a.classList.contains('unsicher');
+        if (ua !== b.classList.contains('unsicher')) return ua ? 1 : -1;
         const x = wert(a.cells[i]);
         const y = wert(b.cells[i]);
         if (x === null && y === null) return 0;

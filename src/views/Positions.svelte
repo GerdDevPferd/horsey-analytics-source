@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NavKachel from '../lib/NavKachel.svelte';
   import { schritt } from '../lib/verlauf.svelte';
   import { starte } from '../lib/prozesse.svelte';
   import * as TB from '../lib/tasten.svelte';
@@ -28,7 +29,7 @@
   import { explore, NeedsLogin, RateLimited, explorerFilter, SPEEDS, RATINGS } from '../lib/explorer.svelte';
   import { lichess } from '../lib/lichess.svelte';
   import { openInEditor } from '../lib/nav';
-  import { openInAnalysis } from '../lib/analysis';
+  import { openInAnalysis, lichessUrl, lineKnoten, START as A_START } from '../lib/analysis';
   import * as PS from '../lib/positions';
   import * as RA from '../lib/rare';
   import * as WK from '../lib/weak';
@@ -691,7 +692,7 @@
   });
   onDestroy(() => {
     gen++;
-    rareGen++;
+    // Seltene Stellungen laufen weiter (Anzeige unten rechts, dort abbrechbar)
   });
 
   async function refreshBasis() {
@@ -781,8 +782,8 @@
       ahead = new Map(found);
       aheadState = 'done';
       pr.fertig(t('pr.stellungen', { n: found.size, q: requests }));
-      // wie im alten Programm: nach jeder Vorausschau die seltenen Stellungen neu berechnen
-      startRare();
+      // wie im alten Programm nach der Vorausschau – aber nur, wenn sich Repertoire oder Einstellungen geändert haben
+      startRare(true);
     } catch (e) {
       if (my !== gen) {
         pr.fertig(t('pr.abgebrochen'));
@@ -802,13 +803,20 @@
     startAhead();
   }
 
-  async function startRare() {
+  async function startRare(auto = false) {
     if (!rbIdx || !lichess.token) return;
-    const my = ++rareGen;
-    rareState = 'running';
-    const pr = starte(t('pr.selten'), () => { rareGen++; rareState = 'idle'; });
     const n = Math.max(100, +rareEingabe.n || 10000);
     const s = Math.max(0.01, parseFloat(String(rareEingabe.s).replace(',', '.')) || 0.69);
+    const sig = RA.rareSig(rbIdx, { n, s, f: $state.snapshot(rbEinst.filter) });
+    if (auto) {
+      if (RA.rareLauf.an) return;
+      const alt = await get<RA.RareResult>('rare');
+      if (alt?.sig === sig) return;
+    }
+    const my = ++rareGen;
+    rareState = 'running';
+    RA.rareLauf.an = true;
+    const pr = starte(t('pr.selten'), () => { rareGen++; rareState = 'idle'; RA.rareLauf.an = false; });
     let abfragen = 0;
     const withWait = async (f: () => Promise<PS.Stat | null>) => {
       for (;;) {
@@ -841,7 +849,7 @@
         return;
       }
       pr.fertig(t('ps.requests', { n: abfragen }));
-      rare = { ...r, abfragen };
+      rare = { ...r, abfragen, sig };
       await set('rare', rare);
       rareState = 'idle';
     } catch (e) {
@@ -852,6 +860,8 @@
       pr.fehler(e);
       rareState = 'error';
       rareText = String((e as Error).message ?? e);
+    } finally {
+      if (my === rareGen) RA.rareLauf.an = false;
     }
   }
   async function saveRare(e: Event) {
@@ -981,7 +991,7 @@
               {/if}
             </div>
           </Menu>
-          {#if rareState === 'running'}<button onclick={() => { rareGen++; rareState = 'idle'; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startRare} disabled={!rbIdx || !lichess.token}>{t('st.suche')}</button>{/if}
+          {#if rareState === 'running'}<button onclick={() => { rareGen++; rareState = 'idle'; RA.rareLauf.an = false; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={() => startRare()} disabled={!rbIdx || !lichess.token}>{t('st.suche')}</button>{/if}
           <span class="rechtsbuendig"></span>
           <span class="klein">
             {#if rareState === 'running'}{t('st.rareLaeuft')} {rareText}
@@ -1044,28 +1054,14 @@
         {/if}
       </div>
       <!-- Zugnavigation links wie in Analyse/Editor (Leon 13.12.) -->
-      <section class="panel steuer">
-        <div bind:this={eingabeEl}></div>
-        <div class="nav">
-          <button class="ik" title={t('ed.anfangT')} onclick={anfang}><Icon size={16} name="first" /></button>
-          <button class="ik" title={t('ed.zurueckT')} onclick={zurueck}><Icon size={16} name="prev" /></button>
-          <button class="ik" title={t('ed.vorT')} onclick={vor}><Icon size={16} name="next" /></button>
-          <button class="ik" title={t('ed.endeT')} onclick={ende}><Icon size={16} name="last" /></button>
-          <button class="ik" title={t('ed.drehT')} onclick={() => (dreh = !dreh)}><Icon size={16} name="flip" /></button>
-          <span class="trenn"></span>
-          <button class="ik" title={t('st.undoT')} onclick={undo}><Icon size={16} name="undo" /></button>
-          <button title={t('ed.promoteT')} onclick={hochstufen}>{t('ed.promote')}</button>
-          <button title={t('ed.deleteT')} onclick={loeschen}>{t('ed.delete')}</button>
-          <button class="ikon" title={t('st.anT')} aria-label={t('st.anT')} onclick={zurAnalyse}>
-            <Icon size={16} name="brett" />
-          </button>
-          <button class="ikon" title={t('st.edT')} aria-label={t('st.edT')} onclick={zumEditor}>
-            <Icon size={16} name="baum" />
-          </button>
-        </div>
-        <div class="pfad muted">{wegText(akt) || t('ed.grund')}</div>
-        <div class="meldung" class:ok={meldungOk}>{meldung}</div>
-      </section>
+      <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} {vor} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => window.open(lichessUrl(lineKnoten(A_START, ucis(akt))), '_blank', 'noopener')} pfad={wegText(akt) || t('ed.grund')} {meldung} {meldungOk}>
+        {#snippet extra()}
+          <span></span>
+          <button class="nk-b" title={t('st.undoT')} aria-label={t('st.undoT')} onclick={undo}><Icon size={16} name="undo" /></button>
+          <button class="nk-b" title={t('ed.promote') + ': ' + t('ed.promoteT')} aria-label={t('ed.promote')} onclick={hochstufen}><Icon size={16} name="up" /></button>
+          <button class="nk-b" title={t('ed.delete') + ': ' + t('ed.deleteT')} aria-label={t('ed.delete')} onclick={loeschen}><Icon size={16} name="del" /></button>
+        {/snippet}
+      </NavKachel>
     </div>
 
     <div class="mitte">
@@ -1204,7 +1200,7 @@
     color: var(--error, #c62828);
     font-size: 12px;
   }
-  .ed { --fit: min(var(--brett-fit), calc(100vh - 140px));
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 140px));
     display: grid;
     grid-template-columns: 300px auto minmax(280px, 1fr);
     gap: 10px 26px; /* Brett an derselben Stelle wie im Editor */
@@ -1267,21 +1263,6 @@
     font-size: 12.5px;
     color: var(--muted);
   }
-  .steuer {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding: 6px 8px;
-  }
-  .steuer .nav :global(button) {
-    padding: 3px 6px;
-    font-size: 12.5px;
-  }
-  .steuer :global(.brett-tasten) {
-    margin: 0;
-  }
   .mitte {
     display: flex;
     flex-direction: column;
@@ -1289,44 +1270,6 @@
     gap: 6px;
     width: var(--fit);
     min-width: 280px;
-  }
-  .nav {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .nav button {
-    min-width: 34px;
-  }
-  .trenn {
-    width: 1px;
-    align-self: stretch;
-    background: var(--line);
-    margin: 0 4px;
-  }
-  .ikon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 3px 6px;
-  }
-  .ikon :global(svg) {
-    width: 18px;
-    height: 18px;
-  }
-  .pfad {
-    font-size: 12.5px;
-    text-align: center;
-  }
-  .meldung {
-    font-size: 12.5px;
-    color: var(--error, #c62828);
-    min-height: 16px;
-  }
-  .meldung.ok {
-    color: #2e7d32;
   }
   .rechts {
     display: flex;

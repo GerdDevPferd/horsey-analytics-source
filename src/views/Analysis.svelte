@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NavKachel from '../lib/NavKachel.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
   import * as TB from '../lib/tasten.svelte';
   // Analysebrett wie im alten Programm (ANALYSE_HTML/ANALYSE_JS): Tabs, Variantenbaum, gespeicherte Analysen,
@@ -336,12 +337,13 @@
   // ---------------- Tasten
   function onKey(e: KeyboardEvent) {
     if (!ready || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')) return;
-    const a = TB.welche(e, ['speichern', 'tabNeu', 'tabZu', 'rueckgaengig', 'besterZug', 'stockfish', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'loeschen', 'varHoch', 'varRunter']);
+    const a = TB.welche(e, ['speichern', 'tabNeu', 'tabZu', 'reiterVor', 'reiterZurueck', 'rueckgaengig', 'besterZug', 'stockfish', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'loeschen', 'varHoch', 'varRunter']);
     if (!a) return;
     e.preventDefault();
     if (a === 'speichern') speichern();
     else if (a === 'tabNeu') tabNeu();
     else if (a === 'tabZu') tabZu(ti);
+    else if (a === 'reiterVor' || a === 'reiterZurueck') tabWahl((ti + (a === 'reiterVor' ? 1 : -1) + tabs.length) % tabs.length);
     else if (a === 'rueckgaengig') rueckgaengig();
     else if (a === 'besterZug') { if (engineOn && lines[0]?.pv[0]) spielen(lines[0].pv[0]); }
     else if (a === 'stockfish') engineOn = !engineOn;
@@ -371,14 +373,6 @@
     localStorage.setItem('an-wz', werkzeug);
   }
 
-  function passHoehe(node: HTMLElement) {
-    const fit = () => (node.style.maxHeight = Math.max(320, innerHeight - node.getBoundingClientRect().top - 16) + 'px');
-    fit();
-    addEventListener('resize', fit);
-    const ro = new ResizeObserver(fit);
-    ro.observe(document.body);
-    return { destroy: () => (removeEventListener('resize', fit), ro.disconnect()) };
-  }
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -443,33 +437,22 @@
           </div>
         {/each}
       </section>
-      <section class="panel steuer">
-        <!-- kompakt (Leon 13.12.: zu viel Leerfläche): Eingabefeld + Navigation, darunter Bearbeiten -->
-        <div class="reihe">
-          <div class="eingabe" bind:this={steuerEl}></div>
-          <button class="ik" onclick={anfang} title={t('an.first')} aria-label={t('an.first')}><Icon name="first" size={16} /></button>
-          <button class="ik" onclick={zurueck} title={t('an.prev')} aria-label={t('an.prev')}><Icon name="prev" size={16} /></button>
-          <button class="ik" onclick={vor} title={t('an.next')} aria-label={t('an.next')}><Icon name="next" size={16} /></button>
-          <button class="ik" onclick={ende} title={t('an.last')} aria-label={t('an.last')}><Icon name="last" size={16} /></button>
-        </div>
-        <div class="reihe">
-          <button class="ik" onclick={drehen} title={t('an.flipT')} aria-label={t('an.flipT')}><Icon name="flip" size={16} /></button>
-          <button class="ik" onclick={rueckgaengig} title={t('an.undo')} aria-label={t('an.undo')}><Icon name="undo" size={16} /></button>
-          <button class="ik" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" size={16} /></button>
-          <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" size={16} /></button>
-          <button class="ik" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')}><Icon name="del" size={16} /></button>
-        </div>
-        <!-- aktuelle Linie (Leons Liste 28): eine Zeile, vorne gekürzt, ganze Linie im Tooltip -->
-        <div class="linie muted small" title={zz(A.wegText(N, akt) || t('an.start'))}><bdi>{zz(A.wegText(N, akt) || t('an.start'))}</bdi></div>
-        {#if meldung}<div class="error small">{meldung}</div>{/if}
-      </section>
+      <NavKachel bind:eingabe={steuerEl} {anfang} {zurueck} {vor} {ende} {drehen} {lichess} pfad={zz(A.wegText(N, akt) || t('an.start'))} {meldung}>
+        {#snippet extra()}
+          <span></span>
+          <button class="nk-b" onclick={rueckgaengig} title={t('an.undo')} aria-label={t('an.undo')}><Icon name="undo" size={16} /></button>
+          <button class="nk-b" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" size={16} /></button>
+          <button class="nk-b" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')}><Icon name="del" size={16} /></button>
+          <button class="nk-b" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" size={16} /></button>
+        {/snippet}
+      </NavKachel>
     </div>
 
     <div class="mitte">
       <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && werkzeug === 'plan'} onmove={onBoardMove} inputZiel={steuerEl} gross />
     </div>
 
-    <div class="rechts" use:passHoehe>
+    <div class="rechts">
       {#if ready}
         <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
         <!-- seltener gebraucht: eine Leiste, nur das gewählte Werkzeug klappt auf – die Datenbank bleibt im Bild -->
@@ -478,6 +461,7 @@
             <button class:akt={werkzeug === k} title={tip()} onclick={() => wzWahl(k)}>{name()}</button>
           {/each}
         </div>
+        <div class="wz-inhalt">
         {#if werkzeug === 'review'}
           <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
         {:else if werkzeug === 'maia'}
@@ -487,6 +471,7 @@
         {:else if werkzeug === 'sicht'}
           <SichtPanel bind:sicht />
         {/if}
+        </div>
       {/if}
       <div class="db-scroll">
         <ExplorerPanel {pos} ls="an" onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
@@ -716,7 +701,16 @@
     flex-direction: column;
     gap: 8px;
     min-width: 0;
-    /* Leon: die Datenbank soll ins Bild passen und selbst scrollen */
+    /* Leon: die Datenbank soll ins Bild passen und selbst scrollen; die rechte Spalte endet mit dem Brett */
+    max-height: var(--brett-fit);
+  }
+  .wz-inhalt {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .wz-inhalt:empty {
+    display: none;
   }
   .wz {
     display: flex;

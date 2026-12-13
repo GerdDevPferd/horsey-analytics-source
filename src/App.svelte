@@ -59,9 +59,10 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    const a = TB.welche(e, ['hilfe', 'nav1', 'nav2', 'nav3', 'nav4', 'nav5', 'verlaufZurueck', 'verlaufVor']);
+    const a = TB.welche(e, ['hilfe', 'optionen', 'nav1', 'nav2', 'nav3', 'nav4', 'nav5', 'verlaufZurueck', 'verlaufVor']);
     if (!a) return;
     e.preventDefault();
+    if (a === 'optionen') return goTo('settings');
     if (a === 'verlaufZurueck') return zurueck();
     if (a === 'verlaufVor') return vor();
     goTo(a === 'hilfe' ? 'hilfe' : views[+a.slice(3) - 1]);
