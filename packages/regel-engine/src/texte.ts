@@ -93,10 +93,12 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.bauer": "Sonst nichts zu tun: ein Bauernzug ({von}–{nach}).",
     "r.mitte": "Keine Regel gibt einen Zug vor: die Figur, die am meisten vom Rand zur Mitte kommt.",
     "r.l6": "Beste Punktzahl nach den Prinzipien, vor allem „{prinzip}“.",
-    "r.buch": "Bekannter Eröffnungszug.",
+    "r.buch": "Eröffnung kennen: {linien} benannte Eröffnungslinien gehen durch diesen Zug.",
     "tausch": "(Abtausch: Material bleibt gleich.)",
     "gleich": "{n} Züge waren gleich gut, „Zur Mitte“ und die feste Reihenfolge entschieden.",
     "gleichZufall": "{n} Züge waren gleich gut, „Zur Mitte“ und der Zufall entschieden.",
+    "b.gegnerKombi": "Gegner-Kombination prüfen: keinen Zug, nach dem der Gegner eine Kombination spielen kann, die du selbst kennst (Schach und Schlag, Gabel, Spieß, Fesselung, Abzug, Überlastung, Hinlenkung).",
+    "l6wahl": "Diese Regel erlaubte {aus} Züge; nach den Prinzipien war dieser am besten, vor allem „{prinzip}“.",
     "b.allgemein": "Regeln von oben nach unten durchgehen, bis eine einen Zug vorgibt. Nur bis zur nächsten Antwort des Gegners denken.",
     "b.droht": "Was droht der Gegner? Eine ungedeckt angegriffene Figur wegziehen, decken oder den Angreifer schlagen. Matt verhindern.",
     "b.matt": "Matt in einem Zug spielen. Matt mit König und Dame kennen (Kasten verkleinern, König heranführen).",
@@ -122,13 +124,14 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.freibauerBlockade": "Freibauern mit einem Springer blockieren.",
     "b.mattTurm": "Matt mit König und Turm kennen.",
     "b.ueberlastungHinlenkung": "Überlastung und Hinlenkung erkennen.",
-    "b.l6aktiv": "Statt fester Reihenfolge Punkte (nach den Regeln zu Drohungen und Schlagen): Aktiv spielen = mehr Felder für die Figuren (×1).",
+    "b.l6aktiv": "Die Regeln von Level 1–5 gelten weiter. Lässt eine Regel mehrere Züge zu, entscheiden Punkte: Aktiv spielen = mehr Felder für die Figuren (×1).",
     "b.l6mitte": "Mitte kontrollieren: d4, e4, d5, e5 angreifen oder besetzen (×3).",
     "b.l6tuerme": "Türme auf offene und halboffene Linien und die 7. Reihe (×4).",
     "b.l6koenig": "König sichern: rochieren, Bauern vor dem König stehen lassen (×5).",
     "b.l6bauern": "Keine Doppel- oder isolierten Bauern (×4).",
     "b.l6drohung": "Extrapunkte für Schach (+3) und Mattdrohung (+9).",
-    "b.l6eroeffnung": "Eröffnung kennen: kommt später (Lichess-Eröffnungsbuch).",
+    "b.l6bauerKombi": "Kombinationen zählen schon ab einem Bauern Gewinn (eigene und die des Gegners).",
+    "b.l6eroeffnung": "Eröffnung kennen: Steht die Stellung in der Lichess-Liste benannter Eröffnungen, einen Zug spielen, durch den viele dieser Linien gehen.",
   },
   en: {
     "fig.pawn": "pawn",
@@ -220,10 +223,12 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.bauer": "Nothing else to do: a pawn move ({von}–{nach}).",
     "r.mitte": "No rule gives a move: the piece that gets furthest from the edge toward the center.",
     "r.l6": "Best score by the principles, mostly “{prinzip}”.",
-    "r.buch": "Known opening move.",
+    "r.buch": "Know your opening: {linien} named opening lines go through this move.",
     "tausch": "(Trade: material stays equal.)",
     "gleich": "{n} moves were equally good; “toward the center” and the fixed order decided.",
     "gleichZufall": "{n} moves were equally good; “toward the center” and chance decided.",
+    "b.gegnerKombi": "Check the opponent’s combinations: no move after which the opponent can play a combination you know yourself (check and capture, fork, skewer, pin, discovered attack, overloading, deflection).",
+    "l6wahl": "This rule allowed {aus} moves; by the principles this one was best, mostly “{prinzip}”.",
     "b.allgemein": "Go through the rules from top to bottom until one gives a move. Only think as far as the opponent’s next reply.",
     "b.droht": "What is the opponent threatening? Move an attacked, undefended piece away, defend it or take the attacker. Stop mates.",
     "b.matt": "Play mate in one. Know the mate with king and queen (shrink the box, bring the king).",
@@ -249,13 +254,14 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.freibauerBlockade": "Blockade passed pawns with a knight.",
     "b.mattTurm": "Know the mate with king and rook.",
     "b.ueberlastungHinlenkung": "Spot overloading and deflection.",
-    "b.l6aktiv": "Instead of a fixed order, points (after the rules on threats and captures): play actively = more squares for the pieces (×1).",
+    "b.l6aktiv": "The rules of levels 1–5 still apply. When a rule allows several moves, points decide: play actively = more squares for the pieces (×1).",
     "b.l6mitte": "Control the center: attack or occupy d4, e4, d5, e5 (×3).",
     "b.l6tuerme": "Rooks on open and half-open files and the 7th rank (×4).",
     "b.l6koenig": "King safety: castle, keep the pawns in front of the king (×5).",
     "b.l6bauern": "No doubled or isolated pawns (×4).",
     "b.l6drohung": "Extra points for a check (+3) and a mate threat (+9).",
-    "b.l6eroeffnung": "Know your opening: coming later (Lichess opening book).",
+    "b.l6bauerKombi": "Combinations already count from a one-pawn gain (yours and the opponent’s).",
+    "b.l6eroeffnung": "Know your opening: if the position is in Lichess’s list of named openings, play a move that many of these lines go through.",
   },
 };
 
@@ -283,6 +289,7 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   if (p.prinzip) p.prinzip = text('p.' + p.prinzip, lang);
   let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel), lang, p);
   if (e.regel === 'schlagen' && e.p.tausch) s += ' ' + text('tausch', lang);
+  if (e.p.aus && e.regel !== 'l6') s += ' ' + text('l6wahl', lang, p);
   if (e.gleich > 1) s += ' ' + text(e.zufall ? 'gleichZufall' : 'gleich', lang, { n: e.gleich });
   return gross(s);
 }

@@ -7,18 +7,19 @@ and a one-sentence reason, so a learner can see *why* it played that move and co
 It comes from the trainer of [Horsey Analytics](https://horsey-analytics.pages.dev) and is based on a
 printed "chess sheet" with six colour-coded levels. Each level adds rules to the ones below it.
 
-| Level | Name | Adds | Strength (≈ Lichess blitz) |
+| Level | Name | Adds | Strength (≈ Elo vs. Maia) |
 |---|---|---|---|
 | 1 | The basics | What is threatened? Mate in one, capture whatever you can, passed pawns, center | 800 |
 | 2 | The full capture rule | Piece values, capture sequences until quiet, never hang a piece, leave nothing undefended | 1350 |
 | 3 | Good squares for the pieces | Opening principles, king in the corner, improve the least mobile piece, forks | 1500 |
-| 4 | Pawns | Develop before grabbing pawns, passed pawn technique, attack pawns in the endgame | 1500 |
-| 5 | A few last tricks | Skewers, pins, discovered attacks, trade when ahead, K+R mate | 1400 |
-| 6 | Principles | Weighted principles instead of a fixed order: activity, center, rooks, king safety, pawn structure, bonus for checks and mate threats | 1500 |
+| 4 | Pawns | Develop before grabbing pawns, passed pawn technique, attack pawns in the endgame, skewers, pins, discovered attacks | 1550 |
+| 5 | A few last tricks | Check the opponent's combinations before every move, overloading, deflection, trade when ahead, K+R mate | 1550 |
+| 6 | Principles | Opening book; when a rule allows several moves, weighted principles decide (activity, center, rooks, king safety, pawn structure, checks and mate threats); combinations from a one-pawn gain | 1550 |
 
-Strength was measured in 980 games against [Maia](https://www.maiachess.com/) 1100, 1300, 1500, 1700, 1900
-and Stockfish with `UCI_Elo` 1320 and 1600 (20 games per pairing, rated against the Maia levels, about ±60).
-From level 3 on the levels are close: higher levels play more instructively, not much stronger.
+Strength was measured in games against [Maia](https://www.maiachess.com/) 1100, 1300, 1500, 1700, 1900
+and Stockfish with `UCI_Elo` 1320 and 1600 (140 games per level, rated against the Maia levels, about ±60).
+Levels 4–6 come out level there, but in direct matches (400 games each) every level beats the one below:
+4 vs 3 53%, 5 vs 4 61%, 6 vs 5 56%.
 
 ## How it decides
 
@@ -29,9 +30,10 @@ From level 3 on the levels are close: higher levels play more instructively, not
   captures are calculated until the position is quiet (captures only, at most 6 plies, as in Turing's
   Turochamp). Tactics (forks, pins …) are found with a 3-ply look: my move, every reply, my best capture.
   Mating with K+Q and K+R uses a small 4-ply search that shrinks the enemy king's box.
-- **No opening book** yet; levels 3–6 follow opening principles.
+- **From level 5** it also checks, before each move, whether the opponent would then have a combination (4 plies).
+- **Opening book** (level 6 only): built from Lichess's list of named openings (`src/buch.ts`, CC0); levels 3–5 follow opening principles.
 
-Moves take a few milliseconds (level 2 at most ~0.25 s in our tests).
+Moves take a few milliseconds on average (level 6 about 30 ms, at most ~0.4 s in our tests).
 
 ## JavaScript / TypeScript API
 
@@ -102,6 +104,7 @@ engine:
 ## Files
 
 - `src/engine.ts` – rules, decision list, capture calculation, mating technique, move check
+- `src/buch.ts` – opening book for level 6 (generated)
 - `src/texte.ts` – rule names, reasons and sheet rows in English and German
 - `src/index.ts` – `zugFuerFen()` and re-exports
 - `src/uci.ts` – UCI loop for Node
@@ -109,4 +112,5 @@ engine:
 ## License
 
 GPL-3.0-or-later, like Horsey Analytics (see `LICENSE`). Depends on
-[chessops](https://github.com/niklasf/chessops) (GPL-3.0-or-later).
+[chessops](https://github.com/niklasf/chessops) (GPL-3.0-or-later). The opening book is derived from
+[lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).

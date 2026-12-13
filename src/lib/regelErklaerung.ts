@@ -8,7 +8,7 @@ const de = `
 <h3>Wie der Regel-Gegner entscheidet</h3>
 <ul>
 <li>Er geht die Regeln seines Levels <b>von oben nach unten</b> durch und spielt den ersten Zug, den eine Regel vorgibt.</li>
-<li>Er denkt nur <b>bis zu deiner nächsten Antwort</b> voraus. Einzige Ausnahme sind Taktiken (ab Level 2): Dort prüft er auch seinen eigenen Folgezug.</li>
+<li>Er denkt nur <b>bis zu deiner nächsten Antwort</b> voraus. Ausnahmen sind Taktiken (ab Level 2): Dort prüft er auch seinen eigenen Folgezug, und ab Level 5 prüft er, ob du nach seinem Zug eine Kombination hast.</li>
 <li>Finden mehrere Züge die Regel gleich gut, entscheidet <b>„Zur Mitte“</b> (der Zug, der eine Figur am weitesten vom Rand zur Mitte bringt) und danach der Zufall. Mit „Zufall bei Gleichstand“ aus spielt er in derselben Stellung immer denselben Zug.</li>
 <li>Höhere Level enthalten alle Regeln der niedrigeren.</li>
 </ul>
@@ -18,7 +18,7 @@ const de = `
 <ul>
 <li><b>Level 1 – noch ohne Werte:</b> Wenn er schlagen kann, schlägt er (auch die Dame einen gedeckten Bauern). Als bedroht gilt nur eine eigene Figur, die ungedeckt angegriffen ist; jede Figur zählt dabei gleich.</li>
 <li><b>Ab Level 2 – Schlagfolgen bis zur Ruhe</b> (Idee aus Alan Turings „Turochamp“): Nach jedem Schlag prüft er alle Antworten, die wieder schlagen, auch auf anderen Feldern, und so weiter, bis keine Seite mehr gewinnbringend schlagen kann (höchstens 6 Schläge). Jede Seite darf jederzeit aufhören. So sieht der Gegner z. B., dass ein zweimal angegriffener und nur einmal gedeckter Springer verloren geht oder dass ein Wiederschlagen eine andere Figur freigibt.</li>
-<li><b>Ab Level 4 – Bauern-Ausnahme:</b> Randbauern zählen beim Schlagen und Decken nur, wenn sie eine Figur angreifen, Freibauern sind oder auf den Linien c–f stehen. Randbauern holt er mit Figuren erst, wenn Springer und Läufer entwickelt sind.</li>
+<li><b>Ab Level 4 – Bauern-Ausnahme:</b> Randbauern schlägt er nur, wenn sie eine Figur angreifen, Freibauern sind oder auf den Linien c–f stehen; mit Figuren holt er sie erst, wenn Springer und Läufer entwickelt sind. Was <i>du</i> schlagen kannst, zählt dagegen immer, auch ein Randbauer.</li>
 <li><b>Ab Level 5 – Materialstand:</b> Liegt er hinten, tauscht er nicht (er schlägt nur mit Gewinn); liegt er vorn, nimmt er gleichwertige Tausche gern an.</li>
 </ul>
 
@@ -26,9 +26,11 @@ const de = `
 <ol>
 <li><b>Matt in einem Zug</b> (Level 1).</li>
 <li><b>Matt mit König und Dame</b> (Level 1) bzw. <b>König und Turm</b> (Level 5), wenn der Gegner nur noch den König hat: den Kasten des Königs verkleinern, sonst den eigenen König heranführen, nie Patt.</li>
+<li><b>Eröffnung kennen</b> (Level 6): Steht die Stellung in der Lichess-Liste benannter Eröffnungen, spielt er einen Zug, durch den viele dieser Linien gehen (je mehr Linien, desto wahrscheinlicher).</li>
 <li><b>Was droht der Gegner?</b> (Level 1): droht Matt oder ist eine Figur bedroht, wird der Zug gewählt, der am wenigsten verliert – wegziehen, decken oder den Angreifer schlagen. Unter gleich guten Zügen deckt er ab Level 2 mit der billigsten Figur, ab Level 3 bevorzugt mit einem Entwicklungszug.</li>
-<li><b>Schlagen</b> (Level 1 immer, ab Level 2 nur ohne Verlust nach Figurenwerten) und <b>Taktiken</b>: Schach oder Schlag mit Folgegewinn (Level 2), Gabel (Level 3), Spieß, Fesselung, Abzug (Level 4), Überlastung, Hinlenkung (Level 5). Eine Taktik muss gegen jede Antwort mindestens 2 Punkte gewinnen und mehr bringen als der beste einfache Schlagzug.</li>
+<li><b>Schlagen</b> (Level 1 immer, ab Level 2 nur ohne Verlust nach Figurenwerten) und <b>Taktiken</b>: Schach oder Schlag mit Folgegewinn (Level 2), Gabel (Level 3), Spieß, Fesselung, Abzug (Level 4), Überlastung, Hinlenkung (Level 5). Eine Taktik muss gegen jede Antwort mindestens 2 Punkte gewinnen (ab Level 6 reicht 1 Punkt, also ein Bauer) und mehr bringen als der beste einfache Schlagzug.</li>
 <li><b>Nichts einstellen</b> (ab Level 2): Alle weiteren Regeln wählen nur noch Züge, nach denen der Gegner nichts gewinnen und nicht matt setzen kann. Dazu <b>keine Figur ungedeckt lassen</b>: Züge, nach denen mehr eigene Figuren (außer Bauern und König) ungedeckt stehen als vorher, fallen weg, solange es andere gibt.</li>
+<li><b>Gegner-Kombination prüfen</b> (ab Level 5): Auch Züge, nach denen du eine Kombination spielen kannst, die er selbst kennt (Schach und Schlag, Gabel, Spieß, Fesselung, Abzug, Überlastung, Hinlenkung), fallen weg, solange es andere gibt.</li>
 <li><b>Eröffnung</b> (Level 3): früh rochieren, die Mitte mit einem Bauern besetzen (e4/d4), Springer vor Läufer, jede Figur nur einmal, die Dame erst nach Springern und Läufern; danach die Türme auf der freiesten Mittellinie (d oder e) doppeln. Solange Damen auf dem Brett sind, bleibt der König in der Ecke und die Bauern vor ihm stehen.</li>
 <li><b>König zur Mitte</b>, sobald die Damen getauscht sind (Level 3).</li>
 <li><b>Freibauern</b>: vorziehen (Level 1); Turm dahinter oder König daneben (Level 4); gegen gegnerische Freibauern einen Turm davor (Level 4) oder einen Springer als Blockade direkt davor (Level 5).</li>
@@ -43,6 +45,7 @@ const de = `
 <li>Er hat keinen Suchbaum wie Stockfish, sondern die Regelliste. Normalerweise schaut er <b>2 Halbzüge</b> weit: seinen Zug und deine Antwort.</li>
 <li><b>Schlagfolgen</b> rechnet er ab Level 2 bis zur Ruhe durch (bis zu 6 Schläge), Level 1 sieht nur, ob eine Figur ungedeckt ist.</li>
 <li><b>Taktiken</b> (ab Level 2): <b>3 Halbzüge</b> – sein Zug, jede deiner Antworten, sein bester Schlag danach.</li>
+<li><b>Deine Kombinationen</b> (ab Level 5): <b>4 Halbzüge</b> – sein Zug, dann dieselbe Taktikprüfung aus deiner Sicht.</li>
 <li><b>Matt</b>: Er sieht Matt in 1, für sich und als Drohung von dir; Matt in 2 sieht er nicht.</li>
 <li><b>Matt mit K+D/K+T</b>: eine kleine Suche über <b>4 Halbzüge</b>.</li>
 </ul>
@@ -52,11 +55,11 @@ const de = `
 <li><b>Level 1 · Die Grundlagen</b> (≈ ${ELO[1]}): Matt in 1, Matt mit K+D, Was droht? (nur ungedeckte Figuren), schlagen, wann immer es geht, Freibauer vor, sonst Bauernzug, sonst zur Mitte. Entwickelt seine Figuren noch nicht gezielt.</li>
 <li><b>Level 2 · Ausführliche Schlagregel</b> (≈ ${ELO[2]}): rechnet mit Figurenwerten und Schlagfolgen bis zur Ruhe, stellt nichts mehr ein, lässt keine Figur ungedeckt, sieht Schachs und Schläge mit Folgegewinn.</li>
 <li><b>Level 3 · Gute Orte für die Figuren</b> (≈ ${ELO[3]}): Eröffnungsprinzipien, Königssicherheit, Türme doppeln, König im Endspiel zur Mitte, schlechteste Figur verbessern, Gabeln.</li>
-<li><b>Level 4 · Bauern</b> (≈ ${ELO[4]}): Bauern-Ausnahme, erst entwickeln dann Bauern holen, Freibauern schützen und abwehren, Mittelbauern, Bauern im Endspiel angreifen, Spieß, Fesselung, Abzug.</li>
-<li><b>Level 5 · Ein paar letzte Kniffe</b> (≈ ${ELO[5]}): tauschen nach Materialstand, Freibauern mit Springer blockieren, Matt mit K+T, Überlastung, Hinlenkung.</li>
-<li><b>Level 6 · Prinzipien</b> (≈ ${ELO[6]}): Die Regeln 1–5 der Reihenfolge (Matt, Drohungen, Schlagen, Taktiken, nichts einstellen) bleiben. Danach wählt er statt der festen Reihenfolge den Zug mit der besten Punktzahl aus fünf Prinzipien: <b>Aktiv spielen</b> (jedes zusätzliche Feld für Springer, Läufer, Türme, Dame ×1), <b>Mitte kontrollieren</b> (je Angriff auf d4, e4, d5, e5 1, eine eigene Figur darauf +2; ×3), <b>Türme</b> auf offenen (2) und halboffenen Linien (1) und auf der 7. Reihe (2; ×4), <b>König sichern</b> (rochiert +2, jede fehlende Bauerndeckung vor dem König −1, solange die gegnerische Dame lebt; ×5), <b>Bauernstruktur</b> (je Doppel- und isolierter Bauer −1; ×4). Dazu Extrapunkte für <b>Schach</b> (+3) und eine <b>Mattdrohung</b> (+9) – damit spielt Level 6 im Test etwa 120 Elo stärker. Angezeigt wird das Prinzip mit dem größten Beitrag.</li>
+<li><b>Level 4 · Bauern</b> (≈ ${ELO[4]}): Bauern-Ausnahme (nur für eigene Schläge), erst entwickeln dann Bauern holen, Freibauern schützen und abwehren, Mittelbauern, Bauern im Endspiel angreifen, Spieß, Fesselung, Abzug.</li>
+<li><b>Level 5 · Ein paar letzte Kniffe</b> (≈ ${ELO[5]}): prüft vor jedem Zug deine möglichen Kombinationen, tauschen nach Materialstand, Freibauern mit Springer blockieren, Matt mit K+T, Überlastung, Hinlenkung.</li>
+<li><b>Level 6 · Prinzipien</b> (≈ ${ELO[6]}): Alle Regeln von Level 1–5 gelten weiter, dazu das Eröffnungsbuch, und Taktiken zählen schon ab einem Bauern Gewinn. Lässt eine Regel mehrere Züge zu, entscheidet statt „Zur Mitte“ die Punktzahl aus fünf Prinzipien: <b>Aktiv spielen</b> (jedes zusätzliche Feld für Springer, Läufer, Türme, Dame ×1), <b>Mitte kontrollieren</b> (je Angriff auf d4, e4, d5, e5 1, eine eigene Figur darauf +2; ×3), <b>Türme</b> auf offenen (2) und halboffenen Linien (1) und auf der 7. Reihe (2; ×4), <b>König sichern</b> (rochiert +2, jede fehlende Bauerndeckung vor dem König −1, solange die gegnerische Dame lebt; ×5), <b>Bauernstruktur</b> (je Doppel- und isolierter Bauer −1; ×4), dazu Extrapunkte für <b>Schach</b> (+3) und eine <b>Mattdrohung</b> (+9). In der Begründung steht das Prinzip mit dem größten Beitrag.</li>
 </ul>
-<p>Die Zahlen sind geschätzte Spielstärken aus 980 Testpartien: je Level 20 Partien gegen Maia 1100, 1300, 1500, 1700 und 1900 und gegen Stockfish mit Elo 1320 und 1600 (gemessen an Maia, etwa ± 60). Ab Level 3 liegen die Level nah beieinander: Die höheren Level spielen lehrreicher, aber kaum stärker.</p>
+<p>Die Zahlen sind geschätzte Spielstärken aus Testpartien gegen Maia 1100–1900 und Stockfish mit Elo 1320 und 1600 (je Level 140 Partien, gemessen an Maia, etwa ± 60). Level 4 bis 6 liegen dabei gleichauf bei etwa 1550. Im direkten Vergleich (je 400 Partien) gewinnt trotzdem jedes höhere Level gegen das darunter: Level 4 gegen 3 53 %, Level 5 gegen 4 61 %, Level 6 gegen 5 56 %.</p>
 
 <h3>Lernhilfen</h3>
 <ul>
@@ -73,7 +76,7 @@ const en = `
 <h3>How the rule bot decides</h3>
 <ul>
 <li>It goes through the rules of its level <b>from top to bottom</b> and plays the first move a rule gives.</li>
-<li>It only thinks <b>as far as your next reply</b>. The one exception is tactics (from level 2): there it also checks its own follow-up move.</li>
+<li>It only thinks <b>as far as your next reply</b>. The exceptions are tactics (from level 2): there it also checks its own follow-up move, and from level 5 it checks whether you have a combination after its move.</li>
 <li>If several moves are equally good under a rule, <b>“toward the center”</b> decides (the move that brings a piece furthest from the edge toward the center), and then chance. With “Chance breaks ties” off, it always plays the same move in the same position.</li>
 <li>Higher levels include all the rules of the lower ones.</li>
 </ul>
@@ -83,7 +86,7 @@ const en = `
 <ul>
 <li><b>Level 1 – no values yet:</b> if it can capture, it captures (even the queen takes a defended pawn). Only an own piece that is attacked and undefended counts as threatened; every piece counts the same.</li>
 <li><b>From level 2 – capture sequences until quiet</b> (an idea from Alan Turing’s “Turochamp”): after every capture it checks all replies that capture again, also on other squares, and so on, until neither side can capture with a gain (at most 6 captures). Each side may stop at any time. So the bot sees, for example, that a knight attacked twice and defended once is lost, or that a recapture leaves another piece hanging.</li>
-<li><b>From level 4 – the pawn exception:</b> flank pawns only count for capturing and defending if they attack a piece, are passed or stand on the c–f files. It only grabs flank pawns with pieces once knights and bishops are developed.</li>
+<li><b>From level 4 – the pawn exception:</b> it only captures flank pawns if they attack a piece, are passed or stand on the c–f files, and it only grabs them with pieces once knights and bishops are developed. What <i>you</i> can capture always counts, flank pawns included.</li>
 <li><b>From level 5 – material balance:</b> when behind, it avoids trades (it only captures for a gain); when ahead, it happily accepts equal trades.</li>
 </ul>
 
@@ -91,9 +94,11 @@ const en = `
 <ol>
 <li><b>Mate in one</b> (level 1).</li>
 <li><b>Mate with king and queen</b> (level 1) or <b>king and rook</b> (level 5) when the opponent has only the king left: shrink the king’s box, otherwise bring the own king closer, never stalemate.</li>
+<li><b>Know your opening</b> (level 6): if the position is in Lichess’s list of named openings, it plays a move that many of these lines go through (the more lines, the more likely).</li>
 <li><b>What is the opponent threatening?</b> (level 1): if mate is threatened or a piece is attacked, it picks the move that loses the least – move away, defend or take the attacker. Among equally good moves it defends with the cheapest piece from level 2, from level 3 preferably with a developing move.</li>
-<li><b>Capture</b> (level 1 always, from level 2 only without loss by piece values) and <b>tactics</b>: check or capture that wins material (level 2), fork (level 3), skewer, pin, discovered attack (level 4), overloading, deflection (level 5). A tactic must win at least 2 points against every reply and gain more than the best plain capture.</li>
+<li><b>Capture</b> (level 1 always, from level 2 only without loss by piece values) and <b>tactics</b>: check or capture that wins material (level 2), fork (level 3), skewer, pin, discovered attack (level 4), overloading, deflection (level 5). A tactic must win at least 2 points against every reply (from level 6, 1 point, i.e. a pawn, is enough) and gain more than the best plain capture.</li>
 <li><b>Don’t hang anything</b> (from level 2): all further rules only pick moves after which the opponent can neither win material nor mate. On top of that, <b>leave no piece undefended</b>: moves after which more of its pieces (apart from pawns and king) stand undefended than before are dropped as long as there are others.</li>
+<li><b>Check your combinations</b> (from level 5): moves after which you could play a combination it knows itself (check and capture, fork, skewer, pin, discovered attack, overloading, deflection) are dropped too, as long as there are others.</li>
 <li><b>Opening</b> (level 3): castle early, occupy the center with a pawn (e4/d4), knights before bishops, each piece only once, the queen only after the knights and bishops; then double the rooks on the most open center file (d or e). While queens are on the board, the king stays in its corner and the pawns in front of it stay put.</li>
 <li><b>King to the center</b> once the queens are traded (level 3).</li>
 <li><b>Passed pawns</b>: push them (level 1); rook behind or king next to them (level 4); against the opponent’s passed pawns a rook in front (level 4) or a knight blockading directly in front (level 5).</li>
@@ -108,6 +113,7 @@ const en = `
 <li>It has no search tree like Stockfish, just the rule list. Normally it looks <b>2 plies</b> ahead: its move and your reply.</li>
 <li>From level 2 it calculates <b>capture sequences</b> until things are quiet (up to 6 captures); level 1 only sees whether a piece is undefended.</li>
 <li><b>Tactics</b> (from level 2): <b>3 plies</b> – its move, each of your replies, its best capture after that.</li>
+<li><b>Your combinations</b> (from level 5): <b>4 plies</b> – its move, then the same tactics check from your side.</li>
 <li><b>Mate</b>: it sees mate in 1, for itself and as your threat; it does not see mate in 2.</li>
 <li><b>Mate with K+Q/K+R</b>: a small search over <b>4 plies</b>.</li>
 </ul>
@@ -117,11 +123,11 @@ const en = `
 <li><b>Level 1 · The basics</b> (≈ ${ELO[1]}): mate in 1, mate with K+Q, what is threatened? (undefended pieces only), capture whenever possible, push passed pawns, otherwise a pawn move, otherwise toward the center. Does not yet develop its pieces deliberately.</li>
 <li><b>Level 2 · The full capture rule</b> (≈ ${ELO[2]}): uses piece values and capture sequences until quiet, no longer hangs pieces, leaves no piece undefended, sees checks and captures that win material.</li>
 <li><b>Level 3 · Good squares for the pieces</b> (≈ ${ELO[3]}): opening principles, king safety, doubled rooks, king to the center in the endgame, improving the worst piece, forks.</li>
-<li><b>Level 4 · Pawns</b> (≈ ${ELO[4]}): the pawn exception, develop first and then grab pawns, protect and stop passed pawns, central pawns, attack pawns in the endgame, skewers, pins, discovered attacks.</li>
-<li><b>Level 5 · A few last tricks</b> (≈ ${ELO[5]}): trading by material balance, blockading passed pawns with a knight, mate with K+R, overloading, deflection.</li>
-<li><b>Level 6 · Principles</b> (≈ ${ELO[6]}): rules 1–5 of the order (mate, threats, captures, tactics, don’t hang anything) stay. After that, instead of the fixed order, it picks the move with the best score from five principles: <b>play actively</b> (each extra square for knights, bishops, rooks, queen ×1), <b>control the center</b> (each attack on d4, e4, d5, e5 1, an own piece standing there +2; ×3), <b>rooks</b> on open (2) and half-open files (1) and on the 7th rank (2; ×4), <b>king safety</b> (castled +2, each missing pawn shield in front of the king −1 while the opponent’s queen is on the board; ×5), <b>pawn structure</b> (each doubled and isolated pawn −1; ×4). On top, extra points for a <b>check</b> (+3) and a <b>mate threat</b> (+9); in testing this made level 6 about 120 Elo stronger. The principle with the biggest share is shown.</li>
+<li><b>Level 4 · Pawns</b> (≈ ${ELO[4]}): the pawn exception (only for its own captures), develop first and then grab pawns, protect and stop passed pawns, central pawns, attack pawns in the endgame, skewers, pins, discovered attacks.</li>
+<li><b>Level 5 · A few last tricks</b> (≈ ${ELO[5]}): checks your possible combinations before every move, trading by material balance, blockading passed pawns with a knight, mate with K+R, overloading, deflection.</li>
+<li><b>Level 6 · Principles</b> (≈ ${ELO[6]}): all rules of levels 1–5 still apply, plus the opening book, and tactics already count from a one-pawn gain. When a rule allows several moves, instead of “toward the center” the score from five principles decides: <b>play actively</b> (each extra square for knights, bishops, rooks, queen ×1), <b>control the center</b> (each attack on d4, e4, d5, e5 1, an own piece standing there +2; ×3), <b>rooks</b> on open (2) and half-open files (1) and on the 7th rank (2; ×4), <b>king safety</b> (castled +2, each missing pawn shield in front of the king −1 while the opponent’s queen is on the board; ×5), <b>pawn structure</b> (each doubled and isolated pawn −1; ×4), plus extra points for a <b>check</b> (+3) and a <b>mate threat</b> (+9). The reason names the principle with the biggest share.</li>
 </ul>
-<p>The numbers are strength estimates from 980 test games: 20 games per level against each of Maia 1100, 1300, 1500, 1700 and 1900 and Stockfish at Elo 1320 and 1600 (measured against Maia, about ± 60). From level 3 on the levels are close together: the higher levels play more instructively, but hardly stronger.</p>
+<p>The numbers are strength estimates from test games against Maia 1100–1900 and Stockfish at Elo 1320 and 1600 (140 games per level, measured against Maia, about ± 60). Levels 4 to 6 come out level at about 1550. In direct matches (400 games each), each higher level still beats the one below: level 4 vs 3 53%, level 5 vs 4 61%, level 6 vs 5 56%.</p>
 
 <h3>Learning aids</h3>
 <ul>
