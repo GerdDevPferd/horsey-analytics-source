@@ -11,6 +11,8 @@ import type { Color, NormalMove, Role, Square } from 'chessops/types';
 
 export type Level = 1 | 2 | 3 | 4 | 5 | 6;
 export const LEVELS: Level[] = [1, 2, 3, 4, 5, 6];
+/** Grob geschätzte Stärke (Turnier 13.12.: je 24 Partien gegen Maia 1100/1500/1900, ± etwa 100) */
+export const ELO: Record<Level, number> = { 1: 600, 2: 1150, 3: 1350, 4: 1300, 5: 1400, 6: 1550 };
 
 export type TaktikTyp = 'schachSchlag' | 'gabel' | 'spiess' | 'fesselung' | 'abzug' | 'ueberlastung' | 'hinlenkung';
 
@@ -638,7 +640,7 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
       const b = besteNach(ok, (m) => netto(m) * 100 + WERT[opfer(pos, m)!]);
       const v = verlust(b[0]).wert;
       const regel: RegelId = level >= 5 && v > 0 && bilanz(pos, ich) > 0 ? 'abtausch' : 'schlagen';
-      return wahl(b, regel, regel === 'abtausch' ? 5 : 2, { opfer: opfer(pos, b[0])!, tausch: v > 0 ? 1 : 0 });
+      return wahl(b, regel, regel === 'abtausch' ? 5 : 2, { opfer: opfer(pos, b[0])!, tausch: v > 0 && netto(b[0]) === 0 ? 1 : 0 });
     }
   }
 

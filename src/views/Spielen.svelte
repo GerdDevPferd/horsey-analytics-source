@@ -17,6 +17,9 @@
   import { openInAnalysis } from '../lib/analysis';
   import { Engine } from '../lib/engine';
   import * as RG from '../lib/regelGegner';
+  import * as BOT from '../lib/lichessBot.svelte';
+  import { ask } from '../lib/dialog.svelte';
+  import LichessLogo from '../lib/LichessLogo.svelte';
 
   type Art = 'regeln' | 'maia' | 'stockfish';
   const MAIA_ELO = [1100, 1300, 1500, 1700, 1900];
@@ -265,6 +268,33 @@
     return { kl: '', txt: dranIch ? t('rg.duAmZug') : '' };
   });
   const blattZeilen = $derived(RG.BLATT.filter((b) => b.level <= (art === 'regeln' ? level : level)));
+  // ---------- Lichess-Bot ----------
+  let botToken = $state(LS('bot-token') ?? '');
+  let botNur = $state(LS('bot-nur') ?? '');
+  let botChat = $state(LS('bot-chat') === '1');
+  let botKonto = $state<{ name: string; bot: boolean } | null>(null);
+  let botFehler = $state('');
+  let fordName = $state('');
+  let fordMin = $state(3);
+  let fordInk = $state(2);
+  let fordWert = $state(true);
+  $effect(() => { LS('bot-token', botToken.trim()); LS('bot-nur', botNur); LS('bot-chat', botChat ? '1' : '0'); });
+  async function botPruefen() {
+    botFehler = '';
+    botKonto = null;
+    try { botKonto = await BOT.konto(botToken.trim()); } catch (ex) { botFehler = t('rg.bot.tokenFehler', { f: String(ex) }); }
+  }
+  async function botUpgrade() {
+    if (!botKonto) return;
+    if (!(await ask(t('rg.bot.upgradeFrage', { name: botKonto.name }), t('rg.bot.upgrade'), undefined, undefined, true))) return;
+    try { await BOT.zumBot(botToken.trim()); await botPruefen(); } catch (ex) { botFehler = String(ex); }
+  }
+  function botStart() {
+    BOT.starten({ token: botToken.trim(), level, chat: botChat, nurVon: botNur, erklaere: (e) => erklaere(e), hallo: t('rg.bot.hallo', { l: level, name: t(('rg.l' + level) as never) }) });
+  }
+  async function botFordern() {
+    try { await BOT.herausfordern(fordName.trim(), fordMin, fordInk, fordWert); } catch (ex) { botFehler = String(ex); }
+  }
   let zuegeEl = $state<HTMLDivElement | null>(null);
   $effect(() => { void zuege.length; if (zuegeEl) zuegeEl.scrollTop = zuegeEl.scrollHeight; });
 </script>
@@ -283,7 +313,7 @@
       <div class="zeile">
         <span class="lbl">{art === 'regeln' ? t('rg.level') : t('rg.levelCheck')}</span>
         <select bind:value={level}>
-          {#each RG.LEVELS as l}<option value={l}>{l} · {t(('rg.l' + l) as never)}</option>{/each}
+          {#each RG.LEVELS as l}<option value={l}>{l} · {t(('rg.l' + l) as never)} (≈{RG.ELO[l]})</option>{/each}
         </select>
       </div>
       {#if art === 'maia'}
@@ -310,6 +340,41 @@
       <label class="haken"><input type="checkbox" bind:checked={check} /> {t('rg.check')}</label>
       <div class="zeile"><button class="primary" onclick={neu}>{t('rg.neu')}</button><span class="rechts"><Help text={t('rg.hilfe')} /></span></div>
     </div>
+    <details class="kasten bot">
+      <summary><LichessLogo /> {t('rg.bot.titel')}{#if BOT.botStatus.laeuft} · <b class="online">online</b>{/if}</summary>
+      <p class="klein">{t('rg.bot.erkl')}</p>
+      <div class="zeile"><input type="password" class="fen" placeholder={t('rg.bot.tokenPh')} bind:value={botToken} autocomplete="off" /></div>
+      <div class="zeile">
+        <button onclick={botPruefen} disabled={!botToken.trim()}>{t('rg.bot.pruefen')}</button>
+        <a class="klein" href="https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Horsey+Analytics+Bot" target="_blank" rel="noopener">{t('rg.bot.tokenLink')}</a>
+      </div>
+      {#if botKonto}
+        <div class="klein">{botKonto.name}: {botKonto.bot ? t('rg.bot.istBot') : t('rg.bot.keinBot')}</div>
+        {#if !botKonto.bot}<div class="zeile"><button onclick={botUpgrade}>{t('rg.bot.upgrade')}</button></div>{/if}
+      {/if}
+      {#if botFehler}<div class="meldung">{botFehler}</div>{/if}
+      <div class="zeile"><input class="fen" placeholder={t('rg.bot.nurPh')} bind:value={botNur} /></div>
+      <label class="haken"><input type="checkbox" bind:checked={botChat} /> {t('rg.bot.chat')}</label>
+      <div class="zeile">
+        {#if BOT.botStatus.laeuft}
+          <button onclick={BOT.stoppen}>{t('rg.bot.stop')}</button>
+        {:else}
+          <button class="primary" disabled={!botKonto?.bot} onclick={botStart}>{t('rg.bot.start', { l: level })}</button>
+        {/if}
+      </div>
+      {#if BOT.botStatus.laeuft}
+        <div class="zeile"><input class="fen" placeholder={t('rg.bot.fordPh')} bind:value={fordName} /></div>
+        <div class="zeile ford">
+          <input type="number" min="1" max="60" bind:value={fordMin} title={t('rg.bot.min')} />+<input type="number" min="0" max="30" bind:value={fordInk} title={t('rg.bot.ink')} />
+          <label class="haken"><input type="checkbox" bind:checked={fordWert} /> {t('rg.bot.gewertet')}</label>
+          <button disabled={!fordName.trim()} onclick={botFordern}>{t('rg.bot.fordern')}</button>
+        </div>
+      {/if}
+      {#each Object.entries(BOT.botStatus.partien) as [id, p] (id)}
+        <div class="klein"><a href={'https://lichess.org/' + id} target="_blank" rel="noopener">{id}</a> · {p.gegner} · {p.zuege} {t('rg.bot.zuege')}{p.ende ? ' · ' + p.ende : ''}</div>
+      {/each}
+      {#if BOT.botStatus.log.length}<div class="bot-log">{#each BOT.botStatus.log as l}<div>{l}</div>{/each}</div>{/if}
+    </details>
     <div class="kasten blatt">
       <div class="b-titel">{t('rg.blatt')}</div>
       {#each blattZeilen as b (b.id)}
@@ -375,6 +440,13 @@
   .zeile .rechts { margin-left: auto; }
   .fen { width: 100%; font-size: 12px; }
   .haken { display: flex; gap: 6px; align-items: center; font-size: 13px; margin-bottom: 4px; }
+  .bot summary { cursor: pointer; font-weight: 600; font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .bot summary :global(svg) { width: 16px; height: 16px; }
+  .bot p { margin: 8px 0; }
+  .online { color: #2e7d32; }
+  .ford input[type='number'] { width: 48px; }
+  .ford .haken { margin: 0; }
+  .bot-log { max-height: 120px; overflow: auto; font-size: 11.5px; color: var(--muted); margin-top: 6px; font-family: Consolas, monospace; }
   .b-titel { font-weight: 600; margin-bottom: 6px; font-size: 13px; }
   .b-zeile { font-size: 12.5px; line-height: 1.35; padding: 3px 6px; border-radius: 5px; border-left: 4px solid transparent; margin-bottom: 2px; }
   .b-lv { display: inline-block; min-width: 14px; font-weight: 700; color: var(--muted); }
