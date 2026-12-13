@@ -22,8 +22,17 @@ export interface RepFile {
   dirHandle: FileSystemDirectoryHandle;
 }
 
+const PICKER = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+// Firefox/Safari: kein Ordnerzugriff → Repertoires im privaten Dateispeicher des Browsers (OPFS)
+const OPFS = typeof navigator !== 'undefined' && !!navigator.storage?.getDirectory;
+
 export const folder = $state({
-  supported: typeof window !== 'undefined' && 'showDirectoryPicker' in window,
+  /** Repertoires nutzbar (eigener Ordner oder Browser-Speicher) */
+  supported: PICKER || OPFS,
+  /** echter Ordner auf dem Rechner wählbar (Edge/Chrome) */
+  picker: PICKER,
+  /** Repertoires liegen im Browser-Speicher (Firefox) */
+  intern: false,
   name: '',
   status: 'none' as 'none' | 'needs-permission' | 'ready',
   files: [] as RepFile[],
@@ -33,7 +42,10 @@ let dir: FileSystemDirectoryHandle | null = null;
 const BACKUP_DIR = 'Web-Backups';
 
 export async function initFolder() {
-  if (!folder.supported) return;
+  if (!PICKER) {
+    if (OPFS && (await get<boolean>('repertoire-intern'))) await internAn();
+    return;
+  }
   dir = (await get<FileSystemDirectoryHandle>('repertoire-dir')) ?? null;
   if (!dir) return;
   folder.name = dir.name;
@@ -43,7 +55,88 @@ export async function initFolder() {
   else folder.status = 'needs-permission';
 }
 
+/** Browser-Speicher als Repertoire-Ordner einschalten (Ordner „Repertoires“ im OPFS) */
+async function internAn(scannen = true) {
+  const root = await navigator.storage.getDirectory();
+  dir = await root.getDirectoryHandle('Repertoires', { create: true });
+  await set('repertoire-intern', true);
+  folder.intern = true;
+  folder.name = 'Browser';
+  if (scannen) await scan();
+}
+
+/** Firefox: PGN-Dateien (auch ein ganzer Ordner) in den Browser-Speicher kopieren; gleiche Namen werden ersetzt */
+export async function importieren(dateien: File[]): Promise<number> {
+  if (!folder.intern) await internAn(false);
+  if (!dir) return 0;
+  let n = 0;
+  for (const f of dateien) {
+    const rel = (f.webkitRelativePath || f.name).split('/');
+    if (f.webkitRelativePath) rel.shift(); // gewählter Ordner selbst
+    const name = rel.pop()!;
+    if (!/\.(pgn|info)$/i.test(name) || rel.includes(BACKUP_DIR)) continue;
+    let d = dir;
+    for (const teil of rel) d = await d.getDirectoryHandle(teil, { create: true });
+    const h = await d.getFileHandle(name, { create: true });
+    const w = await h.createWritable();
+    await w.write(await f.arrayBuffer());
+    await w.close();
+    if (/\.pgn$/i.test(name)) n++;
+  }
+  await scan();
+  return n;
+}
+
+/** Alle Dateien des Repertoire-Ordners (ohne Web-Backups) mit Pfad */
+export async function alleDateien(): Promise<{ pfad: string; daten: Uint8Array; zeit: number }[]> {
+  const out: { pfad: string; daten: Uint8Array; zeit: number }[] = [];
+  if (!dir) return out;
+  async function walk(d: FileSystemDirectoryHandle, prefix: string) {
+    for await (const [n, h] of d as unknown as AsyncIterable<[string, FileSystemHandle]>) {
+      if (h.kind === 'directory') {
+        if (n !== BACKUP_DIR) await walk(h as FileSystemDirectoryHandle, `${prefix}${n}/`);
+      } else {
+        const f = await (h as FileSystemFileHandle).getFile();
+        out.push({ pfad: prefix + n, daten: new Uint8Array(await f.arrayBuffer()), zeit: f.lastModified });
+      }
+    }
+  }
+  await walk(dir, '');
+  return out;
+}
+
+/** Dateien in den Browser-Speicher schreiben (Wiederherstellen einer Komplett-Sicherung) */
+export async function dateienSchreiben(dateien: { pfad: string; text: string }[]) {
+  if (!folder.intern) await internAn(false);
+  if (!dir) return;
+  for (const f of dateien) {
+    const teile = f.pfad.split('/');
+    const name = teile.pop()!;
+    let d = dir;
+    for (const t of teile) d = await d.getDirectoryHandle(t, { create: true });
+    const w = await (await d.getFileHandle(name, { create: true })).createWritable();
+    await w.write(f.text);
+    await w.close();
+  }
+  await scan();
+}
+
+/** Alle Repertoire-Dateien als ZIP herunterladen */
+export async function zipHerunterladen(dateien?: { pfad: string; daten: Uint8Array; zeit?: number }[]) {
+  const { zip } = await import('./zip');
+  const blob = zip(dateien ?? (await alleDateien()));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Repertoires.zip';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
 export async function chooseFolder() {
+  if (!PICKER) {
+    if (OPFS) await internAn();
+    return;
+  }
   if (!window.showDirectoryPicker) return;
   dir = await window.showDirectoryPicker({ id: 'repertoires', mode: 'readwrite' });
   await set('repertoire-dir', dir);
@@ -59,6 +152,8 @@ export async function regrant() {
 
 export async function forgetFolder() {
   await del('repertoire-dir');
+  await del('repertoire-intern'); // Dateien im Browser-Speicher bleiben, nur die Nutzung endet
+  folder.intern = false;
   dir = null;
   folder.name = '';
   folder.status = 'none';

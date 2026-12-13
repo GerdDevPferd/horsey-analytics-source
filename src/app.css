@@ -67,6 +67,7 @@ button:disabled {
   cursor: default;
 }
 button.primary,
+label.button.primary,
 a.primary {
   background: var(--accent);
   border-color: var(--accent);

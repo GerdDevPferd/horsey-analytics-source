@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LichessLogo from '../lib/LichessLogo.svelte';
   import { starte } from '../lib/prozesse.svelte';
   // Reiter Export wie seite_export im alten Programm: Repertoire Report (PDF), Berichte, Taktiken (PGN),
   // Lichess-Studie je Repertoire-Datei bzw. alle Repertoires; Ausgabe der Studien-Übertragung darunter.
@@ -143,7 +144,7 @@
         <div class="st-z" class:alle={z.pfad === ST.STUDIE_ALLE}>
           <b title={z.pfad === ST.STUDIE_ALLE ? t('ex.alleRepsT') : z.name}>{#if z.farbe}<span class="punkt" class:schwarz={z.farbe === 'black'}></span>{/if}{z.name}</b>
           <span>
-            {#if studien[z.pfad]?.id}<a href={'https://lichess.org/study/' + studien[z.pfad].id} target="_blank" rel="noopener">{t('ex.studieL')}</a> <span class="klein">({studien[z.pfad].stand})</span>{:else}<span class="klein">{t('ex.nochKeine')}</span>{/if}
+            {#if studien[z.pfad]?.id}<a href={'https://lichess.org/study/' + studien[z.pfad].id} target="_blank" rel="noopener"><LichessLogo size={13} /> {t('ex.studieL')}</a> <span class="klein">({studien[z.pfad].stand})</span>{:else}<span class="klein">{t('ex.nochKeine')}</span>{/if}
           </span>
           <button disabled={laeuft} title={z.pfad === ST.STUDIE_ALLE ? t('ex.neuAlleT') : t('ex.neuT')} onclick={() => studie(z.pfad, true)}>{t('ex.neu')}</button>
           <input type="text" placeholder={t('ex.link')} bind:value={links[z.pfad]} />

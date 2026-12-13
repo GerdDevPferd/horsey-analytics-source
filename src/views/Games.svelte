@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LichessLogo from '../lib/LichessLogo.svelte';
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
   // Reiter „Partien“ (Partien-Check) wie im alten Programm: Kopfleiste mit Prüfen, Optionen ▾, Repertoires ▾,
@@ -490,7 +491,7 @@
                 </button>
                 {#if !hasBild}
                   <a class="li" href={link(g, c)} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })}>
-                    <Icon name="ext" size={14} />
+                    {#if g.plattform === 'lichess'}<LichessLogo size={14} />{:else}<Icon name="ext" size={14} />{/if}
                   </a>
                 {/if}
               </span>

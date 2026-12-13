@@ -19,16 +19,19 @@ data stays on your computer. Installable as an app (PWA) in Edge or Chrome. Germ
 - **Opponent** – what a Lichess player plays against your repertoire.
 - **Games** – load your games from Lichess and Chess.com, see where you or your opponent left the repertoire, how
   well you come out of the opening, and a forecast of what a flawless repertoire would be worth.
-- **Analysis board** with Stockfish 19 (WebAssembly, multi-threaded), game review and practical best moves;
-  **export** as PDF report, PGN or Lichess study.
+- **Analysis board** with Stockfish 19 (WebAssembly, multi-threaded), game review, practical best moves,
+  Maia 3 (which moves humans of a given rating play) and a visual evaluation (square control, strong squares,
+  hanging pieces); **export** as PDF report, PGN or Lichess study.
+- **Full backup** of all app data in one file, restorable in any browser.
 
 ## How it works
 
 - Your repertoire PGN files stay in a folder on your computer; the app reads and writes them via the File System
-  Access API (Edge/Chrome). Before the first change of a session it saves a backup to `Web-Backups/`.
+  Access API (Edge/Chrome). Before the first change of a session it saves a backup to `Web-Backups/`. In Firefox
+  the files live in the browser's private storage instead (load PGNs, download all as ZIP).
 - Learning progress, games and cached database figures are stored in the browser (IndexedDB).
-- Network requests go only to Lichess (games, opening database, login via OAuth with PKCE), Chess.com (games) and
-  Wikibooks (opening explanations).
+- Network requests go only to Lichess (games, opening database, login via OAuth with PKCE), Chess.com (games),
+  Wikibooks (opening explanations) and, once when Maia is switched on, Hugging Face (Maia 3 model).
 
 ## Development
 
@@ -61,7 +64,10 @@ Stockfish).
 Third-party parts:
 - [Chessground](https://github.com/lichess-org/chessground), [chessops](https://github.com/niklasf/chessops),
   [Stockfish](https://stockfishchess.org/) (GPL-3.0)
-- [Tabler Icons](https://tabler.io/icons) (MIT), sounds from [Lichess](https://github.com/lichess-org/lila) – see
+- [Maia 3](https://github.com/CSSLab/maia3) (CSSLab, University of Toronto, AGPL-3.0), ONNX export
+  [bqrio/maia3-onnx](https://huggingface.co/bqrio/maia3-onnx), run with
+  [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT)
+- [Tabler Icons](https://tabler.io/icons) (MIT), sounds from [Lichess](https://github.com/lichess-org/lila) (AGPL-3.0), the Lichess logo (sadsnake1, used only to link to lichess.org) – see
   [public/licenses/](public/licenses/)
 - Piece sets from Lichess: cburnett and Merida (GPLv2+), Chessnut (Apache 2.0), Celtic, Fantasy, Spatial (MIT,
   Maurizio Monge), MPChess (GPLv3+, Maxime Chupin), Papercut (CC BY 4.0, Nikolay Anzarov), Totoy (CC BY 4.0, Kosal
@@ -85,9 +91,10 @@ Daten bleiben auf deinem Rechner. In Edge oder Chrome als App installierbar. Deu
   Taktik und Endspiele aus deinen Partien, Fortschritt.
 - **Stellungen** (neu, selten, schwach, Fallen), **Prüfen**, **Merger**, **Ableiten**, **Gegner**.
 - **Partien** von Lichess und Chess.com mit Abgleich gegen das Repertoire und Prognose.
-- **Analysebrett** mit Stockfish 19, Partie-Review und praktischen Zügen; **Export** als PDF, PGN oder Lichess-Studie.
+- **Analysebrett** mit Stockfish 19, Partie-Review, praktischen Zügen, Maia 3 und sichtbarer Bewertung; **Export** als
+  PDF, PGN oder Lichess-Studie; **Komplett-Sicherung** aller Daten.
 
-Die Repertoire-Dateien bleiben in einem Ordner auf deinem Rechner (Freigabe einmal in Edge/Chrome), Lernstände und
-Partien im Browser. Die alte Python-Fassung liegt in [legacy/](legacy/).
+Die Repertoire-Dateien bleiben in einem Ordner auf deinem Rechner (Freigabe einmal in Edge/Chrome; in Firefox im
+Speicher des Browsers), Lernstände und Partien im Browser. Die alte Python-Fassung liegt in [legacy/](legacy/).
 
 Lizenz: GPL-3.0 (siehe oben und [LICENSE](LICENSE)).

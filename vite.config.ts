@@ -38,6 +38,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
+        // ONNX-Runtime für Maia 3 (15 MB) nur bei Bedarf laden, nicht vorab für alle
+        globIgnores: ['**/ort-wasm*.wasm'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),

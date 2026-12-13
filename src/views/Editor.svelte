@@ -22,7 +22,7 @@
   import { get, set, del } from '../lib/db';
   import { ask, promptText, message } from '../lib/dialog.svelte';
   import { loadAll } from '../lib/repertoires';
-  import { folder, chooseFolder, regrant, readFile, writeFile, ChangedOutside, neuesRepertoire, repertoireLoeschen, type RepFile } from '../lib/files.svelte';
+  import { folder, chooseFolder, regrant, readFile, writeFile, ChangedOutside, neuesRepertoire, repertoireLoeschen, importieren, zipHerunterladen, type RepFile } from '../lib/files.svelte';
   import * as T from '../lib/pgntree';
   import { wikiLaden, wikiMoeglich } from '../lib/wiki';
 
@@ -448,6 +448,14 @@
   }
 
   // ---------------- Dateien und Kapitel anlegen/löschen
+  // Firefox: PGNs in den Browser-Speicher übernehmen
+  async function ffImport(e: Event) {
+    const inp = e.target as HTMLInputElement;
+    const fs = [...(inp.files ?? [])];
+    inp.value = '';
+    if (fs.length) await importieren(fs);
+  }
+
   async function neueDatei() {
     const name = await promptText(t('ed.neuRepName'), '', t('ed.weiter'));
     if (!name?.trim()) return;
@@ -576,8 +584,10 @@
   // ---------------- Start: Sprung von anderswo, sonst zuletzt geöffnete Datei
   let restoredFor: string | null = null;
   $effect(() => {
-    if (folder.status !== 'ready' || restoredFor === folder.name) return;
-    restoredFor = folder.name;
+    // Schlüssel mit „Dateien da?“: Firefox-Import in einen leeren Browser-Speicher lädt danach die erste Datei
+    const schl = folder.name + (folder.files.length ? '+' : '-');
+    if (folder.status !== 'ready' || restoredFor === schl) return;
+    restoredFor = schl;
     untrack(() => start());
   });
 
@@ -715,8 +725,15 @@
 {:else if folder.status === 'none'}
   <div class="panel narrow">
     <h2>{t('ed.folder')}</h2>
-    <p>{t('ed.intro')}</p>
-    <button class="primary" onclick={chooseFolder}>{t('ed.choose')}</button>
+    {#if folder.picker}
+      <p>{t('ed.intro')}</p>
+      <button class="primary" onclick={chooseFolder}>{t('ed.choose')}</button>
+    {:else}
+      <p>{t('ff.editorIntro')}</p>
+      <label class="button primary">{t('ff.dateien')}<input type="file" multiple accept=".pgn" hidden onchange={ffImport} /></label>
+      <label class="button">{t('ff.ordner')}<input type="file" webkitdirectory hidden onchange={ffImport} /></label>
+      <button onclick={chooseFolder}>{t('ff.leer')}</button>
+    {/if}
   </div>
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow">
@@ -743,6 +760,11 @@
       <Icon name="del" />
     </button>
     <button title={t('ed.neuKapT')} onclick={neuesKapitel} disabled={!file}>{t('ed.neuKapK')}</button>
+    {#if folder.intern}
+      <!-- Firefox: Repertoires im Browser-Speicher -->
+      <label class="button" title={t('ff.dateienT')}>{t('ff.dateien')}<input type="file" multiple accept=".pgn" hidden onchange={ffImport} /></label>
+      <button title={t('ff.zipT')} onclick={() => zipHerunterladen()} disabled={!folder.files.length}>{t('ff.zip')}</button>
+    {/if}
     <label class="schalter" title={t('ed.showEvalT')}><input type="checkbox" bind:checked={zeigEv} onchange={() => lsSet('ed-ev2', zeigEv ? '1' : '0')} /> {t('ed.showEval')}</label>
     <label class="schalter" title={t('ed.showCommentsT')}><input type="checkbox" bind:checked={zeigKom} onchange={() => lsSet('ed-kom2', zeigKom ? '1' : '0')} /> {t('ed.showComments')}</label>
     <span class="stand muted">{stand}</span>

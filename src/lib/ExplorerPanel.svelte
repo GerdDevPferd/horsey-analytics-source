@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LichessLogo from './LichessLogo.svelte';
   import type { Position } from 'chessops/chess';
   import { makeFen } from 'chessops/fen';
   import { parseUci } from 'chessops/util';
@@ -223,7 +224,7 @@
                 <td>{g.w}{#if g.we} <span class="muted">{g.we}</span>{/if} – {g.b}{#if g.be} <span class="muted">{g.be}</span>{/if}</td>
                 <td class="num">{g.erg}</td>
                 <td class="num">{g.jahr}</td>
-                <td class="num"><a href={`https://lichess.org/${g.id}`} target="_blank" rel="noopener" title="Lichess" onclick={(e) => e.stopPropagation()}>↗</a></td>
+                <td class="num"><a href={`https://lichess.org/${g.id}`} target="_blank" rel="noopener" title="Lichess" onclick={(e) => e.stopPropagation()}><LichessLogo size={12} /></a></td>
               </tr>
             {/each}
           </tbody>

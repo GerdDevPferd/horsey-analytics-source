@@ -1,0 +1,115 @@
+// Einstellungen › Komplett-Sicherung: alle Daten der App (Browser-Datenbank + localStorage) als eine Datei
+// sichern und daraus wiederherstellen – z. B. beim Wechsel zwischen Edge und Firefox.
+// Nicht enthalten: Lichess-Anmeldung (Sicherheit), Ordner-Freigaben (lassen sich nicht speichern)
+// und auf Wunsch die Zwischenspeicher (Datenbank-Antworten, Wikibooks), die sich neu laden lassen.
+import { entries, get, set, del, keys } from './db';
+import { folder, alleDateien, dateienSchreiben, zipHerunterladen } from './files.svelte';
+
+const FORMAT = 'horsey-analytics-sicherung';
+const NIE = new Set(['lichess-token']);
+const istCache = (k: string) => k.startsWith('ex|') || k.startsWith('wiki|');
+
+// JSON kann keine Map/Set/Date – als markierte Objekte ablegen
+function ersetzer(_k: string, v: unknown): unknown {
+  if (v instanceof Map) return { __t: 'Map', v: [...v] };
+  if (v instanceof Set) return { __t: 'Set', v: [...v] };
+  if (v instanceof Date) return { __t: 'Date', v: v.toISOString() };
+  return v;
+}
+function wiederbeleber(_k: string, v: unknown): unknown {
+  if (v && typeof v === 'object' && '__t' in (v as object)) {
+    const o = v as { __t: string; v: unknown };
+    if (o.__t === 'Map') return new Map(o.v as [unknown, unknown][]);
+    if (o.__t === 'Set') return new Set(o.v as unknown[]);
+    if (o.__t === 'Date') return new Date(o.v as string);
+  }
+  return v;
+}
+/** Werte, die sich nicht als Datei speichern lassen (Ordner-Griffe, Dateien …) */
+function speicherbar(v: unknown, tiefe = 0): boolean {
+  if (v === null || typeof v !== 'object') return typeof v !== 'function';
+  if (typeof FileSystemHandle !== 'undefined' && v instanceof FileSystemHandle) return false;
+  if (v instanceof Blob) return false;
+  if (tiefe > 3) return true;
+  if (v instanceof Map) return [...v.values()].every((x) => speicherbar(x, tiefe + 1));
+  if (Array.isArray(v)) return v.slice(0, 50).every((x) => speicherbar(x, tiefe + 1));
+  return Object.values(v as object).every((x) => speicherbar(x, tiefe + 1));
+}
+
+export interface Ergebnis {
+  eintraege: number;
+  bytes: number;
+}
+
+export async function sichern(mitCache: boolean): Promise<Ergebnis> {
+  const db: [string, unknown][] = [];
+  for (const [k, v] of await entries()) {
+    if (NIE.has(k) || (!mitCache && istCache(k)) || !speicherbar(v)) continue;
+    db.push([k, v]);
+  }
+  const ls: [string, string][] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)!;
+    ls.push([k, localStorage.getItem(k) ?? '']);
+  }
+  // Firefox: Repertoires liegen im Browser-Speicher → mitsichern
+  const dec = new TextDecoder();
+  const dateien = folder.intern ? (await alleDateien()).map((f) => ({ pfad: f.pfad, text: dec.decode(f.daten) })) : [];
+  const text = JSON.stringify({ format: FORMAT, version: 1, zeit: Date.now(), db, ls, dateien }, ersetzer);
+  const blob = await packen(text);
+  const d = new Date();
+  const z = (n: number) => String(n).padStart(2, '0');
+  const name = `Horsey Analytics Sicherung ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}-${z(d.getMinutes())}.json.gz`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return { eintraege: db.length + ls.length + dateien.length, bytes: blob.size };
+}
+
+async function packen(text: string): Promise<Blob> {
+  if (typeof CompressionStream === 'undefined') return new Blob([text], { type: 'application/json' });
+  const s = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Response(s).blob();
+}
+async function lesen(f: File): Promise<string> {
+  const kopf = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+  if (kopf[0] === 0x1f && kopf[1] === 0x8b) return new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return f.text();
+}
+
+/** Prüft die Datei und gibt zurück, was drin ist (vor der Rückfrage) */
+export interface Sicherung {
+  zeit: number;
+  db: [string, unknown][];
+  ls: [string, string][];
+  dateien: { pfad: string; text: string }[];
+}
+export async function pruefen(f: File): Promise<Sicherung> {
+  const o = JSON.parse(await lesen(f), wiederbeleber);
+  if (o?.format !== FORMAT || !Array.isArray(o.db)) throw new Error('format');
+  return { zeit: o.zeit, db: o.db, ls: o.ls ?? [], dateien: o.dateien ?? [] };
+}
+
+/** Ersetzt alle Daten durch die Sicherung; Lichess-Anmeldung und Ordner-Freigaben bleiben */
+export async function wiederherstellen(s: Sicherung): Promise<void> {
+  const behalten = new Map<string, unknown>();
+  const ohneCache = !s.db.some(([k]) => istCache(k)); // Sicherung ohne Zwischenspeicher: vorhandenen behalten
+  for (const k of await keys()) {
+    const v = await get(k);
+    if (NIE.has(k) || (ohneCache && istCache(k)) || !speicherbar(v)) behalten.set(k, v);
+  }
+  for (const k of await keys()) if (!behalten.has(k)) await del(k);
+  for (const [k, v] of s.db) if (!behalten.has(k)) await set(k, v);
+  localStorage.clear();
+  for (const [k, v] of s.ls) localStorage.setItem(k, v);
+  // Repertoire-Dateien aus einer Firefox-Sicherung: im Browser-Speicher ablegen, in Edge/Chrome als ZIP anbieten
+  if (s.dateien.length) {
+    if (!folder.picker) await dateienSchreiben(s.dateien);
+    else {
+      const enc = new TextEncoder();
+      await zipHerunterladen(s.dateien.map((f) => ({ pfad: f.pfad, daten: enc.encode(f.text) })));
+    }
+  }
+}

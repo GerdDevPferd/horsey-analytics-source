@@ -51,3 +51,16 @@ export async function storageInfo(): Promise<StorageInfo> {
 export async function keys(): Promise<string[]> {
   return (await (await db()).getAllKeys('kv')).map(String);
 }
+
+/** Alle Einträge (für die Komplett-Sicherung) */
+export async function entries(): Promise<[string, unknown][]> {
+  const d = await db();
+  const tx = d.transaction('kv');
+  const out: [string, unknown][] = [];
+  let c = await tx.store.openCursor();
+  while (c) {
+    out.push([String(c.key), c.value]);
+    c = await c.continue();
+  }
+  return out;
+}

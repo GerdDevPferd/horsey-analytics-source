@@ -1,0 +1,5 @@
+Lichess logo in src/lib/LichessLogo.svelte
+Source: https://github.com/lichess-org/lila/blob/master/public/logo/lichess.svg
+Author: sadsnake1
+License (lila COPYING.md): "Only use to refer to lichess.org"
+Horsey Analytics uses it only on links and buttons that open lichess.org. Not affiliated with Lichess.

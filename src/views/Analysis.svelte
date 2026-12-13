@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LichessLogo from '../lib/LichessLogo.svelte';
   import * as TB from '../lib/tasten.svelte';
   // Analysebrett wie im alten Programm (ANALYSE_HTML/ANALYSE_JS): Tabs, Variantenbaum, gespeicherte Analysen,
   // Stockfish mit eigener Grenze, Lichess-Datenbank, „In Lichess öffnen“ mit allen Varianten.
@@ -11,6 +12,7 @@
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
   import SichtPanel from '../lib/SichtPanel.svelte';
+  import MaiaPanel from '../lib/MaiaPanel.svelte';
   import * as VS from '../lib/sichtbar';
   import Icon from '../lib/Icon.svelte';
   import type { EngineLine } from '../lib/engine';
@@ -392,7 +394,7 @@
         <Icon name="save" />
       </button>
       <button class="ikon" title={t('an.lichessT')} aria-label={t('an.lichessT')} onclick={lichess}>
-        <Icon name="ext" />
+        <LichessLogo size={18} />
       </button>
     </div>
   </div>
@@ -444,6 +446,7 @@
         <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
         <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
         <PraktischPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
+        <MaiaPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
         <SichtPanel bind:sicht />
       {/if}
       <div class="db-scroll">

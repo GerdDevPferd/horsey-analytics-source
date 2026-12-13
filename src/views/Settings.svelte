@@ -1,6 +1,8 @@
 <script lang="ts">
   import * as TK from '../lib/tactics';
   import * as ES from '../lib/endgames';
+  import * as KS from '../lib/komplettSicherung';
+  import { ask } from '../lib/dialog.svelte';
   import { onMount, onDestroy } from 'svelte';
   import Help from '../lib/Help.svelte';
   import * as TB from '../lib/tasten.svelte';
@@ -12,7 +14,7 @@
   import { lichess, login, logout } from '../lib/lichess.svelte';
   import { get, set, storageInfo, requestPersistence, type StorageInfo } from '../lib/db';
   import { theme, setTheme, type Theme } from '../lib/theme.svelte';
-  import { folder, chooseFolder, regrant, forgetFolder } from '../lib/files.svelte';
+  import { folder, chooseFolder, regrant, forgetFolder, importieren, zipHerunterladen } from '../lib/files.svelte';
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
   import { loadData, saveData, mergeImport, type TrainerData } from '../lib/trainer';
 
@@ -60,6 +62,54 @@
 
   let importMsg = $state('');
   let importErr = $state('');
+
+  // Firefox: Repertoires im Browser-Speicher
+  let ffMsg = $state('');
+  async function ffImport(e: Event) {
+    const inp = e.target as HTMLInputElement;
+    const fs = [...(inp.files ?? [])];
+    inp.value = '';
+    if (!fs.length) return;
+    const n = await importieren(fs);
+    ffMsg = t('ff.importiert', { n });
+  }
+
+  // Komplett-Sicherung (lib/komplettSicherung.ts)
+  let ksCache = $state(false);
+  let ksMsg = $state('');
+  let ksErr = $state('');
+  let ksLaeuft = $state(false);
+  async function ksSichern() {
+    ksMsg = ksErr = '';
+    ksLaeuft = true;
+    try {
+      const r = await KS.sichern(ksCache);
+      ksMsg = t('ks.gesichert', { n: r.eintraege, mb: (r.bytes / 1e6).toFixed(1) });
+    } catch (e) {
+      ksErr = String(e);
+    } finally {
+      ksLaeuft = false;
+    }
+  }
+  async function ksLaden(e: Event) {
+    const inp = e.target as HTMLInputElement;
+    const f = inp.files?.[0];
+    inp.value = '';
+    if (!f) return;
+    ksMsg = ksErr = '';
+    try {
+      const s = await KS.pruefen(f);
+      const wann = new Date(s.zeit).toLocaleString(i18n.lang === 'en' ? 'en-GB' : 'de-DE');
+      if ((await ask(t('ks.frage', { d: wann }), t('ks.ja'), t('ks.nein'), undefined, true)) !== true) return;
+      ksLaeuft = true;
+      await KS.wiederherstellen(s);
+      location.reload();
+    } catch (err) {
+      ksErr = (err as Error).message === 'format' ? t('ks.falsch') : String(err);
+    } finally {
+      ksLaeuft = false;
+    }
+  }
 
   async function importTrainer(e: Event) {
     const input = e.target as HTMLInputElement;
@@ -278,7 +328,7 @@
     <div class="zeile">
       <span class="lab">{t('op.haupt')}<Help text={t('op.hauptH')} /></span>
       <span class="feld">
-        {#if !folder.supported}
+        {#if !folder.picker}
           <span class="muted">{t('op.noOrdner')}</span>
         {:else}
           <input readonly value={extraOrdner.haupt} />
@@ -291,8 +341,16 @@
     <div class="zeile">
       <span class="lab">{t('op.repOrdner')}<Help text={t('op.repOrdnerH')} /></span>
       <span class="feld">
-        {#if !folder.supported}
-          <span class="muted">{t('op.noOrdner')}</span>
+        {#if !folder.picker}
+          <span class="feld spalte">
+            <span class="klein">{folder.intern ? t('ff.intern', { n: folder.files.length }) : t('ff.hinweis')}</span>
+            <span class="reihe">
+              <label class="button">{t('ff.dateien')}<input type="file" multiple accept=".pgn" hidden onchange={(e) => ffImport(e)} /></label>
+              <label class="button">{t('ff.ordner')}<input type="file" webkitdirectory hidden onchange={(e) => ffImport(e)} /></label>
+              {#if folder.intern && folder.files.length}<button type="button" onclick={() => zipHerunterladen()}>{t('ff.zip')}</button>{/if}
+            </span>
+            {#if ffMsg}<span>{ffMsg}</span>{/if}
+          </span>
         {:else}
           <input readonly value={folder.name ? `${folder.name} · ${folder.files.length} PGN` : ''} />
           <button type="button" onclick={chooseFolder}>{t('op.browse')}</button>
@@ -505,7 +563,7 @@
       <span class="lab">{t('op.sichOrdner')}<Help text={t('op.sichOrdnerH')} /></span>
       <span class="feld spalte">
         <span class="reihe">
-          {#if !folder.supported}
+          {#if !folder.picker}
             <span class="muted">{t('op.noOrdner')}</span>
           {:else}
             <input readonly value={extraOrdner.sich} />
@@ -526,6 +584,18 @@
   <!-- nur Web-App: Daten aus dem alten Programm übernehmen, als App installieren -->
   <section class="gruppe" id="g-web">
     <h2>{t('op.g.web')}</h2>
+    <div class="zeile">
+      <span class="lab">{t('ks.titel')}<Help text={t('ks.hilfe')} /></span>
+      <span class="feld spalte">
+        <span class="reihe">
+          <button type="button" class="primary" disabled={ksLaeuft} onclick={ksSichern}>{t('ks.sichern')}</button>
+          <label title={t('ks.cacheT')}><input type="checkbox" bind:checked={ksCache} /> {t('ks.cache')}</label>
+        </span>
+        <span class="reihe"><span class="klein">{t('ks.laden')}</span> <input type="file" accept=".gz,.json,application/json,application/gzip" disabled={ksLaeuft} onchange={ksLaden} /></span>
+        {#if ksMsg}<span>{ksMsg}</span>{/if}
+        {#if ksErr}<span class="error">{ksErr}</span>{/if}
+      </span>
+    </div>
     <div class="zeile">
       <span class="lab">{t('set.import')}<Help text={t('set.importHint')} /></span>
       <span class="feld spalte">
