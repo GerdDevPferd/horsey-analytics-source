@@ -111,6 +111,12 @@ export async function pruefe(s: Lauf, ev: ES.Ev): Promise<ES.Lage | null> {
     s.grund = 'gekippt';
     return lage;
   }
+  // Gegner hat nur noch den König, du Dame oder Turm (nicht sofort schlagbar): gewonnen
+  if (s.ziel === 'gewinn' && s.bis === 'umwandlung' && ES.sicherGewonnen(b, hist, s.ich)) {
+    s.ende = 'geschafft';
+    s.grund = 'koenig_allein';
+    return lage;
+  }
   // Umwandlung: Gewinnziel erreicht, sobald du eine Dame hast und es weiter gewonnen ist
   if (s.ziel === 'gewinn' && s.bis === 'umwandlung' && s.zuege.length) {
     const letzter = s.zuege[s.zuege.length - 1];

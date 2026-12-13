@@ -46,6 +46,8 @@
   let lage = $state.raw<ES.Lage | null>(null);
   let zeich = $state<{ h: number; shapes: DrawShape[] }>({ h: 0, shapes: [] });
   let offenKap = $state<Record<string, boolean>>({});
+  // Enter/Leertaste direkt nach dem letzten Zug (z. B. beim Tippen des Zugs) soll das Ergebnis nicht überspringen
+  let endeZeit = 0;
 
   let engine: Engine | null = null;
   const ev: ES.Ev = async (...a) => {
@@ -95,6 +97,7 @@
     lauf = s;
     if (r?.lage) lage = r;
     if (s.ende) {
+      endeZeit = Date.now();
       fort = S.vermerke(fort, S.uebungId(akt.l, uIdx), s.ende === 'geschafft', S.sterne(s));
       await S.speichereFortschritt(fort);
       return;
@@ -191,7 +194,7 @@
     } else if ((a === 'weiter' || enter) && uIdx < 0) {
       e.preventDefault();
       starte(0);
-    } else if ((a === 'weiter' || enter) && lauf?.ende) {
+    } else if ((a === 'weiter' || enter) && lauf?.ende && Date.now() - endeZeit > 700) {
       e.preventDefault();
       if (lauf.ende === 'geschafft') weiter();
       else starte(uIdx);
@@ -200,7 +203,7 @@
   }
 
   // ---------------- Anzeige
-  const bildPos = $derived(akt.l.bild ? fromFen(akt.l.bild.fen) : null);
+  const bildPos = $derived(fromFen(akt.l.bild?.fen ?? akt.l.uebungen[0].fen));
   const bildShapes = $derived.by((): DrawShape[] => {
     const b = akt.l.bild;
     if (!b) return [];
@@ -225,6 +228,7 @@
     material: t('es.g.mat'),
     umgewandelt: t('esk.g.umw'),
     gehalten: t('esk.g.gehalten', { n: S.HALTEN }),
+    koenig_allein: t('es.g.allein'),
     gekippt: '',
   });
   const status = $derived.by(() => {

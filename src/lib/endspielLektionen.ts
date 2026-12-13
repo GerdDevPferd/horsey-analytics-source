@@ -214,6 +214,177 @@ export const KAPITEL: Kapitel[] = [
       },
     ],
   },
+
+  {
+    id: 'turm',
+    titel: { de: 'Turmendspiele', en: 'Rook endgames' },
+    einleitung: {
+      de: 'Turmendspiele sind die häufigsten Endspiele überhaupt. Zwei Stellungen muss jeder kennen: Philidor (so hält man remis) und Lucena (so gewinnt man). Dazu ein paar Regeln, die fast immer gelten: Der Turm gehört hinter den Freibauer, und ein aktiver Turm ist mehr wert als ein Bauer.',
+      en: 'Rook endgames are the most common endgames of all. Two positions everyone needs to know: Philidor (how to draw) and Lucena (how to win). Plus a few rules that almost always apply: the rook belongs behind the passed pawn, and an active rook is worth more than a pawn.',
+    },
+    lichess: 'https://lichess.org/practice',
+    lektionen: [
+      {
+        id: 'turm-philidor',
+        titel: { de: 'Philidor: Remis mit der dritten Reihe', en: 'Philidor: the third-rank defence' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Turm und Bauer gegen Turm, dein König steht vor dem Bauern: Stell deinen Turm auf die <b>dritte Reihe von dir aus</b> (als Schwarz die 6. Reihe). Dort hält er den gegnerischen König davon ab, vor den Bauern zu kommen.</p><p>Erst wenn der Bauer auf diese Reihe zieht, hat der gegnerische König keinen Schutz mehr vor Schachs von hinten: Dann gehst du mit dem Turm <b>ganz nach hinten</b> (1. Reihe) und gibst Schach, Schach, Schach. Der König kann sich nirgends verstecken, weil sein eigener Bauer ihm die Deckung nimmt.</p><p>Dein König bleibt dabei vor dem Bauern auf der Grundreihe.</p>',
+          en: '<p>Rook and pawn against rook, your king in front of the pawn: put your rook on <b>your third rank</b> (the 6th rank as Black). From there it stops the enemy king from getting in front of the pawn.</p><p>Only when the pawn steps onto that rank does the enemy king lose his shelter from checks from behind: then move your rook <b>all the way back</b> (1st rank) and give check after check. The king has nowhere to hide, because his own pawn takes away his cover.</p><p>Your king stays on the back rank in front of the pawn.</p>',
+        },
+        bild: { fen: '4k3/R7/1r6/4PK2/8/8/8/8 b - - 0 1', felder: ['b6', 'c6', 'd6', 'e6', 'f6', 'g6', 'h6'], pfeile: ['b6b1'] },
+        uebungen: [
+          { fen: '4k3/R7/1r6/4PK2/8/8/8/8 b - - 0 1', ziel: 'remis', auftrag: { de: 'Der Turm steht schon richtig – halte die Stellung.', en: 'The rook is already in place – hold the position.' } },
+          { fen: '4k3/R7/8/4PK2/8/8/8/1r6 b - - 0 1', ziel: 'remis', auftrag: { de: 'Erst den Turm auf die richtige Reihe.', en: 'First put the rook on the right rank.' } },
+          { fen: '4k3/7R/8/4P3/3K4/8/8/r7 b - - 0 1', ziel: 'remis' },
+        ],
+      },
+      {
+        id: 'turm-lucena',
+        titel: { de: 'Lucena: eine Brücke bauen', en: 'Lucena: building a bridge' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Dein Bauer steht auf der 7. Reihe, dein König davor auf dem Umwandlungsfeld, der gegnerische König ist <b>seitlich abgeschnitten</b>. Das Problem: Sobald dein König herauskommt, gibt der Gegner von hinten Schach.</p><p>Die Lösung ist die <b>Brücke</b>: Treib zuerst den gegnerischen König mit einem Turmschach noch eine Linie weiter weg. Dann stellst du deinen Turm auf die <b>4. Reihe</b>. Jetzt kommt dein König heraus und läuft auf den Turm zu. Kommen die Schachs, stellt sich der Turm dazwischen – die Brücke ist fertig, und der Bauer wird Dame.</p>',
+          en: '<p>Your pawn is on the 7th rank, your king in front of it on the promotion square, and the enemy king is <b>cut off to the side</b>. The problem: as soon as your king steps out, the opponent checks from behind.</p><p>The solution is the <b>bridge</b>: first drive the enemy king one more file away with a rook check. Then put your rook on the <b>4th rank</b>. Now your king walks out towards the rook. When the checks come, the rook steps in between – the bridge is built and the pawn queens.</p>',
+        },
+        bild: { fen: '1K6/1P2k3/8/8/3R4/8/r7/8 w - - 0 1', felder: ['d4'], pfeile: ['b8c7', 'c7b6', 'd4b4'] },
+        uebungen: [
+          { fen: '1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1', ziel: 'gewinn' },
+          { fen: '3K4/3P1k2/8/8/8/8/2r5/4R3 w - - 0 1', ziel: 'gewinn' },
+          { fen: '1K6/1P6/2k5/8/8/8/r7/5R2 w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Hier steht der König noch nicht abgeschnitten.', en: 'Here the king is not cut off yet.' } },
+        ],
+      },
+      {
+        id: 'turm-vancura',
+        titel: { de: 'Turm von der Seite: Vančura', en: 'The rook from the side: Vančura' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Der gegnerische Turm steht <b>vor</b> seinem Randbauern (a-Bauer auf der 6. Reihe, Turm auf a8). Dann ist dein König bei g7 sicher, und dein Turm greift den Bauern <b>von der Seite</b> an, auf derselben Reihe (zum Beispiel f6).</p><p>So muss der gegnerische Turm den Bauern decken und bleibt gefangen. Kommt der gegnerische König zum Bauern, gibst du von der Seite Schach, bis er wieder weggeht. Zieht der Bauer weiter, gehst du mit dem Turm hinter ihn.</p>',
+          en: '<p>The enemy rook stands <b>in front of</b> its rook pawn (a-pawn on the 6th rank, rook on a8). Then your king is safe on g7, and your rook attacks the pawn <b>from the side</b>, on the same rank (for example f6).</p><p>That keeps the enemy rook tied to defending the pawn. If the enemy king comes to the pawn, check him from the side until he walks away again. If the pawn advances, put your rook behind it.</p>',
+        },
+        bild: { fen: 'R7/6k1/P4r2/8/8/8/8/6K1 w - - 0 1', felder: ['f6', 'g7'], pfeile: ['f6a6'] },
+        uebungen: [
+          { fen: 'R7/6k1/P7/8/8/5r2/8/6K1 b - - 0 1', ziel: 'remis' },
+          { fen: 'R7/6k1/P7/8/8/8/5r2/6K1 b - - 0 1', ziel: 'remis' },
+        ],
+      },
+      {
+        id: 'turm-bauer',
+        titel: { de: 'Turm gegen Bauer', en: 'Rook against pawn' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Ein Turm gewinnt gegen einen Bauern, wenn dein König rechtzeitig kommt. Steht der gegnerische König beim Bauern, <b>schneide ihn ab</b>: Ein Turmschach oder ein Turmzug auf die Linie neben dem Bauern hält den König fern, bis dein König den Bauern erreicht.</p><p>Schlägst du den Bauern, ist es ein einfaches Turmmatt – das Programm wertet das schon als Gewinn.</p>',
+          en: '<p>A rook beats a pawn if your king arrives in time. If the enemy king stands next to the pawn, <b>cut him off</b>: a rook check or a rook move to the file beside the pawn keeps the king away until your king reaches the pawn.</p><p>Once you take the pawn, it is a simple rook mate – the program already counts that as a win.</p>',
+        },
+        uebungen: [
+          { fen: '8/8/8/8/8/2kp4/8/K5R1 w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Nur zwei Züge gewinnen.', en: 'Only two moves win.' } },
+          { fen: '8/8/8/8/1k6/1p6/8/K5R1 w - - 0 1', ziel: 'gewinn' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'dame',
+    titel: { de: 'Damenendspiele', en: 'Queen endgames' },
+    einleitung: {
+      de: 'Die Dame ist so stark, dass es fast immer um einen Trick geht: Wie fängt sie einen weit vorgerückten Bauern, und wann rettet das Patt den Verteidiger?',
+      en: 'The queen is so strong that it is almost always about a trick: how does she stop a far-advanced pawn, and when does stalemate save the defender?',
+    },
+    lichess: 'https://lichess.org/practice',
+    lektionen: [
+      {
+        id: 'dame-bauer',
+        titel: { de: 'Dame gegen Bauer auf der 7. Reihe', en: 'Queen against a pawn on the 7th' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Steht ein Bauer kurz vor der Umwandlung, gewinnt die Dame Zeit mit <b>Schachs und Angriffen</b>, bis der gegnerische König <b>vor</b> seinen Bauern muss. In diesem Moment kann der Bauer nicht ziehen, und dein König kommt einen Schritt näher. Das wiederholst du, bis dein König den Bauern schlagen hilft.</p><p><b>Ausnahme Läufer- und Randbauer:</b> Hier kann der Verteidiger in die Ecke gehen und den Bauern hängen lassen – schlägt die Dame, ist es <b>Patt</b>. Steht der angreifende König zu weit weg, ist es remis. Übe das auch als Verteidiger.</p>',
+          en: '<p>When a pawn is about to promote, the queen gains time with <b>checks and attacks</b> until the enemy king has to step <b>in front of</b> his pawn. At that moment the pawn cannot move, and your king comes one step closer. Repeat until your king helps take the pawn.</p><p><b>Exception, bishop and rook pawns:</b> here the defender can go into the corner and leave the pawn hanging – if the queen takes, it is <b>stalemate</b>. If the attacking king is too far away, it is a draw. Practise this as the defender too.</p>',
+        },
+        bild: { fen: '8/8/8/8/4K3/1Q6/2p5/k7 w - - 0 1', felder: ['a1'], rot: ['c2'] },
+        uebungen: [
+          { fen: 'K7/8/8/8/8/8/3pk3/7Q w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Zentrumsbauer: zwing den König vor den Bauern.', en: 'Centre pawn: force the king in front of the pawn.' } },
+          { fen: '8/8/8/8/4K3/1Q6/2p5/1k6 b - - 0 1', ziel: 'remis', auftrag: { de: 'Läuferbauer: rette dich als Schwarz.', en: 'Bishop pawn: save yourself as Black.' } },
+          { fen: '8/8/8/5K2/8/3Q4/2p5/3k4 b - - 0 1', ziel: 'remis' },
+          { fen: '8/8/8/8/5K2/1Q6/p7/1k6 b - - 0 1', ziel: 'remis', auftrag: { de: 'Randbauer: wohin mit dem König?', en: 'Rook pawn: where does the king go?' } },
+        ],
+      },
+      {
+        id: 'dame-turm',
+        titel: { de: 'Dame gegen Turm', en: 'Queen against rook' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Dame gegen Turm ist gewonnen, aber zäh. Drängt den König wie beim Damenmatt an den Rand, mit dem eigenen König dicht dabei. Der Verteidiger hält Turm und König eng zusammen und sucht <b>Patt-Tricks</b> und Turmschachs.</p><p>Das Ziel ist eine Stellung, in der der Turm zwischen den Königen nicht mehr ziehen kann, ohne verloren zu gehen. Achte auf <b>Gabeln</b> und <b>Spieße</b> der Dame: Ein Schach, das König und Turm zugleich trifft, gewinnt den Turm sofort.</p><p>Sobald der Turm fällt, zählt die Übung als gewonnen.</p>',
+          en: '<p>Queen against rook is a win, but a tough one. Push the king to the edge as in the queen mate, with your own king close by. The defender keeps rook and king tightly together and looks for <b>stalemate tricks</b> and rook checks.</p><p>The goal is a position where the rook between the kings cannot move without being lost. Look out for queen <b>forks</b> and <b>skewers</b>: a check that hits king and rook at once wins the rook immediately.</p><p>As soon as the rook falls, the exercise counts as won.</p>',
+        },
+        uebungen: [
+          { fen: '8/Q7/2k5/3r4/8/8/8/5K2 w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Ein Schach gewinnt den Turm.', en: 'One check wins the rook.' } },
+          { fen: '2Q5/8/3r4/4k3/8/8/8/4K3 w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Wieder gibt es einen schnellen Weg.', en: 'Again there is a quick way.' } },
+          { fen: '3k4/3r4/8/3K4/8/8/8/7Q w - - 0 1', ziel: 'gewinn' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'figuren',
+    titel: { de: 'Leichtfiguren', en: 'Minor pieces' },
+    einleitung: {
+      de: 'Mit Läufern und Springern ist oft weniger zu gewinnen, als das Material verspricht. Wer die typischen Remisfestungen kennt, rettet viele Stellungen – und vermeidet als Angreifer den Abtausch in ein totes Remis.',
+      en: 'With bishops and knights there is often less to win than the material suggests. If you know the typical drawing fortresses, you save many positions – and as the attacker you avoid trading into a dead draw.',
+    },
+    lichess: 'https://lichess.org/practice',
+    lektionen: [
+      {
+        id: 'figur-falscher-laeufer',
+        titel: { de: 'Der falsche Läufer', en: 'The wrong bishop' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Läufer und Randbauer gewinnen nur, wenn der Läufer das <b>Umwandlungsfeld</b> beherrscht. Hat das Feld die andere Farbe, ist es ein „falscher Läufer“: Erreicht der verteidigende König die Ecke, ist es remis – der Läufer kann ihn nie vertreiben.</p><p>Als Verteidiger läufst du also in die Ecke vor dem Bauern oder schlägst den Bauern, wenn er ungedeckt ist.</p>',
+          en: '<p>Bishop and rook pawn only win if the bishop controls the <b>promotion square</b>. If that square is of the other colour, it is a “wrong bishop”: once the defending king reaches the corner, it is a draw – the bishop can never drive him out.</p><p>So as the defender you run to the corner in front of the pawn, or take the pawn if it is unprotected.</p>',
+        },
+        bild: { fen: '7k/8/8/7P/8/8/3K4/2B5 w - - 0 1', felder: ['h8'], rot: ['c1'] },
+        uebungen: [
+          { fen: '8/8/8/5k2/7P/8/3K4/2B5 b - - 0 1', ziel: 'remis' },
+          { fen: '8/8/5k2/7P/8/8/3K4/2B5 b - - 0 1', ziel: 'remis' },
+        ],
+      },
+      {
+        id: 'figur-ungleich',
+        titel: { de: 'Ungleichfarbige Läufer', en: 'Opposite-coloured bishops' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Haben die Läufer verschiedene Farben, ist ein Mehrbauer oft nichts wert. Der Verteidiger <b>blockiert</b> den Bauern auf einem Feld seiner Läuferfarbe – dort kann der gegnerische Läufer ihn nie vertreiben.</p><p>Kannst du nicht blockieren, opfere den Läufer für den Bauern: König gegen König und Läufer ist remis.</p>',
+          en: '<p>When the bishops are on different colours, an extra pawn is often worth nothing. The defender <b>blockades</b> the pawn on a square of his own bishop’s colour – the enemy bishop can never drive him away from there.</p><p>If you cannot blockade, give up the bishop for the pawn: king against king and bishop is a draw.</p>',
+        },
+        uebungen: [{ fen: '8/8/4k3/8/3P4/2K5/4b3/5B2 b - - 0 1', ziel: 'remis' }],
+      },
+      {
+        id: 'figur-springer-bauer',
+        titel: { de: 'Springer gegen Bauer', en: 'Knight against pawn' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Ein Springer hält einen Bauern auf, wenn er rechtzeitig <b>vor</b> den Bauern kommt oder das Umwandlungsfeld deckt. Ein Schach mit Gabel oder ein Zug, der das Umwandlungsfeld kontrolliert, gewinnt dabei oft das entscheidende Tempo.</p><p>Am schwersten hat es der Springer gegen einen <b>Randbauern</b>, weil er am Rand nur wenige Felder hat.</p>',
+          en: '<p>A knight stops a pawn if it gets <b>in front of</b> the pawn in time or covers the promotion square. A forking check or a move that controls the promotion square often gains the decisive tempo.</p><p>The knight has the hardest time against a <b>rook pawn</b>, because it has so few squares on the edge.</p>',
+        },
+        uebungen: [
+          { fen: '8/8/8/8/8/1p6/8/K1k1N3 w - - 0 1', ziel: 'remis', auftrag: { de: 'Nur ein Zug rettet.', en: 'Only one move saves you.' } },
+          { fen: '8/8/8/8/1p6/8/2k5/K5N1 w - - 0 1', ziel: 'remis' },
+        ],
+      },
+      {
+        id: 'figur-turm',
+        titel: { de: 'Turm gegen Leichtfigur', en: 'Rook against a minor piece' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Turm gegen Läufer oder Springer ist meistens remis. Mit dem <b>Läufer</b> gehört dein König in die Ecke, deren Farbe der Läufer <b>nicht</b> hat – dort droht kein Matt, nur Patt. Mit dem <b>Springer</b> bleiben König und Springer eng zusammen und weg vom Rand, damit der Springer nicht abgeschnitten oder gefesselt wird.</p>',
+          en: '<p>Rook against bishop or knight is usually a draw. With the <b>bishop</b>, your king belongs in the corner that is <b>not</b> the bishop’s colour – there no mate threatens, only stalemate. With the <b>knight</b>, keep king and knight close together and away from the edge, so the knight cannot be cut off or pinned.</p>',
+        },
+        uebungen: [
+          { fen: 'k7/2b5/2K5/8/8/8/8/7R b - - 0 1', ziel: 'remis', auftrag: { de: 'Turm gegen Läufer – du sitzt in der richtigen Ecke.', en: 'Rook against bishop – you are in the right corner.' } },
+          { fen: '8/8/8/8/3k4/8/3n4/4K2R b - - 0 1', ziel: 'remis', auftrag: { de: 'Turm gegen Springer.', en: 'Rook against knight.' } },
+        ],
+      },
+    ],
+  },
 ];
 
 export function alleLektionen(): { k: Kapitel; l: Lektion }[] {
