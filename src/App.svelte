@@ -143,8 +143,9 @@
   .kopf {
     position: fixed;
     top: env(titlebar-area-y, 0);
-    left: env(titlebar-area-x, 0);
-    width: env(titlebar-area-width, 0);
+    /* erst rechts von der Seitenleiste (52 px), damit die Pfeile über dem Logo klickbar bleiben */
+    left: calc(env(titlebar-area-x, 0px) + 52px);
+    width: max(0px, calc(env(titlebar-area-width, 0px) - 52px));
     height: env(titlebar-area-height, 0);
     -webkit-app-region: drag;
     z-index: 50;
@@ -164,6 +165,8 @@
     height: 100vh;
     box-sizing: border-box;
     z-index: 51; /* über dem Zieh-Streifen: Logo bleibt klickbar */
+    /* der Zieh-Streifen der installierten App schluckte sonst die Klicks auf die Pfeile über dem Logo (Leon 13.12.) */
+    -webkit-app-region: no-drag;
   }
   .brand {
     border: none;

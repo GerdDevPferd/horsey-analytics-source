@@ -1,24 +1,61 @@
 <script lang="ts">
-  // Reiter Hilfe wie seite_hilfe im alten Programm: links das Inhaltsverzeichnis, rechts alle Abschnitte untereinander.
-  // Anker als #hilfe/<abschnitt>, damit die Hash-Navigation der App nicht wechselt.
+  // Reiter Hilfe: links das Inhaltsverzeichnis nach Bereichen wie die Seitenleiste, rechts immer nur EIN Abschnitt
+  // (Leon 13.12.: alle untereinander war unübersichtlich). Suche über alle Abschnitte. Anker als #hilfe/<abschnitt>.
   import { onMount, tick } from 'svelte';
   import { HILFE } from '../lib/hilfe';
   import { i18n, t } from '../lib/i18n.svelte';
 
+  const GRUPPEN: [string, string[]][] = [
+    ['hl.gStart', ['ueberblick', 'start', 'ablauf', 'startseite']],
+    ['nav.trainer', ['trainer', 'taktik', 'endspiele', 'fortschritt']],
+    ['nav.editor', ['editor', 'stellungen', 'bauer', 'selten', 'rc', 'merger', 'auswertung', 'ableiten', 'gegner']],
+    ['nav.games', ['lc']],
+    ['nav.analysis', ['analyse']],
+    ['nav.export', ['export']],
+    ['hl.gEinst', ['darstellung', 'sicherung', 'tasten', 'dateien', 'probleme']],
+  ];
   const teile = $derived(
     HILFE.map((x) => {
       const s = i18n.lang === 'en' ? x.en : x.de;
-      return { a: x.a, t: s.t, h: s.h.replace(/href='#([a-z]+)'/g, "href='#hilfe/$1'") };
+      return { a: x.a, t: s.t, kurz: s.t.replace(/^(Trainer|Repertoire|Stellungen|Positions): /, ''), h: s.h.replace(/href='#([a-z]+)'/g, "href='#hilfe/$1'") };
     }),
   );
-  let ziel = $state('');
+  const nachAnker = $derived(new Map(teile.map((x) => [x.a, x])));
+  const reihenfolge = $derived(GRUPPEN.flatMap(([, l]) => l).filter((a) => nachAnker.has(a)));
+  let ziel = $state('ueberblick');
+  let suche = $state('');
+  const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ');
+  const treffer = $derived.by(() => {
+    const q = suche.trim().toLowerCase();
+    if (q.length < 2) return null;
+    return teile
+      .map((x) => {
+        const tx = text(x.h);
+        const i = tx.toLowerCase().indexOf(q);
+        const imTitel = x.t.toLowerCase().includes(q);
+        if (i < 0 && !imTitel) return null;
+        const aus = i >= 0 ? '… ' + tx.slice(Math.max(0, i - 50), i + q.length + 70).replace(/\s+/g, ' ').trim() + ' …' : '';
+        return { x, aus, imTitel };
+      })
+      .filter((r): r is NonNullable<typeof r> => !!r)
+      .sort((a, b) => Number(b.imTitel) - Number(a.imTitel));
+  });
+  const akt = $derived(nachAnker.get(ziel) ?? teile[0]);
+  const pos = $derived(reihenfolge.indexOf(akt?.a ?? ''));
+  const vorher = $derived(pos > 0 ? nachAnker.get(reihenfolge[pos - 1]) : null);
+  const nachher = $derived(pos >= 0 && pos < reihenfolge.length - 1 ? nachAnker.get(reihenfolge[pos + 1]) : null);
+  let inhaltEl = $state<HTMLElement>();
 
   async function springe() {
     const a = location.hash.split('/')[1] ?? '';
-    ziel = a;
+    if (a && nachAnker.has(a)) ziel = a;
     await tick();
-    const el = a ? document.getElementById('hl-' + a) : null;
-    if (el) window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 12), behavior: 'smooth' });
+    inhaltEl?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
+  }
+  function oeffne(a: string) {
+    suche = '';
+    location.hash = '#hilfe/' + a;
   }
   onMount(springe);
 </script>
@@ -27,20 +64,40 @@
 
 <div class="hw">
   <nav class="inhalt">
-    <b>{t('nav.help')}</b>
-    <ul>
-      {#each teile as x (x.a)}
-        <li><a href={'#hilfe/' + x.a} class:akt={ziel === x.a}>{x.t}</a></li>
-      {/each}
-    </ul>
-  </nav>
-  <div class="teile">
-    {#each teile as x (x.a)}
-      <section id={'hl-' + x.a} class:ziel={ziel === x.a}>
-        <h2>{x.t}</h2>
-        {@html x.h}
-      </section>
+    <input type="search" class="suche" bind:value={suche} placeholder={t('hl.suche')} />
+    {#each GRUPPEN as [g, liste] (g)}
+      <b>{t(g as never)}</b>
+      <ul>
+        {#each liste.filter((a) => nachAnker.has(a)) as a (a)}
+          <li class:sub={a === 'bauer' || a === 'selten'}><a href={'#hilfe/' + a} class:akt={!treffer && ziel === a} onclick={() => (suche = '')}>{nachAnker.get(a)!.kurz}</a></li>
+        {/each}
+      </ul>
     {/each}
+  </nav>
+  <div class="teile" bind:this={inhaltEl}>
+    {#if treffer}
+      <section>
+        <h2>{t('hl.treffer', { n: treffer.length, q: suche.trim() })}</h2>
+        {#if !treffer.length}<p class="muted">{t('hl.keine')}</p>{/if}
+        <ul class="treffer">
+          {#each treffer as r (r.x.a)}
+            <li>
+              <button class="link" onclick={() => oeffne(r.x.a)}>{r.x.t}</button>
+              {#if r.aus}<div class="aus muted">{r.aus}</div>{/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {:else if akt}
+      <section id={'hl-' + akt.a}>
+        <h2>{akt.t}</h2>
+        {@html akt.h}
+        <div class="blaettern">
+          {#if vorher}<a href={'#hilfe/' + vorher.a}>‹ {vorher.t}</a>{:else}<span></span>{/if}
+          {#if nachher}<a href={'#hilfe/' + nachher.a}>{nachher.t} ›</a>{/if}
+        </div>
+      </section>
+    {/if}
   </div>
 </div>
 
@@ -48,7 +105,7 @@
   .hw {
     display: flex;
     gap: 24px;
-    max-width: 1100px;
+    max-width: 1000px;
     margin: 0 auto;
     padding: 16px 20px;
   }
@@ -63,7 +120,51 @@
   }
   .inhalt b {
     display: block;
-    padding: 0 10px 6px;
+    padding: 12px 10px 2px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .inhalt li.sub a {
+    padding-left: 24px;
+    font-size: 13px;
+  }
+  .suche {
+    width: 100%;
+    margin-bottom: 2px;
+  }
+  .blaettern {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 18px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    font-size: 13.5px;
+  }
+  .blaettern a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .treffer {
+    list-style: none;
+    padding: 0;
+  }
+  .treffer li {
+    margin: 0 0 10px;
+  }
+  .treffer .link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .aus {
+    font-size: 13px;
   }
   .inhalt ul {
     list-style: none;
@@ -72,15 +173,18 @@
   }
   .inhalt a {
     display: block;
-    padding: 5px 10px;
+    padding: 3px 10px;
     border-radius: 6px;
     color: var(--text);
     text-decoration: none;
-    font-size: 14px;
+    font-size: 13.5px;
   }
   .inhalt a:hover,
   .inhalt a.akt {
-    background: var(--line);
+    background: var(--accent-soft);
+  }
+  .inhalt a.akt {
+    font-weight: 600;
   }
   .teile {
     flex: 1;
@@ -94,9 +198,6 @@
     margin-bottom: 16px;
     scroll-margin-top: 12px;
     line-height: 1.5;
-  }
-  section.ziel {
-    box-shadow: 0 0 0 3px #9ab8ef;
   }
   section h2 {
     font-size: 17px;
