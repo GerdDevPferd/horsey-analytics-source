@@ -125,7 +125,7 @@
         <Icon name={icons[v]} size={18} stroke={1.75} />
       </button>
     {/each}
-    <button class="nav klein modus" onclick={() => setEinfach(!modus.einfach)} title={modus.einfach ? t('mo.einfachT') : t('mo.vollT')} aria-label={modus.einfach ? t('mo.einfach') : t('mo.voll')}>
+    <button class="nav klein modus" class:einfach={modus.einfach} onclick={() => setEinfach(!modus.einfach)} title={modus.einfach ? t('mo.einfachT') : t('mo.vollT')} aria-label={modus.einfach ? t('mo.einfach') : t('mo.voll')}>
       {modus.einfach ? t('mo.einfachK') : t('mo.vollK')}
     </button>
     <button
@@ -168,6 +168,20 @@
     letter-spacing: 0.02em;
     width: auto;
     padding: 2px 4px;
+  }
+  /* Leon 13.12.: „Einfach“ grün hervorheben, damit man merkt, dass es einen Vollmodus gibt */
+  .nav.modus.einfach {
+    color: #2e7d32;
+    background: rgba(46, 125, 50, 0.12);
+    border: 1px solid rgba(46, 125, 50, 0.45);
+    border-radius: 10px;
+    height: auto;
+    padding: 2px 6px;
+  }
+  :global(.dark) .nav.modus.einfach {
+    color: #81c784;
+    background: rgba(129, 199, 132, 0.14);
+    border-color: rgba(129, 199, 132, 0.5);
   }
   .shell {
     display: flex;
