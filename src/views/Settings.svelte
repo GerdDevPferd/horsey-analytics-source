@@ -80,12 +80,14 @@
   let ksMsg = $state('');
   let ksErr = $state('');
   let ksLaeuft = $state(false);
+  let ksZuletzt = $state(KS.zuletztGesichert());
   async function ksSichern() {
     ksMsg = ksErr = '';
     ksLaeuft = true;
     try {
       const r = await KS.sichern(ksCache);
       ksMsg = t('ks.gesichert', { n: r.eintraege, mb: (r.bytes / 1e6).toFixed(1) });
+      ksZuletzt = KS.zuletztGesichert();
     } catch (e) {
       ksErr = String(e);
     } finally {
@@ -620,6 +622,7 @@
           <button type="button" class="primary" disabled={ksLaeuft} onclick={ksSichern}>{t('ks.sichern')}</button>
           <label title={t('ks.cacheT')}><input type="checkbox" bind:checked={ksCache} /> {t('ks.cache')}</label>
         </span>
+        <span class="klein">{t('ks.zuletzt', { d: ksZuletzt ? new Date(ksZuletzt).toLocaleString() : t('ks.nie') })}</span>
         <span class="reihe"><span class="klein">{t('ks.laden')}</span> <input type="file" accept=".gz,.json,application/json,application/gzip" disabled={ksLaeuft} onchange={ksLaden} /></span>
         {#if ksMsg}<span>{ksMsg}</span>{/if}
         {#if ksErr}<span class="error">{ksErr}</span>{/if}

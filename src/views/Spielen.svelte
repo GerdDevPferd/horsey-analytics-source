@@ -483,11 +483,13 @@
   .klein { font-size: 12.5px; color: var(--muted); }
   .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: flex; gap: 10px 26px; align-items: flex-start; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-  .ed-l { width: 300px; flex: none; max-height: calc(var(--vh) - 150px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  .ed-l { width: 300px; flex: none; height: calc(var(--vh) - 90px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  /* Leon 13.12.: linke Spalte bis ganz unten – der untere Kasten (Regelblatt) füllt den Rest und scrollt selbst */
+  .ed-l > :last-child { flex: 1 1 auto; min-height: 120px; overflow: auto; }
   .ed-m { flex: none; display: flex; flex-direction: column; gap: 6px; }
   .brett { width: var(--fit); min-width: 280px; }
   .meldung { font-size: 13px; color: #c62828; }
-  .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(var(--vh) - 150px); }
+  .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; height: calc(var(--vh) - 90px); }
   .zeile { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 13px; }
   .zeile .lbl { width: 78px; color: var(--muted); flex: none; }
   .zeile select { flex: 1; font: inherit; font-size: 13px; min-width: 0; }
@@ -533,5 +535,5 @@
   .ck.gut { color: #2e7d32; }
   .ck.schlecht { color: #c62828; font-weight: 700; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
+  @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l, .ed-r { height: auto; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
 </style>

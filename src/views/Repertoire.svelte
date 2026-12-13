@@ -12,51 +12,83 @@
   import TabLeiste from '../lib/TabLeiste.svelte';
   import { modus } from '../lib/modus.svelte';
 
-  const TABS = ['editor', 'positions', 'check', 'merger', 'stats', 'derive', 'opponent'] as const;
+  // Leon 13.12.: Nischen (Stellungen mit neu/selten/schwach/Fallen, Merger, Ableiten) gebündelt unter „Werkzeuge“
+  const TABS = ['editor', 'check', 'stats', 'opponent', 'werkzeuge'] as const;
   type Tab = (typeof TABS)[number];
+  const WERKZEUGE = ['positions', 'merger', 'derive'] as const;
+  type Wz = (typeof WERKZEUGE)[number];
+  const ADRESSEN: readonly string[] = [...TABS.filter((k) => k !== 'werkzeuge'), ...WERKZEUGE];
   const TAB_NAMEN: [string, () => string][] = TABS.map((k) => [k, () => t(('rep.' + k) as never)]);
+  const kopfHash = () => location.hash.slice(1).split('/')[0];
   const fromHash = (): Tab => {
-    const h = location.hash.slice(1).split('/')[0];
+    const h = kopfHash();
+    if ((WERKZEUGE as readonly string[]).includes(h)) return 'werkzeuge';
     return (TABS as readonly string[]).includes(h) ? (h as Tab) : 'editor';
   };
   let tab = $state<Tab>(fromHash());
+  let wz = $state<Wz>(((h) => ((WERKZEUGE as readonly string[]).includes(h) ? (h as Wz) : ((sessionStorage.getItem('rep-wz') as Wz) || 'positions')))(kopfHash()));
   // Einfach: nur der Editor (Merger, Ableiten, Stellungen, Prüfen, Auswertung, Gegner sind Voll-Funktionen)
   $effect(() => {
     if (modus.einfach && tab !== 'editor') tab = 'editor';
   });
   function go(v: Tab) {
     tab = v;
-    schritt(`#${v}`);
+    schritt(v === 'werkzeuge' ? `#${wz}` : `#${v}`);
+  }
+  function wzWahl(w: Wz) {
+    wz = w;
+    sessionStorage.setItem('rep-wz', w);
+    schritt(`#${w}`);
+  }
+  function hashWechsel() {
+    const h = kopfHash();
+    if (!ADRESSEN.includes(h)) return; // Reiter bleibt im Speicher: nur auf eigene Adressen hören
+    tab = fromHash();
+    if ((WERKZEUGE as readonly string[]).includes(h)) {
+      wz = h as Wz;
+      sessionStorage.setItem('rep-wz', wz);
+    }
   }
 </script>
 
-<!-- Reiter bleibt im Speicher: nur auf eigene Adressen hören (#editor, #positions …), nicht auf #analysis usw. -->
-<svelte:window onhashchange={() => { if ((TABS as readonly string[]).includes(location.hash.slice(1).split('/')[0])) tab = fromHash(); }} />
+<svelte:window onhashchange={hashWechsel} />
 
 <div class="tabs" hidden={modus.einfach}>
-  <TabLeiste tabs={TAB_NAMEN} aktiv={tab} onwahl={(k) => go(k as Tab)} speicher="rep-tabs" standard={['editor', 'positions', 'check']}>
+  <TabLeiste tabs={TAB_NAMEN} aktiv={tab} onwahl={(k) => go(k as Tab)} speicher="rep-tabs2" standard={['editor', 'check', 'werkzeuge']}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
+  {#if tab === 'werkzeuge'}
+    <span class="wz" role="tablist">
+      {#each WERKZEUGE as w (w)}
+        <button class:an={wz === w} onclick={() => wzWahl(w)} data-wz={w}>{t(('rep.' + w) as never)}</button>
+      {/each}
+    </span>
+  {/if}
 </div>
 {#if tab === 'editor'}
   <Editor />
-{:else if tab === 'positions'}
-  <Positions />
 {:else if tab === 'check'}
   <Check />
-{:else if tab === 'merger'}
-  <Merger />
 {:else if tab === 'stats'}
   <Stats />
-{:else if tab === 'derive'}
-  <Derive />
-{:else}
+{:else if tab === 'opponent'}
   <Opponent />
+{:else if wz === 'positions'}
+  <Positions />
+{:else if wz === 'merger'}
+  <Merger />
+{:else}
+  <Derive />
 {/if}
 
 <style>
   .tabs { display: flex; gap: 4px; margin: -8px 0 10px; }
   .tabs[hidden] { display: none; }
+  .tabs { align-items: center; }
+  .wz { display: inline-flex; margin-left: 10px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .wz button { border: none; border-radius: 0; background: none; padding: 3px 11px; font-size: 13px; color: var(--muted); }
+  .wz button + button { border-left: 1px solid var(--line); }
+  .wz button.an { background: var(--accent); color: var(--accent-text, #fff); }
   .tabs button { border: none; background: none; padding: 6px 12px; border-radius: 6px; color: var(--muted); }
   .tabs button.active { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
 </style>

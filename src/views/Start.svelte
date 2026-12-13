@@ -1,5 +1,6 @@
 <script lang="ts">
   import { modus } from '../lib/modus.svelte';
+  import * as KS from '../lib/komplettSicherung';
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
   import ProfilMenu from '../lib/ProfilMenu.svelte';
@@ -396,6 +397,54 @@
     ];
     return l.filter((x) => x.gr.games.length >= 2).sort((a, b) => b.gr.games.length - a.gr.games.length).slice(0, 8);
   });
+  // ------------------------------------------------------------ Roter Faden (Leon 13.12.): genau eine nächste Aufgabe
+  // Kern: Partien laden → Lücken sehen → gezielt trainieren. Reihenfolge: eigene Abweichungen, neue Gegnerzüge,
+  // fällige Stellungen, Repertoire-Enden, sonst erledigt.
+  type Aufgabe = { text: string; knopf?: string; tun?: () => void };
+  const aufgabe = $derived.by((): Aufgabe | null => {
+    void run.version;
+    if (einstiegAn || !reps.length) return null;
+    const faellig = training2 ? training2.faellig + training2.neu : 0;
+    if (run.index && partien.length) {
+      const abw = R.deviations(partienRt).sort((a, b) => b.games.length - a.games.length);
+      if (abw.length) {
+        const g = abw[0];
+        const n = abw.reduce((a, x) => a + x.games.length, 0);
+        return faellig
+          ? { text: t('sx.aAbwTrain', { n: abw.length, p: n, f: faellig }), knopf: t('sx.aTrain'), tun: () => geh('#trainer/wiederholen') }
+          : { text: t('sx.aAbw', { z: zz(pfadEnde(g.path)), n: g.games.length }), knopf: t('sx.aEditor'), tun: () => openInEditor(g.farbe, sansVon(g.path)) };
+      }
+      const neu = R.novelties(partienRt, run.index).sort((a, b) => b.games.length - a.games.length);
+      if (neu.length) {
+        const g = neu[0];
+        return { text: t('sx.aNeu', { z: zz(pfadEnde(g.path)), n: g.games.length, m: neu.length }), knopf: t('sx.aEditor'), tun: () => openInEditor(g.farbe, sansVon(g.path)) };
+      }
+    }
+    if (faellig) return { text: t('sx.aFaellig', { n: faellig }), knopf: t('sx.aTrain'), tun: () => geh('#trainer/wiederholen') };
+    if (run.index && partien.length) {
+      const ende = R.ends(partienRt, run.index).filter((g) => g.games.length >= 3).sort((a, b) => b.games.length - a.games.length);
+      if (ende.length) {
+        const g = ende[0];
+        return { text: t('sx.aEnde', { z: zz(pfadEnde(g.path)), n: g.games.length }), knopf: t('sx.aEditor'), tun: () => openInEditor(g.farbe, sansVon(g.path)) };
+      }
+    }
+    return { text: t('sx.aFertig') };
+  });
+
+  // Erinnerung an die Komplett-Sicherung (Daten liegen nur im Browser)
+  let sicherungFaellig = $state(KS.erinnerungFaellig());
+  const sicherungZuletzt = KS.zuletztGesichert();
+  let sicherungLaeuft = $state(false);
+  async function jetztSichern() {
+    sicherungLaeuft = true;
+    try {
+      await KS.sichern(false);
+      sicherungFaellig = false;
+    } finally {
+      sicherungLaeuft = false;
+    }
+  }
+
   const sansVon = (path: string) => path.split(' ').map((x) => x.replace(/^\d+\.(\.\.)?/, '')).filter(Boolean);
   const pfadEnde = (path: string, n = 6) => {
     const z = path.split(' ');
@@ -450,6 +499,20 @@
       {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
     </div>
   </h1>
+  {#if aufgabe}
+    <div class="aufgabe">
+      <span class="a-l">{t('sx.aTitel')}</span>
+      <span class="a-t">{aufgabe.text}</span>
+      {#if aufgabe.tun}<button class="primary" onclick={aufgabe.tun}>{aufgabe.knopf}</button>{/if}
+    </div>
+  {/if}
+  {#if sicherungFaellig}
+    <div class="sich-erinn" role="status">
+      <span>{sicherungZuletzt ? t('ks.erinnAlt', { d: new Date(sicherungZuletzt).toLocaleDateString() }) : t('ks.erinnNie')}</span>
+      <button class="primary" disabled={sicherungLaeuft} onclick={jetztSichern}>{t('ks.erinnJetzt')}</button>
+      <button onclick={() => { KS.spaeter(); sicherungFaellig = false; }}>{t('ks.erinnSpaeter')}</button>
+    </div>
+  {/if}
   {#if einstiegAn}<Einstieg onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{/if}
   <!-- Einfach (Leon 13.12.): ohne Kacheln für Voll-Funktionen (Statistik-Reiter, Stellungen, Prüfen, Taktik) -->
   <div class="raster" class:einfach={modus.einfach}>
@@ -765,6 +828,41 @@
   .klein {
     font-size: 12px;
     opacity: 0.7;
+  }
+  .aufgabe,
+  .sich-erinn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 14px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    flex: none !important;
+  }
+  .aufgabe {
+    background: rgba(46, 125, 50, 0.1);
+    border: 1px solid rgba(46, 125, 50, 0.4);
+  }
+  .a-l {
+    font-weight: 700;
+    color: #2e7d32;
+  }
+  :global(.dark) .a-l {
+    color: #81c784;
+  }
+  .a-t {
+    flex: 1;
+    min-width: 200px;
+  }
+  .sich-erinn {
+    background: rgba(230, 81, 0, 0.1);
+    border: 1px solid rgba(230, 81, 0, 0.4);
+    font-size: 13px;
+  }
+  .sich-erinn span {
+    flex: 1;
+    min-width: 200px;
   }
   .raster {
     display: grid;

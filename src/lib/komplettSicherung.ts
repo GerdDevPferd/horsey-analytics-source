@@ -36,6 +36,33 @@ function speicherbar(v: unknown, tiefe = 0): boolean {
   return Object.values(v as object).every((x) => speicherbar(x, tiefe + 1));
 }
 
+// ---- Erinnerung (Leon 13.12.): Daten liegen nur im Browser – regelmäßig an die Komplett-Sicherung erinnern
+const KS_ZULETZT = 'ks-zuletzt';
+const KS_SPAETER = 'ks-spaeter';
+const KS_ERSTER = 'ks-erster-start';
+const TAG = 86400000;
+/** alle 7 Tage erinnern; neue Nutzer erst ab dem 3. Tag, „Später“ schiebt 3 Tage */
+export const ERINNERN_TAGE = 7;
+
+const zahl = (k: string) => +(localStorage.getItem(k) ?? 0) || 0;
+export const zuletztGesichert = (): number => zahl(KS_ZULETZT);
+
+export function erinnerungFaellig(jetzt = Date.now()): boolean {
+  try {
+    if (!zahl(KS_ERSTER)) localStorage.setItem(KS_ERSTER, String(jetzt));
+    if (jetzt - zahl(KS_ERSTER) < 2 * TAG) return false;
+    if (jetzt < zahl(KS_SPAETER)) return false;
+    return jetzt - zuletztGesichert() > ERINNERN_TAGE * TAG;
+  } catch {
+    return false;
+  }
+}
+export function spaeter(tage = 3) {
+  try {
+    localStorage.setItem(KS_SPAETER, String(Date.now() + tage * TAG));
+  } catch { /* egal */ }
+}
+
 export interface Ergebnis {
   eintraege: number;
   bytes: number;
@@ -65,6 +92,9 @@ export async function sichern(mitCache: boolean): Promise<Ergebnis> {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  try {
+    localStorage.setItem(KS_ZULETZT, String(Date.now()));
+  } catch { /* egal */ }
   return { eintraege: db.length + ls.length + dateien.length, bytes: blob.size };
 }
 
