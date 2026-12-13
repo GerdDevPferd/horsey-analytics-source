@@ -213,6 +213,16 @@ function gegnerGewinn(pos: Chess, level: Level, mattPruefen: boolean): Verlust {
       }
       // Schlagfolge bis zur Ruhe (Turochamp): alle Schlag- und Wiederschlagzüge, auch auf anderen Feldern
       const g = -ruhe(nach(pos, m), level, -Infinity, Infinity, RUHE_TIEFE) - bilanz(pos, pos.turn);
+      if (g >= MATT / 2) return { wert: MATT, feld: m.to, matt: true };
+      if (g > best.wert) best = { wert: g, feld: m.to };
+    } else if (level >= 5) {
+      // ab L5: Abzugsschach des Gegners – die abziehende Figur kann danach etwas schlagen, während man das Schach abwehrt
+      const a = nach(pos, m);
+      if (!a.isCheck()) continue;
+      const k = a.board.kingOf(a.turn);
+      if (k === undefined || a.kingAttackers(k, pos.turn, a.board.occupied).equals(SquareSet.fromSquare(m.to))) continue;
+      const g = -ruhe(a, level, -Infinity, Infinity, RUHE_TIEFE) - bilanz(pos, pos.turn);
+      if (g >= MATT / 2) return { wert: MATT, feld: m.to, matt: true };
       if (g > best.wert) best = { wert: g, feld: m.to };
     }
   }
@@ -233,6 +243,19 @@ const RUHE_TIEFE = 6;
  */
 function ruhe(pos: Chess, level: Level, alpha: number, beta: number, tiefe: number): number {
   const stand = bilanz(pos, pos.turn);
+  // Wer im Schach steht, darf nicht einfach aufhören: erst das Schach abwehren (alle legalen Züge)
+  const schach = pos.isCheck() && tiefe > 0;
+  if (schach) {
+    const alle = zuege(pos);
+    if (!alle.length) return -MATT;
+    let best = -Infinity;
+    for (const m of alle) {
+      const w = -ruhe(nach(pos, m), level, -beta, -Math.max(alpha, best), tiefe - 1);
+      if (w > best) best = w;
+      if (best >= beta) return best;
+    }
+    return best;
+  }
   if (stand >= beta) return stand;
   if (stand > alpha) alpha = stand;
   if (tiefe <= 0) return alpha;
@@ -662,6 +685,16 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
     const b = besteNach(b0, (m) => (eroeff.has(makeUci(m)) ? 50 : 0) - (level >= 2 ? WERT[pos.board.getRole(m.from)!] : 0) - (pos.board.king.has(m.from) ? 20 : 0));
     if (netto(b[0]) > -droht.wert) {
       const p = { bedroht: droht.matt ? 'king' : pos.board.getRole(droht.feld) ?? '', feld: feld(droht.feld) };
+      // ab L2: Unter den Abwehrzügen zuerst einen, der zugleich eine Taktik ist (Abwehr mit Gewinn)
+      if (level >= 2) {
+        const tk = taktik(pos, level, b, 0);
+        if (tk.length) {
+          const bt = besteNach(tk, (x) => x.gewinn);
+          const w = mitte(pos, bt.map((x) => x.m), rng);
+          const t = bt.find((x) => x.m === w.m)!;
+          return ent(pos, w.m, 'taktik', TAKTIK_LEVEL[t.typ], { typ: t.typ, gewinn: t.gewinn, ...p, abwehr: droht.matt ? 1 : 2 }, w.gleich, w.zufall);
+        }
+      }
       if (droht.matt) return wahl(b, 'mattAbwehr', 1, p);
       const weg = b.filter((m) => m.from === droht.feld);
       const schl = b.filter((m) => opfer(pos, m));
