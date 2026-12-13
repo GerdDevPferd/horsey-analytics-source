@@ -12,8 +12,10 @@
     }
   };
   let ansicht = $state<'schule' | 'partien'>(lies());
+  let kapitel = $state('');
   function setze(a: 'schule' | 'partien') {
     ansicht = a;
+    if (a === 'schule') kapitel = '';
     try {
       localStorage.setItem('es-ansicht', a);
     } catch {}
@@ -28,9 +30,9 @@
 {/snippet}
 
 {#if ansicht === 'schule'}
-  <EndgameSchool vorne={umschalter} />
+  <EndgameSchool vorne={umschalter} zuPartien={(k) => { setze('partien'); kapitel = k; }} />
 {:else}
-  <Endgames vorne={umschalter} />
+  <Endgames vorne={umschalter} {kapitel} onKapitelWeg={() => (kapitel = '')} />
 {/if}
 
 <style>

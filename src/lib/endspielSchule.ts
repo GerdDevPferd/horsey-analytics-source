@@ -19,7 +19,14 @@ export interface Fortschritt {
   versuche: number;
   geschafft: number;
   zuletzt: number;
+  /** Wiederholung: Stufe 0–5 und wann die Stellung wieder dran ist (ms) */
+  box?: number;
+  faellig?: number;
 }
+
+const TAG = 86400000;
+/** Abstände nach fehlerfreiem Lösen, je Stufe (Tage) */
+const ABSTAND = [1, 3, 7, 21, 60];
 export type FortschrittDaten = Record<string, Fortschritt>;
 
 export const uebungId = (l: Lektion, i: number) => l.id + '#' + i;
@@ -42,15 +49,71 @@ export function lektionSterne(d: FortschrittDaten, l: Lektion): { sterne: number
 
 export function vermerke(d: FortschrittDaten, id: string, geschafft: boolean, sterne: number): FortschrittDaten {
   const alt = d[id] ?? { sterne: 0, versuche: 0, geschafft: 0, zuletzt: 0 };
+  const jetzt = Date.now();
+  // fehlerfrei (3 Sterne): eine Stufe höher, längerer Abstand; mit Hilfe: morgen wieder; nicht geschafft: in 10 Minuten
+  let box = alt.box ?? 0;
+  let faellig: number;
+  if (geschafft && sterne >= 3) {
+    box = Math.min(box + 1, ABSTAND.length);
+    faellig = jetzt + ABSTAND[box - 1] * TAG;
+  } else if (geschafft) {
+    box = 1;
+    faellig = jetzt + TAG;
+  } else {
+    box = 0;
+    faellig = jetzt + 10 * 60000;
+  }
   return {
     ...d,
     [id]: {
       sterne: geschafft ? Math.max(alt.sterne, sterne) : alt.sterne,
       versuche: alt.versuche + 1,
       geschafft: alt.geschafft + (geschafft ? 1 : 0),
-      zuletzt: Date.now(),
+      zuletzt: jetzt,
+      box,
+      faellig,
     },
   };
+}
+
+/** Übung zu einer Id (lektion#index) */
+export function finde(id: string): { k: Kapitel; l: Lektion; i: number } | null {
+  const [lid, n] = id.split('#');
+  for (const k of KAPITEL)
+    for (const l of k.lektionen) if (l.id === lid && l.uebungen[+n]) return { k, l, i: +n };
+  return null;
+}
+
+/** fällige Wiederholungen, die am längsten fälligen zuerst */
+export function faellige(d: FortschrittDaten, jetzt = Date.now()): string[] {
+  return Object.entries(d)
+    .filter(([id, f]) => f.faellig !== undefined && f.faellig <= jetzt && finde(id))
+    .sort((a, b) => a[1].faellig! - b[1].faellig!)
+    .map(([id]) => id);
+}
+
+/** nächste Fälligkeit in der Zukunft (für den Hinweis „nächste Wiederholung …“) */
+export function naechsteFaellig(d: FortschrittDaten, jetzt = Date.now()): number | null {
+  const z = Object.values(d).map((f) => f.faellig ?? 0).filter((x) => x > jetzt);
+  return z.length ? Math.min(...z) : null;
+}
+
+/** Kapitel eines Endspiels nach dem Material (für Endspiele aus deinen Partien) */
+export function kapitelVon(fen: string): string {
+  const brettTeil = fen.split(' ')[0];
+  const fig = (c: string) => (brettTeil.match(new RegExp('[' + c + ']', 'g')) ?? []).length;
+  const d = fig('Qq');
+  const t = fig('Rr');
+  const l = fig('BbNn');
+  if (!d && !t && !l) return 'bauern';
+  if (!d && !l) return 'turm';
+  if (d && !t && !l) return 'dame';
+  if (!d && !t) return 'figuren';
+  // Turm gegen eine Leichtfigur (je Seite höchstens eine Figur)
+  const weiss = (brettTeil.match(/[QRBN]/g) ?? []).length;
+  const schwarz = (brettTeil.match(/[qrbn]/g) ?? []).length;
+  if (!d && t === 1 && l === 1 && weiss === 1 && schwarz === 1) return 'figuren';
+  return '';
 }
 
 // ------------------------------------------------------------------ Partie

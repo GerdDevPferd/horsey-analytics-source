@@ -20,9 +20,11 @@
   import * as FP from '../lib/fremdePartien';
   import * as B from '../lib/batch.svelte';
   import * as TK from '../lib/tactics';
+  import * as SCH from '../lib/endspielSchule';
 
-  let { vorne }: { vorne?: Snippet } = $props();
+  let { vorne, kapitel = '', onKapitelWeg }: { vorne?: Snippet; kapitel?: string; onKapitelWeg?: () => void } = $props();
   const en = $derived(i18n.lang === 'en');
+  const kapName = $derived(SCH.KAPITEL.find((k) => k.id === kapitel)?.titel[en ? 'en' : 'de'] ?? '');
   let d = $state.raw<ES.EsData>({ partien: {}, aufgaben: {}, geloescht: [] });
   let ich = $state('');
   let spiel = $state.raw<ES.Spiel | null>(null);
@@ -73,7 +75,7 @@
   const steineMax = $derived(Math.max(7, ...alle.map((a) => a.steine || 0)));
   const artWert = $derived(artZahl[fArt] ? fArt : '');
   const reihe = $derived.by(() => {
-    const l = alle.filter((a) => (!fSteine || a.steine <= fSteine) && (!artWert || a.kurz === artWert));
+    const l = alle.filter((a) => (!fSteine || a.steine <= fSteine) && (!artWert || a.kurz === artWert) && (!kapitel || SCH.kapitelVon(a.fen) === kapitel));
     if (fSort === 'leicht') l.sort((x, y) => x.stufe - y.stufe || x.schwer - y.schwer);
     else if (fSort === 'schwer') l.sort((x, y) => y.stufe - x.stufe || y.schwer - x.schwer);
     return l;
@@ -422,6 +424,7 @@
 
 <div class="kopf">
   {@render vorne?.()}
+  {#if kapitel}<span class="kap-chip" title={t('esk.kapFilterT')}>{t('esk.kapFilter', { k: kapName })} <button aria-label="×" onclick={() => onKapitelWeg?.()}>×</button></span>{/if}
   <button class:primary={B.job.kind !== 'endgames'} title={t('es.suchenT')} disabled={B.job.busy && B.job.kind !== 'endgames'} onclick={suchen}>{B.job.kind === 'endgames' ? t('pg.cancel') : t('es.suchen')}</button>
   <label class="button" title={t('es.pgnT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
   <span class="klein">{B.job.error && !B.job.busy ? B.job.error : B.job.kind === 'endgames' ? B.job.text : pgnMeldung || standText}</span>
@@ -529,6 +532,8 @@
 
 <style>
   .kopf { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; font-size: 13px; }
+  .kap-chip { display: inline-flex; align-items: center; gap: 4px; background: rgba(47, 111, 214, 0.15); border-radius: 12px; padding: 2px 4px 2px 10px; }
+  .kap-chip button { border: none; background: none; padding: 0 4px; cursor: pointer; font-size: 14px; }
   .kopf select { font: inherit; font-size: 13px; width: auto; }
   .kopf select.mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; }
   .klein { font-size: 12.5px; color: var(--muted); }

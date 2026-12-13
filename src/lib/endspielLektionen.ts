@@ -169,6 +169,36 @@ export const KAPITEL: Kapitel[] = [
         ],
       },
       {
+        id: 'bauer-fernopposition',
+        titel: { de: 'Fernopposition', en: 'Distant opposition' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Die Opposition wirkt auch über größere Entfernung: Stehen die Könige auf derselben Linie oder Reihe mit einer <b>ungeraden Zahl von Feldern</b> dazwischen (3 oder 5), hat der die Opposition, der <b>nicht</b> am Zug ist.</p><p>Kommen die Könige einander näher, wird daraus die normale Opposition – und wer sie hat, kommt durch. Darum zählst du schon von weitem die Felder und ziehst deinen König so, dass die Zahl dazwischen ungerade bleibt. Oft ist das ein Zug, der auf den ersten Blick in die falsche Richtung geht.</p>',
+          en: '<p>The opposition also works at a distance: if the kings stand on the same file or rank with an <b>odd number of squares</b> between them (3 or 5), the side that is <b>not</b> to move has the opposition.</p><p>As the kings come closer, this turns into the normal opposition – and whoever has it gets through. So count the squares from far away and move your king so that the number between them stays odd. Often that is a move which at first sight goes in the wrong direction.</p>',
+        },
+        bild: { fen: '8/8/8/1p6/1P6/8/1K5k/8 b - - 0 1', felder: ['b2', 'h2'], pfeile: ['a1b2'] },
+        uebungen: [
+          { fen: '8/8/8/1p6/1P6/8/7k/K7 w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Wer holt sich den Bauern b5?', en: 'Who gets the b5 pawn?' } },
+          { fen: '8/8/8/6p1/6P1/8/k7/7K w - - 0 1', ziel: 'gewinn' },
+          { fen: '1k6/8/8/8/8/8/4P3/K7 w - - 0 1', ziel: 'gewinn' },
+          { fen: 'k7/8/8/8/8/1K2P3/8/8 b - - 0 1', ziel: 'remis', auftrag: { de: 'Verteidige als Schwarz – schon von weitem.', en: 'Defend as Black – from far away.' } },
+        ],
+      },
+      {
+        id: 'bauer-dreieck',
+        titel: { de: 'Das Dreiecksmanöver', en: 'Triangulation' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Manchmal wärst du gewonnen, wenn nur der Gegner am Zug wäre. Bauernzüge gibt es keine mehr – also musst du <b>ein Tempo verlieren</b>. Das geht mit dem König: Er läuft in <b>drei Zügen ein Dreieck</b> und steht danach wieder auf demselben Feld.</p><p>Der gegnerische König kann das nicht nachmachen, weil ihm in seiner engen Stellung die Felder fehlen. Nach dem Dreieck ist dieselbe Stellung entstanden – aber jetzt ist er am Zug und muss nachgeben.</p>',
+          en: '<p>Sometimes you would be winning if only the opponent were to move. There are no pawn moves left – so you have to <b>lose a tempo</b>. The king can do that: it walks a <b>triangle in three moves</b> and ends up on the same square again.</p><p>The enemy king cannot copy this, because his cramped position lacks the squares. After the triangle the same position has arisen – but now it is his move and he has to give way.</p>',
+        },
+        bild: { fen: '8/8/2p5/2Pk4/3P4/3K4/8/8 w - - 0 1', pfeile: ['d3e3'], felder: ['d5'] },
+        uebungen: [
+          { fen: '8/8/2p5/2Pk4/3P4/3K4/8/8 w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Mit Schwarz am Zug wäre es einfach.', en: 'With Black to move it would be easy.' } },
+          { fen: '8/8/3p4/2kP4/4P3/2K5/8/8 w - - 0 1', ziel: 'gewinn' },
+        ],
+      },
+      {
         id: 'bauer-rand',
         titel: { de: 'Der Randbauer', en: 'The rook pawn' },
         bis: 'umwandlung',

@@ -19,7 +19,7 @@
   import * as ES from '../lib/endgames';
   import * as S from '../lib/endspielSchule';
 
-  let { vorne }: { vorne?: Snippet } = $props();
+  let { vorne, zuPartien }: { vorne?: Snippet; zuPartien?: (kapitel: string) => void } = $props();
 
   const en = $derived(i18n.lang === 'en');
   const tx = (x: { de: string; en: string } | undefined) => (x ? (en ? x.en : x.de) : '');
@@ -34,6 +34,40 @@
 
   let fort = $state.raw<S.FortschrittDaten>({});
   S.ladeFortschritt().then((d) => (fort = d));
+
+  // Endspiele aus deinen Partien je Kapitel (Zuordnung nach Material)
+  let ausPartien = $state.raw<Record<string, number>>({});
+  ES.loadEndgames().then((d) => {
+    const z: Record<string, number> = {};
+    for (const a of Object.values(d.aufgaben)) {
+      const k = S.kapitelVon(a.fen);
+      if (k) z[k] = (z[k] ?? 0) + 1;
+    }
+    ausPartien = z;
+  });
+
+  // Wiederholung: Liste der fälligen Übungen (beim Start festgehalten), Position darin
+  let wdh = $state.raw<string[] | null>(null);
+  let wdhPos = $state(0);
+  let jetzt = $state(Date.now());
+  const tick = setInterval(() => (jetzt = Date.now()), 30000);
+  onDestroy(() => clearInterval(tick));
+  const faellig = $derived(S.faellige(fort, jetzt));
+  const naechste = $derived(faellig.length ? null : S.naechsteFaellig(fort, jetzt));
+  function wiederholen() {
+    if (!faellig.length) return;
+    wdh = [...faellig];
+    wdhPos = 0;
+    wdhStarte();
+  }
+  function wdhStarte() {
+    if (!wdh) return;
+    const f = S.finde(wdh[wdhPos]);
+    if (!f) return;
+    lekId = f.l.id;
+    dreh = false;
+    starte(f.i);
+  }
 
   const ALLE = S.KAPITEL.flatMap((k) => k.lektionen.map((l) => ({ k, l })));
   let lekId = $state(LS('lektion') && ALLE.some((x) => x.l.id === LS('lektion')) ? LS('lektion')! : ALLE[0].l.id);
@@ -66,6 +100,7 @@
   const dran = $derived(!!lauf && !!br && S.dranIch(lauf, br.b));
 
   function waehle(id: string) {
+    wdh = null;
     lekId = id;
     LS('lektion', id);
     uIdx = -1;
@@ -165,6 +200,16 @@
   }
 
   function weiter() {
+    if (wdh) {
+      if (wdhPos + 1 < wdh.length) {
+        wdhPos++;
+        wdhStarte();
+      } else {
+        wdh = null;
+        meldung = t('esk.wdhFertig');
+      }
+      return;
+    }
     const l = akt.l;
     if (uIdx + 1 < l.uebungen.length) starte(uIdx + 1);
     else {
@@ -272,6 +317,16 @@
 
 <div class="ed">
   <div class="ed-l kasten liste">
+    <div class="wdh">
+      {#if wdh}
+        <span><b>{t('esk.wdh')}</b> {wdhPos + 1}/{wdh.length}</span>
+        <button class="klein-k" onclick={() => (wdh = null)}>{t('esk.wdhStop')}</button>
+      {:else if faellig.length}
+        <button class="primary" title={t('esk.wdhT')} onclick={wiederholen}>{t('esk.wdhN', { n: faellig.length })}</button>
+      {:else}
+        <span class="klein" title={t('esk.wdhT')}>{naechste ? t('esk.wdhNaechste', { z: new Date(naechste).toLocaleString(en ? 'en-GB' : 'de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }) : t('esk.wdhLeer')}</span>
+      {/if}
+    </div>
     {#each S.KAPITEL as k, ki (k.id)}
       {@const ks = kapSterne(k)}
       {@const zu = offenKap[k.id] === false}
@@ -287,6 +342,9 @@
               <span class="st" class:voll={ls.fertig === l.uebungen.length} title={t('esk.fertigT', { n: ls.fertig, m: l.uebungen.length })}>{ls.fertig}/{l.uebungen.length} · ★ {ls.sterne}</span>
             </button>
           {/each}
+          {#if ausPartien[k.id] && zuPartien}
+            <button class="aus-partien" title={t('esk.ausPartienT')} onclick={() => zuPartien?.(k.id)}>{t('esk.ausPartien', { n: ausPartien[k.id] })} ›</button>
+          {/if}
         {/if}
       </div>
     {/each}
@@ -319,8 +377,9 @@
         <div class="uebungen">
           {#each akt.l.uebungen as _, i}
             {@const f = fort[S.uebungId(akt.l, i)]}
-            <button class="u" class:akt={i === uIdx} class:ok={!!f?.geschafft} onclick={() => starte(i)} title={f?.geschafft ? '★'.repeat(f.sterne) : ''}>{i + 1}</button>
+            <button class="u" class:akt={i === uIdx} disabled={!!wdh} class:ok={!!f?.geschafft} onclick={() => starte(i)} title={f?.geschafft ? '★'.repeat(f.sterne) : ''}>{i + 1}</button>
           {/each}
+          {#if wdh}<span class="klein wdh-z">{t('esk.wdh')} {wdhPos + 1}/{wdh.length}</span>{/if}
           <span class="klein">{t('esk.ziel')}: <b>{uebung.ziel === 'gewinn' ? (akt.l.bis === 'matt' ? t('esk.zielMatt') : t('esk.zielGewinn')) : t('esk.zielRemis')}</b> · {t('es.du')} {lauf.ich === 'w' ? t('ed.white') : t('ed.black')}</span>
         </div>
         {#if uebung.auftrag}<div class="auftrag">{tx(uebung.auftrag)}</div>{/if}
@@ -331,7 +390,7 @@
         {#if lauf.ende}
           <div class="es-ende">
             {#if lauf.ende === 'geschafft'}
-              <button class="primary" onclick={weiter}>{uIdx + 1 < akt.l.uebungen.length ? t('esk.naechste') : t('esk.naechsteL')}</button>
+              <button class="primary" onclick={weiter}>{wdh ? (wdhPos + 1 < wdh.length ? t('esk.naechste') : t('esk.wdhEnde')) : uIdx + 1 < akt.l.uebungen.length ? t('esk.naechste') : t('esk.naechsteL')}</button>
               <button onclick={() => starte(uIdx)}>{t('es.nochmal')}</button>
             {:else}
               <button class="primary" onclick={zurueck} disabled={!lauf.zuege.length}>{t('esk.zurueckVersuch')}</button>
@@ -368,6 +427,11 @@
   .meldung { font-size: 13px; color: #c62828; }
   .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(var(--vh) - 150px); }
   .kap + .kap { margin-top: 6px; }
+  .wdh { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 4px 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; font-size: 13px; }
+  .liste .wdh button.primary { width: auto; background: #2f6fd6; color: #fff; justify-content: center; }
+  .liste .wdh .klein-k { width: auto; font-size: 12.5px; color: var(--muted); text-decoration: underline; }
+  .liste .aus-partien { font-size: 12.5px; color: #2f6fd6; padding-left: 22px; justify-content: flex-start; }
+  .wdh-z { color: #2f6fd6 !important; font-weight: 600; }
   .liste button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: none; border-radius: 6px; padding: 5px 8px; font: inherit; color: inherit; cursor: pointer; }
   .kap-t { font-weight: 600; font-size: 14px; }
   .lek { font-size: 13px; padding-left: 22px !important; }
