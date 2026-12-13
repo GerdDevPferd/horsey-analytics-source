@@ -24,11 +24,11 @@ export interface Account {
   quelle: { anzahl: number; tempi: string[]; von: string; bis: string };
   fertig: boolean;
   /** Herkunft (Leons Liste 27); fehlt = Lichess */
-  plattform?: 'lichess' | 'chesscom';
+  plattform?: 'lichess' | 'chesscom' | 'pgn';
 }
 
 /** Schlüssel eines Kontos in den gespeicherten Listen: Chess.com-Konten mit „cc:“ davor */
-export const kontoKey = (a: Pick<Account, 'name' | 'plattform'>) => (a.plattform === 'chesscom' ? 'cc:' : '') + a.name.toLowerCase();
+export const kontoKey = (a: Pick<Account, 'name' | 'plattform'>) => (a.plattform === 'chesscom' ? 'cc:' : a.plattform === 'pgn' ? 'pgn:' : '') + a.name.toLowerCase();
 export interface DSettings {
   anteil: number;
   min: number;
@@ -304,4 +304,47 @@ export function prozText(x: number, en = false): string {
   const p = x * 100;
   const t = p >= 10 ? p.toFixed(0) : p >= 1 ? p.toFixed(1) : p.toFixed(2);
   return (en ? t : t.replace('.', ',')) + ' %';
+}
+
+/** Spieler einer PGN-Datei mit Partienzahl, häufigste zuerst (Gegner aus einer PGN, Openingtree, Leon 13.12.) */
+export function pgnSpieler(text: string): [string, number][] {
+  const n = new Map<string, number>();
+  for (const g of parsePgn(text)) {
+    for (const k of ['White', 'Black']) {
+      const v = (g.headers.get(k) ?? '').trim();
+      if (v && v !== '?') n.set(v, (n.get(v) ?? 0) + 1);
+    }
+  }
+  return [...n.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+/** Zugbaum eines Spielers aus einer PGN-Datei; ohne Name: der Spieler mit den meisten Partien. */
+export function accountAusPgn(text: string, name?: string): Account {
+  const spieler = pgnSpieler(text);
+  const wer = (name?.trim() || spieler[0]?.[0] || '').trim();
+  const acc: Account = { name: wer, zeit: Date.now(), spiele: [], quelle: { anzahl: 0, tempi: [], von: '', bis: '' }, fertig: true, plattform: 'pgn' };
+  if (!wer) return acc;
+  const me = wer.toLowerCase();
+  for (const g of parsePgn(text)) {
+    if (g.headers.get('FEN') || (g.headers.get('Variant') ?? 'Standard').toLowerCase() !== 'standard') continue;
+    const weiss = (g.headers.get('White') ?? '').trim().toLowerCase() === me;
+    if (!weiss && (g.headers.get('Black') ?? '').trim().toLowerCase() !== me) continue;
+    const pos = Chess.default();
+    const z: string[] = [];
+    for (const node of g.moves.mainline()) {
+      if (z.length >= 60) break;
+      const m = parseSan(pos, node.san);
+      if (!m) break;
+      z.push(makeUci(m));
+      pos.play(m);
+    }
+    if (!z.length) continue;
+    const res = g.headers.get('Result') ?? '*';
+    const r = res === '1-0' ? 1 : res === '0-1' ? 0 : res === '1/2-1/2' ? 0.5 : null;
+    const dm = /^(\d{4})\.(\d{2})\.(\d{2})/.exec(g.headers.get('UTCDate') ?? g.headers.get('Date') ?? '');
+    const ts = dm ? Date.UTC(+dm[1], +dm[2] - 1, +dm[3]) / 1000 : null;
+    acc.spiele.push({ w: weiss, z, t: ts && Number.isFinite(ts) ? ts : null, e: r === null ? null : weiss ? r : 1 - r });
+  }
+  acc.quelle.anzahl = acc.spiele.length;
+  return acc;
 }

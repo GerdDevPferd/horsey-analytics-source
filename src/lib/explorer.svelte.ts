@@ -9,6 +9,10 @@ export interface ExplorerMove {
   draws: number;
   black: number;
   averageRating?: number;
+  /** nur „Meine Partien“: Leistungs-Elo, Ø Gegner-Rating, zuletzt gespielt (ms) */
+  perf?: number;
+  gegnerSchnitt?: number;
+  zuletzt?: number;
 }
 export interface ExplorerResult {
   white: number;

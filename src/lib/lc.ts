@@ -132,6 +132,9 @@ export interface LcSettings {
   offline: boolean;
   /** Konten-Filter der Partien-Berichte (Schlüssel „li:name“/„cc:name“), leer = alle */
   konten?: string[];
+  /** Filter nach Gegner-Rating (Openingtree, Leon 13.12.); 0 = ohne Grenze */
+  ratingVon?: number;
+  ratingBis?: number;
 }
 
 export const lcDefaults = (): LcSettings => ({
@@ -155,10 +158,19 @@ export async function saveLc(s: LcSettings) {
 
 /** Liegt die Partie im Statistik-Zeitraum (von/bis als „JJJJ-MM“, Monate einschließlich)? */
 /** Konten-Filter (Partien › Konten ▾): gesetzt von gamesRun, damit alle Berichte ihn über imZeitraum beachten */
-export const kontoFilter: { an: Set<string>; erste: Record<string, string> } = { an: new Set(), erste: {} };
+export const kontoFilter: { an: Set<string>; erste: Record<string, string>; ratingVon: number; ratingBis: number } = { an: new Set(), erste: {}, ratingVon: 0, ratingBis: 0 };
+/** Gegner-Rating im gewählten Bereich? Partien ohne Rating fallen bei aktivem Filter heraus. */
+export function imRating(g: GameEntry): boolean {
+  const { ratingVon: v, ratingBis: b } = kontoFilter;
+  if (!v && !b) return true;
+  const r = g.gegnerElo;
+  if (!r) return false;
+  return (!v || r >= v) && (!b || r <= b);
+}
 export const kontoVon = (g: GameEntry) => g.konto ?? kontoFilter.erste[g.plattform] ?? (g.plattform === 'chesscom' ? 'cc:' : 'li:');
 export function imZeitraum(g: GameEntry, von: string, bis: string): boolean {
   if (kontoFilter.an.size && !kontoFilter.an.has(kontoVon(g))) return false;
+  if (!imRating(g)) return false;
   if (!von && !bis) return true;
   const d = new Date(g.zeit_ms);
   const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;

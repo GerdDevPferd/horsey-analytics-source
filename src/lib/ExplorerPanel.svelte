@@ -157,6 +157,12 @@
     saveExplorerFilter();
   }
   const strip = (s: string) => s.replace(/[+#!?]/g, '');
+  const kurzDatum = (ms: number) => {
+    const d = new Date(ms);
+    const jetzt = new Date();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return d.getFullYear() === jetzt.getFullYear() ? `${String(d.getDate()).padStart(2, '0')}.${mm}.` : `${mm}/${String(d.getFullYear()).slice(2)}`;
+  };
 </script>
 
 <section class="panel">
@@ -210,6 +216,9 @@
       <p class="muted">{eigen ? t('ex.keinE') : t('ex.none')}</p>
     {:else}
       <table>
+        {#if eigen}
+          <thead><tr><th></th><th></th><th></th><th class="num" title={t('ex.perfK')}>{t('ex.perf')}</th><th class="num" title={t('ex.zuletztT')}>{t('ex.zuletzt')}</th><th></th></tr></thead>
+        {/if}
         <tbody>
           {#each result.moves as m (m.uci)}
             {@const n = total(m)}
@@ -217,6 +226,10 @@
               <td class="san">{zeigeSan(m.san)}</td>
               <td class="num">{pct(n, total(result))}%</td>
               <td class="num">{fmt(n)}</td>
+              {#if eigen}
+                <td class="num perf" title={m.perf ? t('ex.perfT', { p: m.perf, g: m.gegnerSchnitt ?? '–' }) : ''}>{m.perf ?? '–'}</td>
+                <td class="num zul" title={t('ex.zuletztT')}>{m.zuletzt ? kurzDatum(m.zuletzt) : ''}</td>
+              {/if}
               <td class="bar">
                 <div class="wdl" title={`${pct(m.white, n)} / ${pct(m.draws, n)} / ${pct(m.black, n)}`}>
                   <span class="w" style:width="{pct(m.white, n)}%">{pct(m.white, n) >= 12 ? pct(m.white, n) + '%' : ''}</span>
@@ -312,6 +325,18 @@
     border-top: 1px solid var(--line);
     margin-top: 6px;
     padding-top: 4px;
+  }
+  th {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    padding: 0 4px 2px;
+  }
+  .perf,
+  .zul {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
   }
   .total {
     font-size: 12px;

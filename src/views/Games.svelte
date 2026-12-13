@@ -71,7 +71,7 @@
   const list = $derived.by(() => {
     void run.version;
     const data = run.data;
-    return data ? Object.values(data.partien).sort((a, b) => b.zeit_ms - a.zeit_ms) : [];
+    return data ? Object.values(data.partien).filter(LC.imRating).sort((a, b) => b.zeit_ms - a.zeit_ms) : [];
   });
   const lauf = $derived.by(() => {
     void run.version;
@@ -197,6 +197,29 @@
     const neu = an ? [...new Set([...basis, k])] : basis.filter((x) => x !== k);
     if (!neu.length) return;
     run.lc.konten = neu.length === konten.length ? [] : neu;
+    kontoFilterSetzen();
+    await saveLc();
+  }
+
+  // Gegner-Rating ▾ (Openingtree, Leon 13.12.): gilt für alle Berichte, die Startseite und die Lücken
+  let rtOpen = $state(false);
+  let rtVon = $state<number | null>(null);
+  let rtBis = $state<number | null>(null);
+  $effect(() => {
+    if (rtOpen) {
+      rtVon = run.lc.ratingVon || null;
+      rtBis = run.lc.ratingBis || null;
+    }
+  });
+  const rtShort = $derived(run.lc.ratingVon || run.lc.ratingBis ? `: ${run.lc.ratingVon || '…'}–${run.lc.ratingBis || '…'}` : '');
+  const eigeneElo = $derived.by(() => {
+    const r = list.find((g) => g.eigeneElo)?.eigeneElo;
+    return r ? Math.round(r / 50) * 50 : 0;
+  });
+  async function rtSetzen(v: number | null, b: number | null) {
+    run.lc.ratingVon = v && v > 0 ? Math.round(v) : 0;
+    run.lc.ratingBis = b && b > 0 ? Math.round(b) : 0;
+    rtOpen = false;
     kontoFilterSetzen();
     await saveLc();
   }
@@ -404,6 +427,20 @@
         <a href="#games" onclick={(e) => { e.preventDefault(); quick(0); }}>{t('gm.allTime')}</a>
       </span>
       <div><button onclick={applyZr} disabled={working} title={t('gm.applyZrT')}>{t('gm.apply')}</button></div>
+    </Menu>
+    <Menu label={t('gm.rating') + rtShort} title={t('gm.ratingT')} bind:open={rtOpen}>
+      <div class="zeile">
+        {t('gm.from')} <input type="number" min="0" max="3500" step="50" style="width:80px" bind:value={rtVon} />
+        {t('gm.to')} <input type="number" min="0" max="3500" step="50" style="width:80px" bind:value={rtBis} />
+      </div>
+      {#if eigeneElo}
+        <span class="small">{t('gm.quick')}
+          <a href="#games" onclick={(e) => { e.preventDefault(); rtSetzen(eigeneElo - 200, eigeneElo + 200); }}>{t('gm.ratingUm', { r: eigeneElo })}</a> ·
+          <a href="#games" onclick={(e) => { e.preventDefault(); rtSetzen(eigeneElo, 0); }}>{t('gm.ratingStaerker')}</a> ·
+          <a href="#games" onclick={(e) => { e.preventDefault(); rtSetzen(0, 0); }}>{t('gm.ratingAlle')}</a>
+        </span>
+      {/if}
+      <div><button onclick={() => rtSetzen(rtVon, rtBis)}>{t('gm.apply')}</button></div>
     </Menu>
     {#if konten.length > 1}
       <Menu label={t('gm.konten') + kontenShort} title={t('gm.kontenT')} bind:open={kontenOpen}>

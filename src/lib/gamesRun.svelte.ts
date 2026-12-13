@@ -37,7 +37,7 @@ async function ensureLc() {
   lcLoaded = true;
   run.lc = await LC.loadLc();
   await kontoNamen();
-  LC.kontoFilter.an = new Set(run.lc.konten ?? []);
+  kontoFilterSetzen();
 }
 
 export function saveLc() {
@@ -101,6 +101,8 @@ export async function names() {
 /** Konten-Filter aus den Einstellungen übernehmen */
 export function kontoFilterSetzen() {
   LC.kontoFilter.an = new Set(run.lc.konten ?? []);
+  LC.kontoFilter.ratingVon = run.lc.ratingVon ?? 0;
+  LC.kontoFilter.ratingBis = run.lc.ratingBis ?? 0;
   run.version++;
 }
 

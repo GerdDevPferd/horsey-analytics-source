@@ -109,7 +109,7 @@
   function waehle(k: string) {
     sel = k;
     ld.name = accounts[k].name;
-    ld.plattform = accounts[k].plattform ?? 'lichess';
+    ld.plattform = accounts[k].plattform === 'chesscom' ? 'chesscom' : 'lichess';
     saveSettings();
   }
   function anwenden(e: SubmitEvent) {

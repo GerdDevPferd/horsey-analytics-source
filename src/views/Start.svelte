@@ -136,6 +136,8 @@
     void run.version;
     return run.data ? Object.values(run.data.partien) : [];
   });
+  // Gegner-Rating ▾ aus dem Partien-Check gilt auch für die Lücken (Leon 13.12.)
+  const partienRt = $derived(partien.filter(LC.imRating));
   const laufZeit = $derived.by(() => {
     void run.version;
     return run.data?.lauf?.zeit ?? run.data?.zuletzt_geladen ?? 0;
@@ -343,7 +345,7 @@
     if (offenGespeichert !== null) return offenGespeichert;
     if (!run.index) return null;
     void run.version;
-    const counted = PS.countGames(partien, run.index, new Set());
+    const counted = PS.countGames(partienRt, run.index, new Set());
     return PS.candidates(counted, new Map(), run.index, new Set(), PS.DEFAULT_SETTINGS).length;
   });
   const selten = $derived(rare ? Object.values(rare.farben).reduce((a, f) => a + (f?.schnitte.length ?? 0), 0) : null);
@@ -387,9 +389,9 @@
     void run.version;
     if (!run.index || !partien.length) return [];
     const l: Luecke[] = [
-      ...R.deviations(partien).map((gr) => ({ key: 'a' + gr.key, art: 'abw' as const, gr })),
-      ...R.novelties(partien, run.index).map((gr) => ({ key: 'n' + gr.key, art: 'neu' as const, gr })),
-      ...R.ends(partien, run.index).map((gr) => ({ key: 'e' + gr.key, art: 'ende' as const, gr })),
+      ...R.deviations(partienRt).map((gr) => ({ key: 'a' + gr.key, art: 'abw' as const, gr })),
+      ...R.novelties(partienRt, run.index).map((gr) => ({ key: 'n' + gr.key, art: 'neu' as const, gr })),
+      ...R.ends(partienRt, run.index).map((gr) => ({ key: 'e' + gr.key, art: 'ende' as const, gr })),
     ];
     return l.filter((x) => x.gr.games.length >= 2).sort((a, b) => b.gr.games.length - a.gr.games.length).slice(0, 8);
   });

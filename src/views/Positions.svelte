@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { imRating } from '../lib/lc';
   import KeinOrdner from '../lib/KeinOrdner.svelte';
   import NavKachel from '../lib/NavKachel.svelte';
   import { schritt } from '../lib/verlauf.svelte';
@@ -722,7 +723,7 @@
   }
   function recount() {
     if (!rbIdx) return;
-    counted = PS.countGames(run.data ? Object.values(run.data.partien) : [], rbIdx, ignoredSet);
+    counted = PS.countGames(run.data ? Object.values(run.data.partien).filter(imRating) : [], rbIdx, ignoredSet);
   }
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const conv = (r: { white: number; draws: number; black: number; moves: { uci: string; white: number; draws: number; black: number }[] }) => ({

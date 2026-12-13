@@ -101,6 +101,7 @@ export interface ExRow {
   a: number; // Anteil in %, ganzzahlig (gewichtet)
   p: number | null; // seine Punkte in %, ganzzahlig (gewichtet)
   rep: boolean; // sein Zug: darauf hast du eine Antwort; dein Zug: dein Repertoire-Zug
+  zuletzt: number | null; // zuletzt gespielt (Sekunden), Openingtree (Leon 13.12.)
 }
 export interface ExResult {
   pos: Position;
@@ -121,10 +122,12 @@ export function explorer(acc: Account, heWhite: boolean, wegIn: string[], idx: R
   const unser = ours(heWhite);
   const ws = wahrsch(acc, heWhite, weg, w);
   const zaehl = new Map<string, [number, number, number, number]>(); // n, Punkte·w, w mit Ergebnis, w
+  const zuletzt = new Map<string, number>();
   for (const g of acc.spiele) {
     if (g.w !== heWhite || g.z.length <= n || !samePrefix(g.z, weg, n)) continue;
     const e = zaehl.get(g.z[n]) ?? zaehl.set(g.z[n], [0, 0, 0, 0]).get(g.z[n])!;
     const x = w(g);
+    if (g.t) zuletzt.set(g.z[n], Math.max(zuletzt.get(g.z[n]) ?? 0, g.t));
     e[0]++;
     e[3] += x;
     if (g.e !== null) {
@@ -146,7 +149,7 @@ export function explorer(acc: Account, heWhite: boolean, wegIn: string[], idx: R
       np.play(parseUci(u)!);
       rep = !!loesung(idx, unser, np) || np.isEnd();
     } else rep = mein.includes(u);
-    zeilen.push({ u, s, n: k, a: gesamtW ? rund((kw / gesamtW) * 100) : 0, p: mit ? rund((pkt / mit) * 100) : null, rep });
+    zeilen.push({ u, s, n: k, a: gesamtW ? rund((kw / gesamtW) * 100) : 0, p: mit ? rund((pkt / mit) * 100) : null, rep, zuletzt: zuletzt.get(u) ?? null });
   }
   return {
     pos: r.pos,

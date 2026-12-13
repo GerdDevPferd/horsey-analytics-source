@@ -112,6 +112,28 @@
     stand = t('ab.lade');
     const n = Math.min(O.OPP_MAX, Math.max(O.OPP_MIN, Math.round(anzahl) || 200));
     const pr = starte(t('pr.gegner', { n: name.trim() }));
+    if (plattform === 'pgn') {
+      try {
+        if (!pgnText) throw new Error(t('gg.pgnWaehlen'));
+        const a = D.accountAusPgn(pgnText, name);
+        if (!a.spiele.length) throw new Error(t('gg.pgnKeine', { n: name }));
+        pr.fertig(t('gg.pgnFertig', { n: a.spiele.length, d: pgnDatei }));
+        accounts = { ...accounts, [D.kontoKey(a)]: a };
+        await O.saveOpponents(accounts);
+        s.sel = D.kontoKey(a);
+        save();
+        weg = [];
+        vor = [];
+        gestartet = '';
+      } catch (err) {
+        error = (err as Error).message;
+        pr.fehler(error);
+      } finally {
+        loading = false;
+        stand = '';
+      }
+      return;
+    }
     try {
       const q = { anzahl: n, tempi: [], von: '', bis: '' };
       const fort = (k: number) => pr.status(t('ab.progress', { n: k, max: n }));
@@ -239,22 +261,52 @@
   }
   const hwText = (m: number) => t(m === 1 ? 'gg.hw1' : 'gg.hwN', { n: m });
   const datum = (ms: number) => new Date(ms).toLocaleString(en ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
-  let plattform = $state<'lichess' | 'chesscom'>('lichess');
+  let plattform = $state<'lichess' | 'chesscom' | 'pgn'>('lichess');
+  const kurzDatum = (ms: number) => {
+    const d = new Date(ms);
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return d.getFullYear() === new Date().getFullYear() ? `${String(d.getDate()).padStart(2, '0')}.${mm}.` : `${mm}/${String(d.getFullYear()).slice(2)}`;
+  };
+  // Zugbaum aus einer PGN-Datei (Openingtree, Leon 13.12.): Vereinsgegner, Turnierpartien …
+  let pgnText = $state('');
+  let pgnDatei = $state('');
+  let pgnSpieler = $state<[string, number][]>([]);
+  async function pgnLaden(e: Event) {
+    const inp = e.target as HTMLInputElement;
+    const f = inp.files?.[0];
+    inp.value = '';
+    if (!f) return;
+    pgnText = await f.text();
+    pgnDatei = f.name;
+    pgnSpieler = D.pgnSpieler(pgnText);
+    name = pgnSpieler[0]?.[0] ?? '';
+    error = pgnSpieler.length ? '' : t('gg.pgnLeer');
+  }
 </script>
 
 <svelte:window onkeydown={keys} />
 
 <form class="kopf" onsubmit={auswerten}>
-  <select bind:value={plattform} title={t('ab.plattformT')}><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>
-  {t('ab.name')} <input bind:value={name} class="name" required />
-  {t('ab.letzte')} <input type="number" bind:value={anzahl} min={O.OPP_MIN} max={O.OPP_MAX} step="10" class="anz" /> {t('rp.games')}
+  <select bind:value={plattform} title={t('ab.plattformT')}><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option><option value="pgn">{t('gg.pgn')}</option></select>
+  {#if plattform === 'pgn'}
+    <label class="button" title={t('gg.pgnT')}>{pgnDatei || t('gg.pgnDatei')}<input type="file" accept=".pgn,text/plain" hidden onchange={pgnLaden} /></label>
+    {#if pgnSpieler.length}
+      {t('gg.pgnSpieler')}
+      <select bind:value={name} class="name">
+        {#each pgnSpieler.slice(0, 200) as [sp, k] (sp)}<option value={sp}>{sp} ({k})</option>{/each}
+      </select>
+    {/if}
+  {:else}
+    {t('ab.name')} <input bind:value={name} class="name" required />
+    {t('ab.letzte')} <input type="number" bind:value={anzahl} min={O.OPP_MIN} max={O.OPP_MAX} step="10" class="anz" /> {t('rp.games')}
+  {/if}
   <button class="primary" disabled={loading}>{t('gg.auswerten')}</button>
   {#if chips.length}
     <span class="trenn"></span>
     <span class="klein">{t('ab.gespeichert')}</span>
       {#each chips as [k, a]}
         <span class="gchip" class:akt={k === s.sel}>
-          <button type="button" class="link" title={`${t('ab.stand')} ${datum(a.zeit)}`} onclick={() => waehle(k)}>{a.name}{a.plattform === 'chesscom' ? ' (Chess.com)' : ''}</button>
+          <button type="button" class="link" title={`${t('ab.stand')} ${datum(a.zeit)}`} onclick={() => waehle(k)}>{a.name}{a.plattform === 'chesscom' ? ' (Chess.com)' : a.plattform === 'pgn' ? ' (PGN)' : ''}</button>
           <button type="button" class="x" title={t('gg.loeschenT')} onclick={() => remove(k)}>×</button>
         </span>
       {/each}
@@ -295,7 +347,7 @@
       <div class="panel gx-r">
         {#if ex.zeilen.length}
           <table class="db">
-            <thead><tr><th>{t('gg.move')}</th><th class="n">{t('rp.games')}</th><th class="n">{t('gg.share')}</th><th class="n">{t('gg.score', { name: acc.name })}</th><th></th></tr></thead>
+            <thead><tr><th>{t('gg.move')}</th><th class="n">{t('rp.games')}</th><th class="n">{t('gg.share')}</th><th class="n">{t('gg.score', { name: acc.name })}</th><th class="n" title={t('ex.zuletztT')}>{t('ex.zuletzt')}</th><th></th></tr></thead>
             <tbody>
               {#each ex.zeilen as z}
                 <tr onclick={() => zug(z.u)}>
@@ -303,6 +355,7 @@
                   <td class="n">{z.n}</td>
                   <td class="n">{z.a} %</td>
                   <td class="n">{z.p === null ? '–' : z.p + ' %'}</td>
+                  <td class="n klein">{z.zuletzt ? kurzDatum(z.zuletzt * 1000) : ''}</td>
                   <td class="klein">{ex.seinZug ? (z.rep ? t('gg.ja') : t('gg.nein')) : z.rep ? t('gg.rep') : t('gg.nrep')}</td>
                 </tr>
               {/each}
