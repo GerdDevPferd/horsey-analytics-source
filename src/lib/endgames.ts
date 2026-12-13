@@ -429,7 +429,7 @@ const LAGE_CACHE = new Map<string, Lage>();
 export const lageCacheLeeren = () => LAGE_CACHE.clear();
 
 const TB_URL = 'https://tablebase.lichess.ovh/standard?fen=';
-async function tbHolen(fen: string): Promise<{ category?: string; dtm?: number | null; moves?: { uci: string; category?: string }[] } | null> {
+export async function tbHolen(fen: string): Promise<{ category?: string; dtm?: number | null; moves?: { uci: string; category?: string }[] } | null> {
   try {
     const ctl = new AbortController();
     const tm = setTimeout(() => ctl.abort(), 5000);
@@ -533,16 +533,19 @@ export async function tbZuege(fen: string): Promise<string[] | null> {
   const gruppe = ({ 0: [0, 1], 1: [0, 1], 2: [2, 3, 4], 3: [2, 3, 4], 4: [2, 3, 4] } as Record<number, number[]>)[best] ?? [best];
   const b = fromFen(fen);
   // Tablebase schreibt Rochade als e1g1; Repertoire-/Brett-Züge sind chessops (König schlägt Turm) – Endspiele haben selten Rochaderecht
-  return zuege.filter((z) => gruppe.includes(r(z))).slice(0, 6).map((z) => {
-    const m = parseUci(z.uci) as NormalMove | undefined;
-    if (!m) return z.uci;
-    const p = b.board.get(m.from);
-    if (p?.role === 'king' && Math.abs((m.from & 7) - (m.to & 7)) === 2) {
-      const rook = (m.to & 7) === 6 ? m.from - (m.from & 7) + 7 : m.from - (m.from & 7);
-      return makeUci({ from: m.from, to: rook });
-    }
-    return z.uci;
-  });
+  return zuege.filter((z) => gruppe.includes(r(z))).slice(0, 6).map((z) => tbZugUci(b, z.uci!));
+}
+
+/** Tablebase-Zug (Rochade als e1g1) in chessops-Schreibweise (König schlägt Turm) */
+export function tbZugUci(b: Position, uci: string): string {
+  const m = parseUci(uci) as NormalMove | undefined;
+  if (!m) return uci;
+  const p = b.board.get(m.from);
+  if (p?.role === 'king' && Math.abs((m.from & 7) - (m.to & 7)) === 2) {
+    const rook = (m.to & 7) === 6 ? m.from - (m.from & 7) + 7 : m.from - (m.from & 7);
+    return makeUci({ from: m.from, to: rook });
+  }
+  return uci;
 }
 
 // ------------------------------------------------------------------ Partie gegen Stockfish

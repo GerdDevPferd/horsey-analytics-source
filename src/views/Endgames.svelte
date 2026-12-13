@@ -4,7 +4,7 @@
   // Trainer › Endspiele wie im alten Programm (endspiele_html, ENDSPIEL_JS, sp_*/es_*): verschenkte Endspiele aus deinen
   // Partien gegen Stockfish nachspielen; Stand per Tablebase/Stockfish mit Kipp-Anzeige, Hinweis in drei Stufen,
   // eigene Schwierigkeit (7 Stufen), Filter Steine/Art/Sortierung.
-  import { onDestroy } from 'svelte';
+  import { onDestroy, type Snippet } from 'svelte';
   import { normalizeMove } from 'chessops/chess';
   import { parseUci, makeUci } from 'chessops/util';
   import type { NormalMove, Role } from 'chessops/types';
@@ -21,6 +21,7 @@
   import * as B from '../lib/batch.svelte';
   import * as TK from '../lib/tactics';
 
+  let { vorne }: { vorne?: Snippet } = $props();
   const en = $derived(i18n.lang === 'en');
   let d = $state.raw<ES.EsData>({ partien: {}, aufgaben: {}, geloescht: [] });
   let ich = $state('');
@@ -420,6 +421,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="kopf">
+  {@render vorne?.()}
   <button class:primary={B.job.kind !== 'endgames'} title={t('es.suchenT')} disabled={B.job.busy && B.job.kind !== 'endgames'} onclick={suchen}>{B.job.kind === 'endgames' ? t('pg.cancel') : t('es.suchen')}</button>
   <label class="button" title={t('es.pgnT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
   <span class="klein">{B.job.error && !B.job.busy ? B.job.error : B.job.kind === 'endgames' ? B.job.text : pgnMeldung || standText}</span>

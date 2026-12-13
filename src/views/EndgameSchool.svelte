@@ -1,0 +1,405 @@
+<script lang="ts">
+  // Trainer › Endspiele › Lektionen (Leon 13.12.): systematischer Endspielkurs. Links Kapitel und Lektionen mit Sternen,
+  // Mitte Brett, rechts Prinzip und Übung. Gegner = Lichess-Tablebase (bis 7 Steine), sonst Stockfish.
+  import { onDestroy, type Snippet } from 'svelte';
+  import { normalizeMove } from 'chessops/chess';
+  import { parseUci, makeUci } from 'chessops/util';
+  import type { NormalMove, Role } from 'chessops/types';
+  import type { DrawShape } from '@lichess-org/chessground/draw';
+  import type { Key } from '@lichess-org/chessground/types';
+  import { parseFen } from 'chessops/fen';
+  import { Chess } from 'chessops/chess';
+  import Board from '../lib/Board.svelte';
+  import Icon from '../lib/Icon.svelte';
+  import LichessLogo from '../lib/LichessLogo.svelte';
+  import * as TB from '../lib/tasten.svelte';
+  import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
+  import { openInAnalysis } from '../lib/analysis';
+  import { Engine } from '../lib/engine';
+  import * as ES from '../lib/endgames';
+  import * as S from '../lib/endspielSchule';
+
+  let { vorne }: { vorne?: Snippet } = $props();
+
+  const en = $derived(i18n.lang === 'en');
+  const tx = (x: { de: string; en: string } | undefined) => (x ? (en ? x.en : x.de) : '');
+
+  const LS = (k: string, v?: string) => {
+    try {
+      if (v === undefined) return localStorage.getItem('esk-' + k);
+      localStorage.setItem('esk-' + k, v);
+    } catch {}
+    return null;
+  };
+
+  let fort = $state.raw<S.FortschrittDaten>({});
+  S.ladeFortschritt().then((d) => (fort = d));
+
+  const ALLE = S.KAPITEL.flatMap((k) => k.lektionen.map((l) => ({ k, l })));
+  let lekId = $state(LS('lektion') && ALLE.some((x) => x.l.id === LS('lektion')) ? LS('lektion')! : ALLE[0].l.id);
+  const akt = $derived(ALLE.find((x) => x.l.id === lekId) ?? ALLE[0]);
+  let uIdx = $state(-1); // -1 = Prinzip lesen
+  let lauf = $state.raw<S.Lauf | null>(null);
+  let denkt = $state(false);
+  let dreh = $state(false);
+  let meldung = $state('');
+  let lage = $state.raw<ES.Lage | null>(null);
+  let zeich = $state<{ h: number; shapes: DrawShape[] }>({ h: 0, shapes: [] });
+  let offenKap = $state<Record<string, boolean>>({});
+
+  let engine: Engine | null = null;
+  const ev: ES.Ev = async (...a) => {
+    engine ??= new Engine();
+    await engine.whenReady();
+    return engine.evalOnce(...a);
+  };
+  onDestroy(() => engine?.destroy());
+
+  const fromFen = (f: string) => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
+  const br = $derived(lauf ? S.brett(lauf) : null);
+  // Test-Hilfe (nur Entwicklung): aktuelle Stellung für Playwright
+  $effect(() => {
+    if (import.meta.env.DEV) (window as unknown as { __eskFen: string | null }).__eskFen = br ? S.fenVon(br.b) : null;
+  });
+  const dran = $derived(!!lauf && !!br && S.dranIch(lauf, br.b));
+
+  function waehle(id: string) {
+    lekId = id;
+    LS('lektion', id);
+    uIdx = -1;
+    lauf = null;
+    lage = null;
+    meldung = '';
+    zeich = { h: 0, shapes: [] };
+    dreh = false;
+  }
+
+  async function starte(i: number) {
+    const l = akt.l;
+    if (i < 0 || i >= l.uebungen.length) return;
+    uIdx = i;
+    meldung = '';
+    zeich = { h: 0, shapes: [] };
+    lage = null;
+    denkt = false;
+    lauf = S.neuerLauf(l, l.uebungen[i]);
+    await nachZug();
+  }
+
+  /** nach jedem Zug: prüfen, ggf. Ergebnis speichern, ggf. Gegner ziehen lassen */
+  async function nachZug() {
+    if (!lauf) return;
+    const s: S.Lauf = { ...lauf, zuege: [...lauf.zuege] };
+    const r = await S.pruefe(s, ev);
+    if (lauf.start !== s.start) return;
+    lauf = s;
+    if (r?.lage) lage = r;
+    if (s.ende) {
+      fort = S.vermerke(fort, S.uebungId(akt.l, uIdx), s.ende === 'geschafft', S.sterne(s));
+      await S.speichereFortschritt(fort);
+      return;
+    }
+    const { b } = S.brett(s);
+    if (!S.dranIch(s, b)) await gegner();
+  }
+
+  async function gegner() {
+    if (!lauf || lauf.ende) return;
+    denkt = true;
+    const start = lauf.start;
+    const n = lauf.zuege.length;
+    try {
+      const { b } = S.brett(lauf);
+      const z = await S.gegnerZug(S.fenVon(b), ev);
+      if (z && lauf && lauf.start === start && lauf.zuege.length === n) lauf = { ...lauf, zuege: [...lauf.zuege, z] };
+    } catch (ex) {
+      meldung = 'Engine: ' + String(ex);
+    }
+    denkt = false;
+    await nachZug();
+  }
+
+  async function ziehen(orig: string, dest: string, promotion?: Role) {
+    if (!lauf || !br || !dran || denkt) return;
+    const m = parseUci(orig + dest) as NormalMove;
+    if (promotion) m.promotion = promotion;
+    const nm = normalizeMove(br.b, m);
+    if (!br.b.isLegal(nm)) return;
+    meldung = '';
+    zeich = { h: 0, shapes: [] };
+    lauf = { ...lauf, zuege: [...lauf.zuege, makeUci(nm)] };
+    await nachZug();
+  }
+
+  async function zurueck() {
+    if (!lauf || denkt || !lauf.zuege.length) return;
+    const s = { ...lauf, zuege: [...lauf.zuege] };
+    S.zuruecknehmen(s);
+    lauf = s;
+    zeich = { h: 0, shapes: [] };
+    meldung = '';
+    const r = await ES.lage(S.fenVon(S.brett(s).b), s.ich, ev);
+    if (lauf === s && r.lage) lage = r;
+  }
+
+  async function hinweis() {
+    if (!lauf || !br || !dran || denkt) return;
+    if (zeich.h === 2) {
+      zeich = { h: 0, shapes: [] };
+      return;
+    }
+    const fen = S.fenVon(br.b);
+    const r = await ES.hinweis(fen, lauf.ich, ev);
+    if (!lauf || !br || S.fenVon(br.b) !== fen) return;
+    if ('fehler' in r) {
+      meldung = r.fehler;
+      return;
+    }
+    if (zeich.h === 0) lauf = { ...lauf, hilfen: lauf.hilfen + 1 };
+    const zuege = r.zuege.slice(0, 3);
+    if (zeich.h === 1 && zuege.length) zeich = { h: 2, shapes: zuege.map((u) => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'blue' })) };
+    else zeich = { h: 1, shapes: [...new Set(zuege.map((u) => u.slice(0, 2)))].map((v) => ({ orig: v as Key, brush: 'blue' })) };
+  }
+
+  function weiter() {
+    const l = akt.l;
+    if (uIdx + 1 < l.uebungen.length) starte(uIdx + 1);
+    else {
+      const i = ALLE.findIndex((x) => x.l.id === l.id);
+      if (i + 1 < ALLE.length) waehle(ALLE[i + 1].l.id);
+    }
+  }
+
+  async function zurAnalyse() {
+    if (!lauf) return;
+    await openInAnalysis(lauf.start, lauf.zuege, lauf.zuege.length, '', lauf.ich === 'b');
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
+    const a = TB.welche(e, ['rueckgaengig', 'esNochmal', 'hinweis', 'weiter', 'drehen', 'analyse']);
+    const enter = e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey;
+    if (a === 'rueckgaengig') {
+      e.preventDefault();
+      zurueck();
+    } else if (a === 'esNochmal' && lauf) {
+      e.preventDefault();
+      starte(uIdx);
+    } else if (a === 'hinweis') {
+      e.preventDefault();
+      hinweis();
+    } else if ((a === 'weiter' || enter) && uIdx < 0) {
+      e.preventDefault();
+      starte(0);
+    } else if ((a === 'weiter' || enter) && lauf?.ende) {
+      e.preventDefault();
+      if (lauf.ende === 'geschafft') weiter();
+      else starte(uIdx);
+    } else if (a === 'drehen') dreh = !dreh;
+    else if (a === 'analyse') zurAnalyse();
+  }
+
+  // ---------------- Anzeige
+  const bildPos = $derived(akt.l.bild ? fromFen(akt.l.bild.fen) : null);
+  const bildShapes = $derived.by((): DrawShape[] => {
+    const b = akt.l.bild;
+    if (!b) return [];
+    return [
+      ...(b.felder ?? []).map((f) => ({ orig: f as Key, brush: 'green' })),
+      ...(b.rot ?? []).map((f) => ({ orig: f as Key, brush: 'red' })),
+      ...(b.pfeile ?? []).map((p) => ({ orig: p.slice(0, 2) as Key, dest: p.slice(2, 4) as Key, brush: 'green' })),
+    ];
+  });
+  const zeigePos = $derived(lauf && br ? br.b : bildPos);
+  const orientation = $derived<'white' | 'black'>(((lauf ? lauf.ich : akt.l.uebungen[0]?.fen.split(' ')[1]) === 'b') !== dreh ? 'black' : 'white');
+  const lastMove = $derived.by((): [string, string] | undefined => {
+    const m = lauf?.zuege.at(-1);
+    return m ? [m.slice(0, 2), m.slice(2, 4)] : undefined;
+  });
+  const uebung = $derived(uIdx >= 0 ? akt.l.uebungen[uIdx] : null);
+  const GRUND = $derived<Record<string, string>>({
+    matt: t('es.g.matt'),
+    patt: t('es.g.patt'),
+    wiederholung: t('es.g.wdh'),
+    '50': t('es.g.f50'),
+    material: t('es.g.mat'),
+    umgewandelt: t('esk.g.umw'),
+    gehalten: t('esk.g.gehalten', { n: S.HALTEN }),
+    gekippt: '',
+  });
+  const status = $derived.by(() => {
+    if (!lauf) return { txt: '', kl: '' };
+    if (lauf.ende === 'geschafft') {
+      const st = S.sterne(lauf);
+      return { txt: t('esk.geschafft') + ' ' + '★'.repeat(st) + '☆'.repeat(3 - st) + (GRUND[lauf.grund] ? ' · ' + GRUND[lauf.grund] : ''), kl: 'ende' };
+    }
+    if (lauf.ende === 'verpasst' && lauf.grund === 'gekippt') return { txt: lauf.ziel === 'gewinn' ? t('esk.verpasstG') : t('esk.verpasstR'), kl: 'verloren' };
+    if (lauf.ende) return { txt: t('esk.nicht') + (GRUND[lauf.grund] ? ' · ' + GRUND[lauf.grund] : ''), kl: 'verloren' };
+    if (denkt || !dran) return { txt: t('es.denkt'), kl: '' };
+    return { txt: t('es.dran') + (br?.b.isCheck() ? t('es.schach') : ''), kl: '' };
+  });
+  const LN = $derived({ gewinn: t('es.gewinn'), remis: t('es.remisL'), verlust: t('es.verlust') });
+  const zugZeilen = $derived.by(() => {
+    if (!lauf || !br) return [];
+    const teile = lauf.start.split(' ');
+    const weissStart = teile[1] !== 'b';
+    let nr = +(teile[5] || 1);
+    const zeilen: { nr: string; z: string[] }[] = [];
+    br.sans.forEach((z, i) => {
+      const w = weissStart ? i % 2 === 0 : i % 2 === 1;
+      if (w || i === 0) zeilen.push({ nr: nr + (w ? '.' : '…'), z: w ? [] : [''] });
+      zeilen[zeilen.length - 1].z.push(zeigeSan(z));
+      if (!w) nr++;
+    });
+    return zeilen;
+  });
+  const kapSterne = (k: S.Kapitel) => k.lektionen.reduce((a, l) => {
+    const x = S.lektionSterne(fort, l);
+    return { s: a.s + x.sterne, m: a.m + x.max };
+  }, { s: 0, m: 0 });
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<div class="kopf">
+  {@render vorne?.()}
+  <span class="klein">{t('esk.kopf')}</span>
+</div>
+
+<div class="ed">
+  <div class="ed-l kasten liste">
+    {#each S.KAPITEL as k, ki (k.id)}
+      {@const ks = kapSterne(k)}
+      {@const zu = offenKap[k.id] === false}
+      <div class="kap">
+        <button class="kap-t" onclick={() => (offenKap = { ...offenKap, [k.id]: zu })} aria-expanded={!zu}>
+          <span>{zu ? '▸' : '▾'} {ki + 1}. {tx(k.titel)}</span><span class="klein">★ {ks.s}/{ks.m}</span>
+        </button>
+        {#if !zu}
+          {#each k.lektionen as l (l.id)}
+            {@const ls = S.lektionSterne(fort, l)}
+            <button class="lek" class:akt={l.id === lekId} onclick={() => waehle(l.id)}>
+              <span>{tx(l.titel)}</span>
+              <span class="st" class:voll={ls.fertig === l.uebungen.length} title={t('esk.fertigT', { n: ls.fertig, m: l.uebungen.length })}>{ls.fertig}/{l.uebungen.length} · ★ {ls.sterne}</span>
+            </button>
+          {/each}
+        {/if}
+      </div>
+    {/each}
+  </div>
+  <div class="ed-m">
+    <div class="brett">
+      {#if zeigePos}
+        <Board pos={zeigePos} {orientation} {lastMove} shapes={lauf ? zeich.shapes : bildShapes} interactive={!!lauf && dran && !denkt} onmove={ziehen} />
+      {:else}
+        <div class="leer-brett"></div>
+      {/if}
+    </div>
+    {#if meldung}<div class="meldung">{meldung}</div>{/if}
+  </div>
+  <div class="ed-r">
+    <div class="kasten prinzip" class:kurz={!!lauf}>
+      <div class="lek-kopf">
+        <b>{tx(akt.l.titel)}</b>
+        <span class="klein">{tx(akt.k.titel)}</span>
+        {#if akt.k.lichess}<a class="li" href={akt.k.lichess} target="_blank" rel="noopener" title={t('esk.lichessT')}><LichessLogo /> {t('esk.lichess')}</a>{/if}
+      </div>
+      {#if uIdx < 0 && akt.k.lektionen[0].id === akt.l.id}<p class="einl">{tx(akt.k.einleitung)}</p>{/if}
+      <div class="text">{@html tx(akt.l.prinzip)}</div>
+      {#if uIdx < 0}
+        <button class="primary" onclick={() => starte(0)}>{t('esk.ueben', { n: akt.l.uebungen.length })}</button>
+      {/if}
+    </div>
+    {#if uebung && lauf}
+      <div class="kasten">
+        <div class="uebungen">
+          {#each akt.l.uebungen as _, i}
+            {@const f = fort[S.uebungId(akt.l, i)]}
+            <button class="u" class:akt={i === uIdx} class:ok={!!f?.geschafft} onclick={() => starte(i)} title={f?.geschafft ? '★'.repeat(f.sterne) : ''}>{i + 1}</button>
+          {/each}
+          <span class="klein">{t('esk.ziel')}: <b>{uebung.ziel === 'gewinn' ? (akt.l.bis === 'matt' ? t('esk.zielMatt') : t('esk.zielGewinn')) : t('esk.zielRemis')}</b> · {t('es.du')} {lauf.ich === 'w' ? t('ed.white') : t('ed.black')}</span>
+        </div>
+        {#if uebung.auftrag}<div class="auftrag">{tx(uebung.auftrag)}</div>{/if}
+        <div class="sp-status {status.kl}">{status.txt}</div>
+        {#if lage?.lage}
+          <div class="es-lage">{t('es.lage')}: <span class="lg {lage.lage}">{LN[lage.lage]}</span>{#if lage.quelle === 'tablebase'}<span class="klein">{t('es.tb')}{lage.dtm ? ' · ' + t('esk.dtm', { n: Math.ceil(Math.abs(lage.dtm) / 2) }) : ''}</span>{:else if lage.quelle === 'stockfish'}<span class="klein">{t('es.sf')} {lage.wert ?? ''}</span>{/if}</div>
+        {/if}
+        {#if lauf.ende}
+          <div class="es-ende">
+            {#if lauf.ende === 'geschafft'}
+              <button class="primary" onclick={weiter}>{uIdx + 1 < akt.l.uebungen.length ? t('esk.naechste') : t('esk.naechsteL')}</button>
+              <button onclick={() => starte(uIdx)}>{t('es.nochmal')}</button>
+            {:else}
+              <button class="primary" onclick={zurueck} disabled={!lauf.zuege.length}>{t('esk.zurueckVersuch')}</button>
+              <button onclick={() => starte(uIdx)}>{t('es.nochmal')}</button>
+            {/if}
+          </div>
+        {/if}
+      </div>
+      <div class="kasten sp-knoepfe">
+        <button class="ikon" title={t('es.zurT')} aria-label={t('es.zurT')} disabled={!lauf.zuege.length || denkt} onclick={zurueck}><Icon name="undo" /></button>
+        <button title={t('esk.hintT')} disabled={!!lauf.ende || !dran || denkt} onclick={hinweis}>{t('tr.hint')}</button>
+        <button title={t('es.nochmalT')} onclick={() => starte(uIdx)}>{t('es.nochmal')}</button>
+        <button class="ikon" title={t('es.drehT')} aria-label={t('es.drehT')} onclick={() => (dreh = !dreh)}><Icon name="flip" /></button>
+        <button class="ikon" title={t('es.anT')} aria-label={t('es.anT')} onclick={zurAnalyse}><Icon name="brett" /></button>
+        <span class="klein">{t('esk.hilfen', { h: lauf.hilfen, z: lauf.zurueck })}</span>
+      </div>
+      <div class="kasten sp-zuege">
+        {#each zugZeilen as zl, i}
+          <div><span class="nr">{zl.nr}</span>{#each zl.z as z, j}<span class="z" class:letzt={i === zugZeilen.length - 1 && j === zl.z.length - 1}>{z}</span>{/each}</div>
+        {/each}
+      </div>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .kopf { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; font-size: 13px; }
+  .klein { font-size: 12.5px; color: var(--muted); }
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: flex; gap: 10px 26px; align-items: flex-start; }
+  .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .ed-l { width: 300px; flex: none; max-height: calc(var(--vh) - 150px); overflow: auto; padding: 6px; }
+  .ed-m { flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .brett { width: var(--fit); min-width: 280px; }
+  .meldung { font-size: 13px; color: #c62828; }
+  .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(var(--vh) - 150px); }
+  .kap + .kap { margin-top: 6px; }
+  .liste button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: none; border-radius: 6px; padding: 5px 8px; font: inherit; color: inherit; cursor: pointer; }
+  .kap-t { font-weight: 600; font-size: 14px; }
+  .lek { font-size: 13px; padding-left: 22px !important; }
+  .liste button:hover { background: rgba(47, 111, 214, 0.12); }
+  .lek.akt { background: rgba(47, 111, 214, 0.22); }
+  .st { white-space: nowrap; color: var(--muted); font-size: 12px; }
+  .st.voll { color: #2e7d32; font-weight: 600; }
+  .prinzip { overflow: auto; flex: 0 1 auto; min-height: 80px; font-size: 14px; line-height: 1.5; }
+  .prinzip.kurz { max-height: 32vh; }
+  .prinzip .text :global(p) { margin: 0 0 8px; }
+  .prinzip .text :global(ul) { margin: 0 0 8px; padding-left: 20px; }
+  .einl { margin: 6px 0 8px; font-style: italic; color: var(--muted); }
+  .lek-kopf { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; font-size: 15px; }
+  .li { margin-left: auto; font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; }
+  .li :global(svg) { width: 14px; height: 14px; }
+  .uebungen { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .uebungen .u { min-width: 28px; padding: 2px 6px; }
+  .uebungen .u.ok { border-color: #2e7d32; color: #2e7d32; }
+  .uebungen .u.akt { background: #2f6fd6; color: #fff; border-color: #2f6fd6; }
+  .uebungen .klein { margin-left: 8px; }
+  .auftrag { margin-top: 6px; font-size: 13.5px; }
+  .sp-status { font-size: 16px; font-weight: 600; min-height: 22px; margin-top: 6px; }
+  .sp-status.ende { color: #2e7d32; }
+  .sp-status.verloren { color: #c62828; }
+  .es-lage { margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .lg { font-weight: 700; padding: 2px 10px; border-radius: 12px; color: #fff; }
+  .lg.gewinn { background: #2e7d32; }
+  .lg.remis { background: #757575; }
+  .lg.verlust { background: #c62828; }
+  .es-ende { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .sp-knoepfe { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .sp-zuege { flex: 1 1 0; min-height: 50px; overflow: auto; font-size: 14px; line-height: 1.75; font-variant-numeric: tabular-nums; }
+  .sp-zuege .nr { color: #888; display: inline-block; min-width: 30px; }
+  .sp-zuege .z { display: inline-block; min-width: 64px; }
+  .sp-zuege .z.letzt { font-weight: 700; }
+  .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
+  .ikon :global(svg) { width: 16px; height: 16px; display: block; }
+  @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
+</style>

@@ -21,7 +21,7 @@
   import Help from '../lib/Help.svelte';
   import Progress from './Progress.svelte';
   import Tactics from './Tactics.svelte';
-  import Endgames from './Endgames.svelte';
+  import EndgameArea from './EndgameArea.svelte';
   import { t, i18n, zeigeZuege as zz, zeigeSan } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
@@ -432,13 +432,15 @@
 <svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus) go(m); }} />
 
 <div class="tabs">
-  <TabLeiste tabs={MODI.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher="tr-tabs" standard={['wiederholen', 'kritisch', 'fallen', 'fortschritt']}>
+  <TabLeiste tabs={MODI.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher="tr-tabs" standard={['wiederholen', 'kritisch', 'fallen', 'endspiele', 'fortschritt']}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
   <span class="rechts"><Help text={t('tr.hilfe')} /></span>
 </div>
 
-{#if folder.status === 'none'}
+{#if modus === 'endspiele'}
+  <EndgameArea />
+{:else if folder.status === 'none'}
   <KeinOrdner />
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
@@ -446,8 +448,6 @@
   <Progress {reps} {data} />
 {:else if modus === 'taktik'}
   <Tactics />
-{:else if modus === 'endspiele'}
-  <Endgames />
 {:else}
   <div class="kopf">
     {#if modus !== 'fallen'}
