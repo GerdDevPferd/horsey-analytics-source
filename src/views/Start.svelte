@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modus } from '../lib/modus.svelte';
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
   import ProfilMenu from '../lib/ProfilMenu.svelte';
@@ -444,13 +445,14 @@
     <span class="profil"><ProfilMenu stand={profilStand} onumbenannt={(id, n) => id === PF.aktivesProfil().id && (profilName = n)} /></span>
     <div class="zustand-k">
       <span title={zt(laufZeit)}>{t('sx.lcAt', { z: kurz(laufZeit) })}</span>
-      <span title={zt(rcZeit)}>{t('sx.rcAt', { z: kurz(rcZeit) })}</span>
+      {#if !modus.einfach}<span title={zt(rcZeit)}>{t('sx.rcAt', { z: kurz(rcZeit) })}</span>{/if}
       <span>{t('sx.backupAt', { z: kurz(sichZeit) })}{#if !opt.sich_aktiv} <b style="color:#c62828">{t('sx.autoOff')}</b>{/if}</span>
       {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
     </div>
   </h1>
   {#if einstiegAn}<Einstieg onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{/if}
-  <div class="raster">
+  <!-- Einfach (Leon 13.12.): ohne Kacheln für Voll-Funktionen (Statistik-Reiter, Stellungen, Prüfen, Taktik) -->
+  <div class="raster" class:einfach={modus.einfach}>
     <!-- Seit dem letzten Abgleich -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <section
@@ -504,7 +506,7 @@
       onclick={(e) => !(e.target as HTMLElement).closest('a,button,input,select,summary,li') && geh('#editor')}
     >
       <h2>{t('sx.rep')}</h2>
-      <div class="chips">
+      <div class="chips" hidden={modus.einfach}>
         <a class="chip" href="#positions" title={t('sx.openT')}><b>{offen ?? '–'}</b><span>{t('sx.open')}</span></a>
         <a class="chip" href="#positions/selten" title={t('sx.rareT')}><b>{selten ?? '–'}</b><span>{t('sx.rare')}</span></a>
         <a class="chip" href="#check" title={t('sx.checkT')}><b>{dateien.length}</b><span>{t('sx.dateien')}</span></a>
@@ -535,7 +537,7 @@
         <div class="trz">
           <span>{t('sx.trainFaellig', { n: training2.faellig })}</span>
           <span>{t('sx.trainNeu', { n: training2.neu })}</span>
-          {#if training2.taktik}<span>{t('sx.trainTaktik', { n: training2.taktik })}</span>{/if}
+          {#if training2.taktik && !modus.einfach}<span>{t('sx.trainTaktik', { n: training2.taktik })}</span>{/if}
         </div>
         {#if !training2.faellig && !training2.neu && training2.naechste}
           <div class="trz klein"><span>{t('sx.trainNaechste', { z: zeitText(training2.naechste).abs })}</span></div>
@@ -556,7 +558,7 @@
 
     <!-- Größte Lücken -->
     <div class="gk k-luecken">
-      <div class="t"><b title={t('sx.lueckenT')}>{t('sx.luecken')}</b><a class="rechts" href="#games/tab-neu">{t('sx.lueckenAlle')}</a></div>
+      <div class="t"><b title={t('sx.lueckenT')}>{t('sx.luecken')}</b><a class="rechts" href={modus.einfach ? '#games' : '#games/tab-neu'}>{t('sx.lueckenAlle')}</a></div>
       {#if luecken.length}
         <ul class="lu">
           {#each luecken as l (l.key)}
@@ -619,6 +621,7 @@
         </div>
       </div>
 
+      {#if !modus.einfach}
       <!-- Spiel- und Trainingsvolumen zusammen (Leon 13.12.): Stunden links, Wiederholungen rechts -->
       <a class="gk k-vol" href="#games/tab-vol" title={t('sx.volT')}>
         <div class="t">
@@ -703,6 +706,7 @@
           </div>
         </div>
       {/each}
+      {/if}
     {/if}
   </div>
 </div>
@@ -795,6 +799,19 @@
   }
   .k-tief {
     grid-area: 3/2;
+  }
+  /* Einfach: 4 × 2 – neue Partien | Training + Repertoire | Lücken | Rating */
+  .raster.einfach {
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .raster.einfach .k-rep {
+    grid-area: 2/2;
+  }
+  .raster.einfach .k-rat {
+    grid-area: 1/4/3/5;
+  }
+  .chips[hidden] {
+    display: none !important;
   }
   .k-eroeff {
     grid-row: 3;

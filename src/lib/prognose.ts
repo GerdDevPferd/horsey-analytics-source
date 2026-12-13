@@ -425,22 +425,41 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
 
   // Ausbeute der Datenbank am Repertoire-Ende jeder Partie (für den Vergleich mit Stockfish)
   const ende: Record<string, number> = {};
-  const mitEnde = deps.mitDb ? games.filter((g) => g.check && g.check.status !== 'nicht_im_rep') : [];
+  // Leon 13.12.: lief mit einer Abfrage je Partie (1700 Partien → Lichess bremst minutenlang).
+  // Jetzt: kürzere Partien zuerst (ihre Endstellungen sind oft Vorgänger der längeren), und eine Abfrage
+  // nur, wenn kein schon bekannter Vorgänger zeigt, dass zu wenige Datenbank-Partien diesen Weg gingen.
+  const mitEnde = deps.mitDb
+    ? games.filter((g) => g.check && g.check.status !== 'nicht_im_rep').sort((a, b) => a.check!.halbzuege - b.check!.halbzuege)
+    : [];
   for (let i = 0; i < mitEnde.length; i++) {
     const g = mitEnde[i];
     phase = `${i + 1}/${mitEnde.length} (DB)`;
     deps.progress(phase, sfCount, requests);
     const b = Chess.default();
     let ok = true;
+    let zuWenig = false;
     for (const san of g.moves.split(' ').filter(Boolean).slice(0, g.check!.halbzuege)) {
       const m = parseSan(b, san);
       if (!m) {
         ok = false;
         break;
       }
+      if (!zuWenig) {
+        const k = epd(b);
+        if (k in stats) {
+          const st = stats[k];
+          const z = st?.zuege.find(([u]) => u === makeUci(m));
+          // weniger als DB_MIN Partien über diesen Zug (oder Stellung unbekannt) → am Ende ebenfalls zu wenige
+          // (fehlt der Zug in der Liste: bei voller Liste – 30 Züge – höchstens so oft wie der seltenste gelistete, sonst nie gespielt)
+          const n = (x: [string, number, number, number]) => x[1] + x[2] + x[3];
+          if (!st || st.summe < DB_MIN) zuWenig = true;
+          else if (z) zuWenig = n(z) < DB_MIN;
+          else zuWenig = st.zuege.length < 30 || Math.min(...st.zuege.map(n)) < DB_MIN;
+        }
+      }
       b.play(m);
     }
-    if (!ok) continue;
+    if (!ok || zuWenig) continue;
     const d = await dbW(b, g.farbe === 'white');
     if (d !== null) ende[g.id] = Math.round(d * 100) / 100;
   }
