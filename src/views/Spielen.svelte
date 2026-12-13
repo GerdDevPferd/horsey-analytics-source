@@ -322,11 +322,17 @@
       {#if hinweis}
         <div class="hinweis"><b>{t('rg.blattZug')}: {zeigeSan(sanVon(pos, hinweis.uci))}</b><br />{erklaere(hinweis)}</div>
       {:else if letzter}
-        {@const pt = pruefText(letzter.wer === 'ich' ? letzter : (zuege[zuege.length - 2] ?? letzter))}
+        {@const meinZ = letzter.wer === 'ich' ? letzter : (zuege[zuege.length - 2] ?? letzter)}
+        {@const pt = pruefText(meinZ)}
         {#if letzter.regel}
           <div class="regel"><b>{zeigeSan(letzter.san)}</b> · {regelName(letzter.regel)}<br />{erklaere(letzter.regel)}</div>
         {/if}
         {#if pt}<div class="pruef {pt.kl}">{t('rg.deinZug')}: {pt.txt}</div>{/if}
+        {#if meinZ.pruef?.aenderungen.length}
+          <ul class="aend">
+            {#each meinZ.pruef.aenderungen as ae}<li class={ae.gut ? 'gut' : 'schlecht'}>{ae.gut ? '+' : '−'} {RG.aenderungText(ae, sp)}</li>{/each}
+          </ul>
+        {/if}
       {/if}
     </div>
     <div class="kasten sp-knoepfe">
@@ -400,6 +406,9 @@
   .hinweis { color: #2f6fd6; }
   .pruef.gut { color: #2e7d32; }
   .pruef.schlecht { color: #c62828; }
+  .aend { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.45; }
+  .aend .gut { color: #2e7d32; }
+  .aend .schlecht { color: #c62828; }
   .sp-knoepfe { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .sp-zuege { flex: 1 1 0; min-height: 220px; overflow: auto; font-size: 14px; line-height: 1.75; font-variant-numeric: tabular-nums; }
   .zz { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 6px; padding: 2px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.15); }

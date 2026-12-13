@@ -1,6 +1,6 @@
 // Texte des Regel-Gegners (Deutsch/Englisch): Regelnamen, Begründungen, Regelblatt, Level.
 // Schlüssel: fig.<rolle>, t.<taktik>, p.<prinzip>, n.<regel> (Name), r.<regel> (Begründung mit {Platzhaltern}), b.<zeile> (Regelblatt), l1–l6.
-import type { Entscheidung, Level } from './engine';
+import type { Aenderung, Entscheidung, Level } from './engine';
 export type Sprache = 'de' | 'en';
 export const TEXTE: Record<Sprache, Record<string, string>> = {
   de: {
@@ -97,6 +97,32 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "tausch": "(Abtausch: Material bleibt gleich.)",
     "gleich": "{n} Züge waren gleich gut, „Zur Mitte“ und die feste Reihenfolge entschieden.",
     "gleichZufall": "{n} Züge waren gleich gut, „Zur Mitte“ und der Zufall entschieden.",
+    "n.plan": "Plan",
+    "r.plan.vorposten": "Plan „Vorposten“: Springer nach {ziel}. Dort deckt ihn ein Bauer, und kein gegnerischer Bauer kann ihn je vertreiben.",
+    "r.plan.vorpostenWeg": "Plan „Vorposten“: Springer in {zuege} Zügen nach {ziel}, das ist der erste Schritt. Dort deckt ihn ein Bauer, und kein gegnerischer Bauer kann ihn je vertreiben.",
+    "r.plan.offeneLinie": "Plan „Offene Linie“: Turm auf die offene {linie}-Linie – dort hat er freie Bahn bis in die gegnerische Stellung.",
+    "r.plan.siebteReihe": "Plan „7. Reihe“: Turm auf die 7. Reihe, dort stehen gegnerische Bauern oder der König.",
+    "r.plan.schwacherBauer": "Plan „Schwacher Bauer“: der isolierte Bauer {bauer} kann nicht von Bauern gedeckt werden – noch eine Figur greift ihn an.",
+    "r.plan.mehrheit": "Plan „Bauernmehrheit“: auf dem {fluegel}flügel mehr Bauern als der Gegner – den Kandidaten vorziehen, daraus wird ein Freibauer.",
+    "r.plan.laeuferpaar": "Plan „Läuferpaar“: zwei Läufer gegen weniger – die Stellung mit einem Bauernhebel öffnen, offene Diagonalen helfen den Läufern.",
+    "fl.dame": "Damen",
+    "fl.koenig": "Königs",
+    "b.l6plaene": "Pläne nach Silmans Ungleichgewichten, wenn keine Regel davor greift: Springer auf einen Vorposten, Turm auf die offene Linie und die 7. Reihe, isolierte Bauern angreifen, Bauernmehrheit vorziehen, mit dem Läuferpaar die Stellung öffnen.",
+    "a.ungedeckt": "{figur} auf {feld} ist jetzt ungedeckt.",
+    "a.koenigOffen": "Dein König hat weniger Bauernschutz.",
+    "a.rochiert": "Rochiert: König in Sicherheit, Turm kommt ins Spiel.",
+    "a.entwickelt": "{figur} entwickelt ({feld}).",
+    "a.vorposten": "Springer auf dem Vorposten {feld}: kein gegnerischer Bauer kann ihn vertreiben.",
+    "a.offeneLinie": "Turm auf der offenen {linie}-Linie.",
+    "a.doppelbauer": "Doppelbauer auf der {linie}-Linie.",
+    "a.isolani": "Bauer {feld} ist jetzt isoliert.",
+    "a.mitteMehr": "Mehr Kontrolle über die Mitte.",
+    "a.mitteWeniger": "Weniger Kontrolle über die Mitte.",
+    "a.aktiver": "{figur} ist aktiver: {vorher} → {nachher} Felder.",
+    "a.passiver": "{figur} ist passiver: {vorher} → {nachher} Felder.",
+    "a.dameFrueh": "Dame früh im Spiel, Springer und Läufer stehen noch.",
+    "a.droht": "Du drohst {opfer} auf {feld} zu gewinnen.",
+    "a.laeuferpaarWeg": "Läuferpaar aufgegeben.",
     "b.gegnerKombi": "Gegner-Kombination prüfen: keinen Zug, nach dem der Gegner eine Kombination spielen kann, die du selbst kennst (Schach und Schlag, Gabel, Spieß, Fesselung, Abzug, Überlastung, Hinlenkung).",
     "l6wahl": "Diese Regel erlaubte {aus} Züge; nach den Prinzipien war dieser am besten, vor allem „{prinzip}“.",
     "b.allgemein": "Regeln von oben nach unten durchgehen, bis eine einen Zug vorgibt. Nur bis zur nächsten Antwort des Gegners denken.",
@@ -227,6 +253,32 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "tausch": "(Trade: material stays equal.)",
     "gleich": "{n} moves were equally good; “toward the center” and the fixed order decided.",
     "gleichZufall": "{n} moves were equally good; “toward the center” and chance decided.",
+    "n.plan": "Plan",
+    "r.plan.vorposten": "Plan “outpost”: knight to {ziel}. A pawn defends it there, and no enemy pawn can ever chase it away.",
+    "r.plan.vorpostenWeg": "Plan “outpost”: knight to {ziel} in {zuege} moves, this is the first step. A pawn defends it there, and no enemy pawn can ever chase it away.",
+    "r.plan.offeneLinie": "Plan “open file”: rook to the open {linie}-file, where it has a free path into the enemy position.",
+    "r.plan.siebteReihe": "Plan “7th rank”: rook to the 7th rank, where enemy pawns or the king stand.",
+    "r.plan.schwacherBauer": "Plan “weak pawn”: the isolated pawn on {bauer} can’t be defended by pawns – one more piece attacks it.",
+    "r.plan.mehrheit": "Plan “pawn majority”: more pawns than the opponent on the {fluegel}side – push the candidate, it will become a passed pawn.",
+    "r.plan.laeuferpaar": "Plan “bishop pair”: two bishops against fewer – open the position with a pawn break, open diagonals help the bishops.",
+    "fl.dame": "queen",
+    "fl.koenig": "king",
+    "b.l6plaene": "Plans from Silman’s imbalances when no earlier rule applies: knight to an outpost, rook to the open file and the 7th rank, attack isolated pawns, push the pawn majority, open the position with the bishop pair.",
+    "a.ungedeckt": "{figur} on {feld} is now undefended.",
+    "a.koenigOffen": "Your king has less pawn cover.",
+    "a.rochiert": "Castled: king safe, rook comes into play.",
+    "a.entwickelt": "{figur} developed ({feld}).",
+    "a.vorposten": "Knight on the outpost {feld}: no enemy pawn can chase it away.",
+    "a.offeneLinie": "Rook on the open {linie}-file.",
+    "a.doppelbauer": "Doubled pawns on the {linie}-file.",
+    "a.isolani": "The pawn on {feld} is now isolated.",
+    "a.mitteMehr": "More control of the center.",
+    "a.mitteWeniger": "Less control of the center.",
+    "a.aktiver": "{figur} is more active: {vorher} → {nachher} squares.",
+    "a.passiver": "{figur} is more passive: {vorher} → {nachher} squares.",
+    "a.dameFrueh": "Queen out early while knights and bishops are still at home.",
+    "a.droht": "You threaten to win the {opfer} on {feld}.",
+    "a.laeuferpaarWeg": "Gave up the bishop pair.",
     "b.gegnerKombi": "Check the opponent’s combinations: no move after which the opponent can play a combination you know yourself (check and capture, fork, skewer, pin, discovered attack, overloading, deflection).",
     "l6wahl": "This rule allowed {aus} moves; by the principles this one was best, mostly “{prinzip}”.",
     "b.allgemein": "Go through the rules from top to bottom until one gives a move. Only think as far as the opponent’s next reply.",
@@ -287,9 +339,17 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   for (const k of ['figur', 'opfer', 'bedroht']) if (p[k]) p[k] = text('fig.' + p[k], lang);
   if (p.typ) p.typ = text('t.' + p.typ, lang);
   if (p.prinzip) p.prinzip = text('p.' + p.prinzip, lang);
-  let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel), lang, p);
+  if (p.fluegel) p.fluegel = text('fl.' + p.fluegel, lang);
+  let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel === 'plan' ? 'plan.' + e.p.plan + (e.p.plan === 'vorposten' && Number(e.p.zuege) > 1 ? 'Weg' : '') : e.regel), lang, p);
   if (e.regel === 'schlagen' && e.p.tausch) s += ' ' + text('tausch', lang);
   if (e.p.aus && e.regel !== 'l6') s += ' ' + text('l6wahl', lang, p);
   if (e.gleich > 1) s += ' ' + text(e.zufall ? 'gleichZufall' : 'gleich', lang, { n: e.gleich });
   return gross(s);
+}
+
+/** Satz zu einer Stellungsänderung nach deinem Zug (Regel-Check) */
+export function aenderungText(a: Aenderung, lang: Sprache = 'en'): string {
+  const p: Record<string, string | number> = { ...a.p };
+  for (const k of ['figur', 'opfer']) if (p[k]) p[k] = text('fig.' + p[k], lang);
+  return gross(text('a.' + a.id, lang, p));
 }

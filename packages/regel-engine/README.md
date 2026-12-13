@@ -14,23 +14,24 @@ printed "chess sheet" with six colour-coded levels. Each level adds rules to the
 | 3 | Good squares for the pieces | Opening principles, king in the corner, improve the least mobile piece, forks | 1500 |
 | 4 | Pawns | Develop before grabbing pawns, passed pawn technique, attack pawns in the endgame, skewers, pins, discovered attacks | 1550 |
 | 5 | A few last tricks | Check the opponent's combinations before every move, overloading, deflection, trade when ahead, K+R mate | 1550 |
-| 6 | Principles | Opening book; when a rule allows several moves, weighted principles decide (activity, center, rooks, king safety, pawn structure, checks and mate threats); combinations from a one-pawn gain | 1550 |
+| 6 | Principles | Opening book; plans from Silman's imbalances (outpost, open file/7th rank, weak pawn, pawn majority, bishop pair); when a rule allows several moves, weighted principles decide (activity, center, rooks, king safety, pawn structure, checks and mate threats); combinations from a one-pawn gain | 1650 |
 
 Strength was measured in games against [Maia](https://www.maiachess.com/) 1100, 1300, 1500, 1700, 1900
 and Stockfish with `UCI_Elo` 1320 and 1600 (140 games per level, rated against the Maia levels, about ±60).
-Levels 4–6 come out level there, but in direct matches (400 games each) every level beats the one below:
-4 vs 3 53%, 5 vs 4 61%, 6 vs 5 56%.
+Levels 4 and 5 come out level there; in direct matches (400 games each) every level beats the one below:
+4 vs 3 53%, 5 vs 4 61%, 6 vs 5 57%. Games were played without a clock; Maia's levels are Lichess ratings of humans.
 
 ## How it decides
 
 - **Rule order.** `waehle()` walks the list for the given level. The first rule that yields moves wins.
 - **Ties.** If a rule yields several moves, the one closest to the center wins; with `zufall: true`
   a random one among the equally good moves is played instead, otherwise the first.
-- **Depth.** Only one move ahead plus the opponent's reply (that is the sheet's rule). From level 2,
+- **Depth.** It calculates selectively, without a full search tree. Quiet moves: its move plus the opponent's reply. From level 2,
   captures are calculated until the position is quiet (captures only, at most 6 plies, as in Turing's
   Turochamp). Tactics (forks, pins …) are found with a 3-ply look: my move, every reply, my best capture.
   Mating with K+Q and K+R uses a small 4-ply search that shrinks the enemy king's box.
 - **From level 5** it also checks, before each move, whether the opponent would then have a combination (4 plies).
+- **Plans** (level 6): derived from the position every move (Silman's imbalances), so the bot keeps following a plan over several moves without any memory – this also works through UCI.
 - **Opening book** (level 6 only): built from Lichess's list of named openings (`src/buch.ts`, CC0); levels 3–5 follow opening principles.
 
 Moves take a few milliseconds on average (level 6 about 30 ms, at most ~0.4 s in our tests).
@@ -58,7 +59,7 @@ for reproducible games), `sprache` (`'en'` or `'de'`). Returns `null` when there
 Lower-level functions (work on a chessops `Chess` position):
 
 - `waehle(pos, level, { zufall, rng })` → `Entscheidung` (move, rule, parameters, equal alternatives in `auch`)
-- `pruefe(pos, uci, level)` → checks a player's move: does it follow the rule, what does it lose?
+- `pruefe(pos, uci, level)` → checks a player's move: does it follow the rule, what does it lose, and what changed (`aenderungen`: newly undefended pieces, weaker king cover, doubled/isolated pawns, outpost, open file, mobility …; text via `aenderungText(a, lang)`)
 - `erklaere(e, lang)`, `regelName(e, lang)`, `levelName(level, lang)`, `blattText(id, lang)` → texts
 - `BLATT` (the rule sheet as rows with level), `blattZeile(e)` (which row a decision belongs to)
 - `see()`, `material()`, `prinzipien()`, `WERT`, `GEWICHT`, `ELO`

@@ -8,7 +8,7 @@ const de = `
 <h3>Wie der Regel-Gegner entscheidet</h3>
 <ul>
 <li>Er geht die Regeln seines Levels <b>von oben nach unten</b> durch und spielt den ersten Zug, den eine Regel vorgibt.</li>
-<li>Er denkt nur <b>bis zu deiner nächsten Antwort</b> voraus. Ausnahmen sind Taktiken (ab Level 2): Dort prüft er auch seinen eigenen Folgezug, und ab Level 5 prüft er, ob du nach seinem Zug eine Kombination hast.</li>
+<li>Er rechnet <b>gezielt</b> voraus, aber ohne vollen Suchbaum: Ruhige Züge prüft er nur bis zu deiner nächsten Antwort. Bei Schlägen rechnet er Schlagfolgen bis zur Ruhe, bei Taktiken seinen Folgezug, ab Level 5 auch deine möglichen Kombinationen (Einzelheiten unten bei „Wie tief er rechnet“).</li>
 <li>Finden mehrere Züge die Regel gleich gut, entscheidet <b>„Zur Mitte“</b> (der Zug, der eine Figur am weitesten vom Rand zur Mitte bringt) und danach der Zufall. Mit „Zufall bei Gleichstand“ aus spielt er in derselben Stellung immer denselben Zug.</li>
 <li>Höhere Level enthalten alle Regeln der niedrigeren.</li>
 </ul>
@@ -36,13 +36,14 @@ const de = `
 <li><b>Freibauern</b>: vorziehen (Level 1); Turm dahinter oder König daneben (Level 4); gegen gegnerische Freibauern einen Turm davor (Level 4) oder einen Springer als Blockade direkt davor (Level 5).</li>
 <li><b>Bauern im Endspiel angreifen</b> und – wenn entwickelt – <b>Bauern holen</b> (Level 4).</li>
 <li><b>Schlechteste Figur verbessern</b> (Level 3): Die Figur mit den wenigsten Feldern (der geringsten Beweglichkeit) zieht dorthin, wo sie mindestens 3 Felder mehr hat.</li>
+<li><b>Pläne</b> (Level 6, nach Silmans Ungleichgewichten): Springer auf einen Vorposten (4.–6. Reihe, von einem Bauern gedeckt, kein gegnerischer Bauer kann ihn vertreiben; auch über zwei, drei Züge), Turm auf die offene Linie und danach auf die 7. Reihe, einen isolierten Bauern mit einer weiteren Figur angreifen, ohne Damen die Bauernmehrheit vorziehen, mit dem Läuferpaar die Stellung durch einen Bauernhebel öffnen. Der Plan wird jeden Zug neu aus der Stellung abgeleitet; solange das Ungleichgewicht besteht, bleibt er dabei.</li>
 <li><b>Bauernzug</b> (Level 1), ab Level 4 bevorzugt in der Mitte (c–f).</li>
 <li><b>Zur Mitte</b> (Level 1), wenn keine Regel einen Zug vorgibt.</li>
 </ol>
 
 <h3>Wie tief er rechnet</h3>
 <ul>
-<li>Er hat keinen Suchbaum wie Stockfish, sondern die Regelliste. Normalerweise schaut er <b>2 Halbzüge</b> weit: seinen Zug und deine Antwort.</li>
+<li>Er hat keinen Suchbaum wie Stockfish, der alle Züge gleich tief anschaut, sondern die Regelliste und rechnet nur bestimmte Zugfolgen durch. Ruhige Züge prüft er <b>2 Halbzüge</b> weit: seinen Zug und deine Antwort.</li>
 <li><b>Schlagfolgen</b> rechnet er ab Level 2 bis zur Ruhe durch (bis zu 6 Schläge), Level 1 sieht nur, ob eine Figur ungedeckt ist.</li>
 <li><b>Taktiken</b> (ab Level 2): <b>3 Halbzüge</b> – sein Zug, jede deiner Antworten, sein bester Schlag danach.</li>
 <li><b>Deine Kombinationen</b> (ab Level 5): <b>4 Halbzüge</b> – sein Zug, dann dieselbe Taktikprüfung aus deiner Sicht.</li>
@@ -57,16 +58,16 @@ const de = `
 <li><b>Level 3 · Gute Orte für die Figuren</b> (≈ ${ELO[3]}): Eröffnungsprinzipien, Königssicherheit, Türme doppeln, König im Endspiel zur Mitte, schlechteste Figur verbessern, Gabeln.</li>
 <li><b>Level 4 · Bauern</b> (≈ ${ELO[4]}): Bauern-Ausnahme (nur für eigene Schläge), erst entwickeln dann Bauern holen, Freibauern schützen und abwehren, Mittelbauern, Bauern im Endspiel angreifen, Spieß, Fesselung, Abzug.</li>
 <li><b>Level 5 · Ein paar letzte Kniffe</b> (≈ ${ELO[5]}): prüft vor jedem Zug deine möglichen Kombinationen, tauschen nach Materialstand, Freibauern mit Springer blockieren, Matt mit K+T, Überlastung, Hinlenkung.</li>
-<li><b>Level 6 · Prinzipien</b> (≈ ${ELO[6]}): Alle Regeln von Level 1–5 gelten weiter, dazu das Eröffnungsbuch, und Taktiken zählen schon ab einem Bauern Gewinn. Lässt eine Regel mehrere Züge zu, entscheidet statt „Zur Mitte“ die Punktzahl aus fünf Prinzipien: <b>Aktiv spielen</b> (jedes zusätzliche Feld für Springer, Läufer, Türme, Dame ×1), <b>Mitte kontrollieren</b> (je Angriff auf d4, e4, d5, e5 1, eine eigene Figur darauf +2; ×3), <b>Türme</b> auf offenen (2) und halboffenen Linien (1) und auf der 7. Reihe (2; ×4), <b>König sichern</b> (rochiert +2, jede fehlende Bauerndeckung vor dem König −1, solange die gegnerische Dame lebt; ×5), <b>Bauernstruktur</b> (je Doppel- und isolierter Bauer −1; ×4), dazu Extrapunkte für <b>Schach</b> (+3) und eine <b>Mattdrohung</b> (+9). In der Begründung steht das Prinzip mit dem größten Beitrag.</li>
+<li><b>Level 6 · Prinzipien</b> (≈ ${ELO[6]}): Alle Regeln von Level 1–5 gelten weiter, dazu das Eröffnungsbuch, und Taktiken zählen schon ab einem Bauern Gewinn. Lässt eine Regel mehrere Züge zu, entscheidet statt „Zur Mitte“ die Punktzahl aus fünf Prinzipien: <b>Aktiv spielen</b> (jedes zusätzliche Feld für Springer, Läufer, Türme, Dame ×1), <b>Mitte kontrollieren</b> (je Angriff auf d4, e4, d5, e5 1, eine eigene Figur darauf +2; ×3), <b>Türme</b> auf offenen (2) und halboffenen Linien (1) und auf der 7. Reihe (2; ×4), <b>König sichern</b> (rochiert +2, jede fehlende Bauerndeckung vor dem König −1, solange die gegnerische Dame lebt; ×5), <b>Bauernstruktur</b> (je Doppel- und isolierter Bauer −1; ×4), dazu Extrapunkte für <b>Schach</b> (+3) und eine <b>Mattdrohung</b> (+9). Dazu kommen <b>Pläne</b> nach Silmans Ungleichgewichten (siehe oben). In der Begründung steht das Prinzip mit dem größten Beitrag.</li>
 </ul>
-<p>Die Zahlen sind geschätzte Spielstärken aus Testpartien gegen Maia 1100–1900 und Stockfish mit Elo 1320 und 1600 (je Level 140 Partien, gemessen an Maia, etwa ± 60). Level 4 bis 6 liegen dabei gleichauf bei etwa 1550. Im direkten Vergleich (je 400 Partien) gewinnt trotzdem jedes höhere Level gegen das darunter: Level 4 gegen 3 53 %, Level 5 gegen 4 61 %, Level 6 gegen 5 56 %.</p>
+<p>Die Zahlen sind geschätzte Spielstärken aus Testpartien gegen Maia 1100–1900 und Stockfish mit Elo 1320 und 1600 (je Level 140 Partien, gemessen an Maia, etwa ± 60). Level 4 und 5 liegen dabei gleichauf bei etwa 1550, Level 6 mit den Plänen bei etwa 1650. Im direkten Vergleich (je 400 Partien) gewinnt jedes höhere Level gegen das darunter: Level 4 gegen 3 53 %, Level 5 gegen 4 61 %, Level 6 gegen 5 57 %. Gespielt wurde ohne Uhr. Maias Stufen sind Lichess-Wertungen von Menschen (überwiegend Blitz und Schnellschach); die Zahl heißt also grob: So schneidet ein Mensch mit dieser Lichess-Wertung gegen den Bot ab. Sie gilt für kein bestimmtes Tempo und ist eine Schätzung.</p>
 
 <h3>Lernhilfen</h3>
 <ul>
 <li><b>Regelblatt</b> links: alle Regeln bis zum gewählten Level, farbig nach Level; die Regel des letzten Gegnerzugs leuchtet auf.</li>
 <li><b>Zugliste</b>: bei jedem Gegnerzug der Name der Regel, beim Darüberfahren die Begründung.</li>
 <li><b>Was würde das Blatt ziehen?</b> zeigt für deine Stellung den Regelzug des gewählten Levels als Pfeil mit Begründung.</li>
-<li><b>Regel-Check</b>: nach deinem Zug ✓, wenn er zur Regel passt, und ?, wenn der Gegner danach Material gewinnen oder matt setzen kann (mit Feld). Beim Spiel gegen Maia oder Stockfish gilt das eingestellte Regel-Level.</li>
+<li><b>Regel-Check</b>: nach deinem Zug ✓, wenn er zur Regel passt, und ?, wenn der Gegner danach Material gewinnen oder matt setzen kann (mit Feld). Darunter steht, was sich durch deinen Zug geändert hat, z. B. „Läufer auf c4 ist jetzt ungedeckt“, „Dein König hat weniger Bauernschutz“, „Springer auf dem Vorposten d5“ oder „Doppelbauer auf der c-Linie“ (höchstens drei, Schlechtes zuerst). Beim Spiel gegen Maia oder Stockfish gilt das eingestellte Regel-Level.</li>
 </ul>
 `;
 
@@ -76,7 +77,7 @@ const en = `
 <h3>How the rule bot decides</h3>
 <ul>
 <li>It goes through the rules of its level <b>from top to bottom</b> and plays the first move a rule gives.</li>
-<li>It only thinks <b>as far as your next reply</b>. The exceptions are tactics (from level 2): there it also checks its own follow-up move, and from level 5 it checks whether you have a combination after its move.</li>
+<li>It calculates ahead <b>selectively</b>, without a full search tree: quiet moves it only checks up to your next reply. For captures it calculates capture sequences until things are quiet, for tactics its own follow-up move, and from level 5 also your possible combinations (details below under “How deep it calculates”).</li>
 <li>If several moves are equally good under a rule, <b>“toward the center”</b> decides (the move that brings a piece furthest from the edge toward the center), and then chance. With “Chance breaks ties” off, it always plays the same move in the same position.</li>
 <li>Higher levels include all the rules of the lower ones.</li>
 </ul>
@@ -104,13 +105,14 @@ const en = `
 <li><b>Passed pawns</b>: push them (level 1); rook behind or king next to them (level 4); against the opponent’s passed pawns a rook in front (level 4) or a knight blockading directly in front (level 5).</li>
 <li><b>Attack pawns in the endgame</b> and – once developed – <b>grab pawns</b> (level 4).</li>
 <li><b>Improve the worst piece</b> (level 3): the piece with the fewest squares (the lowest mobility) moves to where it has at least 3 more.</li>
+<li><b>Plans</b> (level 6, from Silman’s imbalances): knight to an outpost (4th–6th rank, defended by a pawn, no enemy pawn can chase it away; also over two or three moves), rook to the open file and then to the 7th rank, attack an isolated pawn with one more piece, without queens push the pawn majority, open the position with a pawn break when it has the bishop pair. The plan is derived from the position every move; as long as the imbalance lasts, it sticks to it.</li>
 <li><b>Pawn move</b> (level 1), from level 4 preferably in the center (c–f).</li>
 <li><b>Toward the center</b> (level 1) when no rule gives a move.</li>
 </ol>
 
 <h3>How deep it calculates</h3>
 <ul>
-<li>It has no search tree like Stockfish, just the rule list. Normally it looks <b>2 plies</b> ahead: its move and your reply.</li>
+<li>It has no search tree like Stockfish that looks at all moves equally deep; it has the rule list and only calculates certain move sequences. Quiet moves it checks <b>2 plies</b> ahead: its move and your reply.</li>
 <li>From level 2 it calculates <b>capture sequences</b> until things are quiet (up to 6 captures); level 1 only sees whether a piece is undefended.</li>
 <li><b>Tactics</b> (from level 2): <b>3 plies</b> – its move, each of your replies, its best capture after that.</li>
 <li><b>Your combinations</b> (from level 5): <b>4 plies</b> – its move, then the same tactics check from your side.</li>
@@ -125,16 +127,16 @@ const en = `
 <li><b>Level 3 · Good squares for the pieces</b> (≈ ${ELO[3]}): opening principles, king safety, doubled rooks, king to the center in the endgame, improving the worst piece, forks.</li>
 <li><b>Level 4 · Pawns</b> (≈ ${ELO[4]}): the pawn exception (only for its own captures), develop first and then grab pawns, protect and stop passed pawns, central pawns, attack pawns in the endgame, skewers, pins, discovered attacks.</li>
 <li><b>Level 5 · A few last tricks</b> (≈ ${ELO[5]}): checks your possible combinations before every move, trading by material balance, blockading passed pawns with a knight, mate with K+R, overloading, deflection.</li>
-<li><b>Level 6 · Principles</b> (≈ ${ELO[6]}): all rules of levels 1–5 still apply, plus the opening book, and tactics already count from a one-pawn gain. When a rule allows several moves, instead of “toward the center” the score from five principles decides: <b>play actively</b> (each extra square for knights, bishops, rooks, queen ×1), <b>control the center</b> (each attack on d4, e4, d5, e5 1, an own piece standing there +2; ×3), <b>rooks</b> on open (2) and half-open files (1) and on the 7th rank (2; ×4), <b>king safety</b> (castled +2, each missing pawn shield in front of the king −1 while the opponent’s queen is on the board; ×5), <b>pawn structure</b> (each doubled and isolated pawn −1; ×4), plus extra points for a <b>check</b> (+3) and a <b>mate threat</b> (+9). The reason names the principle with the biggest share.</li>
+<li><b>Level 6 · Principles</b> (≈ ${ELO[6]}): all rules of levels 1–5 still apply, plus the opening book, and tactics already count from a one-pawn gain. When a rule allows several moves, instead of “toward the center” the score from five principles decides: <b>play actively</b> (each extra square for knights, bishops, rooks, queen ×1), <b>control the center</b> (each attack on d4, e4, d5, e5 1, an own piece standing there +2; ×3), <b>rooks</b> on open (2) and half-open files (1) and on the 7th rank (2; ×4), <b>king safety</b> (castled +2, each missing pawn shield in front of the king −1 while the opponent’s queen is on the board; ×5), <b>pawn structure</b> (each doubled and isolated pawn −1; ×4), plus extra points for a <b>check</b> (+3) and a <b>mate threat</b> (+9). On top come <b>plans</b> from Silman’s imbalances (see above). The reason names the principle with the biggest share.</li>
 </ul>
-<p>The numbers are strength estimates from test games against Maia 1100–1900 and Stockfish at Elo 1320 and 1600 (140 games per level, measured against Maia, about ± 60). Levels 4 to 6 come out level at about 1550. In direct matches (400 games each), each higher level still beats the one below: level 4 vs 3 53%, level 5 vs 4 61%, level 6 vs 5 56%.</p>
+<p>The numbers are strength estimates from test games against Maia 1100–1900 and Stockfish at Elo 1320 and 1600 (140 games per level, measured against Maia, about ± 60). Levels 4 and 5 come out level at about 1550, level 6 with its plans at about 1650. In direct matches (400 games each), each higher level beats the one below: level 4 vs 3 53%, level 5 vs 4 61%, level 6 vs 5 57%. The games were played without a clock. Maia’s levels are Lichess ratings of humans (mostly blitz and rapid), so the number roughly means: this is how a human with this Lichess rating fares against the bot. It is not tied to a specific time control and is an estimate.</p>
 
 <h3>Learning aids</h3>
 <ul>
 <li><b>Rule sheet</b> on the left: all rules up to the chosen level, colored by level; the rule behind the bot’s last move lights up.</li>
 <li><b>Move list</b>: the name of the rule for each bot move, the reason when you hover over it.</li>
 <li><b>What would the sheet play?</b> shows the rule move of the chosen level for your position as an arrow with the reason.</li>
-<li><b>Rule check</b>: after your move ✓ if it matches the rule, and ? if the opponent can then win material or mate (with the square). When playing Maia or Stockfish, the selected rule level is used.</li>
+<li><b>Rule check</b>: after your move ✓ if it matches the rule, and ? if the opponent can then win material or mate (with the square). Below that it shows what your move changed, e.g. “Bishop on c4 is now undefended”, “Your king has less pawn cover”, “Knight on the outpost d5” or “Doubled pawns on the c-file” (at most three, bad things first). When playing Maia or Stockfish, the selected rule level is used.</li>
 </ul>
 `;
 
