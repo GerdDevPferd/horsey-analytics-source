@@ -80,11 +80,9 @@
   const sichtKreise = $derived.by((): DrawShape[] => {
     if (modus.einfach) return [];
     const out: DrawShape[] = [];
-    if (sicht.angreifer && lastMove) {
-      const av = VS.angreiferVerteidiger(pos, lastMove[1]);
-      for (const q of av.an) out.push({ orig: q as Key, dest: lastMove[1] as Key, brush: 'angr' });
-      for (const q of av.deck) out.push({ orig: q as Key, dest: lastMove[1] as Key, brush: 'vert' });
-    }
+    if (sicht.angreifer)
+      for (const b of VS.beziehungen(pos, lastMove?.[1]))
+        out.push({ orig: b.von as Key, dest: b.nach as Key, brush: b.art === 'an' ? 'angr' : 'vert' });
     if (sicht.vorposten)
       for (const v of VS.vorposten(pos))
         out.push({ orig: v.sq as Key, brush: v.farbe === 'white' ? 'vpW' : 'vpS', modifiers: v.besetzt ? { lineWidth: 12 } : undefined });

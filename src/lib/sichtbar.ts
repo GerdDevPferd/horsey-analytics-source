@@ -146,3 +146,45 @@ export function angreiferVerteidiger(pos: Position, ziel: string): { an: string[
   }
   return { an, deck };
 }
+
+/**
+ * Angriffe und Deckungen als Pfeile (Leon 13.12.: vorher nur zur zuletzt gezogenen Figur, Bauern schienen zu fehlen).
+ * - jede angegriffene Figur (beide Seiten, Bauern und König eingeschlossen): rote Pfeile von allen Angreifern,
+ *   grüne von allen Verteidigern
+ * - die zuletzt gezogene Figur: alles, was sie angreift (rot) oder deckt (grün), und wer sie deckt
+ * Ohne Röntgen (eine Figur hinter einer anderen zählt nicht).
+ */
+export function beziehungen(pos: Position, zuletzt?: string): { von: string; nach: string; art: 'an' | 'deck' }[] {
+  const occ = pos.board.occupied;
+  const out: { von: string; nach: string; art: 'an' | 'deck' }[] = [];
+  const schon = new Set<string>();
+  const add = (von: number, nach: number, art: 'an' | 'deck') => {
+    const k = von + '-' + nach;
+    if (schon.has(k)) return;
+    schon.add(k);
+    out.push({ von: makeSquare(von), nach: makeSquare(nach), art });
+  };
+  // wer greift welches Feld an
+  const auf: { sq: number; p: Piece }[][] = Array.from({ length: 64 }, () => []);
+  for (const sq of occ) {
+    const p = pos.board.get(sq)!;
+    for (const z of attacks(p, sq, occ)) auf[z].push({ sq, p });
+  }
+  const m = zuletzt === undefined ? undefined : parseSquare(zuletzt);
+  for (const z of occ) {
+    const ziel = pos.board.get(z)!;
+    const feinde = auf[z].filter((x) => x.p.color !== ziel.color);
+    if (!feinde.length && z !== m) continue;
+    for (const x of feinde) add(x.sq, z, 'an');
+    for (const x of auf[z]) if (x.p.color === ziel.color) add(x.sq, z, 'deck');
+  }
+  if (m !== undefined) {
+    const p = pos.board.get(m);
+    if (p)
+      for (const z of attacks(p, m, occ)) {
+        const q = pos.board.get(z);
+        if (q) add(m, z, q.color === p.color ? 'deck' : 'an');
+      }
+  }
+  return out;
+}
