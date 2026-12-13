@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KeinOrdner from '../lib/KeinOrdner.svelte';
   import { sichereUrl } from '../lib/sicher';
   import { starte } from '../lib/prozesse.svelte';
   // Repertoire › Prüfen wie seite_rc + repertoire_check.py (baue_html, RC_BERICHT_SKRIPT) im alten Programm.
@@ -353,7 +354,7 @@
 {/snippet}
 
 {#if folder.status === 'none'}
-  <div class="panel narrow"><p>{t('ed.intro')}</p><button class="primary" onclick={chooseFolder}>{t('ed.choose')}</button></div>
+  <KeinOrdner />
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else}

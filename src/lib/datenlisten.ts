@@ -2,6 +2,7 @@
 // oder berechnet haben – nur Eigenschaften, nicht der Inhalt. Zurücksetzen löscht nichts: die Einträge der
 // Browser-Datenbank kommen unter „zurückgesetzt|<Zeit> <Liste>|<Schlüssel>“ beiseite.
 import { get, set, del, keys } from './db';
+import { i18n } from './i18n.svelte';
 import { job } from './batch.svelte';
 import { run } from './gamesRun.svelte';
 
@@ -188,7 +189,7 @@ export async function zeilen(en: boolean): Promise<Zeile[]> {
 export async function zuruecksetzen(key: string): Promise<string> {
   const e = EINTRAEGE.find((x) => x.key === key && x.zs);
   if (!e) return '?';
-  if (e.laeuft?.()) return 'Läuft gerade – erst abbrechen oder warten.';
+  if (e.laeuft?.()) return i18n.lang === 'en' ? 'Running right now – cancel it or wait first.' : 'Läuft gerade – erst abbrechen oder warten.';
   const d = new Date();
   const p = (x: number) => String(x).padStart(2, '0');
   const marke = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())} ${key}`;

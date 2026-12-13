@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KeinOrdner from '../lib/KeinOrdner.svelte';
   import NavKachel from '../lib/NavKachel.svelte';
   import * as TB from '../lib/tasten.svelte';
   // Repertoire › Editor wie im alten Programm (EDITOR_HTML/EDITOR_JS): alle Kapitel der Datei in einem Baum,
@@ -792,18 +793,7 @@
 {#if !folder.supported}
   <div class="panel narrow"><p>{t('ed.noSupport')}</p></div>
 {:else if folder.status === 'none'}
-  <div class="panel narrow">
-    <h2>{t('ed.folder')}</h2>
-    {#if folder.picker}
-      <p>{t('ed.intro')}</p>
-      <button class="primary" onclick={chooseFolder}>{t('ed.choose')}</button>
-    {:else}
-      <p>{t('ff.editorIntro')}</p>
-      <label class="button primary">{t('ff.dateien')}<input type="file" multiple accept=".pgn" hidden onchange={ffImport} /></label>
-      <label class="button">{t('ff.ordner')}<input type="file" webkitdirectory hidden onchange={ffImport} /></label>
-      <button onclick={chooseFolder}>{t('ff.leer')}</button>
-    {/if}
-  </div>
+  <KeinOrdner />
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow">
     <button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button>
@@ -940,10 +930,6 @@
   .wiki :global(a) { color: var(--accent); }
   .narrow {
     max-width: 560px;
-  }
-  .narrow h2 {
-    font-size: 16px;
-    margin: 0 0 8px;
   }
   .narrow button {
     margin-top: 10px;

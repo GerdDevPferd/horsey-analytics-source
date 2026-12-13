@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KeinOrdner from '../lib/KeinOrdner.svelte';
   import NavKachel from '../lib/NavKachel.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -234,7 +235,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#if folder.status === 'none'}
-  <div class="panel narrow"><p>{t('ed.intro')}</p><button class="primary" onclick={chooseFolder}>{t('ed.choose')}</button></div>
+  <KeinOrdner />
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else}

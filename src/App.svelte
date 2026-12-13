@@ -21,8 +21,10 @@
   const all: View[] = ['start', 'trainer', 'editor', 'analysis', 'games', 'export', 'settings', 'log', 'hilfe'];
   // in der Leiste; die Startseite öffnet das Logo
   // Reihenfolge wie im Original (tr, rb, lc, an, ex); unten Optionen und Protokoll
-  const views: View[] = ['trainer', 'editor', 'games', 'analysis', 'export'];
-  const unten: View[] = ['settings', 'log', 'hilfe'];
+  // Kern oben (Leon 13.12. „weniger Breite, mehr Kern“); Export ist selten und steht unten bei Optionen/Protokoll/Hilfe
+  const views: View[] = ['trainer', 'editor', 'games', 'analysis'];
+  const unten: View[] = ['export', 'settings', 'log', 'hilfe'];
+  const NAV_TASTEN: View[] = [...views, 'export'];
   const druck = location.hash.startsWith('#report');
 
   // Design-Knopf unten: System → Hell → Dunkel (wie Original)
@@ -65,7 +67,7 @@
     if (a === 'optionen') return goTo('settings');
     if (a === 'verlaufZurueck') return zurueck();
     if (a === 'verlaufVor') return vor();
-    goTo(a === 'hilfe' ? 'hilfe' : views[+a.slice(3) - 1]);
+    goTo(a === 'hilfe' ? 'hilfe' : NAV_TASTEN[+a.slice(3) - 1]);
   }
 </script>
 
@@ -96,7 +98,7 @@
     {/each}
     <div class="luecke"></div>
     {#each unten as v (v)}
-      <button class="nav klein" class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : labels[v]()} aria-label={labels[v]()}>
+      <button class="nav klein" class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : v === 'export' ? `${labels[v]()} (${TB.zeige(TB.belegung('nav5'), i18n.lang === 'en')})` : labels[v]()} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={18} stroke={1.75} />
       </button>
     {/each}

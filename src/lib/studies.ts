@@ -5,6 +5,10 @@ import { get, set } from './db';
 import { api } from './lichess.svelte';
 import { readFile } from './files.svelte';
 import type { LoadedRep } from './repertoires';
+import { i18n } from './i18n.svelte';
+
+/** Meldungen in der Sprache der Oberfläche */
+const L = (de: string, en: string) => (i18n.lang === 'en' ? en : de);
 
 export const STUDIE_ALLE = '__alle__';
 export const TOKEN_HINWEIS = 'study:read, study:write';
@@ -41,10 +45,10 @@ async function lichessApi(methode: string, pfad: string, daten?: Record<string, 
       continue;
     }
     if (r.status === 401 || r.status === 403)
-      throw new StudienFehler(`Lichess lehnt den Zugriff ab. Die Anmeldung braucht die Berechtigungen „Studien lesen“ und „Studien erstellen, ändern, löschen“ (${TOKEN_HINWEIS}) – bitte in den Optionen bei Lichess ab- und wieder anmelden.`);
-    throw new StudienFehler(`Lichess antwortet ${r.status}: ${text.slice(0, 300)}`);
+      throw new StudienFehler(L(`Lichess lehnt den Zugriff ab. Die Anmeldung braucht die Berechtigungen „Studien lesen“ und „Studien erstellen, ändern, löschen“ (${TOKEN_HINWEIS}) – bitte in den Optionen bei Lichess ab- und wieder anmelden.`, `Lichess refuses access. The sign-in needs the permissions “Read studies” and “Create, update, delete studies” (${TOKEN_HINWEIS}). Please sign out of Lichess in the settings and sign in again.`));
+    throw new StudienFehler(L(`Lichess antwortet ${r.status}: ${text.slice(0, 300)}`, `Lichess answers ${r.status}: ${text.slice(0, 300)}`));
   }
-  throw new StudienFehler('Lichess bremst zu stark – bitte später noch einmal.');
+  throw new StudienFehler(L('Lichess bremst zu stark – bitte später noch einmal.', 'Lichess is rate-limiting. Please try again later.'));
 }
 
 /** repertoire_kapitel: [(name, pgn)] mit eindeutigen Namen, nur Kapitel mit Zügen */
@@ -113,13 +117,13 @@ export async function exportieren(reps: LoadedRep[], pfad: string, neu: boolean,
     }
   } else {
     const r = reps.find((x) => x.file.path === pfad);
-    if (!r) throw new StudienFehler('Repertoire-Datei nicht gefunden.');
+    if (!r) throw new StudienFehler(L('Repertoire-Datei nicht gefunden.', 'Repertoire file not found.'));
     name = r.name;
     kapitel = repertoireKapitel((await readFile(r.file)).text).map(([k, pg]) => [k, pg, r.color]);
   }
-  if (!kapitel.length) throw new StudienFehler(`${name}: keine Kapitel mit Zügen gefunden.`);
+  if (!kapitel.length) throw new StudienFehler(L(`${name}: keine Kapitel mit Zügen gefunden.`, `${name}: no chapters with moves found.`));
   if (kapitel.length > 64) {
-    log(`  Achtung: ${kapitel.length} Kapitel – eine Lichess-Studie fasst höchstens 64. Die ersten 64 werden übertragen.`);
+    log(L(`  Achtung: ${kapitel.length} Kapitel – eine Lichess-Studie fasst höchstens 64. Die ersten 64 werden übertragen.`, `  Note: ${kapitel.length} chapters, but a Lichess study holds at most 64. The first 64 are transferred.`));
     kapitel = kapitel.slice(0, 64);
   }
   const alle = await loadStudien();
@@ -129,7 +133,7 @@ export async function exportieren(reps: LoadedRep[], pfad: string, neu: boolean,
   let aktN = 0;
   let uebrig: string[] = [];
   if (neu) {
-    log(`Lege Lichess-Studie „${name}“ an (${kapitel.length} Kapitel) …`);
+    log(L(`Lege Lichess-Studie „${name}“ an (${kapitel.length} Kapitel) …`, `Creating Lichess study “${name}” (${kapitel.length} chapters) …`));
     const text = await lichessApi(
       'POST',
       '/api/study',
@@ -149,17 +153,17 @@ export async function exportieren(reps: LoadedRep[], pfad: string, neu: boolean,
     neuN = kapitel.length;
   } else {
     sid = studienId(studie) || eintrag?.id || '';
-    if (!sid) throw new StudienFehler('Bitte den Link der Studie angeben, die aktualisiert werden soll.');
-    log(`Aktualisiere Lichess-Studie ${sid} mit „${name}“ …`);
+    if (!sid) throw new StudienFehler(L('Bitte den Link der Studie angeben, die aktualisiert werden soll.', 'Please enter the link of the study to update.'));
+    log(L(`Aktualisiere Lichess-Studie ${sid} mit „${name}“ …`, `Updating Lichess study ${sid} with “${name}” …`));
     const vorhanden = await kapitelHolen(sid, log);
     for (let i = 0; i < kapitel.length; i++) {
       const [kname, pgn, farbe] = kapitel[i];
       if (kname in vorhanden) {
-        log(`  ${i + 1}/${kapitel.length}: ${kname} – Züge ersetzt`);
+        log(L(`  ${i + 1}/${kapitel.length}: ${kname} – Züge ersetzt`, `  ${i + 1}/${kapitel.length}: ${kname} – moves replaced`));
         await lichessApi('POST', `/api/study/${sid}/${vorhanden[kname]}/moves`, { pgn }, log);
         aktN++;
       } else {
-        log(`  ${i + 1}/${kapitel.length}: ${kname} – neues Kapitel`);
+        log(L(`  ${i + 1}/${kapitel.length}: ${kname} – neues Kapitel`, `  ${i + 1}/${kapitel.length}: ${kname} – new chapter`));
         await kapitelImportieren(sid, kname, pgn, farbe, log);
         neuN++;
       }
@@ -170,7 +174,7 @@ export async function exportieren(reps: LoadedRep[], pfad: string, neu: boolean,
   }
   alle[pfad] = { id: sid, name, stand: stand() };
   await saveStudien(alle);
-  log(`Fertig: https://lichess.org/study/${sid} · ${aktN} Kapitel aktualisiert, ${neuN} neu.`);
-  if (uebrig.length) log('  Nur in der Studie (nicht gelöscht): ' + uebrig.join(', '));
+  log(L(`Fertig: https://lichess.org/study/${sid} · ${aktN} Kapitel aktualisiert, ${neuN} neu.`, `Done: https://lichess.org/study/${sid} · ${aktN} chapters updated, ${neuN} new.`));
+  if (uebrig.length) log(L('  Nur in der Studie (nicht gelöscht): ', '  Only in the study (not deleted): ') + uebrig.join(', '));
   return sid;
 }

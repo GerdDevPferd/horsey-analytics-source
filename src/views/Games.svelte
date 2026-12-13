@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KeinOrdner from '../lib/KeinOrdner.svelte';
   import { sichereUrl } from '../lib/sicher';
   import TabLeiste from '../lib/TabLeiste.svelte';
   import { schritt } from '../lib/verlauf.svelte';
@@ -364,10 +365,7 @@
 <svelte:window onhashchange={() => { const tb = /#games\/tab-(\w+)/.exec(location.hash); if (tb && tb[1] !== tab && TABS.some(([k]) => k === tb[1])) showTab(tb[1] as Tab); }} />
 
 {#if folder.status === 'none'}
-  <div class="panel narrow">
-    <p>{t('ed.intro')}</p>
-    <button class="primary" onclick={chooseFolder}>{t('ed.choose')}</button>
-  </div>
+  <KeinOrdner />
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else}
@@ -445,7 +443,7 @@
     {/if}
 
     <div class="lc-tabs">
-      <TabLeiste tabs={TABS} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher="lc-tabs" standard={['partien', 'neu', 'stell', 'bew', 'eroeff']}>
+      <TabLeiste tabs={TABS} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher="lc-tabs" standard={['partien', 'neu', 'stell', 'eroeff']}>
         {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:akt={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
       </TabLeiste>
     </div>

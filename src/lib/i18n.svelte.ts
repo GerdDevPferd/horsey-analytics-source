@@ -989,7 +989,8 @@ const de = {
   'sx.lcAt': 'Partien-Check {z}',
   'sx.rcAt': 'Repertoire-Check {z}',
   'sx.backupAt': 'Sicherung {z}',
-  'sx.noToken': 'Lichess-Token fehlt',
+  'sx.noToken': 'Bei Lichess anmelden',
+  'sx.noTokenT': 'Die Lichess-Datenbank (Explorer, Pläne, seltene Stellungen) verlangt eine Anmeldung. Die App bekommt nur Lesezugriff.',
   'sx.autoOff': '(automatisch aus)',
   'sx.since': 'Seit dem letzten Abgleich',
   'sx.openLc': 'Partien-Check öffnen',
@@ -1195,6 +1196,33 @@ const de = {
   'pl.genauer': "wird genauer:",
   'nk.analyseT': "Im Analysebrett öffnen",
   'nk.editorT': "Im Repertoire-Editor zeigen",
+  'ei.titel': "In 30 Sekunden loslegen",
+  'ei.text': "Gib deinen Namen auf Lichess oder Chess.com ein. Die App lädt deine Partien der letzten 12 Monate, baut daraus ein Start-Repertoire aus deinen eigenen Zügen und zeigt dir, wo du davon abweichst und wo Lücken sind. Ohne Ordner, ohne PGN-Datei, ohne Anmeldung.",
+  'ei.plattform': "Plattform",
+  'ei.name': "Benutzername",
+  'ei.los': "Partien laden",
+  'ei.abbrechen': "Abbrechen",
+  'ei.laden': "Lade Partien … {n}",
+  'ei.bauen': "Baue das Repertoire aus {n} Partien …",
+  'ei.pruefen': "Prüfe die Partien gegen das Repertoire …",
+  'ei.hinweis': "Nur Blitz, Schnellschach und klassisch, die letzten 300 Partien. Ein Zug kommt ins Repertoire, wenn du ihn in mindestens 3 Partien und in mindestens 25 % der Fälle gespielt hast. Alles bleibt in deinem Browser.",
+  'ei.keine': "Keine Partien gefunden (Blitz, Schnellschach oder klassisch in den letzten 12 Monaten).",
+  'ei.nichtGefunden': "„{name}“ gibt es auf dieser Plattform nicht.",
+  'ei.ungueltig': "Der Name darf nur Buchstaben, Ziffern, _ und - enthalten.",
+  'ei.fehler': "Laden fehlgeschlagen: {m}",
+  'ei.fertigT': "Dein Repertoire steht",
+  'ei.fertig': "Aus {n} Partien: {w} Stellungen mit Weiß und {s} mit Schwarz, in denen du einen festen Zug hast. Jetzt siehst du, wo deine Partien davon abweichen, und kannst gezielt üben.",
+  'ei.abweichungen': "Abweichungen ansehen",
+  'ei.trainieren': "Trainieren",
+  'ei.ansehen': "Im Editor ansehen",
+  'ei.speicher': "Die Repertoires liegen im Speicher dieses Browsers. Unter Optionen › Allgemein › Repertoire-Ordner kannst du sie als ZIP herunterladen.",
+  'ei.speicherOrdner': "Die Repertoires liegen im Speicher dieses Browsers. Unter Optionen › Allgemein › Repertoire-Ordner kannst du sie jederzeit in einen Ordner auf deinem Rechner verschieben.",
+  'ko.oder': "Du hast schon Repertoire-Dateien?",
+  'ko.ordner': "Ordner verwenden",
+  'ko.hinweisOrdner': "PGN-Dateien laden kopiert sie in den Browser. „Ordner verwenden“ arbeitet direkt mit einem Ordner auf deinem Rechner; die App legt vor Änderungen Sicherungen im Unterordner „Web-Backups“ an.",
+  'ko.verschieben': "In einen Ordner verschieben",
+  'ko.verschiebenT': "Repertoires aus dem Browser-Speicher in einen Ordner auf deinem Rechner kopieren und ab dann dort arbeiten. Vorhandene Dateien im Ordner werden nicht überschrieben.",
+  'ko.verschoben': "{n} Dateien nach „{name}“ kopiert. Die App arbeitet jetzt mit diesem Ordner.",
   'pl.db': "Datenbank",
   'pl.meine': "Meine Farbe",
   'pl.elo': "Stärkere zählen mehr",
@@ -2961,7 +2989,8 @@ const en: Record<Key, string> = {
   'sx.lcAt': 'Games Check {z}',
   'sx.rcAt': 'Repertoire Check {z}',
   'sx.backupAt': 'Backup {z}',
-  'sx.noToken': 'Lichess token missing',
+  'sx.noToken': 'Sign in to Lichess',
+  'sx.noTokenT': 'The Lichess database (explorer, plans, rare positions) requires a sign-in. The app only gets read access.',
   'sx.autoOff': '(automatic off)',
   'sx.since': 'Since the last check',
   'sx.openLc': 'Open Games Check',
@@ -3167,6 +3196,33 @@ const en: Record<Key, string> = {
   'pl.genauer': "refining:",
   'nk.analyseT': "Open in the analysis board",
   'nk.editorT': "Show in the repertoire editor",
+  'ei.titel': "Get started in 30 seconds",
+  'ei.text': "Enter your Lichess or Chess.com username. The app loads your games from the last 12 months, builds a starter repertoire from your own moves and shows where you deviate from it and where the gaps are. No folder, no PGN file, no sign-in.",
+  'ei.plattform': "Platform",
+  'ei.name': "Username",
+  'ei.los': "Load games",
+  'ei.abbrechen': "Cancel",
+  'ei.laden': "Loading games … {n}",
+  'ei.bauen': "Building the repertoire from {n} games …",
+  'ei.pruefen': "Checking the games against the repertoire …",
+  'ei.hinweis': "Blitz, rapid and classical only, your last 300 games. A move goes into the repertoire if you played it in at least 3 games and at least 25 % of the time. Everything stays in your browser.",
+  'ei.keine': "No games found (blitz, rapid or classical in the last 12 months).",
+  'ei.nichtGefunden': "There is no user “{name}” on this platform.",
+  'ei.ungueltig': "The name may only contain letters, digits, _ and -.",
+  'ei.fehler': "Loading failed: {m}",
+  'ei.fertigT': "Your repertoire is ready",
+  'ei.fertig': "From {n} games: {w} positions with White and {s} with Black where you have a set move. Now you can see where your games deviate from it and train exactly those spots.",
+  'ei.abweichungen': "See deviations",
+  'ei.trainieren': "Train",
+  'ei.ansehen': "Open in editor",
+  'ei.speicher': "The repertoires are stored in this browser. Under Settings › General › Repertoire folder you can download them as a ZIP.",
+  'ei.speicherOrdner': "The repertoires are stored in this browser. Under Settings › General › Repertoire folder you can move them to a folder on your computer at any time.",
+  'ko.oder': "Already have repertoire files?",
+  'ko.ordner': "Use a folder",
+  'ko.hinweisOrdner': "Loading PGN files copies them into the browser. “Use a folder” works directly with a folder on your computer; before changes the app saves backups in the subfolder “Web-Backups”.",
+  'ko.verschieben': "Move to a folder",
+  'ko.verschiebenT': "Copy the repertoires from browser storage to a folder on your computer and work there from now on. Existing files in the folder are not overwritten.",
+  'ko.verschoben': "Copied {n} files to “{name}”. The app now works with this folder.",
   'pl.db': "Database",
   'pl.meine': "My colour",
   'pl.elo': "Stronger count more",
@@ -3952,11 +4008,15 @@ function detect(): Lang {
   return navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en';
 }
 
-export const i18n = $state({ lang: detect() as Lang, auto: true, enNotation: false });
+// Englisch ist die Standardsprache (Leon 13.12.); „Automatisch“ (Sprache des Browsers) bleibt wählbar
+export const i18n = $state({ lang: 'en' as Lang, auto: false, enNotation: false });
 
 export async function loadLang() {
   const saved = await get<Lang | 'auto'>('lang');
-  if (saved && saved !== 'auto') {
+  if (saved === 'auto') {
+    i18n.lang = detect();
+    i18n.auto = true;
+  } else if (saved) {
     i18n.lang = saved;
     i18n.auto = false;
   }

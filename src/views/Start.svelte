@@ -2,6 +2,7 @@
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
   import ProfilMenu from '../lib/ProfilMenu.svelte';
+  import Einstieg from '../lib/Einstieg.svelte';
   import ChesscomLogo from '../lib/ChesscomLogo.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
   import * as PF from '../lib/profile';
@@ -15,7 +16,7 @@
   import { get, set } from '../lib/db';
   import { folder, newestBackup } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
-  import { lichess } from '../lib/lichess.svelte';
+  import { lichess, login } from '../lib/lichess.svelte';
   import { run, ensureLoaded, names } from '../lib/gamesRun.svelte';
   import * as G from '../lib/games';
   import * as LC from '../lib/lc';
@@ -60,7 +61,8 @@
     tempiWahl = (await get<string[]>('start-tempi')) ?? [];
     const n = await names();
     lichessName = n.lichess;
-    if (!profilName && !localStorage.getItem('profil-name-gefragt')) {
+    // ganz neu (noch kein Name): nicht fragen – der Einstieg übernimmt den Spielernamen als Profilnamen
+    if (!profilName && lichessName && !localStorage.getItem('profil-name-gefragt')) {
       localStorage.setItem('profil-name-gefragt', '1');
       const name = await promptText(t('pf.ersterName'), lichessName);
       if (name?.trim()) {
@@ -81,6 +83,9 @@
     get<{ verlauf: typeof ratingVerlauf }>('rating-history').then((r) => (ratingVerlauf = r?.verlauf ?? []));
     jetzt = Date.now();
   });
+  // Einstieg bleibt sichtbar, bis man die Seite verlässt – auch nachdem er Repertoires angelegt hat (Ergebnis)
+  let einstiegBenutzt = $state(false);
+  const einstiegAn = $derived(einstiegBenutzt || (!folder.files.length && folder.status !== 'needs-permission' && folder.supported));
   $effect(() => {
     if (folder.status === 'ready') {
       void folder.files.length;
@@ -387,9 +392,10 @@
       <span title={zt(laufZeit)}>{t('sx.lcAt', { z: kurz(laufZeit) })}</span>
       <span title={zt(rcZeit)}>{t('sx.rcAt', { z: kurz(rcZeit) })}</span>
       <span>{t('sx.backupAt', { z: kurz(sichZeit) })}{#if !opt.sich_aktiv} <b style="color:#c62828">{t('sx.autoOff')}</b>{/if}</span>
-      {#if !lichess.token}<span><b style="color:#c62828">{t('sx.noToken')}</b></span>{/if}
+      {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
     </div>
   </h1>
+  {#if einstiegAn}<Einstieg onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{/if}
   <div class="raster">
     <!-- Seit dem letzten Abgleich -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -616,6 +622,15 @@
   .profil {
     font-size: 13px;
     font-weight: normal;
+  }
+  .zustand-k button.link {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: var(--accent);
+    cursor: pointer;
+    text-decoration: underline;
   }
   .zustand-k {
     margin-left: auto;

@@ -48,7 +48,11 @@ export async function initFolder() {
     return;
   }
   dir = (await get<FileSystemDirectoryHandle>('repertoire-dir')) ?? null;
-  if (!dir) return;
+  // auch in Edge/Chrome kann man ohne Ordner im Browser-Speicher arbeiten (Einstieg ohne Ordner)
+  if (!dir) {
+    if (OPFS && (await get<boolean | string>('repertoire-intern'))) await internAn();
+    return;
+  }
   folder.name = dir.name;
   const h = dir as unknown as Partial<PermHandle>;
   const p = h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'granted';
@@ -68,6 +72,46 @@ async function internAn(scannen = true) {
   folder.intern = true;
   folder.name = 'Browser';
   if (scannen) await scan();
+}
+
+/** Ohne Ordner anfangen (Leon 13.12., „Einstieg in 30 Sekunden“): Repertoires im Browser-Speicher */
+export async function browserSpeicher() {
+  if (!OPFS) return false;
+  await internAn(true);
+  return true;
+}
+
+/** Repertoires aus dem Browser-Speicher in einen echten Ordner verschieben (Ordnerzugriff erst beim Speichern) */
+export async function inOrdnerVerschieben(): Promise<number> {
+  if (!PICKER || !folder.intern || !window.showDirectoryPicker) return 0;
+  const dateien = await alleDateien();
+  const ziel = await window.showDirectoryPicker({ id: 'repertoires', mode: 'readwrite' });
+  let n = 0;
+  for (const f of dateien) {
+    const teile = f.pfad.split('/');
+    const name = teile.pop()!;
+    let d = ziel;
+    for (const t of teile) d = await d.getDirectoryHandle(t, { create: true });
+    // vorhandene Dateien im Ordner nicht überschreiben
+    let vorhanden = true;
+    try {
+      await d.getFileHandle(name);
+    } catch {
+      vorhanden = false;
+    }
+    if (vorhanden) continue;
+    const w = await (await d.getFileHandle(name, { create: true })).createWritable();
+    await w.write(f.daten as unknown as BufferSource);
+    await w.close();
+    n++;
+  }
+  dir = ziel;
+  await set('repertoire-dir', ziel);
+  await del('repertoire-intern');
+  folder.intern = false;
+  folder.name = ziel.name;
+  await scan();
+  return n;
 }
 
 /** Firefox: PGN-Dateien (auch ein ganzer Ordner) in den Browser-Speicher kopieren; gleiche Namen werden ersetzt */
@@ -111,8 +155,9 @@ export async function alleDateien(): Promise<{ pfad: string; daten: Uint8Array; 
 }
 
 /** Dateien in den Browser-Speicher schreiben (Wiederherstellen einer Komplett-Sicherung) */
-export async function dateienSchreiben(dateien: { pfad: string; text: string }[]) {
-  if (!folder.intern) await internAn(false);
+export async function dateienSchreiben(dateien: { pfad: string; text: string }[], inAktuellen = false) {
+  // inAktuellen: in den gerade benutzten Ordner schreiben (Einstieg), sonst in den Browser-Speicher
+  if (!folder.intern && !(inAktuellen && dir && folder.status === 'ready')) await internAn(false);
   if (!dir) return;
   for (const f of dateien) {
     const teile = f.pfad.split('/');

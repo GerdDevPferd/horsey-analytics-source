@@ -21,8 +21,8 @@ export default defineConfig({
       manifest: {
         name: 'Horsey Analytics',
         short_name: 'Horsey',
-        description: 'Eröffnungsrepertoire trainieren und auswerten',
-        lang: 'de',
+        description: 'Find the gaps in your opening repertoire from your own games and train them',
+        lang: 'en',
         start_url: './',
         scope: './',
         display: 'standalone',

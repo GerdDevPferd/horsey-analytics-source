@@ -1,6 +1,7 @@
 // Einstellungen des Repertoire-Builders (Repertoire › Stellungen › Neue/Seltene), wie im alten Programm getrennt vom
 // Rest: welche Repertoire-Dateien je Farbe zählen (Repertoire-Dateien ▾, Farbe mit ⇄ korrigierbar, weitere PGN-Dateien
 // außerhalb des Ordners) und welche Datenbank-Partien die Vorausschau nimmt (Statistik-Grundlage ▾).
+import { i18n } from './i18n.svelte';
 import { get, set } from './db';
 import { readFile, type RepFile } from './files.svelte';
 import { loadAll, type LoadedRep } from './repertoires';
@@ -93,7 +94,7 @@ export async function builderReps(): Promise<LoadedRep[]> {
 /** Weitere PGN-Datei wählen (Durchsuchen …) */
 export async function extraHinzufuegen(farbe: Color): Promise<string | null> {
   const w = window as unknown as { showOpenFilePicker?: (o: object) => Promise<FileSystemFileHandle[]> };
-  if (!w.showOpenFilePicker) return 'Dieser Browser kann keine Dateien öffnen (Edge oder Chrome nötig).';
+  if (!w.showOpenFilePicker) return i18n.lang === 'en' ? 'This browser cannot open files (Edge or Chrome needed).' : 'Dieser Browser kann keine Dateien öffnen (Edge oder Chrome nötig).';
   try {
     const [h] = await w.showOpenFilePicker({ types: [{ description: 'PGN', accept: { 'application/x-chess-pgn': ['.pgn'] } }] });
     if (!rbExtra[farbe].some((x) => x.name === h.name)) rbExtra[farbe].push(h);

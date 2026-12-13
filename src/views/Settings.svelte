@@ -14,7 +14,7 @@
   import { lichess, login, logout } from '../lib/lichess.svelte';
   import { get, set, storageInfo, requestPersistence, type StorageInfo } from '../lib/db';
   import { theme, setTheme, type Theme } from '../lib/theme.svelte';
-  import { folder, chooseFolder, regrant, forgetFolder, importieren, zipHerunterladen } from '../lib/files.svelte';
+  import { folder, chooseFolder, regrant, forgetFolder, importieren, zipHerunterladen, inOrdnerVerschieben } from '../lib/files.svelte';
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
   import { loadData, saveData, mergeImport, type TrainerData } from '../lib/trainer';
 
@@ -290,6 +290,15 @@
   ];
   const springe = (id: string) => document.getElementById('g-' + id)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   const VORSCHAU = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
+  /** Repertoires aus dem Browser-Speicher in einen echten Ordner (Einstieg ohne Ordner, Leon 13.12.) */
+  async function verschieben() {
+    try {
+      const n = await inOrdnerVerschieben();
+      ffMsg = t('ko.verschoben', { n, name: folder.name });
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') ffMsg = String(e);
+    }
+  }
 </script>
 
 <svelte:window onkeydowncapture={erfassen} />
@@ -353,9 +362,15 @@
           </span>
         {:else}
           <input readonly value={folder.name ? `${folder.name} · ${folder.files.length} PGN` : ''} />
-          <button type="button" onclick={chooseFolder}>{t('op.browse')}</button>
+          {#if folder.intern}
+            <button type="button" class="primary" onclick={verschieben} title={t('ko.verschiebenT')}>{t('ko.verschieben')}</button>
+            {#if folder.files.length}<button type="button" onclick={() => zipHerunterladen()}>{t('ff.zip')}</button>{/if}
+          {:else}
+            <button type="button" onclick={chooseFolder}>{t('op.browse')}</button>
+          {/if}
           {#if folder.name}<button type="button" onclick={forgetFolder} title={t('op.clear')}>×</button>{/if}
           {#if folder.status === 'needs-permission'}<button type="button" class="primary" onclick={regrant}>{t('op.zugriff')}</button>{/if}
+          {#if ffMsg}<span>{ffMsg}</span>{/if}
         {/if}
       </span>
     </div>

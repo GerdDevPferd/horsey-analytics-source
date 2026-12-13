@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KeinOrdner from '../lib/KeinOrdner.svelte';
   import { escHtml, sichereUrl } from '../lib/sicher';
   import TabLeiste from '../lib/TabLeiste.svelte';
   import { schritt } from '../lib/verlauf.svelte';
@@ -431,17 +432,14 @@
 <svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus) go(m); }} />
 
 <div class="tabs">
-  <TabLeiste tabs={MODI.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher="tr-tabs" standard={['wiederholen', 'taktik', 'kritisch', 'endspiele']}>
+  <TabLeiste tabs={MODI.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher="tr-tabs" standard={['wiederholen', 'kritisch', 'fallen', 'fortschritt']}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
   <span class="rechts"><Help text={t('tr.hilfe')} /></span>
 </div>
 
 {#if folder.status === 'none'}
-  <div class="panel narrow">
-    <p>{t('ed.intro')}</p>
-    <button class="primary" onclick={chooseFolder}>{t('ed.choose')}</button>
-  </div>
+  <KeinOrdner />
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else if modus === 'fortschritt'}

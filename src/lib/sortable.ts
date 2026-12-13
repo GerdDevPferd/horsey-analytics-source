@@ -1,7 +1,8 @@
+import { i18n } from './i18n.svelte';
 // Tabellen im Bericht sortierbar wie im alten Programm (TABELLEN_SORT_SKRIPT): Klick auf eine Spaltenüberschrift
 // sortiert ab, zweiter Klick auf, dritter Klick stellt die ursprüngliche Reihenfolge wieder her. Zeilen „Alle“/„Gesamt“
 // bleiben oben bzw. unten. Die Tabelle muss bei geänderten Daten neu entstehen ({#key}), weil Zeilen verschoben werden.
-export function sortable(tab: HTMLTableElement, tip = 'Klicken zum Sortieren, dritter Klick: ursprüngliche Reihenfolge') {
+export function sortable(tab: HTMLTableElement, tip = i18n.lang === 'en' ? 'Click to sort, third click: original order' : 'Klicken zum Sortieren, dritter Klick: ursprüngliche Reihenfolge') {
   const wert = (td?: HTMLTableCellElement): number | string | null => {
     if (!td) return null;
     const t = (td.getAttribute('data-s') || td.innerText || td.textContent || '').trim();

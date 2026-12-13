@@ -257,7 +257,7 @@ export function lines(t: { kinder: DNode[] }): DLine[] {
   return out.sort((a, b) => b.w - a.w);
 }
 
-export function pgn(acc: Account, white: boolean, s: DSettings, en: boolean): string {
+export function pgn(acc: Account, white: boolean, s: DSettings, en: boolean, kommentare = true): string {
   const t = tree(acc.spiele, white, s);
   const date = new Date().toLocaleDateString('de-DE');
   const head = [
@@ -271,7 +271,7 @@ export function pgn(acc: Account, white: boolean, s: DSettings, en: boolean): st
   const g = parsePgn(`${head}\n\n*`)[0];
   const add = (parent: Node<PgnNodeData>, kids: DNode[]) => {
     for (const c of kids) {
-      const n = new ChildNode<PgnNodeData>({ san: c.san, comments: [text(c)] });
+      const n = new ChildNode<PgnNodeData>({ san: c.san, comments: kommentare ? [text(c)] : [] });
       parent.children.push(n);
       add(n, c.kinder);
     }
