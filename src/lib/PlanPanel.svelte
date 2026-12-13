@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sichereUrl } from './sicher';
   // Analysebrett › Pläne (Leons Liste 24): häufige Figurenziele und Szenarien aus eigenen und geladenen Partien
   import type { Position } from 'chessops/chess';
   import type { Color } from 'chessops/types';
@@ -122,7 +123,7 @@
                 <li>
                   <button class="link" onclick={() => onoeffne?.(g.z, Math.min(g.z.length, (erg?.ply.get(gi) ?? 0) + horizont), g.name, seite === 'black')}>{g.name}</button>
                   <span class="muted">{ergText(g.w)} · {t(('pl.' + g.quelle) as never)}</span>
-                  {#if g.link}<a href={g.link} target="_blank" rel="noopener" class="muted">↗</a>{/if}
+                  {#if sichereUrl(g.link)}<a href={sichereUrl(g.link)} target="_blank" rel="noopener" class="muted">↗</a>{/if}
                 </li>
               {/each}
             </ul>

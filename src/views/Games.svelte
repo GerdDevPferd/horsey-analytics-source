@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { sichereUrl } from '../lib/sicher';
+  import TabLeiste from '../lib/TabLeiste.svelte';
   import { schritt } from '../lib/verlauf.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
   import Paarung from '../lib/Paarung.svelte';
@@ -443,9 +445,9 @@
     {/if}
 
     <div class="lc-tabs">
-      {#each TABS as [k, label]}
-        <button class:akt={tab === k} onclick={() => showTab(k)}>{label()}</button>
-      {/each}
+      <TabLeiste tabs={TABS} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher="lc-tabs" standard={['partien', 'neu', 'stell', 'bew', 'eroeff']}>
+        {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:akt={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
+      </TabLeiste>
     </div>
 
     {#if tab === 'prog'}
@@ -498,7 +500,7 @@
         {@const hasBild = st !== 'nicht_im_rep' && !!c}
         <div class="partie {st}" data-k={g.id}>
           {#if hasBild}
-            <a class="bild" href={link(g, c)} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })} use:lazy={g.id}>
+            <a class="bild" href={sichereUrl(link(g, c))} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })} use:lazy={g.id}>
               {#if visible.has(g.id)}
                 {@const b = diagram(g, c!)}
                 <Board pos={b.pos} orientation={g.farbe} lastMove={b.last} shapes={b.shapes} interactive={false} keyinput={false} coords={false} />
@@ -520,7 +522,7 @@
                   <Icon name="baum" size={17} />
                 </button>
                 {#if !hasBild}
-                  <a class="li" href={link(g, c)} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })}>
+                  <a class="li" href={sichereUrl(link(g, c))} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })}>
                     {#if g.plattform === 'lichess'}<LichessLogo size={14} />{:else}<Icon name="ext" size={14} />{/if}
                   </a>
                 {/if}

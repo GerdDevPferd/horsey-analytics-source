@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sichereUrl } from '../lib/sicher';
   import { druck } from '../lib/druck.svelte';
   // Reiter „Neuerungen & Repertoire-Ende“ wie im alten Bericht: Schwelle „Zählen ab n ×“, zwei Ranglisten
   // (aufklappbar), je Stellung Diagramm (Klick → Editor), Häufigkeit, Punkte, Zugfolge, deine Antworten, Partien.
@@ -92,7 +93,7 @@
           {#if gr.answers.size}<div class="weiter">{t('lr.answers')} {zz(answers(gr))}</div>{/if}
           <div class="meta">
             {t('lr.games')}
-            {#each gr.games.slice(0, 6) as x, j}{#if j}{' · '}{/if}<a href={linkAt(x.g, x.ply)} target="_blank" rel="noopener">{fmtD(x.g.zeit_ms, '2-digit')}</a>{/each}{gr.games.length > 6 ? ' …' : ''}
+            {#each gr.games.slice(0, 6) as x, j}{#if j}{' · '}{/if}<a href={sichereUrl(linkAt(x.g, x.ply))} target="_blank" rel="noopener">{fmtD(x.g.zeit_ms, '2-digit')}</a>{/each}{gr.games.length > 6 ? ' …' : ''}
           </div>
         </div>
       </div>

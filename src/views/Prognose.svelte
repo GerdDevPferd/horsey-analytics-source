@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sichereUrl } from '../lib/sicher';
   // Reiter „Prognose“ wie im alten Bericht (prognose_abschnitt): Teil 1 Gewinnchance am Repertoire-Ende und Punkte
   // mit Kalibrierung, Teil 2 „fehlerfreies Repertoire“ mit Menü „Datenbank ▾“.
   import { onMount } from 'svelte';
@@ -312,7 +313,7 @@
               <td>{c.rep}</td>
               <td>
                 {c.played.map(([m, n]) => m + (n > 1 ? ` (${n}×)` : '')).join(', ')}<br />
-                <span class="klein">{#each c.games as g, i}{i ? ' ' : ''}<a href={g.link} target="_blank" rel="noreferrer">{zz(g.san)}</a>{/each}</span>
+                <span class="klein">{#each c.games as g, i}{i ? ' ' : ''}<a href={sichereUrl(g.link)} target="_blank" rel="noreferrer">{zz(g.san)}</a>{/each}</span>
               </td>
               <td>{c.n}</td>
               <td>{s1(c.d)}</td>

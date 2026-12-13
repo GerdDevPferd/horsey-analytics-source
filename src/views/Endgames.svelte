@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sichereUrl } from '../lib/sicher';
   import * as TB from '../lib/tasten.svelte';
   // Trainer › Endspiele wie im alten Programm (endspiele_html, ENDSPIEL_JS, sp_*/es_*): verschenkte Endspiele aus deinen
   // Partien gegen Stockfish nachspielen; Stand per Tablebase/Stockfish mit Kipp-Anzeige, Hinweis in drei Stufen,
@@ -459,7 +460,7 @@
           {#each reihe as a (a.id)}
             {@const sp = '♔ ' + a.weiss + ' – ♚ ' + a.schwarz}
             <tr class="es-z" class:akt={a.id === st?.endspiel} onclick={(e) => { if (!(e.target as HTMLElement).closest('a,.x')) starten(a.id); }}>
-              <td>{#if a.link}<a href={a.link} target="_blank" rel="noopener" title={sp}>{datum(a.zeit)}</a>{:else}<span title={sp}>{datum(a.zeit)}</span>{/if}<br /><span class="klein">{a.tempo}</span></td>
+              <td>{#if sichereUrl(a.link)}<a href={sichereUrl(a.link)} target="_blank" rel="noopener" title={sp}>{datum(a.zeit)}</a>{:else}<span title={sp}>{datum(a.zeit)}</span>{/if}<br /><span class="klein">{a.tempo}</span></td>
               <td>{a.art}<br /><span class="klein">{a.material} · {a.steine}</span></td>
               <td><b>{a.soll}</b><br /><span class="klein">{t('es.inPartie')}: {a.ist}</span></td>
               <td class="st" class:eigen={a.eigen} title={t('es.schwer') + ': ' + stufen[a.stufe] + (a.eigen ? ' (' + t('es.eigenS') + ')' : '')}><b>{a.stufe + 1}</b><span class="klein">/7</span></td>

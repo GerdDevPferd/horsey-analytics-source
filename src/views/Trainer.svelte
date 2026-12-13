@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { escHtml, sichereUrl } from '../lib/sicher';
+  import TabLeiste from '../lib/TabLeiste.svelte';
   import { schritt } from '../lib/verlauf.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -87,7 +89,7 @@
     if (m !== 'fortschritt' && m !== 'taktik' && m !== 'endspiele') rebuild();
   }
 
-  const esc = (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const esc = (x: string) => escHtml(x);
   const files = (rs: LoadedRep[]) => rs.map((r) => ({ name: r.name, color: r.color, games: r.games }));
 
   async function rebuild() {
@@ -205,7 +207,7 @@
       const dt = new Date(p.t * 1000).toLocaleDateString(en ? 'en-GB' : 'de-DE');
       inf =
         esc(t('tr.partieP')) +
-        (p.link ? `<a href="${esc(p.link)}${p.halbzug ? '#' + p.halbzug : ''}" target="_blank" rel="noopener">${dt}</a>` : dt) +
+        (sichereUrl(p.link) ? `<a href="${esc(sichereUrl(p.link))}${p.halbzug ? '#' + p.halbzug : ''}" target="_blank" rel="noopener">${dt}</a>` : dt) +
         ': ' +
         (p.ok ? esc(t('tr.partieOk')) : esc(t('tr.partieAb')) + (p.zug ? ` (${esc(zz(p.zug))})` : ''));
     }
@@ -429,7 +431,9 @@
 <svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus) go(m); }} />
 
 <div class="tabs">
-  {#each MODI as m}<button class:active={modus === m} onclick={() => go(m)}>{t(NAMEN[m] as never)}</button>{/each}
+  <TabLeiste tabs={MODI.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher="tr-tabs" standard={['wiederholen', 'taktik', 'kritisch', 'endspiele']}>
+    {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
+  </TabLeiste>
   <span class="rechts"><Help text={t('tr.hilfe')} /></span>
 </div>
 

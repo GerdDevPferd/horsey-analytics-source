@@ -90,7 +90,7 @@ export function leseRaetselCsv(text: string): Raetsel[] {
     if (f.length < 3 || f[0] === 'PuzzleId' || !f[1].includes('/')) continue;
     const moves = f[2].trim().split(/\s+/).filter(Boolean);
     if (moves.length < 2) continue;
-    out.push({ id: f[0], fen: f[1], moves, rating: +f[3] || 0, themes: (f[7] ?? '').split(/\s+/).filter(Boolean), link: f[8] || `https://lichess.org/training/${f[0]}` });
+    out.push({ id: f[0], fen: f[1], moves, rating: +f[3] || 0, themes: (f[7] ?? '').split(/\s+/).filter(Boolean), link: /^https?:\/\//.test(f[8] ?? '') ? f[8] : `https://lichess.org/training/${encodeURIComponent(f[0])}` });
   }
   return out;
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sichereUrl } from '../lib/sicher';
   import { starte } from '../lib/prozesse.svelte';
   // Repertoire › Prüfen wie seite_rc + repertoire_check.py (baue_html, RC_BERICHT_SKRIPT) im alten Programm.
   import { get, set } from '../lib/db';
@@ -346,7 +347,7 @@
         <li><span class="pfad">{zz(f.pathRep)}</span><span class="quelle">{t('ck.inRep')}</span></li>
       </ul>
       {#if !f.attachable}<div class="quelle">{t('ck.notAttachable')}</div>{/if}
-      <div class="quelle">{t('rc.partien')}: {#each ps.slice(0, 6).filter((x) => x.g.link && x.g.zeit_ms) as x, i}{#if i}{' · '}{/if}<a href={link(x.g.link, c, x.ply)} target="_blank" rel="noreferrer">{datum(x.g.zeit_ms)}</a>{/each}{ps.length > 6 ? ' …' : ''}</div>
+      <div class="quelle">{t('rc.partien')}: {#each ps.slice(0, 6).filter((x) => x.g.link && x.g.zeit_ms) as x, i}{#if i}{' · '}{/if}<a href={sichereUrl(link(x.g.link, c, x.ply))} target="_blank" rel="noreferrer">{datum(x.g.zeit_ms)}</a>{/each}{ps.length > 6 ? ' …' : ''}</div>
     </div>
   </div>
 {/snippet}
