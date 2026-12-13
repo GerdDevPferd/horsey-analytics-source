@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { istAktiv } from '../lib/ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   import { imRating } from '../lib/lc';
   import KeinOrdner from '../lib/KeinOrdner.svelte';
   import NavKachel from '../lib/NavKachel.svelte';
@@ -596,6 +599,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
     const a = TB.welche(e, ['rueckgaengig', 'besterZug', 'stockfish', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'loeschen', 'analyse', 'editor', 'varHoch', 'varRunter', 'listeVor', 'listeZurueck']);
     if (a === 'rueckgaengig') undo();

@@ -6,6 +6,7 @@
   import LichessLogo from '../lib/LichessLogo.svelte';
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
+  import { modus } from '../lib/modus.svelte';
   // Reiter „Partien“ (Partien-Check) wie im alten Programm: Kopfleiste mit Prüfen, Optionen ▾, Repertoires ▾,
   // Zeitraum ▾, Abbrechen und Zugfolgen-Suche; darunter der Bericht mit seinen Reitern.
   import { openInAnalysis as openAnalysisTab } from '../lib/analysis';
@@ -46,11 +47,15 @@
     ['vol', () => t('gm.tabVol')],
     ['prog', () => t('gm.tabProg')],
   ];
-  let tab = $state<Tab>((localStorage.getItem('lc-reiter') as Tab) || 'partien');
+  let tab = $state<Tab>((sessionStorage.getItem('lc-reiter') as Tab) || 'partien');
+  // Einfach: nur die Partienliste mit den Abweichungen vom Repertoire, keine Statistik-Reiter
+  $effect(() => {
+    if (modus.einfach && tab !== 'partien') tab = 'partien';
+  });
   if (!TABS.some(([k]) => k === tab)) tab = 'partien';
   function showTab(k: Tab) {
     tab = k;
-    localStorage.setItem('lc-reiter', k);
+    sessionStorage.setItem('lc-reiter', k);
     if (location.hash.startsWith('#games') && !/partie-|filter-/.test(location.hash)) schritt(`#games/tab-${k}`);
   }
 
@@ -61,7 +66,8 @@
   let repOpen = $state(false);
   let zrOpen = $state(false);
 
-  // Filter der Partienliste
+  // Filter der Partienliste (Einfach: nur eigene und gegnerische Abweichungen vom Repertoire)
+  const EINFACH_ZEIGT = ['abweichung', 'neuerung'];
   let show = $state<Record<string, boolean>>({ abweichung: true, neuerung: true, ende: true, nicht_im_rep: true });
   let fColor = $state<'' | G.Color>('');
   let fOpening = $state('');
@@ -106,7 +112,7 @@
   const filtered = $derived(
     list.filter(
       (g) =>
-        show[g.check?.status ?? 'nicht_im_rep'] !== false &&
+        (modus.einfach ? EINFACH_ZEIGT.includes(g.check?.status ?? 'nicht_im_rep') : show[g.check?.status ?? 'nicht_im_rep'] !== false) &&
         (!fColor || g.farbe === fColor) &&
         passtOpening(g) &&
         (!zfTokens.length || LC.zfMatch(LC.zugKette(g), zfTokens)),
@@ -230,19 +236,24 @@
     user = nn.lichess;
     ccUser = nn.chesscom.trim();
     await ensureLoaded();
+    hashSprung();
+  });
+  // Sprünge von der Startseite – beim ersten Öffnen und, da der Reiter im Speicher bleibt, bei jedem Hash-Wechsel
+  function hashSprung() {
+    if (!location.hash.startsWith('#games')) return;
     // Sprung von der Startseite: #games/partie-<id>
     const m = /partie-([\w-]+)/.exec(location.hash);
     if (m) jumpTo(m[1]);
     // Sprung von der Startseite: #games/tab-vol, #games/filter-w-<Eröffnung>
     const tb = /#games\/tab-(\w+)/.exec(location.hash);
-    if (tb && TABS.some(([k]) => k === tb[1])) showTab(tb[1] as Tab);
+    if (tb && TABS.some(([k]) => k === tb[1]) && (!modus.einfach || tb[1] === 'partien')) showTab(tb[1] as Tab);
     const fl = /#games\/filter-([ws])-(.+)$/.exec(location.hash);
     if (fl) {
       showTab('partien');
       fColor = fl[1] === 'w' ? 'white' : 'black';
       fOpening = decodeURIComponent(fl[2]);
     }
-  });
+  }
   $effect(() => {
     if (folder.status === 'ready') ensureLoaded();
   });
@@ -385,7 +396,7 @@
   const PLATTFORM = (g: G.GameEntry) => (g.plattform === 'chesscom' ? 'Chess.com' : 'Lichess');
 </script>
 
-<svelte:window onhashchange={() => { const tb = /#games\/tab-(\w+)/.exec(location.hash); if (tb && tb[1] !== tab && TABS.some(([k]) => k === tb[1])) showTab(tb[1] as Tab); }} />
+<svelte:window onhashchange={hashSprung} />
 
 {#if folder.status === 'none'}
   <KeinOrdner />
@@ -394,11 +405,20 @@
 {:else}
   <div class="leiste">
     <button class="primary" onclick={check} disabled={working} title={t('gm.checkT')}>{t('gm.check')}</button>
+    {#if !modus.einfach}
     <Menu label={t('gm.options')} bind:open={optOpen}>
       <label><input type="checkbox" bind:checked={run.lc.ohneStockfish} /> {t('gm.optNoSf')}</label>
       <label><input type="checkbox" bind:checked={run.lc.bewertungenNeu} /> {t('gm.optEvalsNew')}</label>
       <label><input type="checkbox" bind:checked={run.lc.offline} /> {t('gm.optOffline')}</label>
+      <!-- Bewertung war ein eigener Knopf; jetzt hier, damit die Kopfzeile einzeilig bleibt (Leon 13.12.) -->
+      <b title={t('gm.bewEinheitT')}>{t('gm.bewEinheit')}</b>
+      <label><input type="radio" name="bew_einheit" value="gewinn" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewChance')}</label>
+      <label><input type="radio" name="bew_einheit" value="cp" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewCp')}</label>
+      <b>{t('gm.bewMass')}</b>
+      <label><input type="radio" name="bew_mass" value="mittel" bind:group={run.lc.bewMass} onchange={saveLc} /> {t('lb.mean')}</label>
+      <label><input type="radio" name="bew_mass" value="median" bind:group={run.lc.bewMass} onchange={saveLc} /> Median</label>
     </Menu>
+    {/if}
     <Menu label={t('gm.reps', { x: repLabel })} title={t('gm.repsT')} bind:open={repOpen}>
       {#each [['white', t('ed.white')], ['black', t('ed.black')]] as [c, title]}
         {@const rs = allReps.filter((r) => r.color === c)}
@@ -428,6 +448,7 @@
       </span>
       <div><button onclick={applyZr} disabled={working} title={t('gm.applyZrT')}>{t('gm.apply')}</button></div>
     </Menu>
+    {#if !modus.einfach}
     <Menu label={t('gm.rating') + rtShort} title={t('gm.ratingT')} bind:open={rtOpen}>
       <div class="zeile">
         {t('gm.from')} <input type="number" min="0" max="3500" step="50" style="width:80px" bind:value={rtVon} />
@@ -442,44 +463,37 @@
       {/if}
       <div><button onclick={() => rtSetzen(rtVon, rtBis)}>{t('gm.apply')}</button></div>
     </Menu>
-    {#if konten.length > 1}
+    {/if}
+    {#if konten.length > 1 && !modus.einfach}
       <Menu label={t('gm.konten') + kontenShort} title={t('gm.kontenT')} bind:open={kontenOpen}>
         {#each konten as [k, n] (k)}
           <label><input type="checkbox" checked={!kontenSel.length || kontenSel.includes(k)} onchange={(e) => kontoUm(k, e.currentTarget.checked)} /> {n}</label>
         {/each}
       </Menu>
     {/if}
-    <Menu label={t('gm.bew', { e: run.lc.bewEinheit === 'cp' ? t('gm.bewCp') : t('gm.bewChance'), m: run.lc.bewMass === 'median' ? 'Median' : t('lb.mean') })} title={t('gm.bewT')}>
-      <b title={t('gm.bewEinheitT')}>{t('gm.bewEinheit')}</b>
-      <label><input type="radio" name="bew_einheit" value="gewinn" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewChance')}</label>
-      <label><input type="radio" name="bew_einheit" value="cp" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewCp')}</label>
-      <b>{t('gm.bewMass')}</b>
-      <label><input type="radio" name="bew_mass" value="mittel" bind:group={run.lc.bewMass} onchange={saveLc} /> {t('lb.mean')}</label>
-      <label><input type="radio" name="bew_mass" value="median" bind:group={run.lc.bewMass} onchange={saveLc} /> Median</label>
-    </Menu>
     {#if working}<button class="warn" onclick={abort} title={t('gm.cancelT')}>{t('gm.cancel')}</button>{/if}
     <input type="search" class="zf" bind:value={zf} placeholder={t('gm.zf')} title={t('gm.zfT')} oninput={() => zf && showTab('partien')} />
     {#if zfCount !== null}<span class="small muted">{t('gm.count', { n: zfCount })}</span>{/if}
+    <!-- Stand des letzten Laufs bzw. Fortschritt rechts in derselben Zeile statt eigener Zeilen (Leon 13.12.) -->
+    <span class="stand" title={t('gm.title', { name: user || '–' })}>
+      {#if working}
+        {run.progress}{run.progress && B.job.kind === 'rate' ? ' · ' : ''}{B.job.kind === 'rate' ? B.job.text : ''}
+      {:else if lauf}
+        {t('gm.lastRun', { d: fmtDate(lauf.zeit), n: lauf.neu })}{lauf.geaendert ? t('gm.changedN', { n: lauf.geaendert }) : ''}
+      {/if}
+    </span>
     <Help text={t('gm.help')} />
   </div>
-  {#if run.progress || B.job.kind === 'rate' || run.error || B.job.error}
+  {#if run.error || B.job.error}
     <div class="log small">
-      {#if run.progress}<span>{run.progress}</span>{/if}
-      {#if B.job.kind === 'rate'}<span>{B.job.text}</span>{/if}
       {#if run.error}<span class="error">{run.error}</span>{/if}
       {#if B.job.error}<span class="error">{B.job.error}</span>{/if}
     </div>
   {/if}
 
   <div class="bericht">
-    <h1>{t('gm.title', { name: user || '–' })}</h1>
-    {#if lauf}
-      <div class="stand">
-        {t('gm.lastRun', { d: fmtDate(lauf.zeit), n: lauf.neu })}{lauf.geaendert ? t('gm.changedN', { n: lauf.geaendert }) : ''}
-      </div>
-    {/if}
 
-    <div class="lc-tabs">
+    <div class="lc-tabs" hidden={modus.einfach}>
       <TabLeiste tabs={TABS} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher="lc-tabs" standard={['partien', 'neu', 'stell', 'eroeff']}>
         {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:akt={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
       </TabLeiste>
@@ -500,14 +514,15 @@
     {:else if tab === 'vol'}
       <div class="lc-pane"><LcVolumen /></div>
     {:else}
-      <div class="filter">
+      <div class="filter pfilter">
+        {#if !modus.einfach}
         {t('gm.show')}
         {#each [['abweichung', '✗ ' + t('gm.fDev')], ['neuerung', '? ' + t('gm.fNov')], ['ende', '✓ ' + t('gm.fEnd')], ['nicht_im_rep', '– ' + t('gm.fNa')]] as [k, label]}
           <label><input type="checkbox" bind:checked={show[k]} /> {label}</label>
         {/each}
         <Help text={t('gm.legend')} />
-      </div>
-      <div class="filter pfilter">
+        <span class="trenn"></span>
+        {/if}
         {t('gm.color')}
         <span class="seg">
           <button class:akt={fColor === ''} onclick={() => (fColor = '')}>{t('gm.both')}</button>
@@ -526,6 +541,8 @@
 
       {#if !list.length}
         <p class="muted">{t('gm.none')}</p>
+      {:else if modus.einfach && !filtered.length}
+        <p class="muted">{t('gm.keineAbw')}</p>
       {/if}
       {#each filtered.slice(0, limit) as g (g.id)}
         {@const vm = card(g, run.version)}
@@ -613,14 +630,23 @@
     gap: 8px;
     align-items: center;
     flex-wrap: wrap;
-    padding: 8px 0;
+    padding: 6px 0;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
   }
   .leiste .zf {
-    width: 210px;
-    margin-left: 6px;
+    width: 170px;
     padding: 4px 7px;
+  }
+  .leiste .stand {
+    margin-left: auto;
+    min-width: 0;
+    flex: 0 1 auto;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .zeile {
     display: flex;
@@ -643,24 +669,19 @@
     font-size: 12px;
   }
   .bericht {
-    max-width: 1000px;
+    /* breiter, damit die Statistik-Tabellen ohne Querscrollen passen */
+    max-width: 1400px;
     margin: 0 auto;
-  }
-  h1 {
-    font-size: 1.3rem;
-    margin: 14px 0 2px;
-  }
-  .stand {
-    color: var(--muted);
-    font-size: 0.85rem;
   }
   .lc-tabs {
     display: flex;
     gap: 4px;
     flex-wrap: wrap;
     border-bottom: 2px solid var(--line);
-    margin: 12px 0 0;
-    padding-top: 6px;
+    margin: 8px 0 0;
+  }
+  .lc-tabs[hidden] {
+    display: none;
   }
   .lc-tabs button {
     border: 0;
@@ -694,7 +715,12 @@
     cursor: pointer;
   }
   .pfilter select {
-    max-width: 420px;
+    max-width: 260px;
+  }
+  .trenn {
+    width: 1px;
+    align-self: stretch;
+    background: var(--line);
   }
   select {
     font: inherit;

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { istAktiv } from '../lib/ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   // Trainer › Endspiele › Lektionen (Leon 13.12.): systematischer Endspielkurs. Links Kapitel und Lektionen mit Sternen,
   // Mitte Brett, rechts Prinzip und Übung. Gegner = Lichess-Tablebase (bis 7 Steine), sonst Stockfish.
   import { onDestroy, type Snippet } from 'svelte';
@@ -224,6 +227,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
     const a = TB.welche(e, ['rueckgaengig', 'esNochmal', 'hinweis', 'weiter', 'drehen', 'analyse']);
     const enter = e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey;

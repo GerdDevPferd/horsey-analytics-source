@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   import NavKachel from '../lib/NavKachel.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
   import * as TB from '../lib/tasten.svelte';
@@ -12,6 +15,7 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
+  import { modus } from '../lib/modus.svelte';
   import SichtPanel from '../lib/SichtPanel.svelte';
   import MaiaPanel from '../lib/MaiaPanel.svelte';
   import PlanPanel from '../lib/PlanPanel.svelte';
@@ -68,11 +72,13 @@
   });
   // Chessground setzt je Feld eine Klasse; Rahmen (Feldkontrolle) und Schein (Figurenbewertung) können zusammen stehen
   const felder = $derived.by(() => {
+    if (modus.einfach) return new Map<string, string>();
     const m = sicht.kontrolle ? VS.kontrollFelder(pos) : new Map<string, string>();
     if (sicht.haengend) for (const [sq, b] of VS.figurenBewertung(pos)) m.set(sq, ((m.get(sq) ?? '') + ' fb-' + b).trim());
     return m;
   });
   const sichtKreise = $derived.by((): DrawShape[] => {
+    if (modus.einfach) return [];
     const out: DrawShape[] = [];
     if (sicht.angreifer && lastMove) {
       const av = VS.angreiferVerteidiger(pos, lastMove[1]);
@@ -85,7 +91,7 @@
     return out;
   });
   const shapes = $derived.by((): DrawShape[] => {
-    if (planVorschau && werkzeug === 'plan') return planShapes(planVorschau);
+    if (planVorschau && werkzeug === 'plan' && !modus.einfach) return planShapes(planVorschau);
     const basis = hover ? hoverArrow(hover) : engineOn ? sfArrows(lines, pos.turn) : [];
     return [...sichtKreise, ...basis];
   });
@@ -117,6 +123,23 @@
     clearTimeout(saveT);
     saveT = setTimeout(() => A.saveTabs(tabs, ti), 600);
   }
+  // Reiter bleibt im Speicher: beim Verlassen sofort sichern; beim Zurückkommen Tabs übernehmen,
+  // die andere Reiter inzwischen angelegt haben („In der Analyse öffnen“ schreibt in den Speicher)
+  beiWechsel(
+    async () => {
+      if (!ready) return;
+      const d = await A.loadTabs();
+      if (d.tabs.length > tabs.length) {
+        tabs.push(...d.tabs.slice(tabs.length));
+        tabWahl(d.aktiv < tabs.length ? d.aktiv : tabs.length - 1);
+      }
+    },
+    () => {
+      if (!ready) return;
+      clearTimeout(saveT);
+      void A.saveTabs(tabs, ti);
+    },
+  );
   $effect(() => {
     if (!ready) return;
     try {
@@ -334,8 +357,34 @@
     window.open(A.lichessUrl(N), '_blank', 'noopener');
   }
 
+  // ---------------- PGN importieren (Leon 13.12.): einfügen, Datei wählen oder auf die Seite ziehen
+  let pgnOffen = $state(false);
+  let pgnText = $state('');
+  function pgnImport(text: string) {
+    const neu = A.pgnZuTabs(text);
+    if (!neu.length) {
+      meldung = t('an.pgnNichts');
+      return false;
+    }
+    // ein leerer Start-Tab wird ersetzt statt stehen zu bleiben
+    const leer = !tab.id && tab.knoten.filter(Boolean).length === 1 && tab.knoten[0]!.f === A.START;
+    if (leer) tabs.splice(ti, 1, ...neu);
+    else tabs.push(...neu);
+    tabWahl(leer ? ti : tabs.length - neu.length);
+    meldung = neu.length > 1 ? t('an.pgnN', { n: neu.length }) : '';
+    pgnText = '';
+    pgnOffen = false;
+    return true;
+  }
+  async function pgnDateien(fl: FileList | null | undefined) {
+    if (!fl?.length) return;
+    const texte = await Promise.all([...fl].map((f) => f.text()));
+    pgnImport(texte.join('\n\n'));
+  }
+
   // ---------------- Tasten
   function onKey(e: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     if (!ready || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')) return;
     const a = TB.welche(e, ['speichern', 'tabNeu', 'tabZu', 'reiterVor', 'reiterZurueck', 'rueckgaengig', 'besterZug', 'stockfish', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'loeschen', 'varHoch', 'varRunter']);
     if (!a) return;
@@ -395,7 +444,8 @@
   {/if}
 {/snippet}
 
-<div class="an">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="an" ondragover={(e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); }} ondrop={(e) => { if (e.dataTransfer?.files.length) { e.preventDefault(); pgnDateien(e.dataTransfer.files); } }}>
   <div class="kopf">
     <div class="tabs">
       {#each tabs as tt, i (i)}
@@ -413,11 +463,26 @@
       <button class="ikon primary" title={t('an.save')} aria-label={t('an.save')} onclick={speichern}>
         <Icon name="save" />
       </button>
+      <button class="ikon" class:an={pgnOffen} title={t('an.pgnT')} aria-label={t('an.pgnT')} onclick={() => (pgnOffen = !pgnOffen)}>
+        <Icon name="upload" />
+      </button>
       <button class="ikon" title={t('an.lichessT')} aria-label={t('an.lichessT')} onclick={lichess}>
         <LichessLogo size={18} />
       </button>
     </div>
   </div>
+
+  {#if pgnOffen}
+    <div class="panel pgn-imp">
+      <textarea bind:value={pgnText} rows="5" placeholder={t('an.pgnPh')}></textarea>
+      <div class="pgn-z">
+        <button class="primary" disabled={!pgnText.trim()} onclick={() => pgnImport(pgnText)}>{t('an.pgnImp')}</button>
+        <label class="datei">{t('an.pgnDatei')}<input type="file" accept=".pgn,.txt,application/x-chess-pgn,text/plain" multiple onchange={(e) => pgnDateien(e.currentTarget.files)} /></label>
+        <span class="muted small">{t('an.pgnHinweis')}</span>
+        <button onclick={() => (pgnOffen = false)}>{t('dlg.cancel')}</button>
+      </div>
+    </div>
+  {/if}
 
   <div class="ed">
     <div class="links">
@@ -449,13 +514,15 @@
     </div>
 
     <div class="mitte">
-      <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && werkzeug === 'plan'} onmove={onBoardMove} inputZiel={steuerEl} gross />
+      <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && werkzeug === 'plan' && !modus.einfach} onmove={onBoardMove} inputZiel={steuerEl} gross />
     </div>
 
     <div class="rechts">
       {#if ready}
         <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
         <!-- seltener gebraucht: eine Leiste, nur das gewählte Werkzeug klappt auf – die Datenbank bleibt im Bild -->
+        <!-- Einfach: nur Brett, Stockfish und Datenbank -->
+        {#if !modus.einfach}
         <div class="wz">
           {#each WZ as [k, name, tip] (k)}
             <button class:akt={werkzeug === k} title={tip()} onclick={() => wzWahl(k)}>{name()}</button>
@@ -472,6 +539,7 @@
           <SichtPanel bind:sicht />
         {/if}
         </div>
+        {/if}
       {/if}
       <div class="db-scroll">
         <ExplorerPanel {pos} ls="an" onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
@@ -565,6 +633,39 @@
   .ikon :global(svg) {
     width: 20px;
     height: 20px;
+  }
+  .ikon.an {
+    background: var(--accent-soft);
+  }
+  .pgn-imp {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pgn-imp textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font: 13px/1.4 ui-monospace, monospace;
+    resize: vertical;
+  }
+  .pgn-z {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .pgn-z .muted {
+    flex: 1;
+  }
+  .datei {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 4px 10px;
+    cursor: pointer;
+    background: var(--panel);
+  }
+  .datei input {
+    display: none;
   }
   .ed {
     --spalten-h: max(var(--brett-fit), calc(var(--vh) - 90px));
@@ -706,9 +807,11 @@
     /* Leon: die Datenbank soll ins Bild passen und selbst scrollen; Spalte bis ganz nach unten (13.12.) */
     height: var(--spalten-h);
   }
+  /* Leon 13.12.: mit voller Datenbank wurde das Werkzeug (Maia, Pläne …) auf ein paar Pixel gequetscht –
+     jetzt bekommt es seine volle Höhe (bis gut die Hälfte der Spalte), die Datenbank den Rest */
   .wz-inhalt {
-    flex: 0 1 auto;
-    min-height: 0;
+    flex: 0 0 auto;
+    max-height: 58%;
     overflow-y: auto;
   }
   .wz-inhalt:empty {
@@ -731,7 +834,7 @@
     color: var(--accent-text, #fff);
   }
   .db-scroll {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-height: 120px;
     overflow-y: auto;
   }

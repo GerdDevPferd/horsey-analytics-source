@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { istAktiv } from '../lib/ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   import { sichereUrl } from '../lib/sicher';
   import * as TB from '../lib/tasten.svelte';
   // Trainer › Endspiele wie im alten Programm (endspiele_html, ENDSPIEL_JS, sp_*/es_*): verschenkte Endspiele aus deinen
@@ -343,6 +346,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
     const a = TB.welche(e, ['rueckgaengig', 'esStockfish', 'esNochmal', 'hinweis', 'esAufgeben', 'weiter', 'loeschen', 'esSchwerer', 'esLeichter', 'drehen', 'analyse']);
     const fertig = !!st?.ergebnis;

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   import KeinOrdner from '../lib/KeinOrdner.svelte';
   import NavKachel from '../lib/NavKachel.svelte';
   import * as TB from '../lib/tasten.svelte';
@@ -523,6 +526,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     if (TB.ist(e, 'speichern')) {
       e.preventDefault();
       komSichern(true);
@@ -659,6 +663,16 @@
     if (folder.status !== 'ready' || restoredFor === schl) return;
     restoredFor = schl;
     untrack(() => start());
+  });
+
+  // Reiter bleibt im Speicher: „Im Editor öffnen“ aus anderen Reitern beim Zurückkommen ausführen
+  beiWechsel(async () => {
+    if (folder.status !== 'ready') return;
+    const goto = await get<{ farbe: Farbe; sans: string[] }>('editor-goto');
+    if (!goto) return;
+    await del('editor-goto');
+    await farbenLesen();
+    await linieSuchen(goto.farbe, goto.sans);
   });
 
   async function start() {

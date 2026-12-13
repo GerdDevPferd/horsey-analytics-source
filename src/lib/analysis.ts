@@ -2,7 +2,8 @@
 // gespeicherte Analysen. Die offenen Tabs bleiben erhalten (IDB „an-tabs“), gespeicherte Analysen in „analyses“.
 import { Chess, normalizeMove } from 'chessops/chess';
 import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
-import { makeSan } from 'chessops/san';
+import { makeSan, parseSan } from 'chessops/san';
+import { parsePgn, startingPosition, type Node as PgnNode, type PgnNodeData } from 'chessops/pgn';
 import { parseUci, makeUci } from 'chessops/util';
 import { get, set } from './db';
 import { hauptOrdner } from './files.svelte';
@@ -272,3 +273,44 @@ export async function openInAnalysis(startFen: string, ucis: string[], cursor = 
 }
 
 export { makeUci };
+
+/** PGN-Text (eine oder mehrere Partien, mit Varianten) als Analyse-Tabs; ein reiner FEN-Text öffnet die Stellung. */
+export function pgnZuTabs(text: string, max = 30): Tab[] {
+  const roh = text.trim();
+  if (!roh) return [];
+  // nur eine FEN eingefügt?
+  if (!/[[\]]/.test(roh) && roh.split(/\s+/).length >= 4 && roh.includes('/')) {
+    const s = parseFen(roh);
+    if (s.isOk && Chess.fromSetup(s.value).isOk) return [newTab(makeFen(s.value))];
+  }
+  const out: Tab[] = [];
+  for (const g of parsePgn(roh)) {
+    if (out.length >= max) break;
+    const sp = startingPosition(g.headers);
+    if (sp.isErr) continue;
+    const start = makeFen(sp.value.toSetup());
+    const kn: Knoten[] = [{ f: start, k: [] }];
+    const lauf = (von: PgnNode<PgnNodeData>, vater: number) => {
+      for (const c of von.children) {
+        const pos = Chess.fromSetup(parseFen(kn[vater].f).unwrap()).unwrap();
+        const m = parseSan(pos, c.data.san);
+        if (!m) continue; // ungültiger Zug: Rest dieser Variante weglassen
+        const r = playUci(kn[vater].f, makeUci(m));
+        if (!r) continue;
+        if (kn[vater].k.some((id) => kn[id].u === r.u)) continue;
+        kn.push({ ...r, p: vater, k: [] });
+        const id = kn.length - 1;
+        kn[vater].k.push(id);
+        lauf(c, id);
+      }
+    };
+    lauf(g.moves, 0);
+    if (kn.length < 2 && start === START) continue;
+    const h = (k: string) => (g.headers.get(k) ?? '').trim();
+    const spieler = [h('White'), h('Black')].filter((x) => x && x !== '?');
+    const name = (spieler.length === 2 ? `${spieler[0]} – ${spieler[1]}` : h('Event') && h('Event') !== '?' ? h('Event') : '').slice(0, 120);
+    // Lichess-Studien schreiben [Orientation "black"]
+    out.push({ name, id: '', knoten: kn, akt: 0, dreh: h('Orientation').toLowerCase() === 'black', geaendert: true });
+  }
+  return out;
+}

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { istAktiv } from '../lib/ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   import KeinOrdner from '../lib/KeinOrdner.svelte';
   import NavKachel from '../lib/NavKachel.svelte';
   import * as TB from '../lib/tasten.svelte';
@@ -151,6 +154,7 @@
   });
 
   function onKey(ev: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     const tg = ev.target as HTMLElement;
     if (/INPUT|TEXTAREA|SELECT/.test(tg.tagName) || document.querySelector('.dlg')) return;
     const a = TB.welche(ev, ['mgMeins', 'mgNeu', 'mgBeide', 'mgOffen', 'varRunter', 'vor', 'varHoch', 'zurueck', 'drehen']);

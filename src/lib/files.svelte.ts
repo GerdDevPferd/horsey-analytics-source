@@ -39,6 +39,9 @@ export const folder = $state({
   files: [] as RepFile[],
 });
 
+/** zählt jede Änderung an Repertoire-Dateien (Schreiben, neu einlesen) – Reiter im Speicher laden danach neu */
+export const dateiStand = $state({ n: 0 });
+
 let dir: FileSystemDirectoryHandle | null = null;
 const BACKUP_DIR = 'Web-Backups';
 
@@ -241,6 +244,7 @@ export async function scan() {
   await walk(dir, '');
   out.sort((a, b) => a.path.localeCompare(b.path, 'de'));
   folder.files = out;
+  dateiStand.n++;
   folder.status = 'ready';
 }
 
@@ -286,6 +290,7 @@ export async function writeFile(f: RepFile, text: string, expectedModified: numb
   const w = await f.handle.createWritable();
   await w.write(text);
   await w.close();
+  dateiStand.n++;
   return (await f.handle.getFile()).lastModified;
 }
 

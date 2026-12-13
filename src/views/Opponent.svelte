@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { istAktiv } from '../lib/ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   import NavKachel from '../lib/NavKachel.svelte';
   import { starte } from '../lib/prozesse.svelte';
   import * as TB from '../lib/tasten.svelte';
@@ -227,6 +230,7 @@
     vor = [];
   }
   function keys(e: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     if (!acc || (e.target as HTMLElement).closest('input,select,textarea')) return;
     const a = TB.welche(e, ['zurueck', 'vor', 'varHoch', 'varRunter', 'anfang', 'ende', 'drehen']);
     if (a === 'zurueck') zurueck();

@@ -13,6 +13,8 @@
   import Dialog from './lib/Dialog.svelte';
   import Prozesse from './lib/Prozesse.svelte';
   import Icon from './lib/Icon.svelte';
+  import Ansicht from './lib/Ansicht.svelte';
+  import { modus, setEinfach } from './lib/modus.svelte';
   import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
   import { verlauf, schritt, zurueck, vor } from './lib/verlauf.svelte';
@@ -23,7 +25,9 @@
   // Reihenfolge wie im Original (tr, rb, lc, an, ex); unten Optionen und Protokoll
   // Kern oben (Leon 13.12. „weniger Breite, mehr Kern“); Export ist selten und steht unten bei Optionen/Protokoll/Hilfe
   const views: View[] = ['trainer', 'editor', 'games', 'analysis'];
-  const unten: View[] = ['export', 'settings', 'log', 'hilfe'];
+  const UNTEN: View[] = ['export', 'settings', 'log', 'hilfe'];
+  // Einfach: Export ist eine Nische
+  const unten = $derived(modus.einfach ? UNTEN.filter((v) => v !== 'export') : UNTEN);
   const NAV_TASTEN: View[] = [...views, 'export'];
   const druck = location.hash.startsWith('#report');
 
@@ -40,6 +44,16 @@
 
   let view = $state<View>(fromHash());
 
+  // Leon 13.12.: Reiter merken ihren Unterreiter und ihre Inhalte bis zum Neustart.
+  // Die Kern-Reiter bleiben nach dem ersten Besuch im Speicher (versteckt), die übrigen bauen sich neu auf;
+  // für alle merkt sich die App die letzte Adresse (Unterreiter) und kehrt dorthin zurück.
+  const BLEIBEN: View[] = ['trainer', 'editor', 'games', 'analysis'];
+  let besucht = $state<Partial<Record<View, true>>>({});
+  $effect(() => {
+    if (BLEIBEN.includes(view) && !besucht[view]) besucht[view] = true;
+  });
+  const letzteAdresse: Partial<Record<View, string>> = {};
+
   // Tabler-Icons (lib/Icon.svelte); Repertoire = eigener Zugbaum, Analyse = Brett
   const icons: Record<View, string> = { start: 'home', trainer: 'trainer', editor: 'baum', analysis: 'brett', games: 'games', export: 'export', settings: 'settings', log: 'log', hilfe: 'help' };
   const labels: Record<View, () => string> = {
@@ -55,9 +69,11 @@
   };
 
   function goTo(v: View) {
-    if (v === view && v === 'editor') return; // Unterreiter behalten
+    if (v === view) {
+      if (v === 'editor' || v === 'games' || v === 'trainer') return; // Unterreiter behalten
+    } else if (location.hash.length > 1 && fromHash() === view) letzteAdresse[view] = location.hash;
     view = v;
-    schritt(`#${v}`);
+    schritt(letzteAdresse[v] ?? `#${v}`);
   }
 
   function onKey(e: KeyboardEvent) {
@@ -71,7 +87,14 @@
   }
 </script>
 
-<svelte:window onkeydown={onKey} onhashchange={() => (view = fromHash())} />
+<svelte:window onkeydown={onKey} onhashchange={(e) => {
+  const neu = fromHash();
+  if (neu !== view) {
+    const alt = new URL(e.oldURL).hash;
+    if (alt.length > 1) letzteAdresse[view] = alt;
+  }
+  view = neu;
+}} />
 
 {#if druck}
   <Report />
@@ -102,6 +125,9 @@
         <Icon name={icons[v]} size={18} stroke={1.75} />
       </button>
     {/each}
+    <button class="nav klein modus" onclick={() => setEinfach(!modus.einfach)} title={modus.einfach ? t('mo.einfachT') : t('mo.vollT')} aria-label={modus.einfach ? t('mo.einfach') : t('mo.voll')}>
+      {modus.einfach ? t('mo.einfachK') : t('mo.vollK')}
+    </button>
     <button
       class="nav klein"
       onclick={() => setTheme(NAECHST[theme.value])}
@@ -112,16 +138,14 @@
     </button>
   </nav>
   <main>
-    {#if view === 'start'}
+    {#if besucht.trainer || view === 'trainer'}<Ansicht aktiv={view === 'trainer'}><Trainer /></Ansicht>{/if}
+    {#if besucht.editor || view === 'editor'}<Ansicht aktiv={view === 'editor'}><Repertoire /></Ansicht>{/if}
+    {#if besucht.games || view === 'games'}<Ansicht aktiv={view === 'games'}><Games /></Ansicht>{/if}
+    {#if besucht.analysis || view === 'analysis'}<Ansicht aktiv={view === 'analysis'}><Analysis /></Ansicht>{/if}
+    {#if BLEIBEN.includes(view)}
+      <!-- oben im Speicher -->
+    {:else if view === 'start'}
       <Start />
-    {:else if view === 'trainer'}
-      <Trainer />
-    {:else if view === 'editor'}
-      <Repertoire />
-    {:else if view === 'analysis'}
-      <Analysis />
-    {:else if view === 'games'}
-      <Games />
     {:else if view === 'export'}
       <Export />
     {:else if view === 'log'}
@@ -138,6 +162,13 @@
 <Prozesse />
 
 <style>
+  .nav.modus {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    width: auto;
+    padding: 2px 4px;
+  }
   .shell {
     display: flex;
     min-height: 100vh;

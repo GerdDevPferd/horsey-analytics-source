@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { istAktiv } from './ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   // Reiterleiste mit „Mehr ▾“ (Leons Liste 31): oft genutzte Reiter stehen direkt da, seltene im Menü.
   // Welche Reiter direkt stehen, legt man im Menü mit dem Häkchen fest (localStorage <speicher>).
   import type { Snippet } from 'svelte';
@@ -40,6 +43,7 @@
   }
   // Alt+Bild↓/↑: durch alle Unterreiter blättern, auch die unter „Mehr“ (Leon 13.12.)
   function taste(e: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     const a = TB.welche(e, ['reiterVor', 'reiterZurueck']);
     if (!a) return;
     e.preventDefault();

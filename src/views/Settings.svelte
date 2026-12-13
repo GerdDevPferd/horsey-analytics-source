@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { modus, setEinfach } from '../lib/modus.svelte';
   import * as TK from '../lib/tactics';
   import * as ES from '../lib/endgames';
   import * as KS from '../lib/komplettSicherung';
@@ -314,6 +315,13 @@
   <!-- Allgemein -->
   <section class="gruppe" id="g-allg">
     <h2>{t('op.g.allg')}</h2>
+    <div class="zeile">
+      <span class="lab">{t('mo.optTitel')}<Help text={t('mo.optText')} /></span>
+      <span class="feld">
+        <label><input type="radio" name="ansicht-modus" checked={modus.einfach} onchange={() => setEinfach(true)} /> {t('mo.einfachK')}</label>
+        <label><input type="radio" name="ansicht-modus" checked={!modus.einfach} onchange={() => setEinfach(false)} /> {t('mo.vollK')}</label>
+      </span>
+    </div>
     <div class="zeile">
       <span class="lab">{t('op.lichessName')}<Help text={t('op.namenH')} /></span>
       <span class="feld"><input bind:value={lichessName} autocomplete="off" placeholder={lichess.username} /></span>

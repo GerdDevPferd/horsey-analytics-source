@@ -6,7 +6,7 @@
 
   const lies = () => {
     try {
-      return localStorage.getItem('es-ansicht') === 'partien' ? 'partien' : 'schule';
+      return sessionStorage.getItem('es-ansicht') === 'partien' ? 'partien' : 'schule';
     } catch {
       return 'schule';
     }
@@ -17,7 +17,7 @@
     ansicht = a;
     if (a === 'schule') kapitel = '';
     try {
-      localStorage.setItem('es-ansicht', a);
+      sessionStorage.setItem('es-ansicht', a);
     } catch {}
   }
 </script>

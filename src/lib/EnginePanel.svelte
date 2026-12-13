@@ -1,4 +1,11 @@
+<script lang="ts" module>
+  const besitzer: { von: object | null } = { von: null };
+</script>
+
 <script lang="ts">
+  import { istAktiv, beiWechsel } from './ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   import { onMount, onDestroy } from 'svelte';
   import type { Position } from 'chessops/chess';
   import { makeFen } from 'chessops/fen';
@@ -30,14 +37,31 @@
   const engine = getEngine();
   const fen = $derived(makeFen(pos.toSetup()));
 
+  // wer zuletzt gerechnet hat; wird die Ansicht versteckt und übernimmt kein anderes Panel, hält Stockfish an
+  const ich = {};
+  beiWechsel(
+    () => {},
+    () =>
+      setTimeout(() => {
+        if (besitzer.von !== ich) return;
+        engine.stop();
+        anzeige.linie = null;
+        anzeige.fen = '';
+      }),
+  );
   onMount(async () => {
-    engine.onUpdate((l, f) => {
-      if (f === fen) lines = l;
-    });
     await engine.whenReady();
     ready = true;
   });
+  // eine Stockfish-Instanz für alle: nur das Panel der sichtbaren Ansicht hört zu (Reiter bleiben im Speicher)
+  $effect(() => {
+    if (!ansichtAktiv()) return;
+    engine.onUpdate((l, f) => {
+      if (f === fen) lines = l;
+    });
+  });
   onDestroy(() => {
+    if (!ansichtAktiv()) return;
     engine.onUpdate(null);
     engine.stop();
     anzeige.linie = null;
@@ -46,14 +70,16 @@
 
   // Bewertungsbalken: beste Linie für das Brett
   $effect(() => {
+    if (!ansichtAktiv()) return;
     anzeige.fen = fen;
     anzeige.linie = on && lines[0] ? lines[0] : null;
   });
   // Bedrohung (Taste X): bester Zug der Gegenseite, wenn sie jetzt am Zug wäre
   $effect(() => {
-    if (anzeige.bedrohungAn && !pos.isEnd()) bedrohungRechnen(fen, pos.isCheck());
+    if (ansichtAktiv() && anzeige.bedrohungAn && !pos.isEnd()) bedrohungRechnen(fen, pos.isCheck());
   });
   function tasteDroh(e: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '') || !TB.ist(e, 'bedrohung')) return;
     e.preventDefault();
     anzeige.bedrohungAn = !anzeige.bedrohungAn;
@@ -86,10 +112,12 @@
 
   $effect(() => {
     const f = fen;
+    if (!ansichtAktiv()) return; // versteckt: rechnet nicht, beim Zurückkommen neu
     lines = [];
     if (!ready) return;
     const lim = limit ?? 'frei';
     engine.multiPv = Math.max(1, Math.min(5, opt.sf_linien || 3));
+    besitzer.von = ich;
     if (on && !pos.isEnd()) {
       if (limit === null) {
         // Editor und Repertoire-Reiter halten an „Stockfish: begrenzen nach“ (Optionen); nur das Analysebrett rechnet frei

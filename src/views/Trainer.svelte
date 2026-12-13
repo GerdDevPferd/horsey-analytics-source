@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   import KeinOrdner from '../lib/KeinOrdner.svelte';
   import { escHtml, sichereUrl } from '../lib/sicher';
   import TabLeiste from '../lib/TabLeiste.svelte';
+  import { modus as ansichtModus } from '../lib/modus.svelte';
   import { schritt } from '../lib/verlauf.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -25,7 +29,7 @@
   import Spielen from './Spielen.svelte';
   import { t, i18n, zeigeZuege as zz, zeigeSan } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
-  import { folder, chooseFolder, regrant } from '../lib/files.svelte';
+  import { folder, chooseFolder, regrant, dateiStand } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
   import { openInEditor } from '../lib/nav';
   import * as TR from '../lib/trainer';
@@ -44,6 +48,12 @@
     return MODI.includes(m) ? m : 'wiederholen';
   };
   let modus = $state<Modus>(fromHash());
+  // Einfach: nur Eröffnungen trainieren und Spielen
+  const EINFACH: Modus[] = ['wiederholen', 'spielen'];
+  const modi = $derived(ansichtModus.einfach ? EINFACH : MODI);
+  $effect(() => {
+    if (ansichtModus.einfach && !EINFACH.includes(modus)) go('wiederholen');
+  });
   const en = $derived(i18n.lang === 'en');
 
   let reps = $state.raw<LoadedRep[]>([]);
@@ -94,7 +104,16 @@
   const esc = (x: string) => escHtml(x);
   const files = (rs: LoadedRep[]) => rs.map((r) => ({ name: r.name, color: r.color, games: r.games }));
 
+  // Reiter bleibt im Speicher: nach Änderungen am Repertoire (Editor, Merger …) beim Zurückkommen neu aufbauen
+  let gebautBei = -1;
+  beiWechsel(() => {
+    if (folder.status !== 'ready' || gebautBei === dateiStand.n) return;
+    if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen') rebuild();
+    else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData()), (gebautBei = dateiStand.n)));
+  });
+
   async function rebuild() {
+    gebautBei = dateiStand.n;
     geladen = false;
     reps = await loadAll();
     idxAlle = null;
@@ -377,6 +396,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     if (modus === 'fortschritt' || modus === 'taktik' || modus === 'endspiele' || modus === 'spielen' || (e.target as HTMLElement)?.closest?.('input,textarea,select') ) return;
     const a = TB.welche(e, ['loesung', 'ueberspringen', 'hinweis', 'analyse', 'drehen', 'nochmal', 'schwer', 'gut', 'leicht', 'weiter']);
     const weiter = a === 'weiter' || (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey);
@@ -430,12 +450,14 @@
   let eingabeEl = $state<HTMLDivElement | null>(null);
 </script>
 
-<svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus) go(m); }} />
+<svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus && modi.includes(m)) go(m); }} />
 
 <div class="tabs">
-  <TabLeiste tabs={MODI.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher="tr-tabs" standard={['wiederholen', 'kritisch', 'fallen', 'endspiele', 'spielen', 'fortschritt']}>
+  {#key ansichtModus.einfach}
+  <TabLeiste tabs={modi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher={ansichtModus.einfach ? 'tr-tabs-einfach' : 'tr-tabs'} standard={ansichtModus.einfach ? EINFACH : ['wiederholen', 'kritisch', 'fallen', 'endspiele', 'spielen', 'fortschritt']}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
+  {/key}
   <span class="rechts"><Help text={t('tr.hilfe')} /></span>
 </div>
 

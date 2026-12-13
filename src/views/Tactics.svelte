@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { istAktiv } from '../lib/ansicht.svelte';
+  /** versteckt (Reiter im Speicher): keine Tasten */
+  const ansichtAktiv = istAktiv();
   import { escHtml, sichereUrl } from '../lib/sicher';
   import * as TB from '../lib/tasten.svelte';
   // Trainer › Taktik wie im alten Programm (taktik_kopf, TAKTIK_HTML, TAKTIK_JS, tk_naechste/tk_zug/tk_loeschen):
@@ -328,6 +331,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (!ansichtAktiv()) return;
     if ((e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
     const a = TB.welche(e, ['loesung', 'ueberspringen', 'hinweis', 'analyse', 'drehen', 'nochmal', 'schwer', 'gut', 'leicht', 'weiter', 'loeschen', 'zurueck', 'vor', 'anfang', 'ende']);
     const weiter = a === 'weiter' || (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey);
