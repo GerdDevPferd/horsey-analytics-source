@@ -75,7 +75,7 @@
   }
   .mv.active {
     background: var(--accent);
-    color: #fff;
+    color: var(--accent-text);
   }
   .vars {
     margin: 2px 0 2px 6px;

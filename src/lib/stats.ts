@@ -144,7 +144,7 @@ export interface Coverage {
 }
 
 /** Abdeckungsziel: Anteil der Datenbank-Partien, die bis Zug zielZug im Repertoire bleiben. */
-export function coverage(graph: Map<string, GNode>, white: boolean, statOf: StatOf, zielZug: number, entry = false): Coverage {
+export function coverage(graph: Map<string, GNode>, white: boolean, statOf: StatOf, zielZug: number, entry = false, minGames = MIN_GAMES): Coverage {
   const ziel = 2 * zielZug;
   let root = START_EPD;
   let ply0 = 0;
@@ -163,7 +163,7 @@ export function coverage(graph: Map<string, GNode>, white: boolean, statOf: Stat
     const st = statOf(k.fen);
     if (st) {
       const [m, s] = shares(st);
-      if (s >= MIN_GAMES) {
+      if (s >= minGames) {
         const out = new Map<string, number>();
         for (const [u, c] of m) if (c) out.set(u, c / s);
         return [out, true];
@@ -275,7 +275,17 @@ function sanAt(fen: string, uci: string): string {
 }
 const parseFenSafe = (fen: string) => parseFen(fen).unwrap();
 
-export function evaluate(bs: FileBasis[], statOf: StatOf, nZug: number, zielZug: number): Result {
+/** Gewichtung der Gegnerzüge im Abdeckungsziel: Datenbank (Standard) oder eigene Partien (Leon 13.12.). */
+export interface CovQuelle {
+  of: (fen: string, color: Color) => ExplorerResult | null;
+  min: number;
+}
+/** Ab so vielen eigenen Partien zählt der Anteil der Gegnerzüge in einer Stellung. */
+export const MIN_EIGENE = 3;
+
+export function evaluate(bs: FileBasis[], statOf: StatOf, nZug: number, zielZug: number, covQ: CovQuelle | null = null): Result {
+  const covOf = (c: Color): StatOf => (covQ ? (fen) => covQ.of(fen, c) : statOf);
+  const covMin = covQ ? covQ.min : MIN_GAMES;
   const files: FileRow[] = [];
   const lines: LineRow[] = [];
   const moves: MoveRow[] = [];
@@ -324,7 +334,7 @@ export function evaluate(bs: FileBasis[], statOf: StatOf, nZug: number, zielZug:
       common: nDb ? common / nDb : null,
       typical: nDb ? typH / nDb : null,
       rare,
-      cov: coverage(f.graph, f.color === 'white', statOf, zielZug, true),
+      cov: coverage(f.graph, f.color === 'white', covOf(f.color), zielZug, true, covMin),
     });
     const toMove = f.color === 'white' ? 'w' : 'b';
     for (const li of f.lines) {
@@ -364,7 +374,7 @@ export function evaluate(bs: FileBasis[], statOf: StatOf, nZug: number, zielZug:
         const t = g.get(key) ?? g.set(key, { fen: k.fen, kids: new Map() }).get(key)!;
         for (const [u, e] of k.kids) t.kids.set(u, e);
       }
-    colorCov.push({ color, cov: coverage(g, color === 'white', statOf, zielZug) });
+    colorCov.push({ color, cov: coverage(g, color === 'white', covOf(color), zielZug, false, covMin) });
   }
   return { files, colorCov, lines, moves };
 }

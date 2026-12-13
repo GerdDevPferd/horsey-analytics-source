@@ -1,14 +1,17 @@
 // Sichtbare Bewertung fürs Analysebrett (Leons Liste Frage 29): rein regelbasiert, ohne Engine.
 // - Feldkontrolle: wie viele Figuren jeder Seite ein Feld angreifen (Differenz eingefärbt)
 // - Starke Felder (Vorposten): von einem eigenen Bauern gedeckt, kein gegnerischer Bauer kann sie je angreifen
-// - Hängende Figuren: angegriffen und nicht gedeckt, oder von einer billigeren Figur angegriffen
+// - Figurenbewertung (wie ChessBase „Visual evaluation“, Leon 13.12.): farbiger Schein hinter jeder Figur,
+//   grün = gut steht (gedeckt, beweglich, Vorposten), gelb = fraglich (ungedeckt oder eingeengt), rot = hängt / schwach
 import type { Position } from 'chessops/chess';
 import { attacks } from 'chessops/attacks';
 
-import { makeSquare, squareFile, squareRank } from 'chessops/util';
-import type { Color, Role } from 'chessops/types';
+import { makeSquare, parseSquare, squareFile, squareRank } from 'chessops/util';
+import type { Color, Piece, Role } from 'chessops/types';
 
 export interface Sicht {
+  /** Angreifer und Verteidiger der zuletzt gezogenen Figur als dünne Pfeile (Leons Liste 21) */
+  angreifer?: boolean;
   kontrolle: boolean;
   vorposten: boolean;
   haengend: boolean;
@@ -89,3 +92,57 @@ export function haengend(pos: Position): string[] {
   return out;
 }
 
+
+/** Größte Zugzahl je Figur auf leerem Brett (für die Beweglichkeit) */
+const MAX_ZUEGE: Record<Role, number> = { pawn: 2, knight: 8, bishop: 13, rook: 14, queen: 27, king: 8 };
+
+/** Figurenbewertung je Feld: 'g' gut, 'y' fraglich, 'r' schwach (Leon 13.12., Idee aus ChessBase). Reine Regeln, ohne Engine. */
+export function figurenBewertung(pos: Position): Map<string, 'g' | 'y' | 'r'> {
+  const a = angreifer(pos);
+  const occ = pos.board.occupied;
+  const vp = new Set(vorposten(pos).filter((v) => v.besetzt).map((v) => v.sq));
+  const out = new Map<string, 'g' | 'y' | 'r'>();
+  for (const sq of occ) {
+    const p = pos.board.get(sq)!;
+    const gegner: Color = p.color === 'white' ? 'black' : 'white';
+    const ang = a[gegner][sq];
+    const deck = a[p.color][sq];
+    if (p.role === 'king') {
+      // Königssicherheit: gegnerische Angriffe auf die Felder rund um den König
+      let druck = ang.length ? 2 : 0;
+      for (const z of attacks({ role: 'king', color: p.color }, sq, occ)) if (a[gegner][z].length) druck++;
+      out.set(makeSquare(sq), druck >= 3 ? 'r' : druck >= 1 ? 'y' : 'g');
+      continue;
+    }
+    if (ang.length && (!deck.length || Math.min(...ang) < WERT[p.role])) {
+      out.set(makeSquare(sq), 'r');
+      continue;
+    }
+    // Beweglichkeit: Felder, die die Figur angreift und die nicht von eigenen Figuren besetzt sind
+    let frei = 0;
+    for (const z of attacks(p, sq, occ)) if (pos.board.get(z)?.color !== p.color) frei++;
+    const beweglich = p.role === 'pawn' ? 1 : frei / MAX_ZUEGE[p.role];
+    if (vp.has(makeSquare(sq))) out.set(makeSquare(sq), 'g');
+    else if (!deck.length && p.role !== 'queen') out.set(makeSquare(sq), 'y');
+    else if (beweglich < 0.25) out.set(makeSquare(sq), 'y');
+    else if (beweglich >= 0.45 || (p.role === 'pawn' && deck.length)) out.set(makeSquare(sq), 'g');
+  }
+  return out;
+}
+
+/** Wer greift die Figur auf `ziel` an, wer deckt sie? (Felder der Figuren, ohne Röntgen) */
+export function angreiferVerteidiger(pos: Position, ziel: string): { an: string[]; deck: string[] } {
+  const z = parseSquare(ziel);
+  const p = z === undefined ? undefined : pos.board.get(z);
+  if (z === undefined || !p) return { an: [], deck: [] };
+  const occ = pos.board.occupied;
+  const an: string[] = [];
+  const deck: string[] = [];
+  for (const sq of occ) {
+    if (sq === z) continue;
+    const q: Piece = pos.board.get(sq)!;
+    if (!attacks(q, sq, occ).has(z)) continue;
+    (q.color === p.color ? deck : an).push(makeSquare(sq));
+  }
+  return { an, deck };
+}

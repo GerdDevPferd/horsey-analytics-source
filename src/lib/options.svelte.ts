@@ -1,6 +1,7 @@
 // Optionen wie im alten Programm (EINSTELLUNGEN in der .pyw). Gespeichert als ein Objekt in IndexedDB („optionen“).
 // Werte, die es schon vorher als eigene Schlüssel gab (Lichess-Name, Wochenbeginn …), bleiben dort.
 import { get, set } from './db';
+import { merkeDesign } from './theme.svelte';
 import type { GameEntry } from './games';
 import { tempoVon } from './lc';
 
@@ -27,7 +28,8 @@ export interface Optionen {
   brett: 'braun' | 'blau' | 'gruen' | 'grau' | 'lila';
   brett_hinweise: boolean;
   /** Akzentfarbe (Idee aus En Croissant): Knöpfe, Auswahl, Links */
-  akzent: string;
+  /** Farbschema für das ganze Layout (Leon 13.12., ersetzt die Akzentfarbe) */
+  schema: string;
   /** Zugtöne: Satz (aus, sfx, nes, piano, futuristic) und Lautstärke 0–100 */
   ton_satz: string;
   /** Bewertungsbalken neben dem Brett (Analyse, Editor, Stellungen) */
@@ -57,7 +59,7 @@ export const OPT_STANDARD: Optionen = {
   rb_tempo: 'blitz,rapid,classical',
   brett: 'braun',
   brett_hinweise: true,
-  akzent: 'blau',
+  schema: 'standard',
   ton_satz: 'sfx',
   bewertungsbalken: true,
   ton_lautstaerke: 50,
@@ -90,38 +92,28 @@ function anwenden() {
   c.add('brett-' + opt.brett, 'fig-' + opt.figuren);
   c.toggle('unsicher-aus', opt.unsicher === 'aus');
   ladeFiguren(opt.figuren);
-  setzeAkzent(opt.akzent);
+  setzeSchema(opt.schema);
 }
 
-/** Akzentfarben: [hell, dunkel]; Blau = bisherige Farben. Töne aus der Open-Color-Palette (MIT), wie Mantine/En Croissant. */
-export const AKZENTE: [string, string, string][] = [
-  ['blau', '#3b6ea5', '#7aa7d6'],
-  ['indigo', '#4263eb', '#91a7ff'],
-  ['violett', '#7048e8', '#b197fc'],
-  ['traube', '#ae3ec9', '#e599f7'],
-  ['pink', '#d6336c', '#faa2c1'],
-  ['rot', '#e03131', '#ffa8a8'],
-  ['orange', '#e8590c', '#ffc078'],
-  ['gelb', '#e67700', '#ffe066'],
-  ['gruen', '#2f9e44', '#8ce99a'],
-  ['tuerkis', '#099268', '#63e6be'],
-  ['cyan', '#0c8599', '#66d9e8'],
-  ['grau', '#495057', '#ced4da'],
+/** Farbschemata (je hell und dunkel, Werte in app.css unter [data-schema]): Name, Vorschau hell [Grund, Akzent], dunkel [Grund, Akzent]. */
+export const SCHEMATA: [string, [string, string], [string, string]][] = [
+  ['standard', ['#f7f7f5', '#3b6ea5'], ['#161616', '#7aa7d6']],
+  ['nord', ['#eceff4', '#5e81ac'], ['#2e3440', '#88c0d0']],
+  ['papier', ['#f4efe6', '#8a5a2b'], ['#1f1a15', '#d4a373']],
+  ['wald', ['#f1f4f0', '#2f7d4f'], ['#141a16', '#6fcf97']],
+  ['violett', ['#f6f5fa', '#6d4fc2'], ['#17151f', '#b39dfa']],
+  ['kontrast', ['#ffffff', '#0047ab'], ['#000000', '#ffd400']],
 ];
 
-/** Akzentfarbe als CSS-Variablen am <html> setzen (Blau = Standardwerte aus app.css). */
-export function setzeAkzent(name: string) {
-  const st = document.documentElement.style;
-  const a = AKZENTE.find(([k]) => k === name);
-  if (!a || name === 'blau') {
-    for (const v of ['--akzent-hell', '--akzent-dunkel', '--akzent-soft-hell', '--akzent-soft-dunkel', '--akzent-text-dunkel']) st.removeProperty(v);
-    return;
-  }
-  st.setProperty('--akzent-hell', a[1]);
-  st.setProperty('--akzent-dunkel', a[2]);
-  st.setProperty('--akzent-soft-hell', `color-mix(in srgb, ${a[1]} 16%, #fff)`);
-  st.setProperty('--akzent-text-dunkel', '#141414');
-  st.setProperty('--akzent-soft-dunkel', `color-mix(in srgb, ${a[2]} 24%, #202020)`);
+/** Farbschema am <html> setzen (CSS in app.css). */
+export function setzeSchema(name: string) {
+  const h = document.documentElement;
+  if (!name || name === 'standard' || !SCHEMATA.some(([k]) => k === name)) delete h.dataset.schema;
+  else h.dataset.schema = name;
+  // Fensterleiste der installierten App an den Hintergrund anpassen
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', getComputedStyle(h).getPropertyValue('--bg').trim() || '#f7f7f5');
+  merkeDesign();
 }
 
 /** Figurensatz als eigene CSS-Datei (public/pieces/<satz>.css) nachladen; „standard“ = cburnett aus chessground. */

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { schritt } from '../lib/verlauf.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
   // Trainer wie seite_trainer im alten Programm: Unterreiter Eröffnungen, Kritische Stellungen, Fallen, Fortschritt.
@@ -82,7 +83,7 @@
 
   function go(m: Modus) {
     modus = m;
-    history.replaceState(null, '', `#trainer/${m}`);
+    schritt(`#trainer/${m}`);
     if (m !== 'fortschritt' && m !== 'taktik' && m !== 'endspiele') rebuild();
   }
 
@@ -422,6 +423,7 @@
   const shapes = $derived(zeich.shapes);
   const selten = $derived(rare ? rare.farben.white.schnitte.length + rare.farben.black.schnitte.length : 0);
   const nKrit = $derived(modus === 'kritisch' ? cards.size : 0);
+  let eingabeEl = $state<HTMLDivElement | null>(null);
 </script>
 
 <svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus) go(m); }} />
@@ -494,25 +496,9 @@
   </div>
 
   <div class="tr">
-    <div class="tr-m">
-      <div class="brett" style:--rahmen={rahmen || 'transparent'}>
-        {#if shown}
-          <Board pos={shown} {orientation} {lastMove} {shapes} interactive={!!card && !fertig && !laeuft} onmove={tryMove} ontarget={oneClick} />
-        {:else}
-          <div class="leer-brett"></div>
-        {/if}
-      </div>
-      <div class="pfad">{zz(pfad)}</div>
-    </div>
-    <div class="tr-r">
-      <div class="kasten zahlen">
-        {#if z && data}
-          <span><b>{z.due}</b>{t('tr.due')}</span>
-          <span><b>{z.newToday}</b>{t('tr.neuHeute')}</span>
-          <span><b>{z.learned} / {z.total}</b>{t('tr.learned')}</span>
-          <span><b>{data.tag.richtig} / {data.tag.richtig + data.tag.falsch}</b>{t('tr.richtigHeute')}</span>
-        {/if}
-      </div>
+    <div class="tr-l">
+      <!-- Zugeingabe links statt unter dem Brett: so passt das Brett ganz ins Bild -->
+      <div class="eingabe" bind:this={eingabeEl}></div>
       <div class="kasten">
         {#if !geladen}
           <div class="gross klein">{t('tr.loading')}</div>
@@ -546,6 +532,26 @@
         {/if}
       </div>
     </div>
+    <div class="tr-m">
+      <div class="brett" style:--rahmen={rahmen || 'transparent'}>
+        {#if shown}
+          <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} {shapes} interactive={!!card && !fertig && !laeuft} onmove={tryMove} ontarget={oneClick} />
+        {:else}
+          <div class="leer-brett"></div>
+        {/if}
+      </div>
+      <div class="pfad">{zz(pfad)}</div>
+    </div>
+    <div class="tr-r">
+      <div class="kasten zahlen">
+        {#if z && data}
+          <span><b>{z.due}</b>{t('tr.due')}</span>
+          <span><b>{z.newToday}</b>{t('tr.neuHeute')}</span>
+          <span><b>{z.learned} / {z.total}</b>{t('tr.learned')}</span>
+          <span><b>{data.tag.richtig} / {data.tag.richtig + data.tag.falsch}</b>{t('tr.richtigHeute')}</span>
+        {/if}
+      </div>
+    </div>
   </div>
 {/if}
 
@@ -566,12 +572,16 @@
   .zeile { margin-top: 6px; }
   .klein { font-size: 12.5px; color: var(--muted); }
   .fehler { color: #c62828; }
-  .tr { display: flex; gap: 10px; align-items: flex-start; }
+  /* Brett in der Mitte wie Analyse/Editor (Leon 13.12.): links Aufgabe, rechts Zahlen */
+  .tr { --fit: min(var(--brett-fit), calc(100vh - 150px)); display: grid; grid-template-columns: 300px auto minmax(260px, 1fr); gap: 10px 26px; align-items: start; }
+  .tr-l { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .eingabe { order: 9; }
+  .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }
   .tr-m { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-  .brett { width: min(var(--brett), calc(100vw - 720px)); min-width: 280px; border-radius: 2px; }
+  .brett { width: var(--fit); min-width: 280px; border-radius: 2px; }
   .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
-  .pfad { font-size: 13px; text-align: center; max-width: min(var(--brett), calc(100vw - 720px)); }
-  .tr-r { flex: 1; min-width: 280px; display: flex; flex-direction: column; gap: 8px; }
+  .pfad { font-size: 13px; text-align: center; max-width: var(--fit); }
+  .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .zahlen { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; min-height: 22px; }
   .zahlen b { font-size: 18px; display: block; }
@@ -581,7 +591,7 @@
   .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }
   .info { margin-top: 6px; }
   .knoepfe { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
-  .noten { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .noten { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
   .noten button { display: flex; flex-direction: column; align-items: center; min-width: 78px; line-height: 1.25; }
   .noten .klein { font-size: 11px; opacity: 0.8; color: inherit; }
   .note1 { border-color: #c62828 !important; }
@@ -589,5 +599,5 @@
   .note4 { border-color: #2e7d32 !important; }
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  @media (max-width: 900px) { .tr { flex-direction: column; } .brett { width: min(var(--brett), 92vw); } }
+  @media (max-width: 1100px) { .tr { grid-template-columns: 1fr; } .brett { width: min(var(--brett), 92vw); } }
 </style>

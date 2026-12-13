@@ -1,5 +1,6 @@
 <script lang="ts">
   // Reiter „Repertoire“: Editor und Stellungen (später Prüfen, Merger, Auswertung, Ableiten, Gegner).
+  import { schritt } from '../lib/verlauf.svelte';
   import Editor from './Editor.svelte';
   import Positions from './Positions.svelte';
   import Check from './Check.svelte';
@@ -18,7 +19,7 @@
   let tab = $state<Tab>(fromHash());
   function go(v: Tab) {
     tab = v;
-    history.replaceState(null, '', `#${v}`);
+    schritt(`#${v}`);
   }
 </script>
 

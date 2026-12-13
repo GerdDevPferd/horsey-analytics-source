@@ -44,6 +44,8 @@ export interface EsAufgabe {
   stufe7?: number;
   stufe?: number;
   ziel_aus?: string;
+  /** fremde Partien: Name der Seite, die das Endspiel spielt (statt deinem Namen) */
+  ichName?: string;
 }
 
 export interface EsData {
@@ -217,8 +219,8 @@ export function liste(d: EsData, ich: string, en: boolean): EsZeile[] {
       return {
         id: a.id,
         zeit: a.zeit || 0,
-        weiss: weiss ? ich : g,
-        schwarz: weiss ? g : ich,
+        weiss: weiss ? (a.ichName || ich) : g,
+        schwarz: weiss ? g : (a.ichName || ich),
         tempo: a.tempo ?? '',
         farbe: a.farbe,
         soll,

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Protokoll wie im alten Programm: Reiter „Protokoll“ (alle Ausgaben seit dem Start, Kopierknopf) und
   // „Daten & Listen“ (gespeicherte Listen mit Umfang, Quelle, Stand, Größe – Zurücksetzen legt sie beiseite).
+  import { schritt } from '../lib/verlauf.svelte';
   import { t, i18n } from '../lib/i18n.svelte';
   import Icon from '../lib/Icon.svelte';
   import { protokoll } from '../lib/log.svelte';
@@ -12,7 +13,7 @@
   let reiter = $state<Reiter>(fromHash());
   function go(r: Reiter) {
     reiter = r;
-    history.replaceState(null, '', r === 'daten' ? '#log/daten' : '#log');
+    schritt(r === 'daten' ? '#log/daten' : '#log');
     if (r === 'daten') ladeListen();
   }
 
@@ -63,6 +64,8 @@
     await ladeListen();
   }
 </script>
+
+<svelte:window onhashchange={() => { if (location.hash.startsWith('#log') && fromHash() !== reiter) go(fromHash()); }} />
 
 <div class="prot-tabs">
   <button class:akt={reiter === 'log'} onclick={() => go('log')}>{t('log.tab')}</button>

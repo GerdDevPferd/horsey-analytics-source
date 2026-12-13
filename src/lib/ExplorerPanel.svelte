@@ -231,7 +231,9 @@
         </table>
       {/if}
     </details>{/if}
-    {#if result.opening}<div class="opening" title={t('ex.openingT')}>{result.opening.name}</div>{/if}
+    {#if result.opening}<div class="opening"><span title={t('ex.openingT')}>{result.opening.name}</span>
+        <!-- Lichess-Studien zur Eröffnung (Leons Liste 25): Lichess hat keine Suche nach Stellungen, darum nach dem Namen -->
+        <a class="studien" href={`https://lichess.org/study/search?q=${encodeURIComponent(result.opening.name)}`} target="_blank" rel="noopener" title={t('ex.studienT')}><LichessLogo size={11} /> {t('ex.studien')}</a></div>{/if}
   {/if}
 </section>
 
@@ -273,6 +275,11 @@
   .filter label {
     margin-right: 10px;
     white-space: nowrap;
+  }
+  .studien {
+    margin-left: 6px;
+    white-space: nowrap;
+    color: var(--accent);
   }
   .opening {
     font-size: 12px;

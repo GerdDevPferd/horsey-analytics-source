@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { schritt } from '../lib/verlauf.svelte';
   import { starte } from '../lib/prozesse.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -864,22 +865,23 @@
     kat = k;
     geoeffnetFuer = '';
     ein = null;
-    history.replaceState(null, '', `#positions/${k}`);
+    schritt(`#positions/${k}`);
     if (k === 'schwach') refreshBasis();
     if (k === 'fallen') refreshTraps();
   }
 
   function passHoehe(node: HTMLElement) {
-    const fit = () => (node.style.height = Math.max(320, innerHeight - node.getBoundingClientRect().top - 12) + 'px');
+    const fit = () => (node.style.height = Math.max(320, innerHeight - node.getBoundingClientRect().top - 26) + 'px');
     fit();
     addEventListener('resize', fit);
     const ro = new ResizeObserver(fit);
     ro.observe(document.body);
     return { destroy: () => (removeEventListener('resize', fit), ro.disconnect()) };
   }
+  let eingabeEl = $state<HTMLDivElement | null>(null);
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onhashchange={() => { const h = /#positions\/(neu|selten|schwach|fallen)/.exec(location.hash); if (h && h[1] !== kat) katWahl(h[1] as Kat); }} />
 
 {#snippet zeile(e: { key: string; farbe: Color; titel: string; klein: string }, mitIg: boolean)}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -904,127 +906,127 @@
     {/each}
   </nav>
 
-  <div class="kopf">
-    {#if kat === 'neu'}
-      <form onsubmit={saveSettings}>
-        {t('st.aufnehmen')} <input type="number" min="1" bind:value={sEingabe.schwelle} class="n" />× {t('st.gesehenVoraus')}
-        <input type="number" min="0" step="100" bind:value={sEingabe.horizont} class="n w" /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
-      </form>
-      <Menu label={t('st.dateien')} title={(['white', 'black'] as Color[]).map((f) => `${t(f === 'white' ? 'ed.white' : 'ed.black')}: ${rbReps.filter((r) => r.color === f).map((r) => r.name).join(', ') || '–'}`).join(' · ')} bind:open={dateienOffen}>
-        <div class="menue-breit">
-          <div class="klein">{t('st.dateienInfo', { o: folder.name })}</div>
-          {#each ['white', 'black'] as Color[] as f}
-            <div class="dzeile"><b class="fname">{t(f === 'white' ? 'ed.white' : 'ed.black')}</b>
-              {#each ordner.filter((x) => x.farbe === f) as x (x.rep.file.path)}
-                <label><input type="checkbox" bind:checked={wahl[x.rep.file.path]} /> {x.rep.name}</label><button class="tausch" title={t('st.tauschT')} onclick={() => farbeTauschen(x.rep, f)}>⇄</button>
-              {:else}<span class="klein">{t('st.keine')}</span>{/each}
-            </div>
-          {/each}
-          <div><button class="primary" onclick={auswahlUebernehmen}>{t('st.auswahlUebn')}</button></div>
-          {#each ['white', 'black'] as Color[] as f}
-            <div class="dzeile"><b class="fname">{t(f === 'white' ? 'ed.white' : 'ed.black')}</b>
-              {#each rbExtra[f] as h, i}<span class="klein">{h.name}</span> <button title={t('st.entfernen')} onclick={() => extraWeg(f, i)}>✕</button> {/each}
-              <button onclick={() => extraNeu(f)}>{t('op.browse')}</button>
-            </div>
-            <div class="klein einger">{importInfo(f, rbReps, eigeneZahl(f), en)}</div>
-          {/each}
-          <div class="klein">{t('st.dateienHinweis')}</div>
-        </div>
-      </Menu>
-      <Menu label={t('st.statistik')} title={filterText(rbEinst.filter, en)} bind:open={filterOffen}>
-        <form class="menue-breit" onsubmit={filterUebernehmen}>
-          <div><b>{t('st.datenbank')}</b> <label><input type="radio" bind:group={fEingabe.db} value="lichess" /> {t('st.lichessPartien')}</label> <label><input type="radio" bind:group={fEingabe.db} value="masters" /> {t('st.meisterPartien')}</label></div>
-          <div><b title={t('st.nurLichess')}>{t('st.tempo')}</b>
-            {#each TEMPI as x}<label><input type="checkbox" checked={fEingabe.speeds.includes(x)} onchange={() => (fEingabe.speeds = umschalten(fEingabe.speeds, x))} /> {t(`st.tempo.${x}` as never)}</label> {/each}
-            <button type="button" onclick={() => (fEingabe.speeds = [...TEMPI])}>{t('st.alleK')}</button></div>
-          <div><b title={t('st.eloT')}>Elo</b>
-            {#each ELOS as x}<label><input type="checkbox" checked={fEingabe.ratings.includes(x)} onchange={() => (fEingabe.ratings = umschalten(fEingabe.ratings, x))} /> {x === 0 ? '<1000' : x}</label> {/each}
-            <button type="button" onclick={() => (fEingabe.ratings = [...ELOS])}>{t('st.alleK')}</button></div>
-          <div><b title={t('st.zeitraumT')}>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" bind:value={fEingabe.von} /> {t('st.bis')} <input type="month" bind:value={fEingabe.bis} /></div>
-          <div><button class="primary" title={t('st.filterUebnT')}>{t('st.filterUebn')}</button></div>
-        </form>
-      </Menu>
-      {#if aheadState === 'running'}<button onclick={() => { gen++; aheadState = 'idle'; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startAhead} disabled={!rbIdx}>{t('st.suche')}</button>{/if}
-      {#if aheadState === 'running'}<span class="klein">{t('st.vorausschau')}: {aheadText || '…'}</span>
-      {:else if aheadState === 'login'}<span class="klein">{t('ps.login')}</span>
-      {:else if aheadState === 'error'}<span class="fehler">{aheadText}</span>{/if}
-    {:else if kat === 'selten'}
-      <form onsubmit={saveRare}>
-        {t('st.seltenerAls')} <input bind:value={rareEingabe.s} inputmode="decimal" class="n" title={t('st.seltenerT')} />× {t('st.gesehenIn')}
-        <input type="number" min="100" step="1000" bind:value={rareEingabe.n} class="n w" title={t('st.haelfte')} /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
-      </form>
-      <Menu label={t('st.statistik')} title={filterText(rbEinst.filter, en)} bind:open={filterOffen}>
-        <form class="menue-breit" onsubmit={filterUebernehmen}>
-          <div><b>{t('st.datenbank')}</b> <label><input type="radio" bind:group={fEingabe.db} value="lichess" /> {t('st.lichessPartien')}</label> <label><input type="radio" bind:group={fEingabe.db} value="masters" /> {t('st.meisterPartien')}</label></div>
-          <div><b title={t('st.nurLichess')}>{t('st.tempo')}</b>
-            {#each TEMPI as x}<label><input type="checkbox" checked={fEingabe.speeds.includes(x)} onchange={() => (fEingabe.speeds = umschalten(fEingabe.speeds, x))} /> {t(`st.tempo.${x}` as never)}</label> {/each}
-            <button type="button" onclick={() => (fEingabe.speeds = [...TEMPI])}>{t('st.alleK')}</button></div>
-          <div><b title={t('st.eloT')}>Elo</b>
-            {#each ELOS as x}<label><input type="checkbox" checked={fEingabe.ratings.includes(x)} onchange={() => (fEingabe.ratings = umschalten(fEingabe.ratings, x))} /> {x === 0 ? '<1000' : x}</label> {/each}
-            <button type="button" onclick={() => (fEingabe.ratings = [...ELOS])}>{t('st.alleK')}</button></div>
-          <div><b title={t('st.zeitraumT')}>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" bind:value={fEingabe.von} /> {t('st.bis')} <input type="month" bind:value={fEingabe.bis} /></div>
-          <div><button class="primary" title={t('st.filterUebnT')}>{t('st.filterUebn')}</button></div>
-        </form>
-      </Menu>
-      <Menu label={t('st.ohne')} bind:open={ohneOffen}>
-        <div class="menue-breit">
-          <p class="ohne-p">{t('st.ohneText')} <span class="klein">{t('st.ohneHilfe')}</span></p>
-          <div><button class="primary" onclick={ohneSelteneErstellen} disabled={!rare || ohneLaeuft}>{t('st.ohneKnopf')}</button></div>
-          {#if ohneLaeuft}<div class="klein">{t('st.ohneLaeuft')}</div>{/if}
-          {#if ohneErg}
-            <ul class="ohne-l">{#each ohneErg as z}<li>{z.datei}: {#if z.ziel}<b>{z.ziel}</b> {t('st.ohneErstellt', { n: z.entfernt, l: t(z.entfernt === 1 ? 'ed.linie' : 'ed.linien') })}{:else}{z.text}{/if}</li>{/each}</ul>
-          {/if}
-        </div>
-      </Menu>
-      {#if rareState === 'running'}<button onclick={() => { rareGen++; rareState = 'idle'; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startRare} disabled={!rbIdx || !lichess.token}>{t('st.suche')}</button>{/if}
-      <span class="rechtsbuendig"></span>
-      <span class="klein">
-        {#if rareState === 'running'}{t('st.rareLaeuft')} {rareText}
-        {:else if rareState === 'error'}<span class="fehler">{rareText}</span>
-        {:else if !lichess.token}{t('ps.login')}
-        {:else if rare}{t('st.rareStand', { z: zeit(rare.zeit), n: rare.abfragen ?? 0 })}
-        {:else}{t('st.rareNoch')}{/if}
-      </span>
-    {:else if kat === 'schwach'}
-      {#if B.job.kind === 'weak'}
-        <button onclick={B.cancel}>{t('pg.cancel')}</button><span class="klein">{B.job.text}</span>
-      {:else}
-        <button class="primary" title={t('st.wkStartT')} onclick={startWeak} disabled={B.job.busy}>{t('st.wkStart')}</button>
-        <span class="klein">{weak.zeit ? t('st.stand', { z: zeit(weak.zeit) }) : t('st.nochNichtGeprueft')}</span>
-      {/if}
-      {#if B.job.error && B.job.kind === 'weak'}<span class="fehler">{B.job.error}</span>{/if}
-      <label title={t('st.massT')}>{t('st.mass')}
-        <select bind:value={wkS.einheit} onchange={saveWeak}><option value="pp">{t('st.gewinnchance')}</option><option value="cp">Centipawns</option></select></label>
-      {#if wkS.einheit === 'cp'}
-        <label title={t('st.schlechterCpT')}>{t('st.schlechterUm')}
-          <select bind:value={wkS.lossCp} onchange={saveWeak}>{#each [30, 50, 75, 100, 150, 200, 300] as v}<option value={v}>{fmtCp(v).slice(1)}</option>{/each}</select></label>
-        <label title={t('st.endeCpT')}>{t('st.endeBis')}
-          <select bind:value={wkS.endCp} onchange={saveWeak}>{#each [0, -50, -100, -150, -200, -300] as v}<option value={v}>{v === 0 ? (en ? '+0.00' : '+0,00') : fmtCp(v)}</option>{/each}</select></label>
-      {:else}
-        <label title={t('st.schlechterT')}>{t('st.schlechterUm')}
-          <select bind:value={wkS.loss} onchange={saveWeak}>{#each [5, 10, 15, 20] as v}<option value={v}>{v} {t('st.pp')}</option>{/each}</select></label>
-        <label title={t('st.endeT')}>{t('st.endeBis')}
-          <select bind:value={wkS.end} onchange={saveWeak}>{#each [30, 35, 40, 45] as v}<option value={v}>{v} %</option>{/each}</select></label>
-      {/if}
-    {:else}
-      {#if B.job.kind === 'traps'}
-        <button onclick={B.cancel}>{t('pg.cancel')}</button><span class="klein">{B.job.text}</span>
-      {:else if !lichess.token}
-        <span class="klein">{t('fa.needLogin')}</span>
-      {:else}
-        <button class="primary" title={t('st.faStartT')} onclick={startTraps} disabled={B.job.busy}>{t('st.faStart')}</button>
-        <span class="klein">{traps.zeit ? t('st.stand', { z: zeit(traps.zeit) }) : t('st.nochNichtGesucht')}</span>
-      {/if}
-      {#if B.job.error && B.job.kind === 'traps'}<span class="fehler">{B.job.error}</span>{/if}
-      <label title={t('st.faAnteilT')}>{t('st.faAnteil')}
-        <select bind:value={faS.share} onchange={saveTraps}>{#each [5, 10, 15, 20, 30] as v}<option value={v}>{v} %</option>{/each}</select></label>
-      <label title={t('st.faVerlustT')}>{t('st.faVerlust')}
-        <select bind:value={faS.loss} onchange={saveTraps}>{#each [10, 15, 20, 30] as v}<option value={v}>{v} {t('st.pp')}</option>{/each}</select></label>
-    {/if}
-  </div>
-
   <div class="ed">
     <div class="links" use:passHoehe>
+        <!-- Optionen links statt in einer eigenen Zeile über dem Brett (Leon 13.12.) -->
+    <div class="panel kopf">
+        {#if kat === 'neu'}
+          <form onsubmit={saveSettings}>
+            {t('st.aufnehmen')} <input type="number" min="1" bind:value={sEingabe.schwelle} class="n" />× {t('st.gesehenVoraus')}
+            <input type="number" min="0" step="100" bind:value={sEingabe.horizont} class="n w" /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
+          </form>
+          <Menu label={t('st.dateien')} title={(['white', 'black'] as Color[]).map((f) => `${t(f === 'white' ? 'ed.white' : 'ed.black')}: ${rbReps.filter((r) => r.color === f).map((r) => r.name).join(', ') || '–'}`).join(' · ')} bind:open={dateienOffen}>
+            <div class="menue-breit">
+              <div class="klein">{t('st.dateienInfo', { o: folder.name })}</div>
+              {#each ['white', 'black'] as Color[] as f}
+                <div class="dzeile"><b class="fname">{t(f === 'white' ? 'ed.white' : 'ed.black')}</b>
+                  {#each ordner.filter((x) => x.farbe === f) as x (x.rep.file.path)}
+                    <label><input type="checkbox" bind:checked={wahl[x.rep.file.path]} /> {x.rep.name}</label><button class="tausch" title={t('st.tauschT')} onclick={() => farbeTauschen(x.rep, f)}>⇄</button>
+                  {:else}<span class="klein">{t('st.keine')}</span>{/each}
+                </div>
+              {/each}
+              <div><button class="primary" onclick={auswahlUebernehmen}>{t('st.auswahlUebn')}</button></div>
+              {#each ['white', 'black'] as Color[] as f}
+                <div class="dzeile"><b class="fname">{t(f === 'white' ? 'ed.white' : 'ed.black')}</b>
+                  {#each rbExtra[f] as h, i}<span class="klein">{h.name}</span> <button title={t('st.entfernen')} onclick={() => extraWeg(f, i)}>✕</button> {/each}
+                  <button onclick={() => extraNeu(f)}>{t('op.browse')}</button>
+                </div>
+                <div class="klein einger">{importInfo(f, rbReps, eigeneZahl(f), en)}</div>
+              {/each}
+              <div class="klein">{t('st.dateienHinweis')}</div>
+            </div>
+          </Menu>
+          <Menu label={t('st.statistik')} title={filterText(rbEinst.filter, en)} bind:open={filterOffen}>
+            <form class="menue-breit" onsubmit={filterUebernehmen}>
+              <div><b>{t('st.datenbank')}</b> <label><input type="radio" bind:group={fEingabe.db} value="lichess" /> {t('st.lichessPartien')}</label> <label><input type="radio" bind:group={fEingabe.db} value="masters" /> {t('st.meisterPartien')}</label></div>
+              <div><b title={t('st.nurLichess')}>{t('st.tempo')}</b>
+                {#each TEMPI as x}<label><input type="checkbox" checked={fEingabe.speeds.includes(x)} onchange={() => (fEingabe.speeds = umschalten(fEingabe.speeds, x))} /> {t(`st.tempo.${x}` as never)}</label> {/each}
+                <button type="button" onclick={() => (fEingabe.speeds = [...TEMPI])}>{t('st.alleK')}</button></div>
+              <div><b title={t('st.eloT')}>Elo</b>
+                {#each ELOS as x}<label><input type="checkbox" checked={fEingabe.ratings.includes(x)} onchange={() => (fEingabe.ratings = umschalten(fEingabe.ratings, x))} /> {x === 0 ? '<1000' : x}</label> {/each}
+                <button type="button" onclick={() => (fEingabe.ratings = [...ELOS])}>{t('st.alleK')}</button></div>
+              <div><b title={t('st.zeitraumT')}>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" bind:value={fEingabe.von} /> {t('st.bis')} <input type="month" bind:value={fEingabe.bis} /></div>
+              <div><button class="primary" title={t('st.filterUebnT')}>{t('st.filterUebn')}</button></div>
+            </form>
+          </Menu>
+          {#if aheadState === 'running'}<button onclick={() => { gen++; aheadState = 'idle'; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startAhead} disabled={!rbIdx}>{t('st.suche')}</button>{/if}
+          {#if aheadState === 'running'}<span class="klein">{t('st.vorausschau')}: {aheadText || '…'}</span>
+          {:else if aheadState === 'login'}<span class="klein">{t('ps.login')}</span>
+          {:else if aheadState === 'error'}<span class="fehler">{aheadText}</span>{/if}
+        {:else if kat === 'selten'}
+          <form onsubmit={saveRare}>
+            {t('st.seltenerAls')} <input bind:value={rareEingabe.s} inputmode="decimal" class="n" title={t('st.seltenerT')} />× {t('st.gesehenIn')}
+            <input type="number" min="100" step="1000" bind:value={rareEingabe.n} class="n w" title={t('st.haelfte')} /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
+          </form>
+          <Menu label={t('st.statistik')} title={filterText(rbEinst.filter, en)} bind:open={filterOffen}>
+            <form class="menue-breit" onsubmit={filterUebernehmen}>
+              <div><b>{t('st.datenbank')}</b> <label><input type="radio" bind:group={fEingabe.db} value="lichess" /> {t('st.lichessPartien')}</label> <label><input type="radio" bind:group={fEingabe.db} value="masters" /> {t('st.meisterPartien')}</label></div>
+              <div><b title={t('st.nurLichess')}>{t('st.tempo')}</b>
+                {#each TEMPI as x}<label><input type="checkbox" checked={fEingabe.speeds.includes(x)} onchange={() => (fEingabe.speeds = umschalten(fEingabe.speeds, x))} /> {t(`st.tempo.${x}` as never)}</label> {/each}
+                <button type="button" onclick={() => (fEingabe.speeds = [...TEMPI])}>{t('st.alleK')}</button></div>
+              <div><b title={t('st.eloT')}>Elo</b>
+                {#each ELOS as x}<label><input type="checkbox" checked={fEingabe.ratings.includes(x)} onchange={() => (fEingabe.ratings = umschalten(fEingabe.ratings, x))} /> {x === 0 ? '<1000' : x}</label> {/each}
+                <button type="button" onclick={() => (fEingabe.ratings = [...ELOS])}>{t('st.alleK')}</button></div>
+              <div><b title={t('st.zeitraumT')}>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" bind:value={fEingabe.von} /> {t('st.bis')} <input type="month" bind:value={fEingabe.bis} /></div>
+              <div><button class="primary" title={t('st.filterUebnT')}>{t('st.filterUebn')}</button></div>
+            </form>
+          </Menu>
+          <Menu label={t('st.ohne')} bind:open={ohneOffen}>
+            <div class="menue-breit">
+              <p class="ohne-p">{t('st.ohneText')} <span class="klein">{t('st.ohneHilfe')}</span></p>
+              <div><button class="primary" onclick={ohneSelteneErstellen} disabled={!rare || ohneLaeuft}>{t('st.ohneKnopf')}</button></div>
+              {#if ohneLaeuft}<div class="klein">{t('st.ohneLaeuft')}</div>{/if}
+              {#if ohneErg}
+                <ul class="ohne-l">{#each ohneErg as z}<li>{z.datei}: {#if z.ziel}<b>{z.ziel}</b> {t('st.ohneErstellt', { n: z.entfernt, l: t(z.entfernt === 1 ? 'ed.linie' : 'ed.linien') })}{:else}{z.text}{/if}</li>{/each}</ul>
+              {/if}
+            </div>
+          </Menu>
+          {#if rareState === 'running'}<button onclick={() => { rareGen++; rareState = 'idle'; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startRare} disabled={!rbIdx || !lichess.token}>{t('st.suche')}</button>{/if}
+          <span class="rechtsbuendig"></span>
+          <span class="klein">
+            {#if rareState === 'running'}{t('st.rareLaeuft')} {rareText}
+            {:else if rareState === 'error'}<span class="fehler">{rareText}</span>
+            {:else if !lichess.token}{t('ps.login')}
+            {:else if rare}{t('st.rareStand', { z: zeit(rare.zeit), n: rare.abfragen ?? 0 })}
+            {:else}{t('st.rareNoch')}{/if}
+          </span>
+        {:else if kat === 'schwach'}
+          {#if B.job.kind === 'weak'}
+            <button onclick={B.cancel}>{t('pg.cancel')}</button><span class="klein">{B.job.text}</span>
+          {:else}
+            <button class="primary" title={t('st.wkStartT')} onclick={startWeak} disabled={B.job.busy}>{t('st.wkStart')}</button>
+            <span class="klein">{weak.zeit ? t('st.stand', { z: zeit(weak.zeit) }) : t('st.nochNichtGeprueft')}</span>
+          {/if}
+          {#if B.job.error && B.job.kind === 'weak'}<span class="fehler">{B.job.error}</span>{/if}
+          <label title={t('st.massT')}>{t('st.mass')}
+            <select bind:value={wkS.einheit} onchange={saveWeak}><option value="pp">{t('st.gewinnchance')}</option><option value="cp">Centipawns</option></select></label>
+          {#if wkS.einheit === 'cp'}
+            <label title={t('st.schlechterCpT')}>{t('st.schlechterUm')}
+              <select bind:value={wkS.lossCp} onchange={saveWeak}>{#each [30, 50, 75, 100, 150, 200, 300] as v}<option value={v}>{fmtCp(v).slice(1)}</option>{/each}</select></label>
+            <label title={t('st.endeCpT')}>{t('st.endeBis')}
+              <select bind:value={wkS.endCp} onchange={saveWeak}>{#each [0, -50, -100, -150, -200, -300] as v}<option value={v}>{v === 0 ? (en ? '+0.00' : '+0,00') : fmtCp(v)}</option>{/each}</select></label>
+          {:else}
+            <label title={t('st.schlechterT')}>{t('st.schlechterUm')}
+              <select bind:value={wkS.loss} onchange={saveWeak}>{#each [5, 10, 15, 20] as v}<option value={v}>{v} {t('st.pp')}</option>{/each}</select></label>
+            <label title={t('st.endeT')}>{t('st.endeBis')}
+              <select bind:value={wkS.end} onchange={saveWeak}>{#each [30, 35, 40, 45] as v}<option value={v}>{v} %</option>{/each}</select></label>
+          {/if}
+        {:else}
+          {#if B.job.kind === 'traps'}
+            <button onclick={B.cancel}>{t('pg.cancel')}</button><span class="klein">{B.job.text}</span>
+          {:else if !lichess.token}
+            <span class="klein">{t('fa.needLogin')}</span>
+          {:else}
+            <button class="primary" title={t('st.faStartT')} onclick={startTraps} disabled={B.job.busy}>{t('st.faStart')}</button>
+            <span class="klein">{traps.zeit ? t('st.stand', { z: zeit(traps.zeit) }) : t('st.nochNichtGesucht')}</span>
+          {/if}
+          {#if B.job.error && B.job.kind === 'traps'}<span class="fehler">{B.job.error}</span>{/if}
+          <label title={t('st.faAnteilT')}>{t('st.faAnteil')}
+            <select bind:value={faS.share} onchange={saveTraps}>{#each [5, 10, 15, 20, 30] as v}<option value={v}>{v} %</option>{/each}</select></label>
+          <label title={t('st.faVerlustT')}>{t('st.faVerlust')}
+            <select bind:value={faS.loss} onchange={saveTraps}>{#each [10, 15, 20, 30] as v}<option value={v}>{v} {t('st.pp')}</option>{/each}</select></label>
+        {/if}
+      </div>
       <div class="panel st-liste">
         {#if !sicht.length}<div class="klein">{t(`st.leer.${kat}` as never)}</div>{/if}
         {#each sicht as e (e.key)}{@render zeile(e, true)}{/each}
@@ -1041,29 +1043,33 @@
           </details>
         {/if}
       </div>
+      <!-- Zugnavigation links wie in Analyse/Editor (Leon 13.12.) -->
+      <section class="panel steuer">
+        <div bind:this={eingabeEl}></div>
+        <div class="nav">
+          <button class="ik" title={t('ed.anfangT')} onclick={anfang}><Icon size={16} name="first" /></button>
+          <button class="ik" title={t('ed.zurueckT')} onclick={zurueck}><Icon size={16} name="prev" /></button>
+          <button class="ik" title={t('ed.vorT')} onclick={vor}><Icon size={16} name="next" /></button>
+          <button class="ik" title={t('ed.endeT')} onclick={ende}><Icon size={16} name="last" /></button>
+          <button class="ik" title={t('ed.drehT')} onclick={() => (dreh = !dreh)}><Icon size={16} name="flip" /></button>
+          <span class="trenn"></span>
+          <button class="ik" title={t('st.undoT')} onclick={undo}><Icon size={16} name="undo" /></button>
+          <button title={t('ed.promoteT')} onclick={hochstufen}>{t('ed.promote')}</button>
+          <button title={t('ed.deleteT')} onclick={loeschen}>{t('ed.delete')}</button>
+          <button class="ikon" title={t('st.anT')} aria-label={t('st.anT')} onclick={zurAnalyse}>
+            <Icon size={16} name="brett" />
+          </button>
+          <button class="ikon" title={t('st.edT')} aria-label={t('st.edT')} onclick={zumEditor}>
+            <Icon size={16} name="baum" />
+          </button>
+        </div>
+        <div class="pfad muted">{wegText(akt) || t('ed.grund')}</div>
+        <div class="meldung" class:ok={meldungOk}>{meldung}</div>
+      </section>
     </div>
 
     <div class="mitte">
-      <Board {pos} orientation={dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} interactive={!!ein} />
-      <div class="nav">
-        <button class="ik" title={t('ed.anfangT')} onclick={anfang}><Icon name="first" /></button>
-        <button class="ik" title={t('ed.zurueckT')} onclick={zurueck}><Icon name="prev" /></button>
-        <button class="ik" title={t('ed.vorT')} onclick={vor}><Icon name="next" /></button>
-        <button class="ik" title={t('ed.endeT')} onclick={ende}><Icon name="last" /></button>
-        <button class="ik" title={t('ed.drehT')} onclick={() => (dreh = !dreh)}><Icon name="flip" /></button>
-        <span class="trenn"></span>
-        <button class="ik" title={t('st.undoT')} onclick={undo}><Icon name="undo" /></button>
-        <button title={t('ed.promoteT')} onclick={hochstufen}>{t('ed.promote')}</button>
-        <button title={t('ed.deleteT')} onclick={loeschen}>{t('ed.delete')}</button>
-        <button class="ikon" title={t('st.anT')} aria-label={t('st.anT')} onclick={zurAnalyse}>
-          <Icon name="brett" />
-        </button>
-        <button class="ikon" title={t('st.edT')} aria-label={t('st.edT')} onclick={zumEditor}>
-          <Icon name="baum" />
-        </button>
-      </div>
-      <div class="pfad muted">{wegText(akt) || t('ed.grund')}</div>
-      <div class="meldung" class:ok={meldungOk}>{meldung}</div>
+      <Board {pos} orientation={dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} interactive={!!ein} inputZiel={eingabeEl} />
     </div>
 
     <div class="rechts" use:passHoehe>
@@ -1120,15 +1126,22 @@
     box-shadow: inset 0 -2px 0 var(--accent);
   }
   .kopf {
+    flex: none;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px 8px;
     flex-wrap: wrap;
-    margin-bottom: 8px;
-    font-size: 13px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+  }
+  .kopf > .klein {
+    flex-basis: 100%;
+    white-space: normal;
+    overflow: visible;
   }
   .kopf form {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
   }
@@ -1191,7 +1204,7 @@
     color: var(--error, #c62828);
     font-size: 12px;
   }
-  .ed {
+  .ed { --fit: min(var(--brett-fit), calc(100vh - 140px));
     display: grid;
     grid-template-columns: 300px auto minmax(280px, 1fr);
     gap: 10px 26px; /* Brett an derselben Stelle wie im Editor */
@@ -1201,6 +1214,7 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+    gap: 8px;
   }
   .st-liste {
     flex: 1;
@@ -1253,12 +1267,27 @@
     font-size: 12.5px;
     color: var(--muted);
   }
+  .steuer {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  .steuer .nav :global(button) {
+    padding: 3px 6px;
+    font-size: 12.5px;
+  }
+  .steuer :global(.brett-tasten) {
+    margin: 0;
+  }
   .mitte {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    width: min(var(--brett), calc(100vw - 700px));
+    width: var(--fit);
     min-width: 280px;
   }
   .nav {

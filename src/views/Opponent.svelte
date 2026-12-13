@@ -17,6 +17,7 @@
   import { loadAll } from '../lib/repertoires';
   import { buildIndex, type RepIndex } from '../lib/games';
   import { openInEditor } from '../lib/nav';
+  import { openInAnalysis, START } from '../lib/analysis';
   import { moveText } from '../lib/check';
   import { ask } from '../lib/dialog.svelte';
   import { sortable } from '../lib/sortable';
@@ -110,13 +111,15 @@
     const n = Math.min(O.OPP_MAX, Math.max(O.OPP_MIN, Math.round(anzahl) || 200));
     const pr = starte(t('pr.gegner', { n: name.trim() }));
     try {
-      const a = await D.fetchAccount(name.trim(), { anzahl: n, tempi: [], von: '', bis: '' }, lichess.token, new AbortController().signal, (k) => pr.status(t('ab.progress', { n: k, max: n })), async () => {});
+      const q = { anzahl: n, tempi: [], von: '', bis: '' };
+      const fort = (k: number) => pr.status(t('ab.progress', { n: k, max: n }));
+      const a = plattform === 'chesscom' ? await D.fetchAccountChesscom(name.trim(), q, new AbortController().signal, fort, async () => {}) : await D.fetchAccount(name.trim(), q, lichess.token, new AbortController().signal, fort, async () => {});
       stand = t('gg.werteAus');
       pr.fertig(t('ab.progress', { n: a.spiele.length, max: n }));
       if (!a.spiele.length) throw new Error(t('ab.noGames'));
-      accounts = { ...accounts, [a.name.toLowerCase()]: a };
+      accounts = { ...accounts, [D.kontoKey(a)]: a };
       await O.saveOpponents(accounts);
-      s.sel = a.name.toLowerCase();
+      s.sel = D.kontoKey(a);
       save();
       weg = [];
       vor = [];
@@ -133,6 +136,7 @@
   function waehle(k: string) {
     s.sel = k;
     name = accounts[k]?.name ?? '';
+    plattform = accounts[k]?.plattform ?? 'lichess';
     save();
     weg = [];
     vor = [];
@@ -220,6 +224,10 @@
     await tick();
     brettEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  function zurAnalyse() {
+    if (!ex) return;
+    openInAnalysis(START, ex.weg, ex.weg.length, '', heWhite);
+  }
   function zumEditor() {
     if (!ex) return;
     openInEditor(heWhite ? 'black' : 'white', ex.sans);
@@ -229,12 +237,14 @@
   }
   const hwText = (m: number) => t(m === 1 ? 'gg.hw1' : 'gg.hwN', { n: m });
   const datum = (ms: number) => new Date(ms).toLocaleString(en ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+  let plattform = $state<'lichess' | 'chesscom'>('lichess');
 </script>
 
 <svelte:window onkeydown={keys} />
 
 <form class="panel kopf" onsubmit={auswerten}>
-  {t('ab.lichessName')} <input bind:value={name} class="name" required />
+  <select bind:value={plattform} title={t('ab.plattformT')}><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>
+  {t('ab.name')} <input bind:value={name} class="name" required />
   {t('ab.letzte')} <input type="number" bind:value={anzahl} min={O.OPP_MIN} max={O.OPP_MAX} step="10" class="anz" /> {t('rp.games')}
   <button class="primary" disabled={loading}>{t('gg.auswerten')}</button>
 </form>
@@ -245,7 +255,7 @@
       <span class="klein">{t('ab.gespeichert')}</span>
       {#each chips as [k, a]}
         <span class="gchip" class:akt={k === s.sel}>
-          <button class="link" title={`${t('ab.stand')} ${datum(a.zeit)}`} onclick={() => waehle(k)}>{a.name}</button>
+          <button class="link" title={`${t('ab.stand')} ${datum(a.zeit)}`} onclick={() => waehle(k)}>{a.name}{a.plattform === 'chesscom' ? ' (Chess.com)' : ''}</button>
           <button class="x" title={t('gg.loeschenT')} onclick={() => remove(k)}>×</button>
         </span>
       {/each}
@@ -260,18 +270,7 @@
       <p class="klein">{t('gg.noFolder')} <button onclick={chooseFolder}>{t('ed.choose')}</button></p>
     {/if}
     <div class="gx">
-      <div class="links" bind:this={brettEl}>
-        <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} />
-        <div class="nav">
-          <button class="ik" title={t('gg.anfT')} onclick={anfang}><Icon name="first" /></button>
-          <button class="ik" title={t('gg.zurT')} onclick={zurueck}><Icon name="prev" /></button>
-          <button class="ikon" title={t('gg.repT')} aria-label={t('gg.repT')} onclick={zumEditor}>
-            <Icon name="baum" />
-          </button>
-        </div>
-        <div class="pfad">{zz(pfad)}</div>
-      </div>
-      <div class="panel gx-r">
+      <div class="panel gx-l">
         <div class="gx-tabs">
           <button class:primary={farbe === 'white'} onclick={() => seite('white')}>{t('gg.withWhite', { name: acc.name })}</button>
           <button class:primary={farbe === 'black'} onclick={() => seite('black')}>{t('gg.withBlack', { name: acc.name })}</button>
@@ -287,6 +286,22 @@
           <div class="wahr" title={t('gg.wlT', { name: acc.name })}>{t('gg.wl')}<b>{O.fmtP(ex.wahrsch)}</b></div>
         {/if}
         <div class="klein info">{ex.gesamt ? (ex.seinZug ? t('gg.istAmZug', { name: acc.name }) + ' · ' : '') + ex.gesamt + ' ' + t('rp.games') : t('gg.keine', { name: acc.name })}</div>
+        <div class="nav">
+          <button class="ik" title={t('gg.anfT')} onclick={anfang}><Icon name="first" /></button>
+          <button class="ik" title={t('gg.zurT')} onclick={zurueck}><Icon name="prev" /></button>
+          <button class="ikon" title={t('gg.anT')} aria-label={t('gg.anT')} onclick={zurAnalyse}>
+            <Icon name="brett" />
+          </button>
+          <button class="ikon" title={t('gg.repT')} aria-label={t('gg.repT')} onclick={zumEditor}>
+            <Icon name="baum" />
+          </button>
+        </div>
+        <div class="pfad">{zz(pfad)}</div>
+      </div>
+      <div class="mitte" bind:this={brettEl}>
+        <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} />
+      </div>
+      <div class="panel gx-r">
         {#if ex.zeilen.length}
           <table class="db">
             <thead><tr><th>{t('gg.move')}</th><th class="n">{t('rp.games')}</th><th class="n">{t('gg.share')}</th><th class="n">{t('gg.score', { name: acc.name })}</th><th></th></tr></thead>
@@ -354,13 +369,16 @@
   .gchip .x { border: none; background: none; color: var(--muted); font-size: 15px; padding: 0 4px; cursor: pointer; }
   h3 { font-size: 15px; margin: 12px 0 8px; }
   h3.liste { margin-top: 18px; }
-  .gx { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
-  .links { width: min(var(--brett), calc(100vw - 700px)); min-width: 260px; }
+  /* Brett in der Mitte wie Analyse/Editor (Leon 13.12.) */
+  .gx { --fit: min(var(--brett-fit), calc(100vh - 270px)); display: grid; grid-template-columns: 300px auto minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
+  .gx-l { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .mitte { width: var(--fit); }
+  @media (max-width: 1100px) { .gx { grid-template-columns: 1fr; } .mitte { width: min(var(--brett), 92vw); } }
   .nav { display: flex; gap: 6px; margin-top: 8px; justify-content: center; align-items: center; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   .pfad { margin-top: 6px; font-size: 13px; text-align: center; }
-  .gx-r { flex: 1; min-width: 320px; }
-  .gx-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .gx-r { min-width: 0; max-height: var(--fit); overflow: auto; }
+  .gx-tabs { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
   .gx-tabs select { width: auto; font: inherit; font-size: 13px; }
   .wahr { margin: 8px 0 2px; }

@@ -158,6 +158,12 @@
   // Bewertungsbalken und Bedrohungspfeil (Ideen aus Ruru), nur auf Brettern mit Stockfish-Kasten
   const fenJetzt = $derived(makeFen(pos.toSetup()));
   const balken = $derived(interactive && opt.bewertungsbalken && anzeige.linie && anzeige.fen === fenJetzt ? anzeige.linie : null);
+  // Zahl im Balken lesbar halten (Leon 13.12.): eine Nachkommastelle, ohne Plus
+  const balkenText = (l: NonNullable<typeof balken>) => {
+    const t = formatScore(l).replace(/^\+/, '');
+    const z = /^-?\d+\.\d+$/.test(t) ? parseFloat(t) : NaN;
+    return isNaN(z) ? t : Math.abs(z) >= 10 ? Math.round(z).toString() : z.toFixed(1);
+  };
   const balkenWeiss = $derived(balken ? gewinnchance(balken) : 50);
   const drohPfeil = $derived<DrawShape[]>(
     interactive && anzeige.bedrohungAn && anzeige.bedrohung?.fen === fenJetzt
@@ -248,7 +254,7 @@
   {#if balken}
     <div class="eval-balken" class:schwarz-unten={orientation === 'black'} title={formatScore(balken)}>
       <div class="weiss" style:height="{balkenWeiss}%"></div>
-      <span class="wert" class:oben={(orientation === 'white') === balkenWeiss < 50} class:hell={balkenWeiss < 50}>{formatScore(balken).replace(/^\+/, '')}</span>
+      <span class="wert" class:oben={(orientation === 'white') === balkenWeiss < 50} class:hell={balkenWeiss < 50}>{balkenText(balken)}</span>
     </div>
   {/if}
   <div class="board" bind:this={el}></div>
@@ -328,23 +334,30 @@
   .board-wrap:hover .griff {
     opacity: 0.8;
   }
-  /* Feldkontrolle (sichtbare Bewertung): Weiß blau, Schwarz orange, stärker je mehr Übergewicht */
-  .board :global(square.vk-w1) { background: rgba(21, 101, 192, 0.14); }
-  .board :global(square.vk-w2) { background: rgba(21, 101, 192, 0.26); }
-  .board :global(square.vk-w3) { background: rgba(21, 101, 192, 0.38); }
-  .board :global(square.vk-b1) { background: rgba(230, 81, 0, 0.14); }
-  .board :global(square.vk-b2) { background: rgba(230, 81, 0, 0.26); }
-  .board :global(square.vk-b3) { background: rgba(230, 81, 0, 0.38); }
+  /* Feldkontrolle (sichtbare Bewertung): Rahmen statt Füllung (wie ChessBase „Strong squares“, Leon 13.12.),
+     Weiß blau, Schwarz orange, dicker je mehr Übergewicht – so bleibt die Brettfarbe sichtbar */
+  .board :global(square.vk-w1) { box-shadow: inset 0 0 0 2px rgba(21, 80, 220, 0.85); }
+  .board :global(square.vk-w2) { box-shadow: inset 0 0 0 4px rgba(21, 80, 220, 0.9); }
+  .board :global(square.vk-w3) { box-shadow: inset 0 0 0 6px rgba(21, 80, 220, 0.95); }
+  .board :global(square.vk-b1) { box-shadow: inset 0 0 0 2px rgba(245, 150, 0, 0.9); }
+  .board :global(square.vk-b2) { box-shadow: inset 0 0 0 4px rgba(245, 150, 0, 0.95); }
+  .board :global(square.vk-b3) { box-shadow: inset 0 0 0 6px rgb(245, 150, 0); }
+  /* Figurenbewertung: farbiger Schein hinter der Figur (wie ChessBase „Visual evaluation“) */
+  .board :global(square.fb-g) { background: radial-gradient(circle, rgba(60, 220, 60, 0.85) 0%, rgba(60, 220, 60, 0.45) 38%, transparent 66%); }
+  .board :global(square.fb-y) { background: radial-gradient(circle, rgba(235, 220, 40, 0.9) 0%, rgba(235, 220, 40, 0.45) 38%, transparent 66%); }
+  .board :global(square.fb-r) { background: radial-gradient(circle, rgba(235, 40, 40, 0.9) 0%, rgba(235, 40, 40, 0.45) 38%, transparent 66%); }
   /* abgerundete Ecken wie bei Lichess */
   .board :global(cg-board) {
     border-radius: 4px;
   }
   .eval-balken {
     position: absolute;
-    right: calc(100% + 6px);
+    right: calc(100% + 3px);
     top: 0;
     bottom: 0;
-    width: 14px;
+    width: 22px;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
     background: #403d39;
     border-radius: 3px;
     overflow: hidden;
@@ -363,11 +376,10 @@
     left: 0;
     right: 0;
     bottom: 2px;
-    font-size: 8px;
+    font-size: 10px;
     font-weight: 700;
     text-align: center;
     color: #403d39;
-    letter-spacing: -0.3px;
   }
   .eval-balken .wert.oben {
     bottom: auto;

@@ -19,6 +19,8 @@ export const AKTIONEN: Aktion[] = [
   { id: 'nav4', b: 'global', std: 'Ctrl+4', de: 'Reiter Analyse', en: 'Analysis tab' },
   { id: 'nav5', b: 'global', std: 'Ctrl+5', de: 'Reiter Export', en: 'Export tab' },
   { id: 'hilfe', b: 'global', std: 'F1', de: 'Hilfe öffnen', en: 'Open help' },
+  { id: 'verlaufZurueck', b: 'global', std: 'Alt+ArrowLeft', de: 'Zurück zur vorigen Ansicht', en: 'Back to the previous view' },
+  { id: 'verlaufVor', b: 'global', std: 'Alt+ArrowRight', de: 'Vor zur nächsten Ansicht', en: 'Forward to the next view' },
 
   { id: 'zurueck', b: 'brett', std: 'ArrowLeft', de: 'Zug zurück', en: 'Move back' },
   { id: 'vor', b: 'brett', std: 'ArrowRight', de: 'Zug vor', en: 'Move forward' },

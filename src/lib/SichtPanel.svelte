@@ -12,12 +12,14 @@
     <label title={t('vs.kontrolleT')}><input type="checkbox" bind:checked={sicht.kontrolle} /> {t('vs.kontrolle')}</label>
     <label title={t('vs.vorpostenT')}><input type="checkbox" bind:checked={sicht.vorposten} /> {t('vs.vorposten')}</label>
     <label title={t('vs.haengendT')}><input type="checkbox" bind:checked={sicht.haengend} /> {t('vs.haengend')}</label>
+    <label title={t('vs.angreiferT')}><input type="checkbox" bind:checked={sicht.angreifer} /> {t('vs.angreifer')}</label>
   </header>
-  {#if sicht.kontrolle || sicht.vorposten || sicht.haengend}
+  {#if sicht.kontrolle || sicht.vorposten || sicht.haengend || sicht.angreifer}
     <div class="legende">
       {#if sicht.kontrolle}<span><i class="f w"></i>{t('vs.legW')}</span><span><i class="f b"></i>{t('vs.legB')}</span>{/if}
       {#if sicht.vorposten}<span><i class="k w"></i>{t('vs.legVpW')}</span><span><i class="k b"></i>{t('vs.legVpB')}</span>{/if}
-      {#if sicht.haengend}<span><i class="k h"></i>{t('vs.legH')}</span>{/if}
+      {#if sicht.angreifer}<span><i class="p r"></i>{t('vs.legAn')}</span><span><i class="p g"></i>{t('vs.legDeck')}</span>{/if}
+      {#if sicht.haengend}<span><i class="s g"></i>{t('vs.legG')}</span><span><i class="s y"></i>{t('vs.legY')}</span><span><i class="s r"></i>{t('vs.legR')}</span>{/if}
     </div>
   {/if}
 </section>
@@ -57,10 +59,16 @@
     width: 12px;
     height: 12px;
   }
-  .f.w { background: rgba(21, 101, 192, 0.45); }
-  .f.b { background: rgba(230, 81, 0, 0.45); }
+  .f.w { box-shadow: inset 0 0 0 3px rgb(21, 80, 220); }
+  .f.b { box-shadow: inset 0 0 0 3px rgb(245, 150, 0); }
+  .s { border-radius: 50%; }
+  .p { height: 3px !important; width: 16px !important; }
+  .p.r { background: #c62828; }
+  .p.g { background: #2e7d32; }
+  .s.g { background: radial-gradient(circle, rgb(60, 220, 60) 30%, transparent 72%); }
+  .s.y { background: radial-gradient(circle, rgb(235, 220, 40) 30%, transparent 72%); }
+  .s.r { background: radial-gradient(circle, rgb(235, 40, 40) 30%, transparent 72%); }
   .k { border-radius: 50%; border: 2px solid; }
   .k.w { border-color: #1565c0; }
   .k.b { border-color: #e65100; }
-  .k.h { border-color: #c62828; }
 </style>

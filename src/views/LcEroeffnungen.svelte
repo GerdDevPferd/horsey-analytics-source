@@ -30,14 +30,18 @@
   const SP = 4; // drei Messpunkte + Δ danach
 
   const tabelle = $derived.by(() => {
-    const reihen: { name: string; anzahl: number; spalten: number[][]; quote: number | null }[] = [];
+    const reihen: { name: string; anzahl: number; spalten: number[][]; quote: number | null; wrv: [number, number, number]; treue: number; abw: number; zuege: number }[] = [];
     for (const gr of gruppen.values()) {
       if (gr.farbe !== farbe) continue;
       const l: GameEntry[] = gr.games;
       const spalten = LC.MESSPUNKTE.map((mp) => l.map((g) => LC.bewertung(g, mp)).filter((b) => b).map((b) => LC.einheitWert(b!.w, ein)));
       spalten.push(l.map(LC.genauigkeitNachRep).filter((x) => x).map((x) => (ein === 'cp' ? x!.deltaCp : x!.delta)));
       const pk = l.map(ownResult).filter((x) => x);
-      reihen.push({ name: gr.name, anzahl: l.length, spalten, quote: pk.length ? pk.reduce((a, x) => a + (x === 'S' ? 1 : x === 'R' ? 0.5 : 0), 0) / pk.length : null });
+      // Ausbeute (Sieg/Remis/Niederlage) und Repertoire-Treue (Partien ohne eigene Abweichung)
+      const wrv: [number, number, number] = [pk.filter((x) => x === 'S').length, pk.filter((x) => x === 'R').length, pk.filter((x) => x === 'N').length];
+      const abw = l.filter((g) => g.check?.status === 'abweichung').length;
+      const zuege = l.reduce((a, g) => a + (g.check?.halbzuege ?? 0), 0) / Math.max(1, l.length) / 2;
+      reihen.push({ name: gr.name, anzahl: l.length, spalten, quote: pk.length ? pk.reduce((a, x) => a + (x === 'S' ? 1 : x === 'R' ? 0.5 : 0), 0) / pk.length : null, wrv, treue: 1 - abw / Math.max(1, l.length), abw, zuege });
     }
     const schnitte = Array.from({ length: SP }, (_, i) => {
       const alle = reihen.flatMap((r) => r.spalten[i]);
@@ -95,6 +99,8 @@
           <tr>
             <th>{t('rp.opening')}</th>
             <th>{t('gm.games')}</th>
+            <th title={t('le.ausbeuteT')}>{t('le.ausbeute')}</th>
+            <th title={t('le.treueT')}>{t('le.treue')}</th>
             <th data-sortiert="ab">{t('lb.mpRep')}</th>
             <th>{t('lb.mpZ10')}</th>
             <th>{t('lb.mpLi')}</th>
@@ -103,9 +109,15 @@
         </thead>
         <tbody>
           {#each tabelle.rows as r}
+            {@const sum = r.wrv[0] + r.wrv[1] + r.wrv[2] || 1}
             <tr class="erzeile" class:unsicher={r.anzahl < 10} title={t('le.rowT')} onclick={() => onfilter(farbe, r.name)}>
               <td>{nameOf(r.name)}</td>
               <td>{r.anzahl}</td>
+              <td data-s={(r.quote ?? -1).toFixed(4)} title={t('le.ausbeuteZ', { s: r.wrv[0], r: r.wrv[1], n: r.wrv[2], p: r.quote === null ? '–' : Math.round(r.quote * 100) })}>
+                <span class="wrv"><span class="g" style:width="{(r.wrv[0] / sum) * 100}%"></span><span class="r" style:width="{(r.wrv[1] / sum) * 100}%"></span><span class="v" style:width="{(r.wrv[2] / sum) * 100}%"></span></span>
+                <span class="n">{r.quote === null ? '–' : Math.round(r.quote * 100) + ' %'}</span>
+              </td>
+              <td data-s={r.treue.toFixed(4)} title={t('le.treueZ', { ok: r.anzahl - r.abw, n: r.anzahl, z: r.zuege.toFixed(1) })}>{Math.round(r.treue * 100)} % <span class="n">({r.zuege.toFixed(1)})</span></td>
               {#each r.cells as c, i}
                 {#if c}
                   <td data-s={c.s.toFixed(4)} title={t('le.sortVal', { v: i < 3 ? txt(c.s) : dTxt(c.s) })}><b class={c.v >= 0 ? 'plus' : 'minus'}>{i < 3 ? txt(c.v) : dTxt(c.v)}</b> <span class="n">({c.n})</span></td>
@@ -122,6 +134,19 @@
 </div>
 
 <style>
+  .wrv {
+    display: inline-flex;
+    width: 90px;
+    height: 10px;
+    border-radius: 3px;
+    overflow: hidden;
+    vertical-align: middle;
+    margin-right: 6px;
+    background: var(--line);
+  }
+  .wrv .g { background: #2e7d32; }
+  .wrv .r { background: #9e9e9e; }
+  .wrv .v { background: #c62828; }
   .filter {
     margin: 0.6rem 0;
   }

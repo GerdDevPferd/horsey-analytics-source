@@ -16,6 +16,7 @@
   import { names } from '../lib/gamesRun.svelte';
   import { Engine } from '../lib/engine';
   import * as ES from '../lib/endgames';
+  import * as FP from '../lib/fremdePartien';
   import * as B from '../lib/batch.svelte';
   import * as TK from '../lib/tactics';
 
@@ -273,6 +274,20 @@
     }
     await B.runEndgames((x) => (d = x));
   }
+  // fremde Partien (Leons Liste 22): beide Seiten, die ein gewonnenes/remises Endspiel verschenkt haben
+  let pgnMeldung = $state('');
+  async function pgnSuchen(e: Event) {
+    const fs = [...((e.target as HTMLInputElement).files ?? [])];
+    if (!fs.length) return;
+    const partien = (await Promise.all(fs.map((f) => f.text()))).flatMap((x) => FP.lesePgn(x));
+    pgnMeldung = t('tk.pgnN', { n: partien.length });
+    if (!partien.length) return;
+    const eintraege = partien.flatMap((p) => [
+      { ...FP.alsEintrag(p, 'white'), ichName: p.weiss },
+      { ...FP.alsEintrag(p, 'black'), ichName: p.schwarz },
+    ]);
+    await B.runEndgames((x) => (d = x), eintraege);
+  }
   async function entfernen(id: string) {
     const x = { ...d, aufgaben: { ...d.aufgaben }, geloescht: [...d.geloescht], papierkorb: { ...(d.papierkorb ?? {}) } };
     ES.loeschen(x, id);
@@ -405,7 +420,8 @@
 
 <div class="kopf">
   <button class:primary={B.job.kind !== 'endgames'} title={t('es.suchenT')} disabled={B.job.busy && B.job.kind !== 'endgames'} onclick={suchen}>{B.job.kind === 'endgames' ? t('pg.cancel') : t('es.suchen')}</button>
-  <span class="klein">{B.job.error && !B.job.busy ? B.job.error : B.job.kind === 'endgames' ? B.job.text : standText}</span>
+  <label class="button" title={t('es.pgnT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
+  <span class="klein">{B.job.error && !B.job.busy ? B.job.error : B.job.kind === 'endgames' ? B.job.text : pgnMeldung || standText}</span>
   <span style="margin-left:auto"></span>
   <label title={t('es.steineT')}>{t('es.steine')}
     <select bind:value={fSteine} onchange={() => LS('steine', String(fSteine))}>
@@ -513,13 +529,13 @@
   .kopf select { font: inherit; font-size: 13px; width: auto; }
   .kopf select.mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  .ed { display: flex; gap: 10px 26px; align-items: flex-start; }
+  .ed { --fit: min(var(--brett-fit), calc(100vh - 130px)); display: flex; gap: 10px 26px; align-items: flex-start; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .ed-r .kasten { overflow-wrap: anywhere; }
   td:first-child, th:first-child { white-space: nowrap; }
   .ed-l { width: 300px; flex: none; max-height: calc(100vh - 150px); overflow: auto; }
   .ed-m { flex: none; display: flex; flex-direction: column; gap: 6px; }
-  .brett { width: min(var(--brett), calc(100vw - 720px)); min-width: 280px; }
+  .brett { width: var(--fit); min-width: 280px; }
   .meldung { font-size: 13px; color: #c62828; }
   .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 150px); }
   table { border-collapse: collapse; width: 100%; font-size: 12.5px; }

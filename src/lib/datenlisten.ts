@@ -51,14 +51,35 @@ const EINTRAEGE: Eintrag[] = [
   { key: 'rc', de: 'Bericht „Repertoire prüfen“', en: 'Report “Check repertoire”', qDe: 'Repertoire › Prüfen', qEn: 'Repertoire › Check', idb: ['rc-verlauf', 'rc-zeit'], zs: false },
 ];
 
-function umfang(key: string, d: D, en: boolean, anzahl: number): string {
+const datum = (ms: number) => {
+  const d = new Date(ms);
+  return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+};
+
+function umfang(key: string, d: D, en: boolean, anzahl: number, aeltester = 0): string {
   const z = (x: number) => x.toLocaleString(en ? 'en-US' : 'de-DE');
   if (!d || typeof d !== 'object') return '';
   switch (key) {
     case 'lc': {
-      const ps = Object.values((d.partien ?? {}) as Record<string, { evals?: unknown; evals_lokal?: Record<string, number> }>);
+      const ps = Object.values((d.partien ?? {}) as Record<string, { evals?: unknown; evals_lokal?: Record<string, number>; zeit_ms?: number; plattform?: string; tempo?: string }>);
       const bew = ps.filter((e) => (Array.isArray(e.evals) && e.evals.length) || (e.evals_lokal && Object.keys(e.evals_lokal).length)).length;
-      return en ? `${z(ps.length)} games, ${z(bew)} with evaluation` : `${z(ps.length)} Partien, ${z(bew)} mit Bewertung`;
+      let txt = en ? `${z(ps.length)} games, ${z(bew)} with evaluation` : `${z(ps.length)} Partien, ${z(bew)} mit Bewertung`;
+      // genauere Angaben (Leons Liste 20): Zeitraum, Plattformen, Tempi
+      const zeiten = ps.map((e) => e.zeit_ms ?? 0).filter((x) => x > 0);
+      if (zeiten.length) txt += ` · ${datum(Math.min(...zeiten))} – ${datum(Math.max(...zeiten))}`;
+      const zaehl = (f: (e: (typeof ps)[number]) => string | undefined) => {
+        const m = new Map<string, number>();
+        for (const e of ps) {
+          const k = f(e);
+          if (k) m.set(k, (m.get(k) ?? 0) + 1);
+        }
+        return [...m].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${z(v)}`).join(', ');
+      };
+      const pl = zaehl((e) => (e.plattform === 'chesscom' ? 'Chess.com' : e.plattform ? 'Lichess' : undefined));
+      if (pl) txt += ` · ${pl}`;
+      const tp = zaehl((e) => e.tempo);
+      if (tp) txt += ` · ${tp}`;
+      return txt;
     }
     case 'prognose':
       return en ? `${z(n(d, 'spiele'))} games, ${z(n(d, 'evals'))} positions evaluated` : `${z(n(d, 'spiele'))} Partien, ${z(n(d, 'evals'))} Stellungen bewertet`;
@@ -74,7 +95,7 @@ function umfang(key: string, d: D, en: boolean, anzahl: number): string {
       return (en ? `${z(n(d, 'aufgaben'))} ${was} from ${z(n(d, 'partien'))} games` : `${z(n(d, 'aufgaben'))} ${was} aus ${z(n(d, 'partien'))} Partien`) + (g ? (en ? `, ${g} deleted` : `, ${g} gelöscht`) : '');
     }
     case 'explorer':
-      return `${z(anzahl)} ` + (en ? 'positions' : 'Stellungen');
+      return `${z(anzahl)} ` + (en ? 'positions' : 'Stellungen') + (aeltester ? (en ? ` · oldest from ${datum(aeltester)}, kept 30 days` : ` · älteste vom ${datum(aeltester)}, gespeichert 30 Tage`) : '');
     case 'schlecht':
       return en ? `${z(n(d, 'zuege'))} positions, ${z(n(d, 'enden'))} line ends` : `${z(n(d, 'zuege'))} Stellungen, ${z(n(d, 'enden'))} Linien-Enden`;
     case 'fallen':
@@ -127,9 +148,12 @@ export async function zeilen(en: boolean): Promise<Zeile[]> {
     let stand = '';
     let d: D = null;
     let neueste = 0;
+    let aeltester = 0;
     for (const k of ks) {
       const v = await get<unknown>(k);
       groesse += JSON.stringify(v ?? null).length;
+      const tt = (v as { t?: number } | null)?.t;
+      if (typeof tt === 'number' && (!aeltester || tt < aeltester)) aeltester = tt;
       if (k === ks[0]) d = v as D;
       const t = (v as { t?: number; zeit?: number | string } | null)?.zeit ?? (v as { t?: number } | null)?.t;
       if (typeof t === 'string' && t) stand = t;
@@ -141,7 +165,7 @@ export async function zeilen(en: boolean): Promise<Zeile[]> {
     const gr = ks.length ? (groesse >= 1048576 ? `${(groesse / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(groesse / 1024))} KB`) : '';
     let um = '';
     try {
-      um = ks.length ? umfang(e.key, e.key === 'explorer' ? ({} as D) : d, en, ks.length) : '';
+      um = ks.length ? umfang(e.key, e.key === 'explorer' ? ({} as D) : d, en, ks.length, aeltester) : '';
     } catch {
       um = '';
     }

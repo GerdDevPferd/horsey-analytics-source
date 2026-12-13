@@ -19,7 +19,7 @@ const MIN_CP = 200;
 const MAX_ZUEGE = 6;
 const MATE = 10000;
 const MATE_TH = MATE - 1000;
-export const ARTEN = ['verpasst', 'gefunden', 'gegner'] as const;
+export const ARTEN = ['verpasst', 'gefunden', 'gegner', 'fremd'] as const;
 export type Art = (typeof ARTEN)[number];
 export type Stufe = 'streng' | 'mittel' | 'locker';
 export const MOTIVE = ['matt', 'matt1', 'matt2', 'matt3', 'matt4', 'gabel', 'fesselung', 'spiess', 'abzug', 'doppelschach', 'haengend', 'opfer', 'umwandlung', 'grundreihe', 'kurz', 'lang', 'vernichtend', 'vorteil'] as const;
@@ -47,6 +47,10 @@ export interface Aufgabe {
   wert0: number;
   halbzug: number;
   motive: string[];
+  /** fremde Partien und importierte Rätsel (Art „fremd“): Namen beider Seiten */
+  weiss?: string;
+  schwarz?: string;
+  rating?: number;
 }
 export interface TacticsData {
   partien: Record<string, number>;
@@ -245,7 +249,7 @@ export interface SearchDeps {
 }
 
 /** Aufgaben aus allen noch nicht geprüften Partien suchen (neueste zuerst). */
-export async function search(games: GameEntry[], d: TacticsData, deps: SearchDeps): Promise<number> {
+export async function search(games: GameEntry[], d: TacticsData, deps: SearchDeps, fremd = false): Promise<number> {
   const offen = games.filter((g) => g.id && !(g.id in d.partien)).sort((a, b) => b.zeit_ms - a.zeit_ms);
   let neu = 0;
   for (let gi = 0; gi < offen.length && !deps.aborted(); gi++) {
@@ -326,7 +330,7 @@ export async function search(games: GameEntry[], d: TacticsData, deps: SearchDep
                 x.play(parseUci(gespielt)!);
                 gefunden = x.isCheckmate();
               }
-              const art: Art = farbe === ich ? (gefunden ? 'gefunden' : 'verpasst') : 'gegner';
+              const art: Art = fremd ? 'fremd' : farbe === ich ? (gefunden ? 'gefunden' : 'verpasst') : 'gegner';
               const sans: string[] = [];
               const bb = b.clone();
               for (const u of loes) {
@@ -358,6 +362,7 @@ export async function search(games: GameEntry[], d: TacticsData, deps: SearchDep
                   wert0: w0,
                   halbzug: ply,
                   motive: motive(b, loes, farbe, matt, wert),
+                  ...(fremd ? { weiss: g.gegner.split(' – ')[0], schwarz: g.gegner.split(' – ')[1] ?? '?' } : {}),
                 };
                 neu++;
               }
@@ -392,6 +397,10 @@ export function visible(d: TacticsData, s: TkSettings): Aufgabe[] {
   if (s.stufe === 'locker') return all;
   const out: Aufgabe[] = [];
   for (const a of all) {
+    if (a.partie === 'import') {
+      out.push(a); // importierte Rätsel sind schon ausgewählt
+      continue;
+    }
     const eigene = (a.loesung.length + 1) >> 1;
     if (s.blunder && isBlunder(a)) {
       out.push(a);
@@ -456,6 +465,8 @@ export async function loadTkSettings(): Promise<TkSettings> {
   const s = { ...TK_DEFAULTS, ...((await get<Partial<TkSettings>>('tk-settings')) ?? {}) };
   s.arten = s.arten.filter((a) => (ARTEN as readonly string[]).includes(a));
   if (!s.arten.length) s.arten = [...ARTEN]; // tk_arten: leer = alle
+  // alte Einstellung „alle drei“ schließt die neue Art „fremd“ mit ein
+  if (['verpasst', 'gefunden', 'gegner'].every((x) => s.arten.includes(x as Art)) && !s.arten.includes('fremd')) s.arten.push('fremd');
   return s;
 }
 export const saveTkSettings = (s: TkSettings) => set('tk-settings', { stufe: s.stufe, arten: [...s.arten], blunder: s.blunder });
@@ -510,6 +521,7 @@ export function info(a: Aufgabe, ich: string) {
       /* alter Text bleibt */
     }
   }
+  if (a.art === 'fremd') return { weiss: a.weiss ?? '?', schwarz: a.schwarz ?? '?', gespielt, zuege: (a.loesung.length + 1) >> 1 };
   const meine = a.art === 'verpasst' || a.art === 'gefunden' ? a.farbe : a.farbe === 'white' ? 'black' : 'white';
   const gegnerName = a.gegner || '?';
   const [weiss, schwarz] = meine === 'white' ? [ich, gegnerName] : [gegnerName, ich];
@@ -529,7 +541,7 @@ export function zeitText(z: number | string | undefined, en: boolean): string {
 export function pgnExport(d: TacticsData, s: TkSettings, nurSichtbar: boolean, ich: string, en: boolean, motivName: (m: string) => string): string[] {
   let aufgaben = nurSichtbar ? visible(d, s).filter((a) => s.arten.includes(a.art)) : Object.values(d.aufgaben);
   aufgaben = [...aufgaben].sort((a, b) => -(a.zeit || 0) + (b.zeit || 0) || (a.halbzug ?? 0) - (b.halbzug ?? 0));
-  const ART: Record<string, [string, string]> = { verpasst: ['verpasst', 'missed'], gefunden: ['gefunden', 'found'], gegner: ['Gegner', 'opponent'] };
+  const ART: Record<string, [string, string]> = { verpasst: ['verpasst', 'missed'], gefunden: ['gefunden', 'found'], gegner: ['Gegner', 'opponent'], fremd: ['fremd', 'other games'] };
   const out: string[] = [];
   for (const a of aufgaben) {
     try {
@@ -583,4 +595,63 @@ export function pgnExport(d: TacticsData, s: TkSettings, nurSichtbar: boolean, i
     }
   }
   return out;
+}
+
+/** Lichess-Rätsel übernehmen (Art „fremd“): erster Zug = Zug des Gegners, danach die Lösung. */
+export function importRaetsel(d: TacticsData, liste: { id: string; fen: string; moves: string[]; rating: number; themes: string[]; link: string }[]): number {
+  let n = 0;
+  for (const r of liste) {
+    const id = 'lp-' + r.id;
+    if (id in d.aufgaben || id in d.geloescht) continue;
+    try {
+      const b0 = fromFen(r.fen);
+      const lm = normalizeMove(b0, parseUci(r.moves[0])!);
+      if (!b0.isLegal(lm)) continue;
+      const b = b0.clone();
+      b.play(lm);
+      const farbe = b.turn;
+      const fen = makeFen(b.toSetup());
+      const loes: string[] = [];
+      const sans: string[] = [];
+      const bb = b.clone();
+      for (const u of r.moves.slice(1)) {
+        const m = normalizeMove(bb, parseUci(u)!);
+        if (!bb.isLegal(m)) throw new Error('illegal');
+        loes.push(makeUci(m));
+        sans.push(makeSan(bb, m));
+        bb.play(m);
+      }
+      const matt = r.themes.some((x) => x.startsWith('mate'));
+      d.aufgaben[id] = {
+        id,
+        partie: 'import',
+        link: r.link,
+        gegner: '',
+        zeit: Date.now(),
+        tempo: r.rating ? `Rating ${r.rating}` : '',
+        farbe,
+        art: 'fremd',
+        gegner_fand: null,
+        gespielt: '',
+        gespielt_uci: '',
+        fen0: r.fen,
+        letzter: makeUci(lm),
+        fen,
+        loesung: loes,
+        loesung_san: sans,
+        matt,
+        wert: null,
+        wert0: matt ? MATE : 1000,
+        halbzug: 0,
+        motive: motive(b, loes, farbe, matt, null),
+        weiss: farbe === 'white' ? 'Lichess-Rätsel ' + r.id : '?',
+        schwarz: farbe === 'black' ? 'Lichess-Rätsel ' + r.id : '?',
+        rating: r.rating,
+      };
+      n++;
+    } catch {
+      /* fehlerhafte Zeile überspringen */
+    }
+  }
+  return n;
 }

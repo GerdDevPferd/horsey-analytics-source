@@ -14,6 +14,9 @@
   import { openInEditor } from '../lib/nav';
   import { moveText } from '../lib/check';
   import * as S from '../lib/stats';
+  import { eigeneZuege } from '../lib/eigene';
+  import { Chess } from 'chessops/chess';
+  import { parseFen } from 'chessops/fen';
   import type { Color } from '../lib/games';
 
   interface Settings {
@@ -21,8 +24,9 @@
     ziel: number;
     zielZug: number;
     median: boolean;
+    covQuelle?: 'db' | 'eigene';
   }
-  let st = $state<Settings>({ nZug: 8, ziel: 80, zielZug: 10, median: false });
+  let st = $state<Settings>({ nZug: 8, ziel: 80, zielZug: 10, median: false, covQuelle: 'db' });
   let bs = $state.raw<S.FileBasis[]>([]);
   let stats = $state.raw(new Map<string, ExplorerResult>());
   let missing = $state.raw<string[]>([]);
@@ -60,6 +64,23 @@
     );
     stats = m;
     missing = miss;
+    await refreshEigene();
+  }
+  // Abdeckungsziel „nach meinen Partien“: Gegnerzüge mit ihrem Anteil in deinen eigenen Partien
+  let eigene = $state.raw<Map<string, ExplorerResult | null>>(new Map());
+  async function refreshEigene() {
+    if (st.covQuelle !== 'eigene') return;
+    const m = new Map<string, ExplorerResult | null>();
+    for (const fen of S.needed(bs, st.nZug, st.zielZug)) {
+      const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+      for (const c of ['white', 'black'] as Color[]) m.set(c + '|' + fen, await eigeneZuege(pos, c));
+    }
+    eigene = m;
+  }
+  async function quelleSetzen(q: 'db' | 'eigene') {
+    st.covQuelle = q;
+    saveSt();
+    await refreshEigene();
   }
   onMount(async () => {
     const s = await get<Partial<Settings>>('stats-settings');
@@ -131,7 +152,8 @@
   }
 
   const statOf: S.StatOf = (fen) => stats.get(fen) ?? null;
-  const res = $derived(bs.length ? S.evaluate(bs, statOf, st.nZug, st.zielZug) : null);
+  const covQ = $derived<S.CovQuelle | null>(st.covQuelle === 'eigene' ? { of: (fen, c) => eigene.get(c + '|' + fen) ?? null, min: S.MIN_EIGENE } : null);
+  const res = $derived(bs.length ? S.evaluate(bs, statOf, st.nZug, st.zielZug, covQ) : null);
   const files = $derived(res?.files ?? []);
   const allGames = $derived.by(() => {
     const r = stats.get('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
@@ -273,12 +295,16 @@
       {t('rs.target')} <input type="number" min="1" max="100" bind:value={zEin.ziel} class="n" /> %
       {t('rs.toMove')} <input type="number" min="2" max="30" bind:value={zEin.zug} class="n" />
       <button>{t('rs.anwenden')}</button>
+      <select value={st.covQuelle ?? 'db'} title={t('rs.quelleT')} onchange={(e) => quelleSetzen(e.currentTarget.value as 'db' | 'eigene')}>
+        <option value="db">{t('rs.quelleDb')}</option>
+        <option value="eigene">{t('rs.quelleEigene')}</option>
+      </select>
     </form>
   </h3>
   <div class="wrap">
     <table>
       <thead>
-        <tr><th>{t('rs.rep')}</th><th class="num" title={t('rs.coverTip', { n: st.zielZug })}>{t('rs.coverTo', { n: st.zielZug })}</th><th class="num">{t('rs.target')}</th><th class="bar-h"></th><th>{t('rs.biggest')}</th></tr>
+        <tr><th>{t('rs.rep')}</th><th class="num" title={t(st.covQuelle === 'eigene' ? 'rs.coverTipE' : 'rs.coverTip', { n: st.zielZug })}>{t('rs.coverTo', { n: st.zielZug })}</th><th class="num">{t('rs.target')}</th><th class="bar-h"></th><th>{t('rs.biggest')}</th></tr>
       </thead>
       <tbody>
         {#each [...(res?.colorCov ?? []).map((c) => ({ name: t(c.color === 'white' ? 'rs.allWhite' : 'rs.allBlack'), color: c.color, cov: c.cov, all: true })), ...files.map((f) => ({ name: f.b.name, color: f.b.color, cov: f.cov, all: false }))] as z}

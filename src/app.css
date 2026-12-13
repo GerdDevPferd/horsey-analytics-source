@@ -1,13 +1,14 @@
 /* Schlichtes Design: wenig Farbe, viel Luft. Hell und dunkel über die Klasse .dark. */
 :root {
+  /* Brettbreite, die immer ins Fenster passt: links 300 px, rechts mind. 300 px, Leiste, Abstände */
+  --brett-fit: max(280px, min(var(--brett), calc(100vw - 760px), calc(100vh - 100px)));
   --bg: #f7f7f5;
   --panel: #ffffff;
   --text: #1f1f1f;
   --muted: #6b6b6b;
   --line: #e2e2de;
-  /* Akzentfarbe (Optionen › Darstellung): --akzent-hell/-dunkel setzt options.svelte.ts, sonst Blau */
-  --accent: var(--akzent-hell, #3b6ea5);
-  --accent-soft: var(--akzent-soft-hell, #dde8f3);
+  --accent: #3b6ea5;
+  --accent-soft: #dde8f3;
   --accent-text: #fff;
   --error: #b3261e;
   /* Seitenleiste in der Hintergrundfarbe: hell im hellen Modus, Symbole dunkel */
@@ -23,15 +24,136 @@
   --text: #e6e6e6;
   --muted: #9a9a9a;
   --line: #333;
-  --accent: var(--akzent-dunkel, #7aa7d6);
-  --accent-soft: var(--akzent-soft-dunkel, #2b3b4d);
-  --accent-text: var(--akzent-text-dunkel, #fff);
+  --accent: #7aa7d6;
+  --accent-soft: #2b3b4d;
+  --accent-text: #fff;
   --error: #f2948d;
   --nav: var(--bg);
   --nav-text: #8f8f8f;
   --nav-active: #f2f2f2;
   --nav-hover: rgba(255, 255, 255, 0.08);
   color-scheme: dark;
+}
+/* Farbschemata (Optionen › Darstellung), je hell und dunkel; „standard“ = Werte oben */
+:root[data-schema='nord']:not(.dark) {
+  --bg: #eceff4;
+  --panel: #ffffff;
+  --text: #2e3440;
+  --muted: #5e6a7d;
+  --line: #d8dee9;
+  --accent: #5e81ac;
+  --accent-soft: #dfe6f0;
+  --accent-text: #fff;
+  --nav-text: #616e88;
+  --nav-active: #2e3440;
+}
+:root.dark[data-schema='nord'] {
+  --bg: #2e3440;
+  --panel: #3b4252;
+  --text: #eceff4;
+  --muted: #a3adbf;
+  --line: #4c566a;
+  --accent: #88c0d0;
+  --accent-soft: #3d4f5f;
+  --accent-text: #2e3440;
+  --nav-text: #9aa5b8;
+  --nav-active: #eceff4;
+}
+:root[data-schema='papier']:not(.dark) {
+  --bg: #f4efe6;
+  --panel: #fffdf8;
+  --text: #3b2f25;
+  --muted: #7a6a58;
+  --line: #e3d8c6;
+  --accent: #8a5a2b;
+  --accent-soft: #efe1cc;
+  --accent-text: #fff;
+  --nav-text: #7a6a58;
+  --nav-active: #3b2f25;
+}
+:root.dark[data-schema='papier'] {
+  --bg: #1f1a15;
+  --panel: #2a231c;
+  --text: #ece3d6;
+  --muted: #a8998a;
+  --line: #3d342a;
+  --accent: #d4a373;
+  --accent-soft: #4a3a2a;
+  --accent-text: #1f1a15;
+  --nav-text: #a8998a;
+  --nav-active: #ece3d6;
+}
+:root[data-schema='wald']:not(.dark) {
+  --bg: #f1f4f0;
+  --panel: #ffffff;
+  --text: #1d2a1f;
+  --muted: #5f6f61;
+  --line: #dbe3d9;
+  --accent: #2f7d4f;
+  --accent-soft: #d9ecdf;
+  --accent-text: #fff;
+  --nav-text: #5f6f61;
+  --nav-active: #1d2a1f;
+}
+:root.dark[data-schema='wald'] {
+  --bg: #141a16;
+  --panel: #1c241e;
+  --text: #e3ebe4;
+  --muted: #93a396;
+  --line: #2d3a30;
+  --accent: #6fcf97;
+  --accent-soft: #24402f;
+  --accent-text: #141a16;
+  --nav-text: #93a396;
+  --nav-active: #e3ebe4;
+}
+:root[data-schema='violett']:not(.dark) {
+  --bg: #f6f5fa;
+  --panel: #ffffff;
+  --text: #221f2e;
+  --muted: #6b6880;
+  --line: #e2e0ec;
+  --accent: #6d4fc2;
+  --accent-soft: #e7e1f7;
+  --accent-text: #fff;
+  --nav-text: #6b6880;
+  --nav-active: #221f2e;
+}
+:root.dark[data-schema='violett'] {
+  --bg: #17151f;
+  --panel: #211e2b;
+  --text: #e8e6f0;
+  --muted: #9c98ad;
+  --line: #353042;
+  --accent: #b39dfa;
+  --accent-soft: #3a3157;
+  --accent-text: #17151f;
+  --nav-text: #9c98ad;
+  --nav-active: #e8e6f0;
+}
+:root[data-schema='kontrast']:not(.dark) {
+  --bg: #ffffff;
+  --panel: #ffffff;
+  --text: #000000;
+  --muted: #3a3a3a;
+  --line: #8c8c8c;
+  --accent: #0047ab;
+  --accent-soft: #d6e4f7;
+  --accent-text: #fff;
+  --nav-text: #3a3a3a;
+  --nav-active: #000000;
+}
+:root.dark[data-schema='kontrast'] {
+  --bg: #000000;
+  --panel: #0d0d0d;
+  --text: #ffffff;
+  --muted: #cfcfcf;
+  --line: #6b6b6b;
+  --accent: #ffd400;
+  --accent-soft: #4d4200;
+  --accent-text: #000;
+  --nav-text: #cfcfcf;
+  --nav-active: #ffffff;
 }
 * {
   box-sizing: border-box;

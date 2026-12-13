@@ -19,7 +19,6 @@
   import EnginePanel from '../lib/EnginePanel.svelte';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
   import ReviewPanel from '../lib/ReviewPanel.svelte';
-  import PraktischPanel from '../lib/PraktischPanel.svelte';
   import * as RV from '../lib/review';
   import { t, zeigeSan, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { ask, promptText } from '../lib/dialog.svelte';
@@ -62,13 +61,22 @@
       localStorage.setItem('an-sicht', JSON.stringify(sicht));
     } catch { /* egal */ }
   });
-  const felder = $derived(sicht.kontrolle ? VS.kontrollFelder(pos) : new Map<string, string>());
+  // Chessground setzt je Feld eine Klasse; Rahmen (Feldkontrolle) und Schein (Figurenbewertung) können zusammen stehen
+  const felder = $derived.by(() => {
+    const m = sicht.kontrolle ? VS.kontrollFelder(pos) : new Map<string, string>();
+    if (sicht.haengend) for (const [sq, b] of VS.figurenBewertung(pos)) m.set(sq, ((m.get(sq) ?? '') + ' fb-' + b).trim());
+    return m;
+  });
   const sichtKreise = $derived.by((): DrawShape[] => {
     const out: DrawShape[] = [];
+    if (sicht.angreifer && lastMove) {
+      const av = VS.angreiferVerteidiger(pos, lastMove[1]);
+      for (const q of av.an) out.push({ orig: q as Key, dest: lastMove[1] as Key, brush: 'angr' });
+      for (const q of av.deck) out.push({ orig: q as Key, dest: lastMove[1] as Key, brush: 'vert' });
+    }
     if (sicht.vorposten)
       for (const v of VS.vorposten(pos))
         out.push({ orig: v.sq as Key, brush: v.farbe === 'white' ? 'vpW' : 'vpS', modifiers: v.besetzt ? { lineWidth: 12 } : undefined });
-    if (sicht.haengend) for (const sq of VS.haengend(pos)) out.push({ orig: sq as Key, brush: 'haeng' });
     return out;
   });
   const shapes = $derived.by((): DrawShape[] => {
@@ -342,9 +350,21 @@
   }
 
   const zugNr = (f: string, w: boolean) => (w ? +f.split(' ')[5] + '.' : +f.split(' ')[5] + '…');
-  const pfad = $derived(A.wegText(N, akt) || t('an.start'));
   const status = $derived(tab.id ? (tab.geaendert ? '· ' + t('an.unsaved') : '· ' + t('an.saved') + ' ✓') : '');
   /** rechte Spalte nur so hoch wie das Fenster ab ihrer Oberkante; die Datenbank darin scrollt selbst */
+  // Werkzeug-Leiste rechts (Leon 13.12.: mit allen Kästen rutschte die Datenbank aus dem Bild)
+  type Wz = '' | 'review' | 'maia' | 'sicht';
+  const WZ: [Wz, () => string, () => string][] = [
+    ['review', () => t('rv.titel'), () => t('wz.reviewT')],
+    ['maia', () => 'Maia 3', () => t('mx.titelT')],
+    ['sicht', () => t('vs.titel'), () => t('vs.titelT')],
+  ];
+  let werkzeug = $state<Wz>(((w) => (['review', 'maia', 'sicht'].includes(w) ? (w as Wz) : ''))(localStorage.getItem('an-wz') ?? ''));
+  function wzWahl(k: Wz) {
+    werkzeug = werkzeug === k ? '' : k;
+    localStorage.setItem('an-wz', werkzeug);
+  }
+
   function passHoehe(node: HTMLElement) {
     const fit = () => (node.style.maxHeight = Math.max(320, innerHeight - node.getBoundingClientRect().top - 16) + 'px');
     fit();
@@ -418,21 +438,23 @@
         {/each}
       </section>
       <section class="panel steuer">
-        <div bind:this={steuerEl}></div>
-        <div class="nav">
-          <button class="ik" onclick={anfang} title={t('an.first')} aria-label={t('an.first')}><Icon name="first" /></button>
-          <button class="ik" onclick={zurueck} title={t('an.prev')} aria-label={t('an.prev')}><Icon name="prev" /></button>
-          <button class="ik" onclick={vor} title={t('an.next')} aria-label={t('an.next')}><Icon name="next" /></button>
-          <button class="ik" onclick={ende} title={t('an.last')} aria-label={t('an.last')}><Icon name="last" /></button>
-          <button class="ik" onclick={drehen} title={t('an.flipT')} aria-label={t('an.flipT')}><Icon name="flip" /></button>
+        <!-- kompakt (Leon 13.12.: zu viel Leerfläche): Eingabefeld + Navigation, darunter Bearbeiten -->
+        <div class="reihe">
+          <div class="eingabe" bind:this={steuerEl}></div>
+          <button class="ik" onclick={anfang} title={t('an.first')} aria-label={t('an.first')}><Icon name="first" size={16} /></button>
+          <button class="ik" onclick={zurueck} title={t('an.prev')} aria-label={t('an.prev')}><Icon name="prev" size={16} /></button>
+          <button class="ik" onclick={vor} title={t('an.next')} aria-label={t('an.next')}><Icon name="next" size={16} /></button>
+          <button class="ik" onclick={ende} title={t('an.last')} aria-label={t('an.last')}><Icon name="last" size={16} /></button>
         </div>
-        <div class="nav">
-          <button class="ik" onclick={rueckgaengig} title={t('an.undo')} aria-label={t('an.undo')}><Icon name="undo" /></button>
-          <button class="ik" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" /></button>
-          <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" /></button>
-          <button class="ik" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')}><Icon name="del" /></button>
+        <div class="reihe">
+          <button class="ik" onclick={drehen} title={t('an.flipT')} aria-label={t('an.flipT')}><Icon name="flip" size={16} /></button>
+          <button class="ik" onclick={rueckgaengig} title={t('an.undo')} aria-label={t('an.undo')}><Icon name="undo" size={16} /></button>
+          <button class="ik" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" size={16} /></button>
+          <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" size={16} /></button>
+          <button class="ik" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')}><Icon name="del" size={16} /></button>
         </div>
-        <div class="pfad muted small">{zz(pfad)}</div>
+        <!-- aktuelle Linie (Leons Liste 28): eine Zeile, vorne gekürzt, ganze Linie im Tooltip -->
+        <div class="linie muted small" title={zz(A.wegText(N, akt) || t('an.start'))}><bdi>{zz(A.wegText(N, akt) || t('an.start'))}</bdi></div>
         {#if meldung}<div class="error small">{meldung}</div>{/if}
       </section>
     </div>
@@ -444,10 +466,19 @@
     <div class="rechts" use:passHoehe>
       {#if ready}
         <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
-        <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
-        <PraktischPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
-        <MaiaPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
-        <SichtPanel bind:sicht />
+        <!-- seltener gebraucht: eine Leiste, nur das gewählte Werkzeug klappt auf – die Datenbank bleibt im Bild -->
+        <div class="wz">
+          {#each WZ as [k, name, tip] (k)}
+            <button class:akt={werkzeug === k} title={tip()} onclick={() => wzWahl(k)}>{name()}</button>
+          {/each}
+        </div>
+        {#if werkzeug === 'review'}
+          <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
+        {:else if werkzeug === 'maia'}
+          <MaiaPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
+        {:else if werkzeug === 'sicht'}
+          <SichtPanel bind:sicht />
+        {/if}
       {/if}
       <div class="db-scroll">
         <ExplorerPanel {pos} ls="an" onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
@@ -552,17 +583,37 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    height: min(var(--brett), calc(100vw - 700px));
+    height: var(--brett-fit);
   }
   .steuer {
     flex: none;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
     align-items: center;
+    padding: 6px 8px;
+  }
+  .reihe {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+    justify-content: center;
+  }
+  .linie {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    direction: rtl;
+    text-align: center;
+  }
+  .eingabe :global(.brett-tasten) {
+    width: 112px;
+    margin: 0 4px 0 0;
   }
   .ik {
-    padding: 5px 7px;
+    padding: 3px 6px;
+    line-height: 0;
   }
   .baum {
     flex: 1;
@@ -582,7 +633,7 @@
   }
   .z.akt {
     background: var(--accent);
-    color: #fff;
+    color: var(--accent-text);
   }
   .nr {
     color: var(--muted);
@@ -642,7 +693,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: min(var(--brett), calc(100vw - 700px));
+    width: var(--brett-fit);
     min-width: 280px;
   }
   .nav {
@@ -652,22 +703,28 @@
     justify-content: center;
     align-items: center;
   }
-  .trenn {
-    width: 1px;
-    align-self: stretch;
-    background: var(--line);
-    margin: 0 4px;
-  }
-  .pfad {
-    margin-top: 6px;
-    text-align: center;
-  }
   .rechts {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 8px;
     min-width: 0;
     /* Leon: die Datenbank soll ins Bild passen und selbst scrollen */
+  }
+  .wz {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    flex: none;
+  }
+  .wz button {
+    font-size: 12.5px;
+    padding: 3px 9px;
+    border-radius: 14px;
+  }
+  .wz button.akt {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text, #fff);
   }
   .db-scroll {
     flex: 1 1 auto;

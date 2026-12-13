@@ -86,3 +86,52 @@ export async function wikiLaden(sans: string[]): Promise<string | null> {
     return null;
   }
 }
+
+// ---------------- Übersetzung (Leon 13.12.): eingebauter Übersetzer von Chrome/Edge, läuft auf dem Rechner, ohne Server.
+// Firefox hat ihn nicht – dort bleibt der Text englisch.
+type Uebersetzer = { translate(text: string): Promise<string> };
+type TranslatorApi = {
+  availability(o: { sourceLanguage: string; targetLanguage: string }): Promise<string>;
+  create(o: { sourceLanguage: string; targetLanguage: string }): Promise<Uebersetzer>;
+};
+const api = (): TranslatorApi | null => (globalThis as unknown as { Translator?: TranslatorApi }).Translator ?? null;
+let tr: Uebersetzer | null = null;
+
+/** 'bereit' (sofort), 'laden' (Modell muss erst nach einem Klick geladen werden) oder 'nein' (Browser kann es nicht). */
+export async function uebersetzerStatus(): Promise<'bereit' | 'laden' | 'nein'> {
+  const a = api();
+  if (!a) return 'nein';
+  try {
+    const s = await a.availability({ sourceLanguage: 'en', targetLanguage: 'de' });
+    return s === 'available' ? 'bereit' : s === 'unavailable' ? 'nein' : 'laden';
+  } catch {
+    return 'nein';
+  }
+}
+
+/** Erklärung ins Deutsche: jeder Textknoten einzeln, das HTML (Links, Fettdruck) bleibt. Gespeichert wie das Original. */
+export async function wikiDeutsch(html: string, sans: string[]): Promise<string | null> {
+  const key = `wiki-de|${wikiPfad(sans)}`;
+  const g = await get<{ t: number; html: string; quelle: string }>(key);
+  if (g && g.quelle === html) return g.html;
+  const a = api();
+  if (!a) return null;
+  try {
+    tr ??= await a.create({ sourceLanguage: 'en', targetLanguage: 'de' });
+    const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+    // ganze Absätze übersetzen (Satzzusammenhang), Fettdruck innerhalb eines Absatzes geht dabei verloren
+    const BLOCK = 'p,li,h1,h2,h3,h4,h5,h6,dd,dt,td,th,blockquote,caption';
+    for (const el of doc.body.querySelectorAll<HTMLElement>(BLOCK)) {
+      if (el.querySelector(BLOCK)) continue;
+      const a = el.querySelector('a');
+      const text = (el.textContent ?? '').trim();
+      if (text.length < 2 || (a && (a.textContent ?? '').trim() === text)) continue;
+      el.textContent = await tr.translate(text);
+    }
+    const out = sicher(doc.body.firstElementChild!.innerHTML);
+    set(key, { t: Date.now(), html: out, quelle: html });
+    return out;
+  } catch {
+    return null;
+  }
+}

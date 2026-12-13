@@ -20,6 +20,7 @@
   import { loadGames } from '../lib/games';
   import * as TR from '../lib/trainer';
   import * as TK from '../lib/tactics';
+  import * as FP from '../lib/fremdePartien';
   import * as B from '../lib/batch.svelte';
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
 
@@ -96,6 +97,7 @@
     if (mitLoesung) {
       if (a.art === 'verpasst') h += '<br>' + esc(t('tk.verpasst')) + '<b>' + esc(zeigeSan(i.gespielt)) + '</b>';
       else if (a.art === 'gefunden') h += '<br>' + esc(t('tk.gefunden'));
+      else if (a.art === 'fremd') h += a.rating ? '<br>Rating ' + a.rating : '';
       else h += '<br>' + esc(t('tk.nachFehler')) + esc(a.gegner) + esc(a.gegner_fand ? t('tk.gegnerJ') : t('tk.gegnerN'));
     }
     return h;
@@ -356,6 +358,29 @@
     if (!s.arten.length) s.arten = [...TK.ARTEN];
     einstellen();
   }
+  // Import (Leons Liste 22): Lichess-Rätsel (CSV) übernehmen oder fremde Partien (PGN) durchsuchen
+  let importMeldung = $state('');
+  let importOffen = $state(false);
+  async function raetselImport(e: Event) {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    const n = TK.importRaetsel(d, FP.leseRaetselCsv(await f.text()));
+    await TK.saveTactics($state.snapshot(d) as TK.TacticsData);
+    d = { ...d };
+    importMeldung = t('tk.importN', { n });
+    naechste();
+  }
+  async function pgnSuchen(e: Event) {
+    const fs = [...((e.target as HTMLInputElement).files ?? [])];
+    if (!fs.length) return;
+    const partien = (await Promise.all(fs.map((f) => f.text()))).flatMap((x) => FP.lesePgn(x));
+    importOffen = false;
+    importMeldung = t('tk.pgnN', { n: partien.length });
+    if (!partien.length) return;
+    await B.runTactics((x) => (d = x), partien.map((p) => ({ ...FP.alsEintrag(p, 'white'), gegner: `${p.weiss} – ${p.schwarz}` })));
+    naechste();
+  }
+
   async function suchen() {
     await B.runTactics((x) => (d = x));
     const g = await loadGames();
@@ -367,7 +392,8 @@
       ? t('tk.stand', { d: TK.zeitText(d.zeit, en), n: sichtbar.length, p: Object.keys(d.partien).length }) + (offenePartien ? t('tk.offen', { n: offenePartien }) : '')
       : t('tk.nie'),
   );
-  const ART_NAME: Record<TK.Art, [string, string]> = { verpasst: ['tk.aVerpasst', 'tk.aVerpasstT'], gefunden: ['tk.aGefunden', 'tk.aGefundenT'], gegner: ['tk.aGegner', 'tk.aGegnerT'] };
+  const ART_NAME: Record<TK.Art, [string, string]> = { verpasst: ['tk.aVerpasst', 'tk.aVerpasstT'], gefunden: ['tk.aGefunden', 'tk.aGefundenT'], gegner: ['tk.aGegner', 'tk.aGegnerT'], fremd: ['tk.aFremd', 'tk.aFremdT'] };
+  let eingabeEl = $state<HTMLDivElement | null>(null);
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -395,28 +421,20 @@
     {/if}
     <span class="klein">{standText}</span>
   {/if}
+  <Menu label={t('tk.import')} bind:open={importOffen}>
+    <div class="auswahl">
+      <label class="button" title={t('tk.importRT')}>{t('tk.importR')}<input type="file" accept=".csv,text/csv" hidden onchange={raetselImport} /></label>
+      <label class="button" title={t('tk.importPT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
+    </div>
+  </Menu>
+  {#if importMeldung}<span class="klein">{importMeldung}</span>{/if}
   {#if B.job.error && !B.job.busy}<span class="fehler">{B.job.error}</span>{/if}
 </div>
 
 <div class="tr">
-  <div class="tr-m">
-    <div class="brett" style:--rahmen={rahmen || 'transparent'}>
-      {#if shown}
-        <Board pos={shown} {orientation} {lastMove} shapes={zeich.shapes} interactive={aktiv} onmove={ziehen} />
-      {:else}
-        <div class="leer-brett"></div>
-      {/if}
-    </div>
-  </div>
-  <div class="tr-r">
-    <div class="kasten zahlen">
-      {#if zahlen && tr}
-        <span><b>{zahlen.faellig}</b>{t('tr.due')}</span>
-        <span><b>{zahlen.neu}</b>{t('tk.neu')}</span>
-        <span><b>{zahlen.gelernt} / {zahlen.aufgaben}</b>{t('tr.learned')}</span>
-        <span><b>{tr.tag.richtig} / {tr.tag.richtig + tr.tag.falsch}</b>{t('tr.richtigHeute')}</span>
-      {/if}
-    </div>
+  <div class="tr-l">
+    <!-- Zugeingabe links statt unter dem Brett: so passt das Brett ganz ins Bild -->
+    <div class="eingabe" bind:this={eingabeEl}></div>
     <div class="kasten">
       {#if !geladen}
         <div class="gross klein">{t('tr.loading')}</div>
@@ -448,6 +466,25 @@
       {/if}
     </div>
   </div>
+  <div class="tr-m">
+    <div class="brett" style:--rahmen={rahmen || 'transparent'}>
+      {#if shown}
+        <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} shapes={zeich.shapes} interactive={aktiv} onmove={ziehen} />
+      {:else}
+        <div class="leer-brett"></div>
+      {/if}
+    </div>
+  </div>
+  <div class="tr-r">
+    <div class="kasten zahlen">
+      {#if zahlen && tr}
+        <span><b>{zahlen.faellig}</b>{t('tr.due')}</span>
+        <span><b>{zahlen.neu}</b>{t('tk.neu')}</span>
+        <span><b>{zahlen.gelernt} / {zahlen.aufgaben}</b>{t('tr.learned')}</span>
+        <span><b>{tr.tag.richtig} / {tr.tag.richtig + tr.tag.falsch}</b>{t('tr.richtigHeute')}</span>
+      {/if}
+    </div>
+  </div>
 </div>
 
 <style>
@@ -459,11 +496,14 @@
   .auswahl label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
   .klein { font-size: 12.5px; color: var(--muted); }
   .fehler { color: #c62828; }
-  .tr { display: flex; gap: 10px; align-items: flex-start; }
+  .tr { --fit: min(var(--brett-fit), calc(100vh - 150px)); display: grid; grid-template-columns: 300px auto minmax(260px, 1fr); gap: 10px 26px; align-items: start; }
+  .tr-l { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .eingabe { order: 9; }
+  .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }
   .tr-m { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-  .brett { width: min(var(--brett), calc(100vw - 720px)); min-width: 280px; border-radius: 2px; }
+  .brett { width: var(--fit); min-width: 280px; border-radius: 2px; }
   .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
-  .tr-r { flex: 1; min-width: 280px; display: flex; flex-direction: column; gap: 8px; }
+  .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .zahlen { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; min-height: 22px; }
   .zahlen b { font-size: 18px; display: block; }
@@ -473,7 +513,7 @@
   .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }
   .info { margin-top: 6px; }
   .knoepfe { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
-  .noten { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+  .noten { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
   .noten button { display: flex; flex-direction: column; align-items: center; min-width: 78px; line-height: 1.25; }
   .noten .klein { font-size: 11px; opacity: 0.8; color: inherit; }
   .note1 { border-color: #c62828 !important; }
@@ -481,5 +521,5 @@
   .note4 { border-color: #2e7d32 !important; }
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  @media (max-width: 900px) { .tr { flex-direction: column; } .brett { width: min(var(--brett), 92vw); } }
+  @media (max-width: 1100px) { .tr { grid-template-columns: 1fr; } .brett { width: min(var(--brett), 92vw); } }
 </style>

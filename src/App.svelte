@@ -15,6 +15,7 @@
   import Icon from './lib/Icon.svelte';
   import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
+  import { verlauf, schritt, zurueck, vor } from './lib/verlauf.svelte';
 
   type View = 'start' | 'trainer' | 'editor' | 'analysis' | 'games' | 'export' | 'settings' | 'log' | 'hilfe';
   const all: View[] = ['start', 'trainer', 'editor', 'analysis', 'games', 'export', 'settings', 'log', 'hilfe'];
@@ -54,13 +55,15 @@
   function goTo(v: View) {
     if (v === view && v === 'editor') return; // Unterreiter behalten
     view = v;
-    history.replaceState(null, '', `#${v}`);
+    schritt(`#${v}`);
   }
 
   function onKey(e: KeyboardEvent) {
-    const a = TB.welche(e, ['hilfe', 'nav1', 'nav2', 'nav3', 'nav4', 'nav5']);
+    const a = TB.welche(e, ['hilfe', 'nav1', 'nav2', 'nav3', 'nav4', 'nav5', 'verlaufZurueck', 'verlaufVor']);
     if (!a) return;
     e.preventDefault();
+    if (a === 'verlaufZurueck') return zurueck();
+    if (a === 'verlaufVor') return vor();
     goTo(a === 'hilfe' ? 'hilfe' : views[+a.slice(3) - 1]);
   }
 </script>
@@ -77,6 +80,14 @@
     <button class="brand" onclick={() => goTo('start')} title={labels.start()}>
       <img src="./icons/logo.svg" alt="Horsey Analytics" />
     </button>
+    <div class="verlauf">
+      <button onclick={zurueck} disabled={verlauf.pos <= 0} title={`${t('nav.zurueck')} (${TB.zeige(TB.belegung('verlaufZurueck'), i18n.lang === 'en')})`} aria-label={t('nav.zurueck')}>
+        <Icon name="prev" size={16} stroke={2} />
+      </button>
+      <button onclick={vor} disabled={verlauf.pos >= verlauf.max} title={`${t('nav.vor')} (${TB.zeige(TB.belegung('verlaufVor'), i18n.lang === 'en')})`} aria-label={t('nav.vor')}>
+        <Icon name="next" size={16} stroke={2} />
+      </button>
+    </div>
     {#each views as v, i (v)}
       <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={22} stroke={1.75} />
@@ -167,6 +178,28 @@
   }
   :global(.dark) .brand img {
     filter: invert(1);
+  }
+  .verlauf {
+    display: flex;
+    margin: -4px 0 8px;
+  }
+  .verlauf button {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--nav-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .verlauf button:hover:not(:disabled) {
+    color: var(--nav-active);
+  }
+  .verlauf button:disabled {
+    opacity: 0.3;
+    cursor: default;
   }
   .nav {
     width: 40px;

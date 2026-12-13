@@ -7,10 +7,10 @@
   import Help from '../lib/Help.svelte';
   import * as TB from '../lib/tasten.svelte';
   import { ton, TON_SAETZE } from '../lib/toene';
-  import { opt, saveOptionen, ladeFiguren, FIGUREN, AKZENTE, setzeAkzent, type Optionen } from '../lib/options.svelte';
+  import { opt, saveOptionen, ladeFiguren, FIGUREN, SCHEMATA, setzeSchema, type Optionen } from '../lib/options.svelte';
   import { kerne } from '../lib/engine';
   import { extraOrdner, chooseExtraOrdner, extraZugriff, sicherung, sichernAlle } from '../lib/files.svelte';
-  import { t, i18n, setLang, type Lang } from '../lib/i18n.svelte';
+  import { t, i18n, setLang, setEnNotation, type Lang } from '../lib/i18n.svelte';
   import { lichess, login, logout } from '../lib/lichess.svelte';
   import { get, set, storageInfo, requestPersistence, type StorageInfo } from '../lib/db';
   import { theme, setTheme, type Theme } from '../lib/theme.svelte';
@@ -242,10 +242,10 @@
   });
   // Figuren-Vorschau beim Auswählen; ohne Speichern gilt beim Verlassen wieder der gespeicherte Satz
   $effect(() => ladeFiguren(f.figuren));
-  $effect(() => setzeAkzent(f.akzent));
+  $effect(() => setzeSchema(f.schema));
   onDestroy(() => {
     ladeFiguren(opt.figuren);
-    setzeAkzent(opt.akzent);
+    setzeSchema(opt.schema);
   });
 
   async function speichern() {
@@ -458,6 +458,12 @@
         ><select bind:value={sprache}><option value="auto">{t('op.auto')}</option><option value="de">Deutsch</option><option value="en">English</option></select></span
       >
     </div>
+    {#if sprache === 'de' || (sprache === 'auto' && i18n.lang === 'de')}
+      <div class="zeile">
+        <span class="lab">{t('op.notation')}<Help text={t('op.notationH')} /></span>
+        <span class="feld"><label><input type="checkbox" checked={i18n.enNotation} onchange={(e) => setEnNotation(e.currentTarget.checked)} /> {t('op.ja')}</label></span>
+      </div>
+    {/if}
     <div class="zeile">
       <span class="lab">{t('op.design')}<Help text={t('op.designH')} /></span>
       <span class="feld"
@@ -467,18 +473,18 @@
       >
     </div>
     <div class="zeile">
-      <span class="lab">{t('op.akzent')}<Help text={t('op.akzentH')} /></span>
+      <span class="lab">{t('op.schema')}<Help text={t('op.schemaH')} /></span>
       <span class="feld akzente">
-        {#each AKZENTE as [k, hell, dunkel] (k)}
+        {#each SCHEMATA as [k, hell, dunkel] (k)}
           <button
             type="button"
-            class="akz"
-            class:akt={f.akzent === k}
-            style="--h:{hell};--d:{dunkel}"
-            title={t(('op.akz.' + k) as never)}
-            aria-label={t(('op.akz.' + k) as never)}
-            onclick={() => (f.akzent = k)}
-          ></button>
+            class="schema"
+            class:akt={(f.schema || 'standard') === k}
+            style="--hb:{hell[0]};--ha:{hell[1]};--db:{dunkel[0]};--da:{dunkel[1]}"
+            title={t(('op.sch.' + k) as never)}
+            aria-label={t(('op.sch.' + k) as never)}
+            onclick={() => (f.schema = k)}
+          ><span class="hell"><i></i></span><span class="dunkel"><i></i></span><em>{t(('op.sch.' + k) as never)}</em></button>
         {/each}
       </span>
     </div>
@@ -787,21 +793,42 @@
     flex-wrap: wrap;
     gap: 6px;
   }
-  .akz {
-    width: 22px;
-    height: 22px;
+  .schema {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 78px;
     padding: 0;
+    overflow: hidden;
+    border-radius: 6px;
+    border: 2px solid var(--line);
+  }
+  .schema.akt {
+    border-color: var(--accent);
+  }
+  .schema .hell,
+  .schema .dunkel {
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .schema .hell { background: var(--hb); }
+  .schema .dunkel { background: var(--db); }
+  .schema .hell i,
+  .schema .dunkel i {
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
-    border: 2px solid transparent;
-    background: var(--h);
-    cursor: pointer;
   }
-  :global(:root.dark) .akz {
-    background: var(--d);
-  }
-  .akz.akt {
-    outline: 2px solid var(--text);
-    outline-offset: 2px;
+  .schema .hell i { background: var(--ha); }
+  .schema .dunkel i { background: var(--da); }
+  .schema em {
+    grid-column: 1 / 3;
+    font-style: normal;
+    font-size: 11px;
+    padding: 2px 0;
+    background: var(--panel);
+    color: var(--text);
   }
   .tb-kopf {
     font-weight: 600;

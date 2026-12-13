@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { schritt } from '../lib/verlauf.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -47,6 +48,7 @@
   function showTab(k: Tab) {
     tab = k;
     localStorage.setItem('lc-reiter', k);
+    if (location.hash.startsWith('#games') && !/partie-|filter-/.test(location.hash)) schritt(`#games/tab-${k}`);
   }
 
   let user = $state('');
@@ -337,6 +339,8 @@
   }
   const PLATTFORM = (g: G.GameEntry) => (g.plattform === 'chesscom' ? 'Chess.com' : 'Lichess');
 </script>
+
+<svelte:window onhashchange={() => { const tb = /#games\/tab-(\w+)/.exec(location.hash); if (tb && tb[1] !== tab && TABS.some(([k]) => k === tb[1])) showTab(tb[1] as Tab); }} />
 
 {#if folder.status === 'none'}
   <div class="panel narrow">

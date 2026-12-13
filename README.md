@@ -19,7 +19,7 @@ data stays on your computer. Installable as an app (PWA) in Edge or Chrome. Germ
 - **Opponent** – what a Lichess player plays against your repertoire.
 - **Games** – load your games from Lichess and Chess.com, see where you or your opponent left the repertoire, how
   well you come out of the opening, and a forecast of what a flawless repertoire would be worth.
-- **Analysis board** with Stockfish 19 (WebAssembly, multi-threaded), game review, practical best moves,
+- **Analysis board** with Stockfish 19 (WebAssembly, multi-threaded), game review, Maia 3 human move prediction,
   Maia 3 (which moves humans of a given rating play) and a visual evaluation (square control, strong squares,
   hanging pieces); **export** as PDF report, PGN or Lichess study.
 - **Full backup** of all app data in one file, restorable in any browser.

@@ -400,14 +400,14 @@ export async function runCritical(cards: Card[], onSaved: (d: KR.CriticalData) =
 // ------------------------------------------------------------------ Taktik (taktik_suchen)
 
 /** Taktik-Aufgaben aus deinen Partien (neueste zuerst; Geprüftes wird übersprungen). */
-export async function runTactics(onSaved: (d: TK.TacticsData) => void) {
+/** fremde: Partien aus einer PGN-Datei (Leons Liste 22) statt der eigenen */
+export async function runTactics(onSaved: (d: TK.TacticsData) => void, fremde?: G.GameEntry[]) {
   if (job.busy) return;
   Object.assign(job, { busy: true, kind: 'tactics', text: t('tk.vorb'), error: '', abort: false });
   const d = await TK.loadTactics();
   const e = eng();
   try {
-    const g = await G.loadGames();
-    const partien = Object.values(g.partien);
+    const partien = fremde ?? Object.values((await G.loadGames()).partien);
     if (!partien.length) throw new Error(t('tk.keinePartien'));
     await e.whenReady();
     await TK.search(partien, d, {
@@ -419,7 +419,7 @@ export async function runTactics(onSaved: (d: TK.TacticsData) => void) {
         await TK.saveTactics(x);
         onSaved({ ...x });
       },
-    });
+    }, !!fremde);
   } catch (err) {
     job.error = String((err as Error).message ?? err);
   } finally {
@@ -433,7 +433,7 @@ export async function runTactics(onSaved: (d: TK.TacticsData) => void) {
 // ---------------------------------------------------------------- Endspiele (endspiele_suchen)
 import * as ES from './endgames';
 
-export async function runEndgames(onSaved: (d: ES.EsData) => void) {
+export async function runEndgames(onSaved: (d: ES.EsData) => void, fremde?: G.GameEntry[]) {
   if (job.busy) return;
   Object.assign(job, { busy: true, kind: 'endgames', text: t('es.vorb'), error: '', abort: false });
   const d = await ES.loadEndgames();
@@ -448,16 +448,21 @@ export async function runEndgames(onSaved: (d: ES.EsData) => void) {
     onSaved({ ...x });
   };
   try {
-    const g = await G.loadGames();
-    const partien = Object.values(g.partien);
+    const partien = fremde ?? Object.values((await G.loadGames()).partien);
     if (!partien.length) throw new Error(t('tk.keinePartien'));
+    // fremde Partien: Name der Seite, aus deren Sicht das Endspiel verschenkt wurde
+    const namen = new Map((fremde ?? []).map((p) => [p.id, (p as G.GameEntry & { ichName?: string }).ichName ?? '']));
     await e.whenReady();
     await ES.search(partien, d, {
       ev: (...a) => e.evalOnce(...a),
       aborted: () => job.abort,
       progress: ({ i, n, neu }) => (job.text = t('es.fortschritt', { i, n, neu })),
-      save: (x) => sichern(x, false),
+      save: (x) => {
+        for (const a of Object.values(x.aufgaben)) if (namen.has(a.partie) && !a.ichName) a.ichName = namen.get(a.partie);
+        return sichern(x, false);
+      },
     });
+    for (const a of Object.values(d.aufgaben)) if (namen.has(a.partie) && !a.ichName) a.ichName = namen.get(a.partie);
   } catch (err) {
     job.error = String((err as Error).message ?? err);
   } finally {

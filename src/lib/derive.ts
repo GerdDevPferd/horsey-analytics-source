@@ -23,7 +23,12 @@ export interface Account {
   spiele: DGame[];
   quelle: { anzahl: number; tempi: string[]; von: string; bis: string };
   fertig: boolean;
+  /** Herkunft (Leons Liste 27); fehlt = Lichess */
+  plattform?: 'lichess' | 'chesscom';
 }
+
+/** Schlüssel eines Kontos in den gespeicherten Listen: Chess.com-Konten mit „cc:“ davor */
+export const kontoKey = (a: Pick<Account, 'name' | 'plattform'>) => (a.plattform === 'chesscom' ? 'cc:' : '') + a.name.toLowerCase();
 export interface DSettings {
   anteil: number;
   min: number;
@@ -100,6 +105,72 @@ export async function fetchAccount(
     if ((e as Error).name !== 'AbortError') throw e;
   }
   onProgress(read);
+  return acc;
+}
+
+/** Dasselbe für Chess.com (öffentliche Monatsarchive, ohne Anmeldung): neueste Monate zuerst, bis `anzahl` erreicht ist.
+ *  Tempi wie bei Lichess benannt: bullet, blitz, rapid; „correspondence“ = Chess.com „daily“. */
+export async function fetchAccountChesscom(
+  name: string,
+  q: Account['quelle'],
+  signal: AbortSignal,
+  onProgress: (n: number) => void,
+  onSave: (a: Account) => Promise<void>,
+): Promise<Account> {
+  if (!/^[A-Za-z0-9_-]{2,30}$/.test(name)) throw new Error('name');
+  const base = `https://api.chess.com/pub/player/${encodeURIComponent(name.toLowerCase())}`;
+  const res = await fetch(`${base}/games/archives`, { signal });
+  if (res.status === 404) throw new Error('notfound');
+  if (!res.ok) throw new Error(`Chess.com: ${res.status}`);
+  const since = monthMs(q.von);
+  const until = monthMs(q.bis, true);
+  const archive: string[] = ((await res.json()).archives ?? []).filter((u: string) => {
+    const [y, m] = u.split('/').slice(-2).map(Number);
+    const t = Date.UTC(y, m - 1, 1);
+    return (since === null || Date.UTC(y, m, 1) > since) && (until === null || t <= until);
+  });
+  const KLASSE: Record<string, string> = { bullet: 'bullet', blitz: 'blitz', rapid: 'rapid', daily: 'correspondence' };
+  const acc: Account = { name, zeit: Date.now(), spiele: [], quelle: q, fertig: false, plattform: 'chesscom' };
+  const me = name.toLowerCase();
+  const max = Math.min(MAX_GAMES, q.anzahl);
+  try {
+    for (const url of archive.reverse()) {
+      if (acc.spiele.length >= max) break;
+      const r = await fetch(url, { signal });
+      if (!r.ok) continue;
+      const games = (((await r.json()).games ?? []) as Record<string, any>[]).sort((a, b) => (b.end_time ?? 0) - (a.end_time ?? 0));
+      for (const g of games) {
+        if (acc.spiele.length >= max) break;
+        if ((g.rules ?? 'chess') !== 'chess' || !g.pgn || !KLASSE[g.time_class]) continue;
+        if (q.tempi.length && !q.tempi.includes(KLASSE[g.time_class])) continue;
+        const t = (g.end_time ?? 0) * 1000;
+        if ((since !== null && t < since) || (until !== null && t > until)) continue;
+        const w = g.white?.username?.toLowerCase() === me;
+        if (!w && g.black?.username?.toLowerCase() !== me) continue;
+        const parsed = parsePgn(g.pgn)[0];
+        if (!parsed || parsed.headers.get('SetUp') === '1') continue;
+        const pos = Chess.default();
+        const z: string[] = [];
+        for (const n of parsed.moves.mainline()) {
+          if (z.length >= 60) break;
+          const m = parseSan(pos, n.san);
+          if (!m) break;
+          z.push(makeUci(m));
+          pos.play(m);
+        }
+        if (!z.length) continue;
+        const eig = w ? g.white?.result : g.black?.result;
+        const remis = ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'];
+        const e = eig === 'win' ? 1 : remis.includes(eig) ? 0.5 : 0;
+        acc.spiele.push({ w, z, t: Math.round(t / 1000), e });
+      }
+      onProgress(acc.spiele.length);
+      await onSave(acc);
+    }
+    acc.fertig = true;
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') throw e;
+  }
   return acc;
 }
 

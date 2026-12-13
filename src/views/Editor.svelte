@@ -18,13 +18,15 @@
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
   import { sfArrows, hoverArrow, repArrows } from '../lib/arrows';
   import type { EngineLine } from '../lib/engine';
-  import { t, zeigeSan } from '../lib/i18n.svelte';
+  import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { get, set, del } from '../lib/db';
   import { ask, promptText, message } from '../lib/dialog.svelte';
   import { loadAll } from '../lib/repertoires';
   import { folder, chooseFolder, regrant, readFile, writeFile, ChangedOutside, neuesRepertoire, repertoireLoeschen, importieren, zipHerunterladen, type RepFile } from '../lib/files.svelte';
   import * as T from '../lib/pgntree';
-  import { wikiLaden, wikiMoeglich } from '../lib/wiki';
+  import { openInAnalysis, lineKnoten, lichessUrl } from '../lib/analysis';
+  import LichessLogo from '../lib/LichessLogo.svelte';
+  import { wikiLaden, wikiMoeglich, wikiDeutsch, uebersetzerStatus } from '../lib/wiki';
 
   type Farbe = 'white' | 'black';
   /** ein Knoten des Baums mit Stellung (für Zugumstellungen, Brett und Zugnummern) */
@@ -494,6 +496,26 @@
   }
 
   // ---------------- Tasten
+  // Linie bis zur aktuellen Stellung im Analysebrett bzw. auf Lichess öffnen (Leons Liste 18)
+  function linieBisHier(): { start: string; ucis: string[] } | null {
+    if (!cur) return null;
+    const ucis: string[] = [];
+    let e: E = cur;
+    while (e.parent) {
+      if (e.uci) ucis.unshift(e.uci);
+      e = e.parent;
+    }
+    return { start: e.fen, ucis };
+  }
+  function zurAnalyse() {
+    const l = linieBisHier();
+    if (l) openInAnalysis(l.start, l.ucis, l.ucis.length, '', orientation === 'black');
+  }
+  function aufLichess() {
+    const l = linieBisHier();
+    if (l) window.open(lichessUrl(lineKnoten(l.start, l.ucis)), '_blank', 'noopener');
+  }
+
   function onKey(e: KeyboardEvent) {
     if (TB.ist(e, 'speichern')) {
       e.preventDefault();
@@ -501,8 +523,9 @@
       return;
     }
     if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '') || !cur) return;
-    const a = TB.welche(e, ['rueckgaengig', 'stockfish', 'loeschen', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'umstellung', 'varHoch', 'varRunter']);
+    const a = TB.welche(e, ['rueckgaengig', 'stockfish', 'loeschen', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'umstellung', 'varHoch', 'varRunter', 'analyse']);
     if (a === 'rueckgaengig') rueckgaengig();
+    else if (a === 'analyse') zurAnalyse();
     else if (a === 'stockfish') engineOn = !engineOn;
     else if (a === 'loeschen') aktion('loeschen');
     else if (a === 'zurueck') waehle(cur.parent);
@@ -553,6 +576,20 @@
   });
   let wikiHtml = $state('');
   let wikiAn = $state(localStorage.getItem('ed-wiki') !== 'pgn');
+  let wikiDe = $state('');
+  let wikiQuelle: string[] = [];
+  let deStatus = $state<'bereit' | 'laden' | 'nein'>('nein');
+  let deLaeuft = $state(false);
+  let wikiOriginal = $state(false);
+  async function wikiUebersetzen() {
+    deLaeuft = true;
+    const d = await wikiDeutsch(wikiHtml, wikiQuelle);
+    deLaeuft = false;
+    if (d) {
+      wikiDe = d;
+      deStatus = 'bereit';
+    }
+  }
   $effect(() => {
     const s = wikiSans;
     if (!s) {
@@ -562,7 +599,18 @@
     let weg = false;
     const tm = setTimeout(async () => {
       const h = await wikiLaden(s);
-      if (!weg) wikiHtml = h ?? '';
+      if (weg) return;
+      wikiHtml = h ?? '';
+      wikiDe = '';
+      wikiQuelle = s;
+      // Deutsch: eingebauter Übersetzer von Chrome/Edge (Leon 13.12.); muss das Modell erst laden, braucht es einen Klick
+      if (h && i18n.lang === 'de') {
+        deStatus = await uebersetzerStatus();
+        if (deStatus === 'bereit' && !weg) {
+          const d = await wikiDeutsch(h, s);
+          if (!weg) wikiDe = d ?? '';
+        }
+      }
     }, 300);
     return () => {
       weg = true;
@@ -685,7 +733,7 @@
   }
 
   function passHoehe(node: HTMLElement) {
-    const fit = () => (node.style.height = Math.max(320, innerHeight - node.getBoundingClientRect().top - 12) + 'px');
+    const fit = () => (node.style.height = Math.max(320, innerHeight - node.getBoundingClientRect().top - 26) + 'px');
     fit();
     addEventListener('resize', fit);
     const ro = new ResizeObserver(fit);
@@ -780,7 +828,16 @@
           </div>
         {/if}
         {#if wikiHtml && wikiAn}
-          <div class="wiki">{@html wikiHtml}</div>
+          {#if i18n.lang === 'de' && deStatus !== 'nein'}
+            <div class="wiki-de muted">
+              {#if wikiDe}
+                {wikiOriginal ? t('ed.wikiEn') : t('ed.wikiDe')} · <button class="link" onclick={() => (wikiOriginal = !wikiOriginal)}>{wikiOriginal ? t('ed.wikiZeigDe') : t('ed.wikiZeigEn')}</button>
+              {:else if deStatus === 'laden'}
+                <button class="link" disabled={deLaeuft} title={t('ed.wikiUebT')} onclick={wikiUebersetzen}>{deLaeuft ? t('ed.wikiUebLaeuft') : t('ed.wikiUeb')}</button>
+              {:else}{t('ed.wikiUebLaeuft')}{/if}
+            </div>
+          {/if}
+          <div class="wiki">{@html wikiDe && !wikiOriginal ? wikiDe : wikiHtml}</div>
         {:else}
           {#if !folder.files.length}<span class="muted">{t('ed.keine')}</span>{/if}
           {#each index.roots as r (r.key)}
@@ -798,6 +855,8 @@
           <button class="ik" title={t('ed.vorT')} aria-label={t('ed.vorT')} onclick={() => waehle(cur?.kids[0])}><Icon name="next" /></button>
           <button class="ik" title={t('ed.endeT')} aria-label={t('ed.endeT')} onclick={ende}><Icon name="last" /></button>
           <button class="ik" title={t('ed.drehT')} aria-label={t('ed.drehT')} onclick={() => (dreh = !dreh)}><Icon name="flip" /></button>
+          <button class="ik" title={t('ed.anT')} aria-label={t('ed.anT')} onclick={zurAnalyse}><Icon name="brett" /></button>
+          <button class="ik" title={t('ed.lichessT')} aria-label={t('ed.lichessT')} onclick={aufLichess}><LichessLogo size={16} /></button>
           {#if trans && cur}<button class="ik trans" title={t('ed.transT')} onclick={() => naechsteUmstellung()}><Icon name="trans" /> {trans.indexOf(cur) + 1}/{trans.length}</button>{/if}
         </div>
         <div class="pfad muted">{pfad}</div>
@@ -844,6 +903,20 @@
 {/if}
 
 <style>
+  .wiki-de {
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+  .wiki-de .link {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
+  }
+  .wiki-de { font-size: 12px; margin-bottom: 4px; }
+  .wiki-de .link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
   .wiki-umschalter { position: sticky; top: -8px; z-index: 1; display: flex; gap: 2px; margin: -2px 0 8px; background: var(--panel); padding: 2px 0; }
   .wiki-umschalter button { font: inherit; font-size: 12px; padding: 2px 10px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
   .wiki-umschalter button:first-child { border-radius: 6px 0 0 6px; }
@@ -933,7 +1006,7 @@
     margin-left: auto;
     font-size: 12px;
   }
-  .ed {
+  .ed { --fit: min(var(--brett-fit), calc(100vh - 125px));
     display: grid;
     grid-template-columns: 300px auto minmax(280px, 1fr);
     gap: 10px 26px; /* Platz für den Bewertungsbalken links am Brett */
@@ -973,7 +1046,7 @@
   }
   .z.akt {
     background: var(--accent);
-    color: #fff;
+    color: var(--accent-text);
   }
   .nr {
     color: var(--muted);
@@ -1019,7 +1092,7 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    width: min(var(--brett), calc(100vw - 700px));
+    width: var(--fit);
     min-width: 280px;
   }
   .nav {

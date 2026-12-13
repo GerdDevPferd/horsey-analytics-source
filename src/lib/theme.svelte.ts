@@ -11,6 +11,17 @@ function apply() {
   // Fenster-Kopfzeile (installierte App) in der Hintergrundfarbe
   const farbe = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', farbe || (dark ? '#161616' : '#f7f7f5'));
+  merkeDesign();
+}
+
+/** Für das Skript in index.html: beim nächsten Start sofort richtig färben. */
+export function merkeDesign() {
+  const h = document.documentElement;
+  try {
+    localStorage.setItem('design-cache', JSON.stringify({ dark: h.classList.contains('dark'), schema: h.dataset.schema ?? '', bg: getComputedStyle(h).getPropertyValue('--bg').trim() }));
+  } catch {
+    /* egal */
+  }
 }
 
 export async function loadTheme() {

@@ -183,16 +183,19 @@
     font-size: 15px;
     margin: 0;
   }
+  /* so dicht wie die Datenbankzeilen (Leon 13.12.) */
   ol {
     list-style: none;
     padding: 0;
-    margin: 8px 0 0;
+    margin: 6px 0 0;
+    font-size: 13px;
   }
   li {
     display: flex;
-    gap: 8px;
-    padding: 3px 0;
-    align-items: baseline;
+    gap: 6px;
+    padding: 1px 0;
+    align-items: center;
+    line-height: 20px;
   }
   .depth {
     margin-left: auto;
@@ -202,7 +205,10 @@
     padding: 1px 4px;
   }
   .score {
-    min-width: 62px;
+    min-width: 52px;
+    padding: 0 5px;
+    font-size: 12.5px;
+    line-height: 18px;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
   }

@@ -6,6 +6,8 @@ import { opt } from './options.svelte';
 
 export const ARROW_COUNT = 3;
 export const ARROW_CP = 50;
+/** Gewinnchance (−1 … 1), ab der eine Stellung als klar gewonnen gilt (≈ +3). */
+export const KLAR_GEWONNEN = 0.5;
 
 /** Zusätzliche Pinsel fürs Brett. */
 export const BRUSHES = {
@@ -19,6 +21,8 @@ export const BRUSHES = {
   // sichtbare Bewertung (lib/sichtbar.ts): Vorposten Weiß/Schwarz, hängende Figuren
   vpW: { key: 'vpW', color: '#1565c0', opacity: 0.75, lineWidth: 6 },
   vpS: { key: 'vpS', color: '#e65100', opacity: 0.75, lineWidth: 6 },
+  angr: { key: 'agr', color: '#c62828', opacity: 0.8, lineWidth: 4 },
+  vert: { key: 'vrt', color: '#2e7d32', opacity: 0.8, lineWidth: 4 },
   haeng: { key: 'hng', color: '#c62828', opacity: 0.9, lineWidth: 8 },
   // Repertoire › Prüfen (PFEILFARBEN in repertoire_check.py, dazu grün/orange)
   rc0: { key: 'rc0', color: '#1565c0', opacity: 0.8, lineWidth: 13 },
@@ -78,7 +82,9 @@ export function sfArrows(lines: EngineLine[], turn: 'white' | 'black', count = o
     if (i === iBest) out.push(shape(u, 'lpBlue'));
     else {
       const shift = c[iBest] - c[i];
-      if (shift < 0 || shift >= 0.2 || w[iBest] - w[i] > grenze) return;
+      // Leon 13.12.: bei +6,5 gegen +5 ist der erste Zug nicht der einzige. Bleibt die Stellung nach dem Zug klar
+      // gewonnen (Gewinnchance ≥ 0,5, etwa +3), zählt er auch über der Centipawn-Grenze; sonst gilt die Grenze.
+      if (shift < 0 || shift >= 0.2 || (w[iBest] - w[i] > grenze && c[i] < KLAR_GEWONNEN)) return;
       out.push({ ...shape(u, 'lpGrey'), modifiers: { lineWidth: Math.round(12 - shift * 50) } });
     }
   };

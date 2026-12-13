@@ -24,6 +24,7 @@
 
   interface Laden {
     name: string;
+    plattform?: 'lichess' | 'chesscom';
     anzahl: number;
     tempi: string[];
     von: string;
@@ -31,7 +32,7 @@
   }
   let accounts = $state.raw<Record<string, D.Account>>({});
   let sel = $state('');
-  let ld = $state<Laden>({ name: '', anzahl: 500, tempi: ['blitz', 'rapid'], von: vorMonaten(12), bis: '' });
+  let ld = $state<Laden>({ name: '', plattform: 'lichess', anzahl: 500, tempi: ['blitz', 'rapid'], von: vorMonaten(12), bis: '' });
   let s = $state<D.DSettings>({ ...D.DEFAULTS });
   let sEin = $state<D.DSettings>({ ...D.DEFAULTS });
   let zrOffen = $state(false);
@@ -72,17 +73,18 @@
     const q = { anzahl: Math.min(D.MAX_GAMES, Math.max(50, Math.round(ld.anzahl) || 500)), tempi: [...ld.tempi], von: ld.von, bis: ld.bis };
     await set('derive-load', $state.snapshot(ld));
     const store = async (a: D.Account) => {
-      accounts = { ...accounts, [a.name.toLowerCase()]: { ...a, spiele: [...a.spiele] } };
+      accounts = { ...accounts, [D.kontoKey(a)]: { ...a, spiele: [...a.spiele] } };
       await D.saveAccounts(accounts);
     };
     const c = ctrl;
     const pr = starte(t('pr.ableiten', { n: ld.name.trim() }), () => c.abort());
     try {
-      const a = await D.fetchAccount(ld.name.trim(), q, lichess.token, ctrl.signal, (n) => pr.status((progress = t('ab.progress', { n, max: q.anzahl }))), store);
+      const fort = (n: number) => pr.status((progress = t('ab.progress', { n, max: q.anzahl })));
+      const a = ld.plattform === 'chesscom' ? await D.fetchAccountChesscom(ld.name.trim(), q, ctrl.signal, fort, store) : await D.fetchAccount(ld.name.trim(), q, lichess.token, ctrl.signal, fort, store);
       if (!a.spiele.length) throw new Error(t('ab.noGames'));
       pr.fertig(t('ab.progress', { n: a.spiele.length, max: q.anzahl }));
       await store(a);
-      sel = a.name.toLowerCase();
+      sel = D.kontoKey(a);
       saveSettings();
     } catch (e) {
       const m = (e as Error).message;
@@ -107,6 +109,7 @@
   function waehle(k: string) {
     sel = k;
     ld.name = accounts[k].name;
+    ld.plattform = accounts[k].plattform ?? 'lichess';
     saveSettings();
   }
   function anwenden(e: SubmitEvent) {
@@ -186,7 +189,8 @@
 </script>
 
 <form class="panel kopf" onsubmit={(e) => { e.preventDefault(); if (!loading) load(); }}>
-  {t('ab.lichessName')} <input bind:value={ld.name} class="name" required />
+  <select bind:value={ld.plattform} title={t('ab.plattformT')}><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>
+  {t('ab.name')} <input bind:value={ld.name} class="name" required />
   {t('ab.letzte')} <input type="number" bind:value={ld.anzahl} min="50" max={D.MAX_GAMES} step="50" class="anz" /> {t('rp.games')}
   <span class="klein">{#each D.TEMPI as x}<label><input type="checkbox" checked={ld.tempi.includes(x)} onchange={() => (ld.tempi = ld.tempi.includes(x) ? ld.tempi.filter((y) => y !== x) : [...ld.tempi, x])} /> {x}</label> {/each}</span>
   <Menu label={`${t('ab.zeitraum')}: ${zrKurz}`} title={t('ab.zeitraumT')} bind:open={zrOffen}>
@@ -218,7 +222,7 @@
       <span class="klein">{t('ab.gespeichert')}</span>
       {#each sortiertNachZeit as [k, a] (k)}
         <span class="gchip" class:akt={k === sel}>
-          <button class="link" title={`${t('ab.stand')} ${datum(a.zeit)} · ${a.spiele.length} ${t('rp.games')}`} onclick={() => waehle(k)}>{a.name}</button>
+          <button class="link" title={`${t('ab.stand')} ${datum(a.zeit)} · ${a.spiele.length} ${t('rp.games')}`} onclick={() => waehle(k)}>{a.name}{a.plattform === 'chesscom' ? ' (Chess.com)' : ''}</button>
           <button class="x" title={t('ab.delete')} onclick={() => remove(k)}>×</button>
         </span>
       {/each}
