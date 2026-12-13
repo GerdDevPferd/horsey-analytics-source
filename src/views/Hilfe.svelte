@@ -7,7 +7,7 @@
 
   const GRUPPEN: [string, string[]][] = [
     ['hl.gStart', ['ueberblick', 'start', 'ablauf', 'startseite']],
-    ['nav.trainer', ['trainer', 'taktik', 'endspiele', 'fortschritt']],
+    ['nav.trainer', ['trainer', 'taktik', 'endspiele', 'spielen', 'fortschritt']],
     ['nav.editor', ['editor', 'stellungen', 'bauer', 'selten', 'rc', 'merger', 'auswertung', 'ableiten', 'gegner']],
     ['nav.games', ['lc']],
     ['nav.analysis', ['analyse']],

@@ -12,7 +12,7 @@ import type { Color, NormalMove, Role, Square } from 'chessops/types';
 export type Level = 1 | 2 | 3 | 4 | 5 | 6;
 export const LEVELS: Level[] = [1, 2, 3, 4, 5, 6];
 /** Grob geschätzte Stärke (Turnier 13.12.: je 24 Partien gegen Maia 1100/1500/1900, ± etwa 100) */
-export const ELO: Record<Level, number> = { 1: 600, 2: 1150, 3: 1350, 4: 1300, 5: 1400, 6: 1550 };
+export const ELO: Record<Level, number> = { 1: 700, 2: 1150, 3: 1350, 4: 1300, 5: 1400, 6: 1550 };
 
 export type TaktikTyp = 'schachSchlag' | 'gabel' | 'spiess' | 'fesselung' | 'abzug' | 'ueberlastung' | 'hinlenkung';
 
@@ -188,6 +188,13 @@ const bauerZaehlt = (pos: Chess, s: Square): boolean => {
 
 interface Verlust { wert: number; feld?: Square; matt?: boolean }
 
+/** Level 1: einfacher Wertvergleich ohne Zählen. Ungedeckt → Wert des Opfers; gedeckt → Opfer minus Angreifer (nie unter 0). */
+function l1Gewinn(pos: Chess, m: NormalMove, op: Role): number {
+  const gedeckt = angreifer(pos, m.to, opposite(pos.turn), pos.board.occupied.without(m.from)).nonEmpty();
+  if (!gedeckt) return WERT[op];
+  return Math.max(0, WERT[op] - WERT[pos.board.getRole(m.from)!]);
+}
+
 /**
  * Was kann der Gegner (am Zug in pos) im nächsten Zug gewinnen? Höchster SEE-Gewinn über seine legalen Schlagzüge,
  * Matt in 1 zählt als MATT. Ab Level 4 zählen „unwichtige“ Bauern nicht.
@@ -199,9 +206,9 @@ function gegnerGewinn(pos: Chess, level: Level, mattPruefen: boolean): Verlust {
     const op = opfer(pos, m);
     if (op) {
       if (level === 1) {
-        // Level 1 sieht nur ungedeckte Figuren
-        const gedeckt = angreifer(pos, m.to, opposite(pos.turn), pos.board.occupied.without(m.from)).nonEmpty();
-        if (!gedeckt && WERT[op] > best.wert) best = { wert: WERT[op], feld: m.to };
+        // Level 1 vergleicht nur Werte: ungedeckte Figur = voller Wert, gedeckte nur, wenn der Angreifer weniger wert ist
+        const w = l1Gewinn(pos, m, op);
+        if (w > best.wert) best = { wert: w, feld: m.to };
         continue;
       }
       if (level >= 4 && op === 'pawn' && pos.board.pawn.has(m.to) && !bauerZaehlt(pos, m.to)) continue;
@@ -611,9 +618,14 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
   // 1. Schlagen
   const schlaege = alle.filter((m) => opfer(pos, m));
   if (level === 1) {
-    if (schlaege.length) {
-      const b = besteNach(schlaege, (m) => WERT[opfer(pos, m)!]);
-      return wahl(b, 'schlagen', 1, { opfer: opfer(pos, b[0])! });
+    // schlagen, wenn das Opfer ungedeckt ist oder mindestens so viel wert wie die schlagende Figur
+    const ok1 = schlaege.filter((m) => {
+      const op = opfer(pos, m)!;
+      return l1Gewinn(pos, m, op) > 0 || WERT[op] >= WERT[pos.board.getRole(m.from)!];
+    });
+    if (ok1.length) {
+      const b = besteNach(ok1, (m) => l1Gewinn(pos, m, opfer(pos, m)!) * 100 + WERT[opfer(pos, m)!]);
+      return wahl(b, 'schlagen', 1, { opfer: opfer(pos, b[0])!, tausch: l1Gewinn(pos, b[0], opfer(pos, b[0])!) === 0 ? 1 : 0 });
     }
   } else {
     const hinten = level >= 5 && bilanz(pos, ich) < 0;

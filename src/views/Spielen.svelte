@@ -20,6 +20,7 @@
   import * as BOT from '../lib/lichessBot.svelte';
   import { ask } from '../lib/dialog.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
+  import { SPIELEN_HILFE } from '../lib/regelErklaerung';
 
   type Art = 'regeln' | 'maia' | 'stockfish';
   const MAIA_ELO = [1100, 1300, 1500, 1700, 1900];
@@ -295,6 +296,7 @@
   async function botFordern() {
     try { await BOT.herausfordern(fordName.trim(), fordMin, fordInk, fordWert); } catch (ex) { botFehler = String(ex); }
   }
+  let erklOffen = $state(false);
   let zuegeEl = $state<HTMLDivElement | null>(null);
   $effect(() => { void zuege.length; if (zuegeEl) zuegeEl.scrollTop = zuegeEl.scrollHeight; });
 </script>
@@ -376,7 +378,7 @@
       {#if BOT.botStatus.log.length}<div class="bot-log">{#each BOT.botStatus.log as l}<div>{l}</div>{/each}</div>{/if}
     </details>
     <div class="kasten blatt">
-      <div class="b-titel">{t('rg.blatt')}</div>
+      <div class="b-titel">{t('rg.blatt')} <button class="link" onclick={() => (erklOffen = true)}>{t('rg.alle')}</button></div>
       {#each blattZeilen as b (b.id)}
         <div class="b-zeile lv{b.level}" class:an={leuchtet === b.id}><span class="b-lv">{b.level}</span>{t(('rg.b.' + b.id) as never)}</div>
       {/each}
@@ -425,6 +427,16 @@
   </div>
 </div>
 
+{#if erklOffen}
+  <div class="erkl-hg" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) erklOffen = false; }} onkeydown={(e) => { if (e.key === 'Escape') erklOffen = false; }}>
+    <div class="erkl" role="dialog" aria-modal="true" aria-label={t('rg.alle')}>
+      <div class="erkl-kopf"><b>{SPIELEN_HILFE[i18n.lang === 'en' ? 'en' : 'de'].t}</b><button onclick={() => (erklOffen = false)}>{t('rg.schliessen')}</button></div>
+      <div class="erkl-text">{@html SPIELEN_HILFE[i18n.lang === 'en' ? 'en' : 'de'].h}</div>
+    </div>
+  </div>
+{/if}
+<svelte:window onkeydown={(e) => { if (erklOffen && e.key === 'Escape') erklOffen = false; }} />
+
 <style>
   .klein { font-size: 12.5px; color: var(--muted); }
   .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: flex; gap: 10px 26px; align-items: flex-start; }
@@ -447,6 +459,13 @@
   .ford input[type='number'] { width: 48px; }
   .ford .haken { margin: 0; }
   .bot-log { max-height: 120px; overflow: auto; font-size: 11.5px; color: var(--muted); margin-top: 6px; font-family: Consolas, monospace; }
+  .b-titel .link { background: none; border: none; padding: 0; color: #2f6fd6; cursor: pointer; font-size: 12.5px; font-weight: 400; margin-left: 6px; text-decoration: underline; }
+  .erkl-hg { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); z-index: 50; display: flex; align-items: center; justify-content: center; }
+  .erkl { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; width: min(860px, 94vw); max-height: 88vh; display: flex; flex-direction: column; }
+  .erkl-kopf { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .erkl-text { overflow: auto; padding: 4px 18px 14px; font-size: 14px; line-height: 1.5; }
+  .erkl-text :global(h3) { font-size: 15px; margin: 14px 0 4px; }
+  .erkl-text :global(li) { margin-bottom: 4px; }
   .b-titel { font-weight: 600; margin-bottom: 6px; font-size: 13px; }
   .b-zeile { font-size: 12.5px; line-height: 1.35; padding: 3px 6px; border-radius: 5px; border-left: 4px solid transparent; margin-bottom: 2px; }
   .b-lv { display: inline-block; min-width: 14px; font-weight: 700; color: var(--muted); }
