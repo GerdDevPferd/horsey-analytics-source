@@ -1,6 +1,7 @@
 <script lang="ts">
   // Kleine Grafik mit mehreren Linien oder Balken (linien_svg im alten Programm, Startseite).
-  type Serie = { name: string; color: string; werte: (number | null)[] };
+  // achse 'r': eigene Skala rechts (z. B. Spielstunden links, Wiederholungen rechts; Balken stehen dann nebeneinander)
+  type Serie = { name: string; color: string; werte: (number | null)[]; achse?: 'r'; einheit?: string; fmt?: (v: number) => string };
   let {
     serien,
     labels,
@@ -28,25 +29,39 @@
   const B = $derived(breite);
   const H = $derived(hoehe);
   const L = 34;
-  const R = 6;
+  const mitR = $derived(serien.some((s) => s.achse === 'r'));
+  const R = $derived(mitR ? 34 : 6);
   const O = 8;
   const U = 18;
-  const g = $derived.by(() => {
-    const alle = serien.flatMap((s) => s.werte.filter((v): v is number => v !== null));
-    const n = Math.max(0, ...serien.map((s) => s.werte.length));
-    if (!alle.length || n < 1) return null;
-    const null0 = balken || yNull;
-    const lo = null0 ? 0 : Math.min(...alle);
-    let hi = Math.max(...alle);
+  function skala(werte: number[], null0: boolean) {
+    const lo = null0 ? 0 : Math.min(...werte);
+    let hi = Math.max(...werte);
     if (hi === lo) hi = lo + 1;
     const pad = (hi - lo) * 0.08;
     const lo2 = null0 ? lo : lo - pad;
     const hi2 = hi + pad;
-    const x = (i: number) => L + ((B - L - R) * (i + 0.5)) / n;
     const y = (v: number) => O + (H - O - U) * (1 - (v - lo2) / (hi2 - lo2));
     const raster = [null0 ? 0 : lo2, (lo2 + hi2) / 2, !balken ? hi2 - pad : hi];
+    return { y, raster };
+  }
+  const g = $derived.by(() => {
+    const werte = (r: boolean) => serien.filter((s) => (s.achse === 'r') === r).flatMap((s) => s.werte.filter((v): v is number => v !== null));
+    const links = werte(false);
+    const rechts = werte(true);
+    const n = Math.max(0, ...serien.map((s) => s.werte.length));
+    if ((!links.length && !rechts.length) || n < 1) return null;
+    const null0 = balken || yNull;
+    const sl = skala(links.length ? links : [0, 1], null0);
+    const sr = rechts.length ? skala(rechts, null0) : null;
+    const x = (i: number) => L + ((B - L - R) * (i + 0.5)) / n;
     const xl = [...new Set([0, n >> 1, n - 1])].sort((a, b) => a - b).filter((i) => i < labels.length);
-    return { n, x, y, raster, xl, bw: ((B - L - R) / n) * 0.7 };
+    const bw = ((B - L - R) / n) * 0.7;
+    // Balken mehrerer Serien nebeneinander
+    const k = balken ? serien.length : 1;
+    const bwS = bw / k;
+    const bx = (i: number, si: number) => x(i) - bw / 2 + si * bwS;
+    const yS = (s: Serie) => (s.achse === 'r' && sr ? sr.y : sl.y);
+    return { n, x, y: sl.y, raster: sl.raster, sr, xl, bw, bwS, bx, yS, links: links.length > 0 };
   });
 </script>
 
@@ -56,17 +71,24 @@
   <svg viewBox="0 0 {B} {H}" class="lg" preserveAspectRatio={meet ? 'xMidYMid meet' : 'none'} style:height="{H}px">
     {#each g.raster as v}
       <line x1={L} x2={B - R} y1={g.y(v).toFixed(1)} y2={g.y(v).toFixed(1)} stroke="currentColor" opacity=".12" />
-      <text x={L - 4} y={(g.y(v) + 3.5).toFixed(1)} text-anchor="end" class="ax">{fmt(v)}</text>
+      {#if g.links}<text x={L - 4} y={(g.y(v) + 3.5).toFixed(1)} text-anchor="end" class="ax">{fmt(v)}</text>{/if}
     {/each}
+    {#if g.sr}
+      {@const fr = serien.find((s) => s.achse === 'r')?.fmt ?? fmt}
+      {#each g.sr.raster as v}
+        <text x={B - R + 4} y={(g.sr.y(v) + 3.5).toFixed(1)} text-anchor="start" class="ax">{fr(v)}</text>
+      {/each}
+    {/if}
     {#each g.xl as i}
       <text x={g.x(i).toFixed(1)} y={H - 4} text-anchor="middle" class="ax">{labels[i]}</text>
     {/each}
     {#if balken}
-      {#each serien as s}
+      {#each serien as s, si}
+        {@const y = g.yS(s)}
         {#each s.werte as v, i}
           {#if v}
-            <rect x={(g.x(i) - g.bw / 2).toFixed(1)} y={g.y(v).toFixed(1)} width={g.bw.toFixed(1)} height={(g.y(0) - g.y(v)).toFixed(1)} rx="1.5" fill={s.color}
-              ><title>{`${labels[i] ?? ''}: ${fmt(v)} ${einheit}`}</title></rect
+            <rect x={g.bx(i, si).toFixed(1)} y={y(v).toFixed(1)} width={(g.bwS * (serien.length > 1 ? 0.9 : 1)).toFixed(1)} height={(y(0) - y(v)).toFixed(1)} rx="1.5" fill={s.color}
+              ><title>{`${s.name ? s.name + ' · ' : ''}${labels[i] ?? ''}: ${(s.fmt ?? fmt)(v)} ${s.einheit ?? einheit}`}</title></rect
             >
           {/if}
         {/each}

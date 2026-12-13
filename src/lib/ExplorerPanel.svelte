@@ -13,6 +13,8 @@
   import { lichess, login } from './lichess.svelte';
   import { t, zeigeSan } from './i18n.svelte';
   import { eigeneZuege, EIGENE_MAX_PLY } from './eigene';
+  import { eroeffnungsTabelle } from './eroeffnungsTabelle';
+  import { epd } from './trainer';
 
   interface Props {
     pos: Position;
@@ -91,6 +93,19 @@
   let showFilter = $state(false);
 
   const fen = $derived(makeFen(pos.toSetup()));
+  // Eröffnungsname für den Studien-Link in jeder Ansicht (Leon 13.12.): Lichess-Antwort, sonst Lichess-Eröffnungsliste;
+  // ohne eigenen Namen gilt der zuletzt bekannte weiter (tiefere Stellung derselben Eröffnung), am Anfang keiner
+  let tabelle = $state.raw<Record<string, string> | null>(null);
+  let letzterName = '';
+  const eroeffnung = $derived.by(() => {
+    if (pos.fullmoves <= 1 && pos.turn === 'white') return (letzterName = '');
+    const n = result?.opening?.name ?? tabelle?.[epd(pos)];
+    if (n) letzterName = n;
+    return letzterName;
+  });
+  $effect(() => {
+    if (eigen && !tabelle) eroeffnungsTabelle().then((x) => (tabelle = x)).catch(() => {});
+  });
   const total = (r: { white: number; draws: number; black: number }) => r.white + r.draws + r.black;
   const pct = (a: number, n: number) => (n ? Math.round((a * 100) / n) : 0);
   const fmt = (n: number) => n.toLocaleString(navigator.language);
@@ -157,9 +172,11 @@
     <input type="checkbox" class="an" title={t('ex.anT')} bind:checked={an} onchange={() => lsSet(ls + '-db', an ? '1' : '0')} />
     {#if !eigen}<button class="small" onclick={() => (showFilter = !showFilter)}>{t('ex.filter')} ▾</button>{/if}
     {#if loading}<span class="muted">…</span>{/if}
-    <!-- Studien-Link oben im Kopf, damit er nicht unter der Liste verschwindet (Leon 13.12.) -->
-    {#if result?.opening}<a class="studien kopf-s" href={`https://lichess.org/study/search?q=${encodeURIComponent(result.opening.name)}`} target="_blank" rel="noopener" title={t('ex.studienT')}><LichessLogo size={12} /> {t('ex.studien')}</a>{/if}
-    {#if result && !needsLogin && !error}<span class="muted total" title={eigen ? t(farbe === 'white' ? 'ex.meineW' : 'ex.meineS', { n: EIGENE_MAX_PLY / 2 }) : ''}>{fmt(total(result))} {t('ex.games')}</span>{/if}
+    <!-- Partienzahl und Studien-Link übereinander (Leon 13.12.), Studien in jeder Datenbank-Ansicht -->
+    <span class="kopf-r">
+      {#if result && !needsLogin && !error}<span class="muted total" title={eigen ? t(farbe === 'white' ? 'ex.meineW' : 'ex.meineS', { n: EIGENE_MAX_PLY / 2 }) : ''}>{fmt(total(result))} {t('ex.games')}</span>{/if}
+      {#if eroeffnung}<a class="studien" href={`https://lichess.org/study/search?q=${encodeURIComponent(eroeffnung)}`} target="_blank" rel="noopener" title={t('ex.studienT')}><LichessLogo size={11} /> {t('ex.studien')}</a>{/if}
+    </span>
   </header>
 
   {#if showFilter && !eigen && an}
@@ -276,9 +293,15 @@
     margin-right: 10px;
     white-space: nowrap;
   }
+  .kopf-r {
+    margin-left: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    line-height: 1.25;
+  }
   .studien {
-    margin-left: 6px;
-    font-size: 12px;
+    font-size: 11.5px;
     text-decoration: none;
     white-space: nowrap;
     color: var(--accent);
@@ -291,8 +314,8 @@
     padding-top: 4px;
   }
   .total {
-    margin-left: auto;
     font-size: 12px;
+    white-space: nowrap;
   }
   .muster {
     margin-top: 8px;

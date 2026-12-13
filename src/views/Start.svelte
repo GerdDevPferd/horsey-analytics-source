@@ -28,6 +28,10 @@
   import { UNSICHER_MIN } from '../lib/unsicher';
   import MiniLines from '../lib/charts/MiniLines.svelte';
   import { opt } from '../lib/options.svelte';
+  import { trSettings, loadTrSettings } from '../lib/trainerSettings.svelte';
+  import { openInEditor } from '../lib/nav';
+  import MiniBrett from '../lib/MiniBrett.svelte';
+  import * as R from '../lib/report';
 
   const en = $derived(i18n.lang === 'en');
   const fmt1 = (v: number) => (en ? LC.fx(v, 1) : LC.fx(v, 1).replace('.', ','));
@@ -35,8 +39,8 @@
   // ------------------------------------------------------------ Einstellungen und gespeicherte Daten
   let nw = $state(12);
   let wochenStart = $state<'montag' | 'sonntag'>('montag');
-  let volArt = $state<'spiel' | 'training'>('spiel');
   let trVerlauf = $state.raw<Record<string, Record<string, number>>>({});
+  let trDaten = $state.raw<TR.TrainerData | null>(null);
   let plattformWahl = $state('lichess');
   let tempiWahl = $state<string[]>([]);
   let lichessName = $state('');
@@ -55,8 +59,9 @@
   (async () => {
     nw = Math.max(4, Math.min(104, (await get<number>('start-wochen')) || 12));
     wochenStart = (await get<'montag' | 'sonntag'>('wochen-start')) ?? 'montag';
-    volArt = (await get<'spiel' | 'training'>('start-volart')) ?? 'spiel';
-    trVerlauf = (await TR.loadData()).verlauf ?? {};
+    trDaten = await TR.loadData();
+    trVerlauf = trDaten.verlauf ?? {};
+    await loadTrSettings();
     plattformWahl = (await get<string>('start-plattform')) ?? 'lichess';
     tempiWahl = (await get<string[]>('start-tempi')) ?? [];
     const n = await names();
@@ -256,10 +261,6 @@
     window.open(profil, '_blank', 'noopener');
   }
 
-  function setVolArt(a: 'spiel' | 'training') {
-    volArt = a;
-    set('start-volart', a);
-  }
   // Trainingsvolumen: Wiederholungen im Trainer je Woche (Eröffnungen/Kritisch/Fallen und Taktik, ohne Partien)
   const training = $derived.by(() => {
     const werte = fenster.map(() => 0);
@@ -338,7 +339,6 @@
   const farbName = (fk: 'w' | 's') => t(fk === 'w' ? 'ed.white' : 'ed.black');
 
   // ------------------------------------------------------------ Repertoire
-  const ohneSf = null as number | null; // Stockfish-Bewertung der offenen Stellungen gibt es in der Web-App noch nicht
   const offen = $derived.by(() => {
     if (offenGespeichert !== null) return offenGespeichert;
     if (!run.index) return null;
@@ -347,6 +347,57 @@
     return PS.candidates(counted, new Map(), run.index, new Set(), PS.DEFAULT_SETTINGS).length;
   });
   const selten = $derived(rare ? Object.values(rare.farben).reduce((a, f) => a + (f?.schnitte.length ?? 0), 0) : null);
+
+  // ------------------------------------------------------------ Heute trainieren (Leon 13.12.: neuere Funktionen auf die Startseite)
+  const heute = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
+  };
+  const training2 = $derived.by(() => {
+    if (!trDaten || !reps.length) return null;
+    const karten = TR.buildCards(reps.map((r) => ({ name: r.name, color: r.color, games: r.games })));
+    const z = TR.counts(trDaten, karten, trSettings.newPerDay);
+    const jetztS = Date.now() / 1000;
+    // nächste fällige Wiederholung, wenn heute nichts mehr ansteht
+    let naechste = Infinity;
+    for (const k of karten.keys()) {
+      const f = trDaten.karten[k]?.faellig;
+      if (f && f > Date.now() / 1000) naechste = Math.min(naechste, f);
+    }
+    let taktik = 0;
+    for (const [k, x] of Object.entries(trDaten.karten)) if (k.startsWith('taktik|') && (x.faellig ?? 0) <= jetztS) taktik++;
+    const summe = (v?: Record<string, number>) => Object.entries(v ?? {}).reduce((a, [k, n]) => a + (k.endsWith('_f') ? 0 : n), 0);
+    const heuteN = summe(trVerlauf[heute()]);
+    // Serie: Tage am Stück mit Training (heute zählt mit, sobald trainiert wurde)
+    let serie = 0;
+    const d = new Date();
+    if (!heuteN) d.setDate(d.getDate() - 1);
+    for (;;) {
+      const k = `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
+      if (!summe(trVerlauf[k])) break;
+      serie++;
+      d.setDate(d.getDate() - 1);
+    }
+    return { faellig: z.due, neu: z.newToday, gelernt: z.learned, gesamt: z.total, taktik, heuteN, serie, naechste: Number.isFinite(naechste) ? naechste * 1000 : 0 };
+  });
+
+  // ------------------------------------------------------------ Größte Lücken: wo deine Partien das Repertoire am häufigsten verlassen
+  type Luecke = { key: string; art: 'abw' | 'neu' | 'ende'; gr: R.Group };
+  const luecken = $derived.by((): Luecke[] => {
+    void run.version;
+    if (!run.index || !partien.length) return [];
+    const l: Luecke[] = [
+      ...R.deviations(partien).map((gr) => ({ key: 'a' + gr.key, art: 'abw' as const, gr })),
+      ...R.novelties(partien, run.index).map((gr) => ({ key: 'n' + gr.key, art: 'neu' as const, gr })),
+      ...R.ends(partien, run.index).map((gr) => ({ key: 'e' + gr.key, art: 'ende' as const, gr })),
+    ];
+    return l.filter((x) => x.gr.games.length >= 2).sort((a, b) => b.gr.games.length - a.gr.games.length).slice(0, 4);
+  });
+  const sansVon = (path: string) => path.split(' ').map((x) => x.replace(/^\d+\.(\.\.)?/, '')).filter(Boolean);
+  const pfadEnde = (path: string, n = 6) => {
+    const z = path.split(' ');
+    return (z.length > n ? '… ' : '') + z.slice(-n).join(' ');
+  };
 
   /** Stamm einer Datei (stamm_text): je Kapitel so weit, wie es nur eine Fortsetzung gibt, bis inkl. erstem eigenem Zug;
    *  davon der gemeinsame Anfang aller Kapitel. Und die Zahl der Stellungen mit deinem Zug. */
@@ -379,6 +430,7 @@
     for (const [, occ] of C.collect([r])) if (occ.some((o) => o.turn === r.color && o.next.size)) n++;
     return { stamm: gemeinsam.length ? pathText(gemeinsam, gemeinsam.length) : t('pg.start'), n };
   }
+  const maxStell = $derived(Math.max(1, ...reps.map((r) => dateiInfo(r).n)));
   const dateien = $derived(
     (['white', 'black'] as const).flatMap((f) => reps.filter((r) => r.color === f).map((r) => ({ r, ...dateiInfo(r) }))),
   );
@@ -442,33 +494,90 @@
       {/if}
     </section>
 
-    <!-- Repertoire -->
+    <!-- Repertoire (Leon 13.12.: ansprechender) -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <section
       class="block k-rep ganz"
       title={t('sx.openRep')}
-      onclick={(e) => !(e.target as HTMLElement).closest('a,button,input,select,summary,li') && geh('#positions')}
+      onclick={(e) => !(e.target as HTMLElement).closest('a,button,input,select,summary,li') && geh('#editor')}
     >
       <h2>{t('sx.rep')}</h2>
-      <div class="zahlen">
-        <span><a href="#positions"><b>{offen ?? '–'}</b> {t('sx.open')}</a></span>
-        <span><b>{ohneSf ?? '–'}</b> {t('sx.noSf')}</span>
-        <span><a href="#positions/selten"><b>{selten ?? '–'}</b> {t('sx.rare')}</a></span>
+      <div class="chips">
+        <a class="chip" href="#positions" title={t('sx.openT')}><b>{offen ?? '–'}</b><span>{t('sx.open')}</span></a>
+        <a class="chip" href="#positions/selten" title={t('sx.rareT')}><b>{selten ?? '–'}</b><span>{t('sx.rare')}</span></a>
+        <a class="chip" href="#check" title={t('sx.checkT')}><b>{dateien.length}</b><span>{t('sx.dateien')}</span></a>
       </div>
-      <table class="rep">
-        <tbody>
-          {#each dateien as d (d.r.file.path)}
-            <tr>
-              <td>{d.r.color === 'white' ? '♔' : '♚'} {d.r.name}</td>
-              <td class="klein">{zz(d.stamm)}</td>
-              <td>{t('sx.withMove', { n: LC.tsd(d.n) })}</td>
-            </tr>
-          {:else}
-            <tr><td class="klein" style="white-space:normal;text-align:left">{t('sx.noFiles')}</td></tr>
-          {/each}
-        </tbody>
-      </table>
+      <ul class="rep-liste">
+        {#each dateien as d (d.r.file.path)}
+          <li class={d.r.color}>
+            <a href="#editor" onclick={async (e) => { e.preventDefault(); await set('editor-place', { file: d.r.file.path }); geh('#editor'); }} title={t('sx.repOeffnen')}>
+              <span class="rn">{d.r.name}</span>
+              <span class="rs">{zz(d.stamm)}</span>
+            </a>
+            <span class="rz" title={t('sx.withMove', { n: LC.tsd(d.n) })}>
+              <span class="bar"><i style:width="{Math.max(4, (100 * d.n) / maxStell)}%"></i></span>
+              <b>{LC.tsd(d.n)}</b>
+            </span>
+          </li>
+        {:else}
+          <li class="leer klein">{t('sx.noFiles')}</li>
+        {/each}
+      </ul>
     </section>
+
+    <!-- Heute trainieren -->
+    <a class="gk k-train" href="#trainer" title={t('sx.trainT')}>
+      <div class="t"><b>{t('sx.train')}</b></div>
+      {#if training2 && training2.gesamt}
+        <div class="gross"><b>{training2.faellig + training2.neu}</b> <span>{t('sx.trainHeute')}</span></div>
+        <div class="trz">
+          <span>{t('sx.trainFaellig', { n: training2.faellig })}</span>
+          <span>{t('sx.trainNeu', { n: training2.neu })}</span>
+          {#if training2.taktik}<span>{t('sx.trainTaktik', { n: training2.taktik })}</span>{/if}
+        </div>
+        {#if !training2.faellig && !training2.neu && training2.naechste}
+          <div class="trz klein"><span>{t('sx.trainNaechste', { z: zeitText(training2.naechste).abs })}</span></div>
+        {/if}
+        <div class="trz klein">
+          <span>{t('sx.trainGelernt', { a: LC.tsd(training2.gelernt), b: LC.tsd(training2.gesamt) })}</span>
+          <span class="bar breit"><i style:width="{(100 * training2.gelernt) / training2.gesamt}%"></i></span>
+        </div>
+        <div class="trz klein">
+          <span>{t('sx.trainHeuteN', { n: training2.heuteN })}</span>
+          {#if training2.serie > 1}<span class="serie">{t('sx.trainSerie', { n: training2.serie })}</span>{/if}
+        </div>
+        <span class="button primary los">{t('sx.trainLos')}</span>
+      {:else}
+        <div class="klein" style="padding:20px 0;text-align:center">{t('sx.trainLeer')}</div>
+      {/if}
+    </a>
+
+    <!-- Größte Lücken -->
+    <div class="gk k-luecken">
+      <div class="t"><b title={t('sx.lueckenT')}>{t('sx.luecken')}</b><a class="rechts" href="#games/tab-neu">{t('sx.lueckenAlle')}</a></div>
+      {#if luecken.length}
+        <ul class="lu">
+          {#each luecken as l (l.key)}
+            <li>
+              <button class="mini" title={t('rp.editor')} onclick={() => openInEditor(l.gr.farbe, sansVon(l.gr.path))}>
+                <MiniBrett pos={l.gr.fen} orientation={l.gr.farbe} />
+              </button>
+              <div class="lt">
+                <div><b>{l.gr.games.length}×</b> <span class="art {l.art}">{t(l.art === 'abw' ? 'sx.lAbw' : l.art === 'neu' ? 'sx.lNeu' : 'sx.lEnde')}</span> <span class="klein">{l.gr.farbe === 'white' ? '♔' : '♚'} · {l.gr.points ?? 0} %</span></div>
+                <div class="klein pf">{zz(pfadEnde(l.gr.path))}</div>
+                {#if l.art === 'abw'}
+                  <div class="klein">{t('sx.lStatt', { a: zz([...l.gr.answers.keys()].join(', ')), b: zz(l.gr.lastMove ?? '') })}</div>
+                {:else if l.gr.answers.size}
+                  <div class="klein">{t('sx.lDu', { a: zz([...l.gr.answers.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([z, n]) => `${z} ${n}×`).join(', ')) })}</div>
+                {/if}
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <div class="klein" style="padding:20px 0;text-align:center">{partien.length ? t('sx.lueckenKeine') : t('sx.noData')}</div>
+      {/if}
+    </div>
 
     {#if partien.length}
       <!-- Rating je Tempo: die ganze Kachel öffnet das Profil -->
@@ -508,34 +617,24 @@
         </div>
       </div>
 
-      <!-- Spielvolumen ⇄ Trainingsvolumen (Leon, 09.12.) -->
-      <a class="gk k-vol" href={volArt === 'training' ? '#trainer/fortschritt' : '#games/tab-vol'} title={volArt === 'training' ? t('sx.trVolT') : t('sx.volT')}>
+      <!-- Spiel- und Trainingsvolumen zusammen (Leon 13.12.): Stunden links, Wiederholungen rechts -->
+      <a class="gk k-vol" href="#games/tab-vol" title={t('sx.volT')}>
         <div class="t">
-          {#if volArt === 'training'}
-            <b title={t('sx.trVolText', { n: training.summe })}>{t('sx.trVol')}</b>
-          {:else}
-            <b title={t('sx.volText', { h: volumen.summe >= 10 ? LC.fx(volumen.summe, 0) : fmt1(volumen.summe), n: volumen.n }) + (volumen.geschaetzt ? t('sx.estimated', { n: volumen.geschaetzt }) : '')}>{t('sx.vol')}</b>
-          {/if}
-          <span class="fseg" title={t('sx.volArtT')}>
-            <button type="button" class:akt={volArt === 'spiel'} onclick={(e) => { e.preventDefault(); setVolArt('spiel'); }}>{t('sx.volSpiel')}</button>
-            <button type="button" class:akt={volArt === 'training'} onclick={(e) => { e.preventDefault(); setVolArt('training'); }}>{t('sx.volTraining')}</button>
-          </span>
+          <b title={t('sx.volText', { h: volumen.summe >= 10 ? LC.fx(volumen.summe, 0) : fmt1(volumen.summe), n: volumen.n }) + (volumen.geschaetzt ? t('sx.estimated', { n: volumen.geschaetzt }) : '') + ' · ' + t('sx.trVolText', { n: training.summe })}>{t('sx.volBeide')}</b>
         </div>
-        {#if volArt === 'training'}
-          <MiniLines serien={[{ name: '', color: '#2e7d32', werte: training.summe ? training.werte : training.werte.map(() => null) }]} labels={lab} einheit={t('sx.wdh')} balken breite={360} hoehe={150} meet fmt={(v) => LC.fx(v, 0)} leer={t('sx.noData')} />
-        {:else}
-          <MiniLines
-            serien={[{ name: '', color: '#2f6fd6', werte: volumen.std }]}
-            labels={lab}
-            einheit={t('sx.hours')}
-            balken
-            breite={360}
-            hoehe={150}
-            meet
-            fmt={fmt1}
-            leer={t('sx.noData')}
-          />
-        {/if}
+        <MiniLines
+          serien={[
+            { name: t('sx.volSpielH'), color: '#2f6fd6', werte: volumen.std, einheit: t('sx.hours'), fmt: fmt1 },
+            { name: t('sx.volTrainingN'), color: '#2e7d32', werte: training.summe ? training.werte : training.werte.map(() => null), achse: 'r', einheit: t('sx.wdh'), fmt: (v) => LC.fx(v, 0) },
+          ]}
+          labels={lab}
+          balken
+          breite={360}
+          hoehe={150}
+          meet
+          fmt={fmt1}
+          leer={t('sx.noData')}
+        />
       </a>
 
       <!-- Wie die Partien das Repertoire verlassen -->
@@ -656,31 +755,38 @@
   .raster {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(4, minmax(250px, 1fr));
     gap: 16px;
-    height: max(540px, calc(var(--vh) - 100px));
+    min-height: max(540px, calc(var(--vh) - 100px));
   }
+  /* Kern oben (Leon 13.12.): neue Partien, heute trainieren, größte Lücken; darunter Form und Repertoire */
   .k-abg {
     grid-area: 1/1/3/2;
   }
-  .k-rep {
-    grid-area: 3/1;
+  .k-train {
+    grid-area: 1/2;
+  }
+  .k-luecken {
+    grid-area: 1/3;
   }
   .k-rat {
-    grid-area: 1/2;
+    grid-area: 2/2;
     overflow: visible !important;
   }
   .k-vol {
-    grid-area: 1/3;
-  }
-  .k-verl {
-    grid-area: 2/2;
-  }
-  .k-tief {
     grid-area: 2/3;
   }
+  .k-rep {
+    grid-area: 3/1/5/2;
+  }
+  .k-verl {
+    grid-area: 3/2;
+  }
+  .k-tief {
+    grid-area: 3/3;
+  }
   .k-eroeff {
-    grid-row: 3;
+    grid-row: 4;
     cursor: pointer;
   }
   .block,
@@ -918,19 +1024,197 @@
   .zahlen b {
     font-size: 15px;
   }
-  table.rep {
-    border-collapse: collapse;
-    width: 100%;
-    font-size: 12.5px;
+  /* Repertoire-Kachel */
+  .chips {
+    display: flex;
+    gap: 8px;
+    margin: 2px 0 10px;
   }
-  table.rep td {
-    padding: 4px 5px;
-    border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  .chip {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    color: inherit;
+    text-decoration: none;
+    min-width: 0;
   }
-  table.rep td:last-child {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
+  .chip:hover {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .chip b {
+    font-size: 20px;
+    line-height: 1.1;
+    color: var(--accent);
+  }
+  .chip span {
+    font-size: 11.5px;
+    opacity: 0.8;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .rep-liste {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    flex: 1 1 auto !important;
+    min-height: 0;
+  }
+  .rep-liste li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    margin-bottom: 4px;
+    border-radius: 8px;
+    border-left: 4px solid #ccc;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+  }
+  .rep-liste li.white {
+    border-left-color: #e8e4da;
+    box-shadow: inset 1px 0 0 #999;
+  }
+  .rep-liste li.black {
+    border-left-color: #333;
+  }
+  .rep-liste li.leer {
+    border: 0;
+    background: none;
+  }
+  .rep-liste a {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    color: inherit;
+    text-decoration: none;
+  }
+  .rep-liste a:hover .rn {
+    color: var(--accent);
+  }
+  .rn {
+    font-weight: 600;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rs {
+    font-size: 11.5px;
+    opacity: 0.65;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rz {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .bar {
+    width: 60px;
+    height: 6px;
+    border-radius: 3px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    overflow: hidden;
+    display: inline-block;
+  }
+  .bar.breit {
+    flex: 1;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    border-radius: 3px;
+  }
+  /* Heute trainieren */
+  .gross {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .gross b {
+    font-size: 34px;
+    line-height: 1;
+    color: #2e7d32;
+  }
+  .trz {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+  .serie {
+    color: #e65100;
+    font-weight: 600;
+  }
+  .los {
+    align-self: flex-start;
+    margin-top: auto;
+  }
+  /* Größte Lücken */
+  .lu {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    flex: 1 1 auto !important;
+    min-height: 0;
+  }
+  .lu li {
+    display: flex;
+    gap: 10px;
+    padding: 5px 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+  }
+  .lu li:first-child {
+    border-top: 0;
+  }
+  .mini {
+    width: 64px;
+    height: 64px;
+    flex: 0 0 64px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .mini:hover {
+    outline: 2px solid var(--accent);
+  }
+  .lt {
+    min-width: 0;
+    font-size: 13px;
+  }
+  .lt .pf {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .art {
+    font-weight: 600;
+  }
+  .art.abw {
+    color: #c62828;
+  }
+  .art.neu {
+    color: #2e7d32;
+  }
+  .art.ende {
+    color: #1565c0;
   }
   @media (max-width: 900px) {
     .raster {
