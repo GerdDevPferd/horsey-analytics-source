@@ -1,0 +1,17 @@
+{
+  "name": "regel-engine",
+  "version": "0.1.0",
+  "description": "Chess opponent that moves by fixed, explained rules of thumb in six levels (rule bot from Horsey Analytics). JS API and UCI engine.",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "src/index.ts",
+  "bin": { "regel-engine": "dist/uci.js" },
+  "files": ["dist", "src", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "rolldown src/index.ts --format esm --platform neutral --file dist/index.js && rolldown src/uci.ts --format esm --platform node --file dist/uci.js"
+  },
+  "dependencies": { "chessops": "^0.15.2" },
+  "devDependencies": { "rolldown": "^1.4.0" }
+}

@@ -12,7 +12,7 @@ import type { Color, NormalMove, Role, Square } from 'chessops/types';
 export type Level = 1 | 2 | 3 | 4 | 5 | 6;
 export const LEVELS: Level[] = [1, 2, 3, 4, 5, 6];
 /** Grob geschätzte Stärke (Turnier 13.12.: je 24 Partien gegen Maia 1100/1500/1900, ± etwa 100) */
-export const ELO: Record<Level, number> = { 1: 700, 2: 1150, 3: 1350, 4: 1300, 5: 1400, 6: 1550 };
+export const ELO: Record<Level, number> = { 1: 800, 2: 1350, 3: 1500, 4: 1500, 5: 1400, 6: 1500 };
 
 export type TaktikTyp = 'schachSchlag' | 'gabel' | 'spiess' | 'fesselung' | 'abzug' | 'ueberlastung' | 'hinlenkung';
 
@@ -188,12 +188,6 @@ const bauerZaehlt = (pos: Chess, s: Square): boolean => {
 
 interface Verlust { wert: number; feld?: Square; matt?: boolean }
 
-/** Level 1: einfacher Wertvergleich ohne Zählen. Ungedeckt → Wert des Opfers; gedeckt → Opfer minus Angreifer (nie unter 0). */
-function l1Gewinn(pos: Chess, m: NormalMove, op: Role): number {
-  const gedeckt = angreifer(pos, m.to, opposite(pos.turn), pos.board.occupied.without(m.from)).nonEmpty();
-  if (!gedeckt) return WERT[op];
-  return Math.max(0, WERT[op] - WERT[pos.board.getRole(m.from)!]);
-}
 
 /**
  * Was kann der Gegner (am Zug in pos) im nächsten Zug gewinnen? Höchster SEE-Gewinn über seine legalen Schlagzüge,
@@ -206,13 +200,14 @@ function gegnerGewinn(pos: Chess, level: Level, mattPruefen: boolean): Verlust {
     const op = opfer(pos, m);
     if (op) {
       if (level === 1) {
-        // Level 1 vergleicht nur Werte: ungedeckte Figur = voller Wert, gedeckte nur, wenn der Angreifer weniger wert ist
-        const w = l1Gewinn(pos, m, op);
-        if (w > best.wert) best = { wert: w, feld: m.to };
+        // Level 1 kennt noch keine Figurenwerte: bedroht ist nur eine ungedeckte Figur
+        const gedeckt = angreifer(pos, m.to, opposite(pos.turn), pos.board.occupied.without(m.from)).nonEmpty();
+        if (!gedeckt) best = { wert: Math.max(best.wert, 1), feld: best.wert >= 1 ? best.feld : m.to };
         continue;
       }
-      if (level >= 4 && op === 'pawn' && pos.board.pawn.has(m.to) && !bauerZaehlt(pos, m.to)) continue;
-      const g = see(pos, m.from, m.to);
+      if (!schlagZaehlt(pos, m, level)) continue;
+      // Schlagfolge bis zur Ruhe (Turochamp): alle Schlag- und Wiederschlagzüge, auch auf anderen Feldern
+      const g = -ruhe(nach(pos, m), level, -Infinity, Infinity, RUHE_TIEFE) - bilanz(pos, pos.turn);
       if (g > best.wert) best = { wert: g, feld: m.to };
     }
   }
@@ -223,6 +218,30 @@ function gegnerGewinn(pos: Chess, level: Level, mattPruefen: boolean): Verlust {
     }
   }
   return best;
+}
+
+const RUHE_TIEFE = 6;
+/** Ab Level 4 zählen Schläge auf „unwichtige“ Bauern nicht (Bauern-Ausnahme der Schlagregel). */
+const schlagZaehlt = (pos: Chess, m: NormalMove, level: Level) =>
+  !(level >= 4 && pos.board.pawn.has(m.to) && pos.board[opposite(pos.turn)].has(m.to) && !bauerZaehlt(pos, m.to));
+
+/**
+ * „Ruhe abwarten“: Materialbilanz für die Seite am Zug, wenn beide Seiten nur noch schlagen (oder aufhören) dürfen –
+ * Schlagen, Wiederschlagen, auch auf anderen Feldern, bis keiner mehr gewinnbringend schlagen kann. Höchstens `tiefe` Schläge.
+ */
+function ruhe(pos: Chess, level: Level, alpha: number, beta: number, tiefe: number): number {
+  const stand = bilanz(pos, pos.turn);
+  if (stand >= beta) return stand;
+  if (stand > alpha) alpha = stand;
+  if (tiefe <= 0) return alpha;
+  const caps = zuege(pos).filter((m) => (opfer(pos, m) || m.promotion) && schlagZaehlt(pos, m, level));
+  caps.sort((a, b) => (WERT[opfer(pos, b) ?? 'pawn'] * 10 - WERT[pos.board.getRole(b.from)!]) - (WERT[opfer(pos, a) ?? 'pawn'] * 10 - WERT[pos.board.getRole(a.from)!]));
+  for (const m of caps) {
+    const w = -ruhe(nach(pos, m), level, -beta, -alpha, tiefe - 1);
+    if (w >= beta) return w;
+    if (w > alpha) alpha = w;
+  }
+  return alpha;
 }
 
 /** Stellung mit vertauschtem Zugrecht (für „was droht gerade?“) */
@@ -548,6 +567,18 @@ export function prinzipien(pos: Chess, c: Color): Record<Prinzip, number> {
 }
 
 const PRINZIPIEN: Prinzip[] = ['aktiv', 'mitte', 'tuerme', 'koenig', 'bauern'];
+/** Level 6: Bonus für Schach und Mattdrohung (Leon 13.12.; im Turnier ≈ +120 Elo, darum an) */
+export const L6_DROHUNG = { an: true, schach: 3, matt: 9 };
+/** Droht nach dem Zug Matt in 1 (wenn ich noch einmal zöge)? */
+function drohtMatt(a: Chess): boolean {
+  const g = gegnerAmZug(a);
+  if (!g) return false;
+  for (const m of zuege(g)) {
+    const p = nach(g, m);
+    if (p.isCheck() && p.isCheckmate()) return true;
+  }
+  return false;
+}
 const punkte = (r: Record<Prinzip, number>) => PRINZIPIEN.reduce((s, k) => s + GEWICHT[k] * r[k], 0);
 
 // ---------- Hauptentscheidung ----------
@@ -592,6 +623,8 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
   };
   const gewinn = (m: NormalMove) => {
     const o = opfer(pos, m);
+    // Level 1 kennt keine Figurenwerte: jede geschlagene Figur zählt gleich
+    if (level === 1) return (o ? 1 : 0) + (m.promotion ? 1 : 0);
     return (o ? WERT[o] : 0) + (m.promotion ? 8 : 0);
   };
   const netto = (m: NormalMove) => gewinn(m) - verlust(m).wert;
@@ -603,7 +636,7 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
     const eroeff = level >= 3 ? new Set((eroeffnung(pos, alle)?.l ?? []).map(makeUci)) : new Set<string>();
     const b0 = besteNach(alle, netto);
     // unter gleich guten: Eröffnungszug zuerst, dann mit der schwächsten Figur
-    const b = besteNach(b0, (m) => (eroeff.has(makeUci(m)) ? 50 : 0) - WERT[pos.board.getRole(m.from)!] - (pos.board.king.has(m.from) ? 20 : 0));
+    const b = besteNach(b0, (m) => (eroeff.has(makeUci(m)) ? 50 : 0) - (level >= 2 ? WERT[pos.board.getRole(m.from)!] : 0) - (pos.board.king.has(m.from) ? 20 : 0));
     if (netto(b[0]) > -droht.wert) {
       const p = { bedroht: droht.matt ? 'king' : pos.board.getRole(droht.feld) ?? '', feld: feld(droht.feld) };
       if (droht.matt) return wahl(b, 'mattAbwehr', 1, p);
@@ -618,15 +651,8 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
   // 1. Schlagen
   const schlaege = alle.filter((m) => opfer(pos, m));
   if (level === 1) {
-    // schlagen, wenn das Opfer ungedeckt ist oder mindestens so viel wert wie die schlagende Figur
-    const ok1 = schlaege.filter((m) => {
-      const op = opfer(pos, m)!;
-      return l1Gewinn(pos, m, op) > 0 || WERT[op] >= WERT[pos.board.getRole(m.from)!];
-    });
-    if (ok1.length) {
-      const b = besteNach(ok1, (m) => l1Gewinn(pos, m, opfer(pos, m)!) * 100 + WERT[opfer(pos, m)!]);
-      return wahl(b, 'schlagen', 1, { opfer: opfer(pos, b[0])!, tausch: l1Gewinn(pos, b[0], opfer(pos, b[0])!) === 0 ? 1 : 0 });
-    }
+    // Level 1: wenn du schlagen kannst, tu es (ohne Figurenwerte; unter mehreren entscheidet „Zur Mitte“)
+    if (schlaege.length) return wahl(schlaege, 'schlagen', 1, { l1: 1 });
   } else {
     const hinten = level >= 5 && bilanz(pos, ich) < 0;
     const roh = unentwickelt(pos, ich).length > 0;
@@ -664,6 +690,17 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
       const b = besteNach(alle, (m) => netto(m));
       return wahl(b, 'notfall', 2, { verlust: -netto(b[0]) });
     }
+  }
+  // ab L2: keine Figur ungedeckt lassen (Turochamp) – Züge, nach denen mehr eigene Figuren ungedeckt sind, fallen weg
+  if (level >= 2) {
+    const ungedeckt = (p: Chess) => {
+      let n = 0;
+      for (const q of p.board[ich].diff(p.board.pawn).diff(p.board.king)) if (p.kingAttackers(q, ich, p.board.occupied.without(q)).isEmpty()) n++;
+      return n;
+    };
+    const jetzt = ungedeckt(pos);
+    const gut = sicher.filter((m) => ungedeckt(nach(pos, m)) <= jetzt);
+    if (gut.length) sicher = gut;
   }
   if (level >= 3 && !damenWeg(pos)) {
     // König bleibt in der Ecke, solange Damen auf dem Brett sind
@@ -800,13 +837,15 @@ function waehleL6(pos: Chess, sicher: NormalMove[], rng: Rng | null): Entscheidu
     const a = nach(pos, m);
     const r = prinzipien(a, ich);
     const d = Object.fromEntries(PRINZIPIEN.map((k) => [k, GEWICHT[k] * (r[k] - vorher[k])])) as Record<Prinzip, number>;
-    return { m, d, s: punkte(r) - punkte(vorher) };
+    const bonus = !L6_DROHUNG.an ? 0 : a.isCheck() ? L6_DROHUNG.schach : drohtMatt(a) ? L6_DROHUNG.matt : 0;
+    return { m, d, s: punkte(r) - punkte(vorher) + bonus, bonus };
   });
   const top = besteNach(bewertet, (x) => x.s);
   const w = mitte(pos, top.map((x) => x.m), rng);
   const x = top.find((y) => y.m === w.m)!;
-  const haupt = PRINZIPIEN.reduce((a, k) => (x.d[k] > x.d[a] ? k : a), PRINZIPIEN[0]);
-  return ent(pos, w.m, 'l6', 6, { prinzip: haupt, punkte: x.s, ...Object.fromEntries(PRINZIPIEN.map((k) => ['d_' + k, x.d[k]])) }, w.gleich, w.zufall);
+  const p = PRINZIPIEN.reduce((a, k) => (x.d[k] > x.d[a] ? k : a), PRINZIPIEN[0]);
+  const haupt = x.bonus > x.d[p] ? 'drohung' : p;
+  return ent(pos, w.m, 'l6', 6, { prinzip: haupt, punkte: x.s, d_drohung: x.bonus, ...Object.fromEntries(PRINZIPIEN.map((k) => ['d_' + k, x.d[k]])) }, w.gleich, w.zufall);
 }
 
 /** Regeln je Level wie im Blatt (plus vereinbarte Ergänzungen) – für die Regelliste in der Oberfläche. */
@@ -819,6 +858,7 @@ export const BLATT: { id: string; level: Level }[] = [
   { id: 'bauer', level: 1 },
   { id: 'mitte', level: 1 },
   { id: 'schlagen2', level: 2 },
+  { id: 'ungedeckt', level: 2 },
   { id: 'schachSchlag', level: 2 },
   { id: 'eroeffnung', level: 3 },
   { id: 'koenig', level: 3 },
@@ -840,6 +880,7 @@ export const BLATT: { id: string; level: Level }[] = [
   { id: 'l6tuerme', level: 6 },
   { id: 'l6koenig', level: 6 },
   { id: 'l6bauern', level: 6 },
+  { id: 'l6drohung', level: 6 },
   { id: 'l6eroeffnung', level: 6 },
 ];
 
