@@ -567,6 +567,7 @@
     height: 20px;
   }
   .ed {
+    --spalten-h: max(var(--brett-fit), calc(var(--vh) - 90px));
     display: grid;
     grid-template-columns: 300px auto minmax(280px, 1fr);
     gap: 10px 26px; /* Platz für den Bewertungsbalken links am Brett */
@@ -576,7 +577,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    height: var(--brett-fit);
+    /* Leon 13.12.: Seitenspalten bis ganz nach unten, nicht nur bis zur Brettunterkante */
+    height: var(--spalten-h);
   }
   .steuer {
     flex: none;
@@ -701,8 +703,8 @@
     flex-direction: column;
     gap: 8px;
     min-width: 0;
-    /* Leon: die Datenbank soll ins Bild passen und selbst scrollen; die rechte Spalte endet mit dem Brett */
-    max-height: var(--brett-fit);
+    /* Leon: die Datenbank soll ins Bild passen und selbst scrollen; Spalte bis ganz nach unten (13.12.) */
+    height: var(--spalten-h);
   }
   .wz-inhalt {
     flex: 0 1 auto;

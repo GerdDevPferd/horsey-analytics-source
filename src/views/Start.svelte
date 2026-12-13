@@ -391,7 +391,7 @@
       ...R.novelties(partien, run.index).map((gr) => ({ key: 'n' + gr.key, art: 'neu' as const, gr })),
       ...R.ends(partien, run.index).map((gr) => ({ key: 'e' + gr.key, art: 'ende' as const, gr })),
     ];
-    return l.filter((x) => x.gr.games.length >= 2).sort((a, b) => b.gr.games.length - a.gr.games.length).slice(0, 4);
+    return l.filter((x) => x.gr.games.length >= 2).sort((a, b) => b.gr.games.length - a.gr.games.length).slice(0, 8);
   });
   const sansVon = (path: string) => path.split(' ').map((x) => x.replace(/^\d+\.(\.\.)?/, '')).filter(Boolean);
   const pfadEnde = (path: string, n = 6) => {
@@ -706,9 +706,17 @@
 </div>
 
 <style>
+  /* Leon 13.12.: alles auf einen Bildschirm, im Zweifel scrollen die Kacheln selbst */
   .sw {
     padding: 0;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    height: calc(var(--vh) - 48px);
+    min-height: 520px;
+  }
+  .sw > :global(*) {
+    flex-shrink: 0;
   }
   h1 {
     font-size: 18px;
@@ -754,12 +762,13 @@
   }
   .raster {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: repeat(4, minmax(250px, 1fr));
-    gap: 16px;
-    min-height: max(540px, calc(var(--vh) - 100px));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    flex: 1 1 0 !important;
+    min-height: 0;
   }
-  /* Kern oben (Leon 13.12.): neue Partien, heute trainieren, größte Lücken; darunter Form und Repertoire */
+  /* 4 × 3: Kern oben (neue Partien, heute trainieren, größte Lücken), dann Form und Repertoire */
   .k-abg {
     grid-area: 1/1/3/2;
   }
@@ -767,26 +776,26 @@
     grid-area: 1/2;
   }
   .k-luecken {
-    grid-area: 1/3;
+    grid-area: 1/3/3/4;
   }
   .k-rat {
-    grid-area: 2/2;
+    grid-area: 1/4;
     overflow: visible !important;
   }
   .k-vol {
-    grid-area: 2/3;
-  }
-  .k-rep {
-    grid-area: 3/1/5/2;
+    grid-area: 2/2;
   }
   .k-verl {
-    grid-area: 3/2;
+    grid-area: 2/4;
+  }
+  .k-rep {
+    grid-area: 3/1;
   }
   .k-tief {
-    grid-area: 3/3;
+    grid-area: 3/2;
   }
   .k-eroeff {
-    grid-row: 4;
+    grid-row: 3;
     cursor: pointer;
   }
   .block,
@@ -1053,9 +1062,7 @@
   .chip span {
     font-size: 11.5px;
     opacity: 0.8;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.2;
     max-width: 100%;
   }
   .rep-liste {
@@ -1164,6 +1171,9 @@
     align-self: flex-start;
     margin-top: auto;
   }
+  .k-train {
+    overflow-y: auto !important;
+  }
   /* Größte Lücken */
   .lu {
     list-style: none;
@@ -1217,7 +1227,11 @@
     color: #1565c0;
   }
   @media (max-width: 900px) {
+    .sw {
+      height: auto;
+    }
     .raster {
+      flex: none !important;
       grid-template-columns: 1fr;
       grid-template-rows: none;
       height: auto;
