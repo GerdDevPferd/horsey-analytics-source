@@ -18,6 +18,10 @@
   import { Engine } from '../lib/engine';
   import * as RG from '../../packages/regel-engine/src/index';
   import { SPIELEN_HILFE } from '../lib/regelErklaerung';
+  import { loadAll } from '../lib/repertoires';
+  import { startPos } from '../lib/pgntree';
+  import { parseSan } from 'chessops/san';
+  import type { Node, ChildNode, PgnNodeData } from 'chessops/pgn';
 
   type Art = 'regeln' | 'maia' | 'stockfish';
   const MAIA_ELO = [1100, 1300, 1500, 1700, 1900];
@@ -48,8 +52,19 @@
   let zufall = $state(LS('zufall') !== '0');
   let check = $state(LS('check') !== '0');
   let fenEingabe = $state('');
+  // Repertoire: aus, Gegner spielt es (und fragt ab), nur abfragen
+  type RepModus = 'aus' | 'spielen' | 'abfragen';
+  let repModus = $state<RepModus>((LS('rep') as RepModus) ?? 'aus');
+  /** Stellung (EPD) → Züge (UCI) aus den Repertoire-Dateien der eigenen Farbe, beide Seiten */
+  let repBuch = $state.raw<Map<string, string[]>>(new Map());
+  // gespeicherte Startstellungen
+  interface Stellung { name: string; fen: string }
+  const ladeStellungen = (): Stellung[] => { try { return JSON.parse(LS('stellungen') ?? '[]'); } catch { return []; } };
+  let stellungen = $state<Stellung[]>(ladeStellungen());
+  let stellungWahl = $state('');
+  let stellungName = $state('');
 
-  interface Zug { uci: string; san: string; wer: 'ich' | 'gegner'; regel?: RG.Entscheidung; pruef?: RG.Pruefung }
+  interface Zug { uci: string; san: string; wer: 'ich' | 'gegner'; regel?: RG.Entscheidung; pruef?: RG.Pruefung; rep?: { ok: boolean; soll: string[] }; ausRep?: boolean }
   let startFen = $state(INITIAL_FEN);
   let ich = $state<Color>('white');
   let zuege = $state.raw<Zug[]>([]);
@@ -97,6 +112,7 @@
     }
     return null;
   }
+  const repSollText = (z: Zug) => { const p = posVor(z); return (z.rep?.soll ?? []).map((u) => zeigeSan(sanVon(p, u))).join(', '); };
   const posVor = (z: Zug) => posAus(startFen, zuege.slice(0, zuege.indexOf(z)).map((x) => x.uci));
   const sanVon = (p: Chess, u: string) => makeSanAndPlay(p.clone(), parseUci(u)!);
 
@@ -131,7 +147,11 @@
       const p = pos.clone();
       let uci = '';
       let regel: RG.Entscheidung | undefined;
-      if (art === 'regeln') {
+      const repZuege = repModus === 'spielen' ? (repBuch.get(epdVon(p)) ?? []) : [];
+      if (repZuege.length) {
+        await new Promise((r) => setTimeout(r, 250));
+        uci = zufall ? repZuege[Math.floor(Math.random() * repZuege.length)] : repZuege[0];
+      } else if (art === 'regeln') {
         await new Promise((r) => setTimeout(r, 250));
         const e = RG.waehle(p, level, { zufall });
         if (e) { uci = e.uci; regel = e; }
@@ -154,7 +174,7 @@
       }
       if (meinLauf !== lauf || !uci) return;
       const san = sanVon(pos, uci);
-      zuege = [...zuege, { uci, san, wer: 'gegner', regel }];
+      zuege = [...zuege, { uci, san, wer: 'gegner', regel, ausRep: repZuege.length > 0 }];
       endeTesten();
     } catch (ex) {
       meldung = String(ex);
@@ -188,14 +208,45 @@
     if (!pos.isLegal(nm)) return;
     const uci = makeUci(nm);
     const pruef = check ? RG.pruefe(pos, uci, level) : undefined;
+    const soll = repModus !== 'aus' ? (repBuch.get(epdVon(pos)) ?? []) : [];
+    const rep = soll.length ? { ok: soll.includes(uci), soll } : undefined;
     hinweis = null;
-    zuege = [...zuege, { uci, san: sanVon(pos, uci), wer: 'ich', pruef }];
+    zuege = [...zuege, { uci, san: sanVon(pos, uci), wer: 'ich', pruef, rep }];
     endeTesten();
     await tick();
     gegnerZug();
   }
 
-  function neu() {
+  const epdVon = (p: Chess) => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
+
+  /** Repertoire-Dateien der Farbe c einlesen: jede Stellung mit allen Zügen daraus (beide Seiten) */
+  async function repLaden(c: Color): Promise<Map<string, string[]>> {
+    const buch = new Map<string, string[]>();
+    const reps = (await loadAll()).filter((r) => r.color === c);
+    if (!reps.length) { meldung = t('rg.repKeine'); return buch; }
+    for (const r of reps) for (const g of r.games) {
+      let start: Chess;
+      try { start = startPos(g) as Chess; } catch { continue; }
+      const stapel: [Node<PgnNodeData>, Chess][] = [[g.moves, start]];
+      while (stapel.length) {
+        const [n, p] = stapel.pop()!;
+        for (const kind of n.children as ChildNode<PgnNodeData>[]) {
+          const m = parseSan(p, kind.data.san);
+          if (!m) continue;
+          const u = makeUci(normalizeMove(p, m));
+          const k = epdVon(p);
+          const l = buch.get(k) ?? [];
+          if (!l.includes(u)) { l.push(u); buch.set(k, l); }
+          const q = p.clone();
+          q.play(m);
+          stapel.push([kind, q]);
+        }
+      }
+    }
+    return buch;
+  }
+
+  async function neu() {
     lauf++;
     denkt = false;
     let fen = INITIAL_FEN;
@@ -210,6 +261,17 @@
     zuege = [];
     ergebnis = '';
     meldung = '';
+    repBuch = new Map();
+    if (repModus !== 'aus') {
+      const meinLauf = lauf;
+      try {
+        const b = await repLaden(ich);
+        if (meinLauf !== lauf) return;
+        repBuch = b;
+      } catch (ex) {
+        meldung = t('rg.repLadeFehler', { fehler: String(ex) });
+      }
+    }
     hinweis = null;
     gegnerName = gegnerText();
     laeuft = true;
@@ -219,6 +281,30 @@
     if (art === 'regeln') return t('rg.gegnerRegeln', { l: level, name: RG.levelName(level, sp) });
     if (art === 'maia') return 'Maia ' + maiaElo;
     return t('rg.gegnerSf', { n: sfStufe });
+  }
+  function stellungSpeichern() {
+    const name = stellungName.trim();
+    if (!name) return;
+    let fen = makeFen(pos.toSetup());
+    if (!laeuft && fenEingabe.trim()) {
+      const st = parseFen(fenEingabe.trim());
+      const c = st.isOk ? Chess.fromSetup(st.unwrap()) : null;
+      if (!c || !c.isOk) { meldung = t('rg.fenFalsch'); return; }
+      fen = makeFen(c.unwrap().toSetup());
+    }
+    stellungen = [...stellungen.filter((x) => x.name !== name), { name, fen }];
+    LS('stellungen', JSON.stringify(stellungen));
+    stellungWahl = name;
+    stellungName = '';
+  }
+  function stellungLoeschen() {
+    stellungen = stellungen.filter((x) => x.name !== stellungWahl);
+    LS('stellungen', JSON.stringify(stellungen));
+    stellungWahl = '';
+    fenEingabe = '';
+  }
+  function stellungGewaehlt() {
+    fenEingabe = stellungen.find((x) => x.name === stellungWahl)?.fen ?? '';
   }
   function zurueck() {
     lauf++;
@@ -245,9 +331,9 @@
   }
   const speichern = () => {
     LS('art', art); LS('level', String(level)); LS('maia', String(maiaElo)); LS('sf', String(sfStufe));
-    LS('farbe', farbeWahl); LS('zufall', zufall ? '1' : '0'); LS('check', check ? '1' : '0');
+    LS('farbe', farbeWahl); LS('zufall', zufall ? '1' : '0'); LS('check', check ? '1' : '0'); LS('rep', repModus);
   };
-  $effect(() => { void [art, level, maiaElo, sfStufe, farbeWahl, zufall, check]; speichern(); });
+  $effect(() => { void [art, level, maiaElo, sfStufe, farbeWahl, zufall, check, repModus]; speichern(); });
 
   const statusText = $derived.by(() => {
     if (!laeuft) return { kl: '', txt: t('rg.waehle') };
@@ -297,7 +383,27 @@
           <option value="zufall">{t('rg.zufallFarbe')}</option>
         </select>
       </div>
+      <div class="zeile">
+        <span class="lbl" title={t('rg.repT')}>{t('rg.rep')}</span>
+        <select bind:value={repModus} title={t('rg.repT')}>
+          <option value="aus">{t('rg.repAus')}</option>
+          <option value="spielen">{t('rg.repSpielen')}</option>
+          <option value="abfragen">{t('rg.repAbfragen')}</option>
+        </select>
+      </div>
+      <div class="zeile">
+        <span class="lbl">{t('rg.start')}</span>
+        <select bind:value={stellungWahl} onchange={stellungGewaehlt}>
+          <option value="">{t('rg.startFen')}</option>
+          {#each stellungen as st (st.name)}<option value={st.name}>{st.name}</option>{/each}
+        </select>
+        {#if stellungWahl}<button class="ikon" title={t('rg.startLoeschen')} aria-label={t('rg.startLoeschen')} onclick={stellungLoeschen}><Icon name="del" /></button>{/if}
+      </div>
       <div class="zeile"><input class="fen" placeholder={t('rg.fenPh')} bind:value={fenEingabe} /></div>
+      <div class="zeile">
+        <input class="fen" placeholder={t('rg.startName')} bind:value={stellungName} onkeydown={(e) => e.key === 'Enter' && stellungSpeichern()} />
+        <button title={t('rg.startSpeichernT')} disabled={!stellungName.trim()} onclick={stellungSpeichern}>{t('rg.startSpeichern')}</button>
+      </div>
       <label class="haken"><input type="checkbox" bind:checked={zufall} /> {t('rg.zufall')}</label>
       <label class="haken"><input type="checkbox" bind:checked={check} /> {t('rg.check')}</label>
       <div class="zeile"><button class="primary" onclick={neu}>{t('rg.neu')}</button><span class="rechts"><Help text={t('rg.hilfe')} /></span></div>
@@ -327,6 +433,9 @@
         {#if letzter.regel}
           <div class="regel"><b>{zeigeSan(letzter.san)}</b> · {regelName(letzter.regel)}<br />{erklaere(letzter.regel)}</div>
         {/if}
+        {#if meinZ.rep}
+          <div class="pruef {meinZ.rep.ok ? 'gut' : 'schlecht'}">{meinZ.rep.ok ? t('rg.repOk') + ' ✓' : t('rg.repAbw', { zuege: repSollText(meinZ) })}</div>
+        {/if}
         {#if pt}<div class="pruef {pt.kl}">{t('rg.deinZug')}: {pt.txt}</div>{/if}
         {#if meinZ.pruef?.aenderungen.length}
           <ul class="aend">
@@ -347,9 +456,11 @@
           <span class="nr">{zl.nr}</span>
           {#each zl.z as z}
             {@const pt = pruefText(z)}
-            <span class="z" class:ich={z.wer === 'ich'} title={z.regel ? erklaere(z.regel) : (pt?.txt ?? '')}>
+            <span class="z" class:ich={z.wer === 'ich'} title={z.regel ? erklaere(z.regel) : z.rep && !z.rep.ok ? t('rg.repAbw', { zuege: repSollText(z) }) : (pt?.txt ?? '')}>
               <span class="san">{zeigeSan(z.san)}{#if pt && pt.kl !== 'neutral'}<span class="ck {pt.kl}">{pt.kl === 'schlecht' ? '?' : '✓'}</span>{/if}</span>
               {#if z.regel}<span class="r-tag lv{z.regel.level}">{regelName(z.regel)}</span>{/if}
+              {#if z.ausRep}<span class="r-tag rep">{t('rg.repZug')}</span>{/if}
+              {#if z.rep}<span class="r-tag rep" class:abw={!z.rep.ok}>{z.rep.ok ? t('rg.repZug') + ' ✓' : t('rg.repZug') + ' ✗'}</span>{/if}
             </span>
           {/each}
         </div>
@@ -416,6 +527,8 @@
   .sp-zuege .z { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
   .sp-zuege .z.ich { font-weight: 600; }
   .r-tag { font-size: 11px; font-weight: 400; color: var(--muted); border-left: 3px solid; padding-left: 4px; margin-top: 1px; }
+  .r-tag.rep { border-color: #2e7d32; }
+  .r-tag.rep.abw { border-color: #c62828; color: #c62828; }
   .ck { margin-left: 3px; }
   .ck.gut { color: #2e7d32; }
   .ck.schlecht { color: #c62828; font-weight: 700; }
