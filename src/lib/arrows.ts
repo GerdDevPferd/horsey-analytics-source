@@ -1,6 +1,7 @@
 // Stockfish-Pfeile wie bei Lichess (Leon, 09.12. 14:54): bester Zug blassblau, weitere blassgrau, Anzahl einstellbar. Maus über einem Datenbank-Zug: nur dieser Zug als blauer Pfeil (Leon, 09.12.).
 import type { DrawShape } from '@lichess-org/chessground/draw';
 import type { Key } from '@lichess-org/chessground/types';
+import type { Role } from 'chessops/types';
 import type { EngineLine } from './engine';
 import { opt } from './options.svelte';
 
@@ -36,6 +37,8 @@ export const BRUSHES = {
   // Gegner-Explorer: grün = Antwort da / Repertoire-Zug, rot = fehlt (Breite nach Anteil)
   ggG: { key: 'ggG', color: '#2e7d32', opacity: 0.75, lineWidth: 10 },
   ggR: { key: 'ggR', color: '#c62828', opacity: 0.75, lineWidth: 10 },
+  // Pläne: Figur von → nach (dünn, die Figur steht kräftig auf dem Zielfeld)
+  plan: { key: 'pln', color: '#003088', opacity: 0.45, lineWidth: 7 },
 };
 // Merger (MG_FARBEN_NEU, grün = deiner, grau = bekannt): je Farbe „an“ (0,9) und „aus“ (0,35)
 export const MG_FARBEN = ['#e65100', '#8e24aa', '#c2185b', '#0277bd', '#6d4c41'];
@@ -97,3 +100,11 @@ export const hoverArrow = (u: string): DrawShape[] => [shape(u, 'hover')];
 
 /** Dünne grüne Pfeile für die Züge, die schon im Repertoire stehen (Editor). */
 export const repArrows = (ucis: string[]): DrawShape[] => ucis.map((u) => shape(u, 'rep'));
+
+/** Pläne: Pfeile von → nach und die gezogenen Figuren kräftig auf ihren Zielfeldern (Brett mit blass). */
+export function planShapes(v: { pfeile: [string, string][]; figuren: { feld: string; rolle: Role; farbe: 'white' | 'black' }[] }): DrawShape[] {
+  return [
+    ...v.pfeile.map(([a, b]) => ({ orig: a as Key, dest: b as Key, brush: 'plan' })),
+    ...v.figuren.map((f) => ({ orig: f.feld as Key, piece: { role: f.rolle, color: f.farbe } })),
+  ];
+}

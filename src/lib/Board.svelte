@@ -63,8 +63,10 @@
     gross?: boolean;
     /** Felder einfärben (Feld → CSS-Klasse, z. B. Feldkontrolle der sichtbaren Bewertung) */
     felder?: Map<string, string>;
+    /** Figuren der Stellung verblassen (Pläne: nur die Vorschau-Figuren aus shapes stehen kräftig) */
+    blass?: boolean;
   }
-  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false, felder }: Props = $props();
+  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false, felder, blass = false }: Props = $props();
   // Eingabefeld per „Portal“ ins Ziel verschieben
   function portal(node: HTMLElement, ziel: HTMLElement | null) {
     const setzen = (z: HTMLElement | null) => z && z.appendChild(node);
@@ -250,7 +252,7 @@
   const promoTop = $derived(promo && (promo.dest[1] === '8') !== (orientation === 'black'));
 </script>
 
-<div class="board-wrap" class:gross bind:this={wrapEl}>
+<div class="board-wrap" class:gross class:blass bind:this={wrapEl}>
   {#if balken}
     <div class="eval-balken" class:schwarz-unten={orientation === 'black'} title={formatScore(balken)}>
       <div class="weiss" style:height="{balkenWeiss}%"></div>
@@ -310,6 +312,13 @@
     position: relative;
     width: 100%;
     aspect-ratio: 1;
+  }
+  .board-wrap.blass :global(cg-board piece) {
+    opacity: 0.28;
+    transition: opacity 0.12s;
+  }
+  .board-wrap.blass :global(cg-auto-pieces piece) {
+    opacity: 1;
   }
   .board-wrap.gross {
     min-width: 280px;

@@ -11,6 +11,7 @@ Horsey Analytics itself is licensed under GPL-3.0 (see LICENSE in the repository
 - Tabler Icons – MIT – see tabler-icons.txt
 - Lichess logo – see lichess-logo.txt (only used to refer to lichess.org)
 - Move sounds – AGPL-3.0-or-later – see lichess-sounds.txt
+- Move sounds "Wood (Kenney)" – CC0 1.0 – see kenney-sounds.txt
 - Piece sets – see the README for each set's licence (some are CC BY-NC-SA, non-commercial)
 - Opening names: lichess-org/chess-openings – CC0 – https://github.com/lichess-org/chess-openings
 - Opening explanations: Wikibooks "Chess Opening Theory" – CC BY-SA 4.0 – https://en.wikibooks.org/wiki/Chess_Opening_Theory

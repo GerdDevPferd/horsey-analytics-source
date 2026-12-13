@@ -1,5 +1,5 @@
 // Lichess-Datenbank (Opening Explorer). Seit 2025 nur mit Lichess-Anmeldung.
-import { lichess } from './lichess.svelte';
+import { lichess, lichessBereit } from './lichess.svelte';
 import { get, set } from './db';
 
 export interface ExplorerMove {
@@ -76,6 +76,7 @@ export async function explore(fen: string, filter?: Filter): Promise<ExplorerRes
   const url = urlOf(fen, filter);
   const known = await peek(fen, filter);
   if (known) return known;
+  if (!lichess.token) await Promise.race([lichessBereit, new Promise((r) => setTimeout(r, 5000))]);
   if (!lichess.token) throw new NeedsLogin();
   const res = await fetch(url, { headers: { Authorization: `Bearer ${lichess.token}` } });
   if (res.status === 401) throw new NeedsLogin();

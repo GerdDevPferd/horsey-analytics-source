@@ -24,7 +24,10 @@
   import { loadAll } from '../lib/repertoires';
   import { folder, chooseFolder, regrant, readFile, writeFile, ChangedOutside, neuesRepertoire, repertoireLoeschen, importieren, zipHerunterladen, type RepFile } from '../lib/files.svelte';
   import * as T from '../lib/pgntree';
-  import { openInAnalysis, lineKnoten, lichessUrl } from '../lib/analysis';
+  import { openInAnalysis, lineKnoten, lichessUrl, START as A_START } from '../lib/analysis';
+  import PlanPanel from '../lib/PlanPanel.svelte';
+  import { planShapes } from '../lib/arrows';
+  import type { PlanVorschau } from '../lib/plaene';
   import LichessLogo from '../lib/LichessLogo.svelte';
   import { wikiLaden, wikiMoeglich, wikiDeutsch, uebersetzerStatus } from '../lib/wiki';
 
@@ -159,6 +162,7 @@
   const known = $derived(cur ? cur.kids.map((c) => c.san!.replace(/[+#!?]/g, '')) : []);
   let hover = $state<string | null>(null);
   const shapes = $derived.by((): DrawShape[] => {
+    if (planAn && planVorschau) return planShapes(planVorschau);
     const rep = repArrows(cur ? cur.kids.map((c) => c.uci!) : []);
     if (hover) return [...rep, ...hoverArrow(hover)];
     return [...rep, ...(engineOn && cur ? sfArrows(lines, cur.pos.turn) : [])];
@@ -576,6 +580,21 @@
   });
   let wikiHtml = $state('');
   let wikiAn = $state(localStorage.getItem('ed-wiki') !== 'pgn');
+  // Pläne im Editor (Leon 13.12.: vor allem für Eröffnungen interessant)
+  let planAn = $state(localStorage.getItem('ed-plan') === '1');
+  let planVorschau = $state<PlanVorschau | null>(null);
+  function planSchalten(an: boolean) {
+    planAn = an;
+    if (!an) planVorschau = null;
+    localStorage.setItem('ed-plan', an ? '1' : '0');
+  }
+  function planOeffnen(start: string, ucis: string[], bis: number, name: string, drehen: boolean) {
+    if (!start) return openInAnalysis(A_START, ucis, bis, name, drehen);
+    const l = linieBisHier();
+    if (l) openInAnalysis(l.start, [...l.ucis, ...ucis], l.ucis.length + bis, name, drehen);
+  }
+  const repEnden = () =>
+    index.geordnet.filter((e) => e.parent && !e.kids.length).map((e) => ({ key: e.key, fen: e.fen, name: wegText(e) }));
   let wikiDe = $state('');
   let wikiQuelle: string[] = [];
   let deStatus = $state<'bereit' | 'laden' | 'nein'>('nein');
@@ -618,6 +637,7 @@
     };
   });
   function wikiSchalten(an: boolean) {
+    planSchalten(false);
     wikiAn = an;
     localStorage.setItem('ed-wiki', an ? 'wiki' : 'pgn');
     if (!an && cur) tick().then(() => baumEl?.querySelector(`[data-k="${cur.key}"]`)?.scrollIntoView({ block: 'nearest' }));
@@ -821,13 +841,14 @@
   <div class="ed">
     <div class="links" use:passHoehe>
       <div class="panel baum" bind:this={baumEl}>
-        {#if wikiHtml}
-          <div class="wiki-umschalter">
-            <button class:an={wikiAn} title={t('ed.wikiT')} onclick={() => wikiSchalten(true)}>{t('ed.wiki')}</button>
-            <button class:an={!wikiAn} title={t('ed.wikiPgnT')} onclick={() => wikiSchalten(false)}>{t('ed.wikiPgn')}</button>
-          </div>
-        {/if}
-        {#if wikiHtml && wikiAn}
+        <div class="wiki-umschalter">
+          {#if wikiHtml}<button class:an={wikiAn && !planAn} title={t('ed.wikiT')} onclick={() => wikiSchalten(true)}>{t('ed.wiki')}</button>{/if}
+          <button class:an={(!wikiAn || !wikiHtml) && !planAn} title={t('ed.wikiPgnT')} onclick={() => wikiSchalten(false)}>{t('ed.wikiPgn')}</button>
+          <button class:an={planAn} title={t('ed.plaeneT')} onclick={() => planSchalten(true)}>{t('ed.plaene')}</button>
+        </div>
+        {#if planAn && cur}
+          <PlanPanel pos={cur.pos} eingebettet ls="ed-plan-o" repSeite={meineFarbe} repId={file?.path ?? ''} {repEnden} onspring={(k) => waehle(index.map.get(k))} onvorschau={(v) => (planVorschau = v)} onoeffne={planOeffnen} />
+        {:else if wikiHtml && wikiAn}
           {#if i18n.lang === 'de' && deStatus !== 'nein'}
             <div class="wiki-de muted">
               {#if wikiDe}
@@ -866,7 +887,7 @@
 
     <div class="mitte">
       {#if cur}
-        <Board pos={cur.pos} {orientation} {lastMove} {shapes} onmove={onBoardMove} inputZiel={steuerEl} gross />
+        <Board pos={cur.pos} {orientation} {lastMove} {shapes} blass={planAn && !!planVorschau} onmove={onBoardMove} inputZiel={steuerEl} gross />
       {/if}
     </div>
 

@@ -46,7 +46,17 @@ export async function login() {
 }
 
 /** Beim Start: gespeichertes Token laden oder die Rückkehr von Lichess abschließen. */
+let bereitLoesen: () => void = () => {};
+/** erfüllt, sobald die gespeicherte Anmeldung gelesen ist (Abfragen beim Start warten darauf) */
+export const lichessBereit = new Promise<void>((r) => (bereitLoesen = r));
 export async function initLichess() {
+  try {
+    await initLichessInnen();
+  } finally {
+    bereitLoesen();
+  }
+}
+async function initLichessInnen() {
   const params = new URLSearchParams(location.search);
   const code = params.get('code');
   const saved = sessionStorage.getItem('lichess-oauth');
@@ -77,6 +87,7 @@ export async function initLichess() {
     }
   }
   lichess.token = (await get<string>('lichess-token')) ?? '';
+  bereitLoesen();
   if (lichess.token) await loadAccount();
 }
 

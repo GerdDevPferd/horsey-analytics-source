@@ -14,6 +14,8 @@
   import SichtPanel from '../lib/SichtPanel.svelte';
   import MaiaPanel from '../lib/MaiaPanel.svelte';
   import PlanPanel from '../lib/PlanPanel.svelte';
+  import { planShapes } from '../lib/arrows';
+  import type { PlanVorschau } from '../lib/plaene';
   import * as VS from '../lib/sichtbar';
   import Icon from '../lib/Icon.svelte';
   import type { EngineLine } from '../lib/engine';
@@ -34,6 +36,7 @@
   let limit = $state<string | null>('frei');
   let lines = $state<EngineLine[]>([]);
   let hover = $state<string | null>(null);
+  let planVorschau = $state<PlanVorschau | null>(null);
   let steuerEl = $state<HTMLDivElement | null>(null);
   let meldung = $state('');
 
@@ -81,6 +84,7 @@
     return out;
   });
   const shapes = $derived.by((): DrawShape[] => {
+    if (planVorschau && werkzeug === 'plan') return planShapes(planVorschau);
     const basis = hover ? hoverArrow(hover) : engineOn ? sfArrows(lines, pos.turn) : [];
     return [...sichtKreise, ...basis];
   });
@@ -462,7 +466,7 @@
     </div>
 
     <div class="mitte">
-      <Board {pos} {orientation} {lastMove} {shapes} {felder} onmove={onBoardMove} inputZiel={steuerEl} gross />
+      <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && werkzeug === 'plan'} onmove={onBoardMove} inputZiel={steuerEl} gross />
     </div>
 
     <div class="rechts" use:passHoehe>
@@ -479,7 +483,7 @@
         {:else if werkzeug === 'maia'}
           <MaiaPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
         {:else if werkzeug === 'plan'}
-          <PlanPanel {pos} onhover={(u) => (hover = u)} onoeffne={(z, bis, name, dreh) => masterTab(A.START, z, bis, name, dreh)} />
+          <PlanPanel {pos} onvorschau={(v) => (planVorschau = v)} onoeffne={(st, z, bis, name, dreh) => masterTab(st || A.START, z, bis, name, dreh)} />
         {:else if werkzeug === 'sicht'}
           <SichtPanel bind:sicht />
         {/if}

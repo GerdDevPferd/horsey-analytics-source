@@ -2,6 +2,10 @@
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
   import ProfilMenu from '../lib/ProfilMenu.svelte';
+  import ChesscomLogo from '../lib/ChesscomLogo.svelte';
+  import LichessLogo from '../lib/LichessLogo.svelte';
+  import * as PF from '../lib/profile';
+  import { promptText } from '../lib/dialog.svelte';
   // Startseite wie im alten Programm (seite_start): 3 × 3 Kacheln – Seit dem letzten Abgleich, Rating je Tempo,
   // Spielvolumen, Wie die Partien das Repertoire verlassen, Repertoire-Tiefe, Repertoire, Stärkste/Schwächste Eröffnungen.
   import { parseSan, makeSan } from 'chessops/san';
@@ -35,6 +39,9 @@
   let plattformWahl = $state('lichess');
   let tempiWahl = $state<string[]>([]);
   let lichessName = $state('');
+  // Begrüßung mit dem Profilnamen (Leon 13.12.); beim ersten Start wird nach dem Namen gefragt
+  let profilName = $state(PF.aktivesProfil().name);
+  let profilStand = $state(0);
   let ccName = $state('');
   let ratingVerlauf = $state.raw<{ name: string; points: [number, number, number, number][] }[]>([]);
   let rcZeit = $state(0);
@@ -53,6 +60,15 @@
     tempiWahl = (await get<string[]>('start-tempi')) ?? [];
     const n = await names();
     lichessName = n.lichess;
+    if (!profilName && !localStorage.getItem('profil-name-gefragt')) {
+      localStorage.setItem('profil-name-gefragt', '1');
+      const name = await promptText(t('pf.ersterName'), lichessName);
+      if (name?.trim()) {
+        PF.profilUmbenennen(PF.aktivesProfil().id, name as string);
+        profilName = PF.aktivesProfil().name;
+        profilStand++;
+      }
+    }
     ccName = n.chesscom.trim();
     rcZeit = (await get<number>('rc-zeit')) ?? 0;
     offenGespeichert = (await get<number>('start-offen')) ?? null;
@@ -365,8 +381,8 @@
 
 <div class="sw">
   <h1>
-    {gruss}{lichessName ? ', ' + lichessName : ''}
-    <span class="profil"><ProfilMenu /></span>
+    {gruss}{(profilName || lichessName) ? ', ' + (profilName || lichessName) : ''}
+    <span class="profil"><ProfilMenu stand={profilStand} onumbenannt={(id, n) => id === PF.aktivesProfil().id && (profilName = n)} /></span>
     <div class="zustand-k">
       <span title={zt(laufZeit)}>{t('sx.lcAt', { z: kurz(laufZeit) })}</span>
       <span title={zt(rcZeit)}>{t('sx.rcAt', { z: kurz(rcZeit) })}</span>
@@ -456,8 +472,8 @@
           <b title={t('sx.change', { n: nw })}>{t('sx.rating')}</b>
           {#if ccName}
             <span class="fseg" title={t('sx.ratingPf')}>
-              <button type="button" class:akt={plattform === 'lichess'} onclick={() => setPlattform('lichess')}>Lichess</button>
-              <button type="button" class:akt={plattform === 'chesscom'} onclick={() => setPlattform('chesscom')}>Chess.com</button>
+              <button type="button" class:akt={plattform === 'lichess'} title="Lichess" aria-label="Lichess" onclick={() => setPlattform('lichess')}><LichessLogo size={15} /></button>
+              <button type="button" class:akt={plattform === 'chesscom'} title="Chess.com" aria-label="Chess.com" onclick={() => setPlattform('chesscom')}><ChesscomLogo size={15} /></button>
             </span>
           {/if}
           {#if rating.alle.length}

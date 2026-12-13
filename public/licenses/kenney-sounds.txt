@@ -1,0 +1,11 @@
+Zugtöne „Holz (Kenney)“ / “Wood (Kenney)” (public/sound/kenney/)
+
+Quelle: Kenney, „Impact Sounds“ – https://kenney.nl/assets/impact-sounds
+Dateien: impact_wood_light_002 (Move), impact_wood_medium_001 (Capture), impact_plate_light_000 (Check),
+in MP3 (mono) umgewandelt.
+
+Lizenz: Creative Commons Zero, CC0 1.0 Universal (gemeinfrei)
+https://creativecommons.org/publicdomain/zero/1.0/
+Namensnennung nicht nötig, aber gern: Kenney (www.kenney.nl)
+
+Der Satz „Brett (eigener)“ wird im Browser erzeugt (src/lib/toene.ts) und enthält keine fremden Dateien.

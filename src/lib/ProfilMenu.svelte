@@ -6,9 +6,12 @@
   import { ask, promptText, message } from './dialog.svelte';
   import { t } from './i18n.svelte';
 
+  let { onumbenannt, stand = 0 }: { onumbenannt?: (id: string, name: string) => void; stand?: number } = $props();
   let open = $state(false);
-  let liste = $state(PF.profile());
-  const aktiv = PF.aktivesProfil();
+  let neu_ = $state(0);
+  // neu lesen, wenn die Startseite den Namen gesetzt hat (stand) oder hier etwas geändert wurde
+  const liste = $derived.by(() => (void stand, void neu_, PF.profile()));
+  const aktiv = $derived.by(() => (void stand, void neu_, PF.aktivesProfil()));
   const nameVon = (p: PF.Profil) => p.name || t('pf.standard');
 
   async function neu() {
@@ -26,7 +29,8 @@
     const name = await promptText(t('pf.umbenennen'), p.name);
     if (!name?.trim()) return;
     PF.profilUmbenennen(p.id, name as string);
-    liste = PF.profile();
+    neu_++;
+    onumbenannt?.(p.id, (name as string).trim());
   }
   async function loeschen(p: PF.Profil) {
     open = false;
@@ -35,7 +39,7 @@
     const warAktiv = p.id === aktiv.id;
     await PF.profilLoeschen(p.id);
     if (warAktiv) PF.profilWechseln(PF.STANDARD_ID);
-    liste = PF.profile();
+    neu_++;
   }
   async function ordnerVon(p: PF.Profil) {
     open = false;
