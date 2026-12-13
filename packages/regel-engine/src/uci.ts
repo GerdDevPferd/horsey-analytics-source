@@ -31,7 +31,7 @@ rl.on('line', (zeile) => {
   const t = zeile.trim().split(/\s+/);
   switch (t[0]) {
     case 'uci':
-      aus('id name Regel-Engine (Horsey Analytics)');
+      aus('id name Rule-Bot (Horsey Analytics)');
       aus('id author Horsey Analytics');
       aus('option name Level type spin default 3 min 1 max 6');
       aus('option name Random type check default true');

@@ -1,6 +1,10 @@
 // Texte des Regel-Gegners (Deutsch/Englisch): Regelnamen, Begründungen, Regelblatt, Level.
 // Schlüssel: fig.<rolle>, t.<taktik>, p.<prinzip>, n.<regel> (Name), r.<regel> (Begründung mit {Platzhaltern}), b.<zeile> (Regelblatt), l1–l6.
 import type { Aenderung, Entscheidung, Level } from './engine';
+import { Chess } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
+import { makeSan } from 'chessops/san';
+import { parseUci } from 'chessops/util';
 export type Sprache = 'de' | 'en';
 export const TEXTE: Record<Sprache, Record<string, string>> = {
   de: {
@@ -96,6 +100,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.buch": "Eröffnung kennen: {linien} benannte Eröffnungslinien gehen durch diesen Zug.",
     "tausch": "(Abtausch: Material bleibt gleich.)",
     "gleich": "{n} Züge waren gleich gut, „Zur Mitte“ und die feste Reihenfolge entschieden.",
+    "auchMoeglich": "Nach dieser Regel ebenso möglich: {zuege}.",
     "gleichZufall": "{n} Züge waren gleich gut, „Zur Mitte“ und der Zufall entschieden.",
     "n.plan": "Plan",
     "r.plan.vorposten": "Plan „Vorposten“: Springer nach {ziel}. Dort deckt ihn ein Bauer, und kein gegnerischer Bauer kann ihn je vertreiben.",
@@ -136,6 +141,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.ungedeckt": "Keine Figur ungedeckt lassen: Züge, nach denen mehr eigene Figuren ungedeckt stehen, nur wenn es nicht anders geht.",
     "b.schachSchlag": "Schach, Schlagen, Drohungen: alle Schachs und Schlagzüge prüfen, ob einer Material gewinnt.",
     "b.eroeffnung": "Eröffnung: früh rochieren, Mitte mit einem Bauern besetzen, Springer vor Läufer, jede Figur einmal, Dame erst danach. Dann Türme auf der freiesten Mittellinie doppeln.",
+    "b.zentrumFrei": "Nicht direkt vor die eigenen d- und e-Bauern ziehen, solange sie noch auf dem Ausgangsfeld stehen – das blockiert die Eröffnung.",
     "b.koenig": "König in der Ecke lassen, bis die Damen weg sind, dann zur Mitte.",
     "b.bauerKoenig": "Bauern vor dem König erst ziehen, wenn die Damen weg sind.",
     "b.figurVerbessern": "Nichts zu tun: der Figur mit den wenigsten Feldern (geringste Beweglichkeit) mehr Felder geben.",
@@ -252,6 +258,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.buch": "Know your opening: {linien} named opening lines go through this move.",
     "tausch": "(Trade: material stays equal.)",
     "gleich": "{n} moves were equally good; “toward the center” and the fixed order decided.",
+    "auchMoeglich": "Also possible under this rule: {zuege}.",
     "gleichZufall": "{n} moves were equally good; “toward the center” and chance decided.",
     "n.plan": "Plan",
     "r.plan.vorposten": "Plan “outpost”: knight to {ziel}. A pawn defends it there, and no enemy pawn can ever chase it away.",
@@ -292,6 +299,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.ungedeckt": "Leave no piece undefended: moves after which more of your pieces stand undefended only if there is no other way.",
     "b.schachSchlag": "Checks, captures, threats: check every check and capture to see if one wins material.",
     "b.eroeffnung": "Opening: castle early, occupy the center with a pawn, knights before bishops, each piece once, queen only after that. Then double the rooks on the most open center file.",
+    "b.zentrumFrei": "Don’t move a piece right in front of your own d- or e-pawn while it is still on its starting square – that blocks your opening.",
     "b.koenig": "Keep the king in its corner until the queens are gone, then bring it to the center.",
     "b.bauerKoenig": "Don’t move the pawns in front of the king until the queens are gone.",
     "b.figurVerbessern": "Nothing to do: give the piece with the fewest squares (lowest mobility) more squares.",
@@ -344,6 +352,8 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   if (e.regel === 'schlagen' && e.p.tausch) s += ' ' + text('tausch', lang);
   if (e.p.aus && e.regel !== 'l6') s += ' ' + text('l6wahl', lang, p);
   if (e.gleich > 1) s += ' ' + text(e.zufall ? 'gleichZufall' : 'gleich', lang, { n: e.gleich });
+  const andere = andereZuege(e, lang);
+  if (andere) s += ' ' + text('auchMoeglich', lang, { zuege: andere });
   return gross(s);
 }
 
@@ -352,4 +362,22 @@ export function aenderungText(a: Aenderung, lang: Sprache = 'en'): string {
   const p: Record<string, string | number> = { ...a.p };
   for (const k of ['figur', 'opfer']) if (p[k]) p[k] = text('fig.' + p[k], lang);
   return gross(text('a.' + a.id, lang, p));
+}
+
+const DE_FIG: Record<string, string> = { N: 'S', B: 'L', R: 'T', Q: 'D', K: 'K' };
+
+/** Die anderen Züge, die die Regel ebenso zuließ, in Kurzschrift (höchstens 6); leer, wenn es keine gibt */
+export function andereZuege(e: Entscheidung, lang: Sprache = 'en'): string {
+  const rest = e.auch.filter((u) => u !== e.uci);
+  if (!rest.length || !e.fen) return '';
+  const setup = parseFen(e.fen);
+  if (setup.isErr) return '';
+  const pos = Chess.fromSetup(setup.value);
+  if (pos.isErr) return '';
+  const namen = rest.slice(0, 6).map((u) => {
+    const m = parseUci(u);
+    const san = m ? makeSan(pos.value, m) : u;
+    return lang === 'de' ? san.replace(/^[NBRQK]/, (x) => DE_FIG[x]).replace(/=([NBRQ])/, (_, x) => '=' + DE_FIG[x]) : san;
+  });
+  return namen.join(', ') + (rest.length > 6 ? ' …' : '');
 }

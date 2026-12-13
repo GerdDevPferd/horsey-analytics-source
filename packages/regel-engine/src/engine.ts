@@ -70,6 +70,8 @@ export interface Entscheidung {
   zufall: boolean;
   /** alle Züge, die die Regel gleich gut fand (UCI), vor dem Gleichstandsbrecher */
   auch: string[];
+  /** Stellung vor dem Zug (für die Namen der anderen Züge in der Begründung) */
+  fen?: string;
 }
 
 export const WERT: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
@@ -292,7 +294,7 @@ function mitte(pos: Chess, l: NormalMove[], rng: Rng | null): { m: NormalMove; g
   let best = -Infinity;
   let top: NormalMove[] = [];
   for (const m of l) {
-    const w = wert(m);
+    const w = an('mitteTie') ? wert(m) : 0;
     if (w > best) { best = w; top = [m]; }
     else if (w === best) top.push(m);
   }
@@ -489,6 +491,16 @@ function taktik(pos: Chess, level: Level, zz: NormalMove[], ohneTaktik: number):
 
 // ---------- Eröffnung (Prinzipien) ----------
 
+/** Zug einer Figur direkt vor einen eigenen d- oder e-Bauern, der noch auf dem Ausgangsfeld steht (d3/e3 bzw. d6/e6) */
+function blockiertZentrum(pos: Chess, m: NormalMove): boolean {
+  const c = pos.turn;
+  if (pos.board.pawn.has(m.from)) return false;
+  const f = squareFile(m.to);
+  if ((f !== 3 && f !== 4) || reihe(m.to, c) !== 2) return false;
+  const bauer = m.to + (c === 'white' ? -8 : 8);
+  return pos.board.pieces(c, 'pawn').has(bauer);
+}
+
 /** Springer und Läufer, die noch auf der Grundreihe stehen */
 const unentwickelt = (pos: Chess, c: Color) =>
   [...pos.board[c].intersect(pos.board.knight.union(pos.board.bishop))].filter((s) => reihe(s, c) === 0);
@@ -620,6 +632,12 @@ export interface Optionen {
 }
 
 export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true }): Entscheidung | null {
+  const e = waehleKern(pos, level, opt);
+  if (e) e.fen = makeFen(pos.toSetup());
+  return e;
+}
+
+function waehleKern(pos: Chess, level: Level, opt: Optionen): Entscheidung | null {
   const rng: Rng | null = opt.zufall ? (opt.rng ?? Math.random) : null;
   const ich = pos.turn;
   const du = opposite(ich);
@@ -631,8 +649,10 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
     if (level === 6 && l.length > 1 && an('l6prinzipien')) {
       const n = l.length;
       const pw = prinzipWahl(pos, l);
-      l = pw.l;
-      p = { ...p, prinzip: pw.haupt, aus: n };
+      if (pw.l.length < n) {
+        l = pw.l;
+        p = { ...p, prinzip: pw.haupt, aus: n };
+      }
     }
     const w = mitte(pos, l, rng);
     return { ...ent(pos, w.m, regel, lv, p, w.gleich, w.zufall), auch: l.map(makeUci) };
@@ -649,7 +669,7 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
       const l = eintrag.split(' ').map((x) => { const [u, c] = x.split(':'); return { m: alle.find((m) => makeUci(m) === u), c: Number(c) }; }).filter((x) => x.m);
       if (l.length) {
         let w = l[0];
-        if (rng) { let r = rng() * l.reduce((s, x) => s + x.c, 0); for (const x of l) { r -= x.c; if (r <= 0) { w = x; break; } } }
+        if (rng) w = l[Math.floor(rng() * l.length) % l.length]; // zufällig unter den Buchzügen, ohne Zufall der verbreitetste
         return { ...ent(pos, w.m!, 'buch', 6, { linien: w.c }), auch: l.map((x) => makeUci(x.m!)) };
       }
     }
@@ -682,7 +702,7 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
     const eroeff = level >= 3 ? new Set((eroeffnung(pos, alle)?.l ?? []).map(makeUci)) : new Set<string>();
     const b0 = besteNach(alle, netto);
     // unter gleich guten: Eröffnungszug zuerst, dann mit der schwächsten Figur
-    const b = besteNach(b0, (m) => (eroeff.has(makeUci(m)) ? 50 : 0) - (level >= 2 ? WERT[pos.board.getRole(m.from)!] : 0) - (pos.board.king.has(m.from) ? 20 : 0));
+    const b = besteNach(b0, (m) => (eroeff.has(makeUci(m)) ? 50 : 0) - (level >= 3 && blockiertZentrum(pos, m) ? 10 : 0) - (level >= 2 ? WERT[pos.board.getRole(m.from)!] : 0) - (pos.board.king.has(m.from) ? 20 : 0));
     if (netto(b[0]) > -droht.wert) {
       const p = { bedroht: droht.matt ? 'king' : pos.board.getRole(droht.feld) ?? '', feld: feld(droht.feld) };
       // ab L2: Unter den Abwehrzügen zuerst einen, der zugleich eine Taktik ist (Abwehr mit Gewinn)
@@ -767,6 +787,11 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
     // König bleibt in der Ecke, solange Damen auf dem Brett sind
     const ohneK = sicher.filter((m) => !pos.board.king.has(m.from) || istRochade(pos, m));
     if (ohneK.length) sicher = ohneK;
+    // Nicht direkt vor die eigenen Zentrumsbauern ziehen, solange sie noch auf dem Ausgangsfeld stehen (blockiert die Eröffnung)
+    if (an('zentrumFrei')) {
+      const ohneB = sicher.filter((m) => !blockiertZentrum(pos, m));
+      if (ohneB.length) sicher = ohneB;
+    }
     // Dame erst, wenn Springer und Läufer draußen sind
     if (unentwickelt(pos, ich).length) {
       const ohneD = sicher.filter((m) => !pos.board.queen.has(m.from));
@@ -1103,6 +1128,7 @@ export const BLATT: { id: string; level: Level }[] = [
   { id: 'ungedeckt', level: 2 },
   { id: 'schachSchlag', level: 2 },
   { id: 'eroeffnung', level: 3 },
+  { id: 'zentrumFrei', level: 3 },
   { id: 'koenig', level: 3 },
   { id: 'bauerKoenig', level: 3 },
   { id: 'figurVerbessern', level: 3 },

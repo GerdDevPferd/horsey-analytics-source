@@ -1,7 +1,7 @@
 {
   "name": "regel-engine",
   "version": "0.1.0",
-  "description": "Chess opponent that moves by fixed, explained rules of thumb in six levels (rule bot from Horsey Analytics). JS API and UCI engine.",
+  "description": "Chess opponent that moves by fixed, explained rules of thumb in six levels (the Rule-Bot from Horsey Analytics). JS API and UCI engine.",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "private": true,

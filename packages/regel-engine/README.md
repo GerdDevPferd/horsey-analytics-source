@@ -1,4 +1,4 @@
-# regel-engine – a chess bot that plays by explained rules
+# regel-engine – Rule-Bot, a chess bot that plays by explained rules
 
 A chess opponent that does **not** search deeply. It goes through a fixed list of rules of thumb,
 top to bottom, and plays the first move a rule gives. Every move comes with the rule that chose it

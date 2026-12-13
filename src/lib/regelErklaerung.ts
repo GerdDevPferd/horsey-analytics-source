@@ -1,15 +1,15 @@
-// Vollständige Erklärung des Regel-Gegners (Trainer › Spielen): Hilfe-Abschnitt „spielen“ und Fenster „Alle Level und Regeln“.
+// Vollständige Erklärung des Rule-Bots (Trainer › Spielen): Hilfe-Abschnitt „spielen“ und Fenster „Alle Level und Regeln“.
 // Muss zu packages/regel-engine/src/engine.ts passen – bei Regeländerungen hier mitziehen.
 import { ELO } from '../../packages/regel-engine/src/engine';
 
 const de = `
-<p>Unter Trainer › <b>Spielen</b> spielst du gegen den <b>Regel-Gegner</b>, gegen <b>Maia</b> (spielt wie Menschen der gewählten Wertung, 1100–1900) oder gegen <b>Stockfish</b> in acht Stufen. Der Regel-Gegner beruht auf einem Schachblatt mit Faustregeln: Er zieht nicht „stark“, sondern <b>nachvollziehbar</b>. Ziel ist, dass du seine Regeln übernimmst und damit selbst besser spielst.</p>
+<p>Unter Trainer › <b>Spielen</b> spielst du gegen den <b>Rule-Bot</b>, gegen <b>Maia</b> (spielt wie Menschen der gewählten Wertung, 1100–1900) oder gegen <b>Stockfish</b> in acht Stufen. Der Rule-Bot beruht auf einem Schachblatt mit Faustregeln: Er zieht nicht „stark“, sondern <b>nachvollziehbar</b>. Ziel ist, dass du seine Regeln übernimmst und damit selbst besser spielst.</p>
 
-<h3>Wie der Regel-Gegner entscheidet</h3>
+<h3>Wie der Rule-Bot entscheidet</h3>
 <ul>
 <li>Er geht die Regeln seines Levels <b>von oben nach unten</b> durch und spielt den ersten Zug, den eine Regel vorgibt.</li>
 <li>Er rechnet <b>gezielt</b> voraus, aber ohne vollen Suchbaum: Ruhige Züge prüft er nur bis zu deiner nächsten Antwort. Bei Schlägen rechnet er Schlagfolgen bis zur Ruhe, bei Taktiken seinen Folgezug, ab Level 5 auch deine möglichen Kombinationen (Einzelheiten unten bei „Wie tief er rechnet“).</li>
-<li>Finden mehrere Züge die Regel gleich gut, entscheidet <b>„Zur Mitte“</b> (der Zug, der eine Figur am weitesten vom Rand zur Mitte bringt) und danach der Zufall. Mit „Zufall bei Gleichstand“ aus spielt er in derselben Stellung immer denselben Zug.</li>
+<li>Finden mehrere Züge die Regel gleich gut, entscheidet <b>„Zur Mitte“</b> (der Zug, der eine Figur am weitesten vom Rand zur Mitte bringt) und danach der Zufall. Mit „Zufall bei Gleichstand“ aus spielt er in derselben Stellung immer denselben Zug. Die anderen Züge, die die Regel ebenso zuließ, nennt er in der Begründung. Im Test spielt er mit „Zur Mitte“ stärker als mit reinem Zufall (Level 2 etwa +50, Level 3 +25 Elo).</li>
 <li>Höhere Level enthalten alle Regeln der niedrigeren.</li>
 </ul>
 
@@ -26,12 +26,12 @@ const de = `
 <ol>
 <li><b>Matt in einem Zug</b> (Level 1).</li>
 <li><b>Matt mit König und Dame</b> (Level 1) bzw. <b>König und Turm</b> (Level 5), wenn der Gegner nur noch den König hat: den Kasten des Königs verkleinern, sonst den eigenen König heranführen, nie Patt.</li>
-<li><b>Eröffnung kennen</b> (Level 6): Steht die Stellung in der Lichess-Liste benannter Eröffnungen, spielt er einen Zug, durch den viele dieser Linien gehen (je mehr Linien, desto wahrscheinlicher).</li>
+<li><b>Eröffnung kennen</b> (Level 6): Steht die Stellung in der Lichess-Liste benannter Eröffnungen, spielt er einen Zug, durch den viele dieser Linien gehen (mit „Zufall bei Gleichstand“ zufällig unter den Buchzügen, sonst der verbreitetste).</li>
 <li><b>Was droht der Gegner?</b> (Level 1): droht Matt oder ist eine Figur bedroht, wird der Zug gewählt, der am wenigsten verliert – wegziehen, decken oder den Angreifer schlagen. Unter gleich guten Zügen deckt er ab Level 2 mit der billigsten Figur, ab Level 3 bevorzugt mit einem Entwicklungszug. Ist ein Abwehrzug zugleich eine Taktik (Abwehr mit Gewinn), nimmt er ab Level 2 diesen. Ab Level 5 zählt als Drohung auch ein Abzugsschach, nach dem du eine Figur gewinnst.</li>
 <li><b>Schlagen</b> (Level 1 immer, ab Level 2 nur ohne Verlust nach Figurenwerten) und <b>Taktiken</b>: Schach oder Schlag mit Folgegewinn (Level 2), Gabel (Level 3), Spieß, Fesselung, Abzug (Level 4), Überlastung, Hinlenkung (Level 5). Eine Taktik muss gegen jede Antwort mindestens 2 Punkte gewinnen (ab Level 6 reicht 1 Punkt, also ein Bauer) und mehr bringen als der beste einfache Schlagzug.</li>
 <li><b>Nichts einstellen</b> (ab Level 2): Alle weiteren Regeln wählen nur noch Züge, nach denen der Gegner nichts gewinnen und nicht matt setzen kann. Dazu <b>keine Figur ungedeckt lassen</b>: Züge, nach denen mehr eigene Figuren (außer Bauern und König) ungedeckt stehen als vorher, fallen weg, solange es andere gibt.</li>
 <li><b>Gegner-Kombination prüfen</b> (ab Level 5): Auch Züge, nach denen du eine Kombination spielen kannst, die er selbst kennt (Schach und Schlag, Gabel, Spieß, Fesselung, Abzug, Überlastung, Hinlenkung), fallen weg, solange es andere gibt.</li>
-<li><b>Eröffnung</b> (Level 3): früh rochieren, die Mitte mit einem Bauern besetzen (e4/d4), Springer vor Läufer, jede Figur nur einmal, die Dame erst nach Springern und Läufern; danach die Türme auf der freiesten Mittellinie (d oder e) doppeln. Solange Damen auf dem Brett sind, bleibt der König in der Ecke und die Bauern vor ihm stehen.</li>
+<li><b>Eröffnung</b> (Level 3): früh rochieren, die Mitte mit einem Bauern besetzen (e4/d4), Springer vor Läufer, jede Figur nur einmal, die Dame erst nach Springern und Läufern; danach die Türme auf der freiesten Mittellinie (d oder e) doppeln. Solange Damen auf dem Brett sind, bleibt der König in der Ecke und die Bauern vor ihm stehen. Keine Figur zieht direkt vor einen eigenen d- oder e-Bauern, der noch auf dem Ausgangsfeld steht (z. B. Ld3 vor d2), solange es andere Züge gibt.</li>
 <li><b>König zur Mitte</b>, sobald die Damen getauscht sind (Level 3).</li>
 <li><b>Freibauern</b>: vorziehen (Level 1); Turm dahinter oder König daneben (Level 4); gegen gegnerische Freibauern einen Turm davor (Level 4) oder einen Springer als Blockade direkt davor (Level 5).</li>
 <li><b>Bauern im Endspiel angreifen</b> und – wenn entwickelt – <b>Bauern holen</b> (Level 4).</li>
@@ -72,13 +72,13 @@ const de = `
 `;
 
 const en = `
-<p>Under Trainer › <b>Play</b> you play against the <b>rule bot</b>, against <b>Maia</b> (plays like humans of the chosen rating, 1100–1900) or against <b>Stockfish</b> in eight levels. The rule bot is based on a chess sheet of rules of thumb: it does not play “strong” moves but <b>understandable</b> ones. The aim is that you adopt its rules and play better yourself.</p>
+<p>Under Trainer › <b>Play</b> you play against the <b>Rule-Bot</b>, against <b>Maia</b> (plays like humans of the chosen rating, 1100–1900) or against <b>Stockfish</b> in eight levels. The Rule-Bot is based on a chess sheet of rules of thumb: it does not play “strong” moves but <b>understandable</b> ones. The aim is that you adopt its rules and play better yourself.</p>
 
-<h3>How the rule bot decides</h3>
+<h3>How the Rule-Bot decides</h3>
 <ul>
 <li>It goes through the rules of its level <b>from top to bottom</b> and plays the first move a rule gives.</li>
 <li>It calculates ahead <b>selectively</b>, without a full search tree: quiet moves it only checks up to your next reply. For captures it calculates capture sequences until things are quiet, for tactics its own follow-up move, and from level 5 also your possible combinations (details below under “How deep it calculates”).</li>
-<li>If several moves are equally good under a rule, <b>“toward the center”</b> decides (the move that brings a piece furthest from the edge toward the center), and then chance. With “Chance breaks ties” off, it always plays the same move in the same position.</li>
+<li>If several moves are equally good under a rule, <b>“toward the center”</b> decides (the move that brings a piece furthest from the edge toward the center), and then chance. With “Chance breaks ties” off, it always plays the same move in the same position. The reason lists the other moves the rule allowed as well. In testing, “toward the center” plays stronger than pure chance (level 2 about +50, level 3 +25 Elo).</li>
 <li>Higher levels include all the rules of the lower ones.</li>
 </ul>
 
@@ -95,12 +95,12 @@ const en = `
 <ol>
 <li><b>Mate in one</b> (level 1).</li>
 <li><b>Mate with king and queen</b> (level 1) or <b>king and rook</b> (level 5) when the opponent has only the king left: shrink the king’s box, otherwise bring the own king closer, never stalemate.</li>
-<li><b>Know your opening</b> (level 6): if the position is in Lichess’s list of named openings, it plays a move that many of these lines go through (the more lines, the more likely).</li>
+<li><b>Know your opening</b> (level 6): if the position is in Lichess’s list of named openings, it plays a move that many of these lines go through (with “Chance breaks ties” a random one of the book moves, otherwise the most common).</li>
 <li><b>What is the opponent threatening?</b> (level 1): if mate is threatened or a piece is attacked, it picks the move that loses the least – move away, defend or take the attacker. Among equally good moves it defends with the cheapest piece from level 2, from level 3 preferably with a developing move. If a defending move is also a tactic (defend and win), it plays that one from level 2. From level 5 a discovered check after which you win a piece also counts as a threat.</li>
 <li><b>Capture</b> (level 1 always, from level 2 only without loss by piece values) and <b>tactics</b>: check or capture that wins material (level 2), fork (level 3), skewer, pin, discovered attack (level 4), overloading, deflection (level 5). A tactic must win at least 2 points against every reply (from level 6, 1 point, i.e. a pawn, is enough) and gain more than the best plain capture.</li>
 <li><b>Don’t hang anything</b> (from level 2): all further rules only pick moves after which the opponent can neither win material nor mate. On top of that, <b>leave no piece undefended</b>: moves after which more of its pieces (apart from pawns and king) stand undefended than before are dropped as long as there are others.</li>
 <li><b>Check your combinations</b> (from level 5): moves after which you could play a combination it knows itself (check and capture, fork, skewer, pin, discovered attack, overloading, deflection) are dropped too, as long as there are others.</li>
-<li><b>Opening</b> (level 3): castle early, occupy the center with a pawn (e4/d4), knights before bishops, each piece only once, the queen only after the knights and bishops; then double the rooks on the most open center file (d or e). While queens are on the board, the king stays in its corner and the pawns in front of it stay put.</li>
+<li><b>Opening</b> (level 3): castle early, occupy the center with a pawn (e4/d4), knights before bishops, each piece only once, the queen only after the knights and bishops; then double the rooks on the most open center file (d or e). While queens are on the board, the king stays in its corner and the pawns in front of it stay put. No piece moves right in front of its own d- or e-pawn while that pawn is still on its starting square (e.g. Bd3 in front of d2), as long as there are other moves.</li>
 <li><b>King to the center</b> once the queens are traded (level 3).</li>
 <li><b>Passed pawns</b>: push them (level 1); rook behind or king next to them (level 4); against the opponent’s passed pawns a rook in front (level 4) or a knight blockading directly in front (level 5).</li>
 <li><b>Attack pawns in the endgame</b> and – once developed – <b>grab pawns</b> (level 4).</li>
@@ -142,6 +142,6 @@ const en = `
 
 export const SPIELEN_HILFE = {
   a: 'spielen',
-  de: { t: 'Trainer: Spielen und Regel-Gegner', h: de },
-  en: { t: 'Trainer: Play and the rule bot', h: en },
+  de: { t: 'Trainer: Spielen und Rule-Bot', h: de },
+  en: { t: 'Trainer: Play and the Rule-Bot', h: en },
 };
