@@ -16,6 +16,10 @@ export const BRUSHES = {
   // Bedrohung (Was droht, wenn der Gegner jetzt zöge?)
   droh: { key: 'drh', color: '#c62828', opacity: 0.55, lineWidth: 12 },
   rep: { key: 'rep', color: '#15781B', opacity: 0.75, lineWidth: 5 },
+  // sichtbare Bewertung (lib/sichtbar.ts): Vorposten Weiß/Schwarz, hängende Figuren
+  vpW: { key: 'vpW', color: '#1565c0', opacity: 0.75, lineWidth: 6 },
+  vpS: { key: 'vpS', color: '#e65100', opacity: 0.75, lineWidth: 6 },
+  haeng: { key: 'hng', color: '#c62828', opacity: 0.9, lineWidth: 8 },
   // Repertoire › Prüfen (PFEILFARBEN in repertoire_check.py, dazu grün/orange)
   rc0: { key: 'rc0', color: '#1565c0', opacity: 0.8, lineWidth: 13 },
   rc1: { key: 'rc1', color: '#e65100', opacity: 0.8, lineWidth: 13 },

@@ -1,8 +1,0 @@
-{
-  "name": "horsey-analytics-cloudflare-uebergang",
-  "private": true,
-  "description": "Übergang: Die Web-App liegt jetzt im Hauptverzeichnis. Solange Cloudflare Pages noch das Stammverzeichnis 'web' nutzt, baut dieses Skript die App dort und legt das Ergebnis nach web/dist. Kann gelöscht werden, sobald Cloudflare auf das Hauptverzeichnis umgestellt ist.",
-  "scripts": {
-    "build": "cd .. && npm ci && npm run build && rm -rf web/dist && cp -r dist web/dist"
-  }
-}

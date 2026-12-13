@@ -10,6 +10,8 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
+  import SichtPanel from '../lib/SichtPanel.svelte';
+  import * as VS from '../lib/sichtbar';
   import Icon from '../lib/Icon.svelte';
   import type { EngineLine } from '../lib/engine';
   import EnginePanel from '../lib/EnginePanel.svelte';
@@ -45,9 +47,31 @@
     if (!node.u) return undefined;
     return [node.u.slice(0, 2), node.u.slice(2, 4)];
   });
+  // Sichtbare Bewertung (Feldkontrolle, starke Felder, hängende Figuren), Schalter gemerkt
+  let sicht = $state<VS.Sicht>((() => {
+    try {
+      return { kontrolle: false, vorposten: false, haengend: false, ...JSON.parse(localStorage.getItem('an-sicht') ?? '{}') };
+    } catch {
+      return { kontrolle: false, vorposten: false, haengend: false };
+    }
+  })());
+  $effect(() => {
+    try {
+      localStorage.setItem('an-sicht', JSON.stringify(sicht));
+    } catch { /* egal */ }
+  });
+  const felder = $derived(sicht.kontrolle ? VS.kontrollFelder(pos) : new Map<string, string>());
+  const sichtKreise = $derived.by((): DrawShape[] => {
+    const out: DrawShape[] = [];
+    if (sicht.vorposten)
+      for (const v of VS.vorposten(pos))
+        out.push({ orig: v.sq as Key, brush: v.farbe === 'white' ? 'vpW' : 'vpS', modifiers: v.besetzt ? { lineWidth: 12 } : undefined });
+    if (sicht.haengend) for (const sq of VS.haengend(pos)) out.push({ orig: sq as Key, brush: 'haeng' });
+    return out;
+  });
   const shapes = $derived.by((): DrawShape[] => {
-    if (hover) return hoverArrow(hover);
-    return engineOn ? sfArrows(lines, pos.turn) : [];
+    const basis = hover ? hoverArrow(hover) : engineOn ? sfArrows(lines, pos.turn) : [];
+    return [...sichtKreise, ...basis];
   });
 
   // ---------------- Laden / Sichern
@@ -412,7 +436,7 @@
     </div>
 
     <div class="mitte">
-      <Board {pos} {orientation} {lastMove} {shapes} onmove={onBoardMove} inputZiel={steuerEl} gross />
+      <Board {pos} {orientation} {lastMove} {shapes} {felder} onmove={onBoardMove} inputZiel={steuerEl} gross />
     </div>
 
     <div class="rechts" use:passHoehe>
@@ -420,6 +444,7 @@
         <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
         <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
         <PraktischPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
+        <SichtPanel bind:sicht />
       {/if}
       <div class="db-scroll">
         <ExplorerPanel {pos} ls="an" onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />

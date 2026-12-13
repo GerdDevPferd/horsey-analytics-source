@@ -61,8 +61,10 @@
     inputZiel?: HTMLElement | null;
     /** größeres Brett (Editor/Analyse, wenn die Steuerfelder links stehen) */
     gross?: boolean;
+    /** Felder einfärben (Feld → CSS-Klasse, z. B. Feldkontrolle der sichtbaren Bewertung) */
+    felder?: Map<string, string>;
   }
-  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false }: Props = $props();
+  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false, felder }: Props = $props();
   // Eingabefeld per „Portal“ ins Ziel verschieben
   function portal(node: HTMLElement, ziel: HTMLElement | null) {
     const setzen = (z: HTMLElement | null) => z && z.appendChild(node);
@@ -103,6 +105,7 @@
       turnColor: pos.turn,
       check: pos.isCheck(),
       lastMove: lastMove as Key[] | undefined,
+      highlight: { lastMove: true, check: true, custom: (felder ?? new Map()) as Map<Key, string> },
       movable: {
         free: false,
         color: interactive ? pos.turn : undefined,
@@ -133,7 +136,6 @@
       ...config(),
       coordinates: coords,
       animation: { enabled: true, duration: 150 },
-      highlight: { lastMove: true, check: true },
       premovable: { enabled: false },
       draggable: { showGhost: true },
       drawable: { enabled: true, autoShapes: shapes, brushes: { ...BRUSHES } as never },
@@ -326,6 +328,13 @@
   .board-wrap:hover .griff {
     opacity: 0.8;
   }
+  /* Feldkontrolle (sichtbare Bewertung): Weiß blau, Schwarz orange, stärker je mehr Übergewicht */
+  .board :global(square.vk-w1) { background: rgba(21, 101, 192, 0.14); }
+  .board :global(square.vk-w2) { background: rgba(21, 101, 192, 0.26); }
+  .board :global(square.vk-w3) { background: rgba(21, 101, 192, 0.38); }
+  .board :global(square.vk-b1) { background: rgba(230, 81, 0, 0.14); }
+  .board :global(square.vk-b2) { background: rgba(230, 81, 0, 0.26); }
+  .board :global(square.vk-b3) { background: rgba(230, 81, 0, 0.38); }
   /* abgerundete Ecken wie bei Lichess */
   .board :global(cg-board) {
     border-radius: 4px;

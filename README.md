@@ -47,7 +47,7 @@ Multi-threaded Stockfish needs the headers `Cross-Origin-Opener-Policy: same-ori
 `Cross-Origin-Embedder-Policy: require-corp`. Vite sets them locally; on Cloudflare Pages they come from
 `public/_headers`. Without them the app falls back to single-threaded Stockfish.
 
-Deployment: Cloudflare Pages – build command `npm run build`, output directory `dist`, root directory empty.
+Deployment: Cloudflare Pages – build command `npm run build`, output directory `dist`, root directory empty (repository root).
 
 ## Old desktop version
 
