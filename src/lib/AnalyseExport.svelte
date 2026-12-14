@@ -1,0 +1,166 @@
+<script lang="ts">
+  // Analyse › Exportieren (PGN-Datei, in die Zwischenablage) und PDF (Leon 14.12.).
+  import * as D from './analyseDruck';
+  import { t } from './i18n.svelte';
+
+  interface Props {
+    art: 'pgn' | 'pdf';
+    hatReview: boolean;
+    hatMarkiert: boolean;
+    hatKommentare: boolean;
+    dreh: boolean;
+    pgn: (mitKommentar: boolean) => string;
+    dateiname: string;
+    onpdf: (o: D.DruckOptionen) => void;
+    onzu: () => void;
+  }
+  let { art: art0, hatReview, hatMarkiert, hatKommentare, dreh, pgn, dateiname, onpdf, onzu }: Props = $props();
+  // svelte-ignore state_referenced_locally
+  let art = $state(art0);
+  const gespeichert = (() => {
+    try {
+      return { ...D.STANDARD, ...JSON.parse(localStorage.getItem('an-druck') ?? '{}') } as D.DruckOptionen;
+    } catch {
+      return { ...D.STANDARD };
+    }
+  })();
+  // svelte-ignore state_referenced_locally
+  let o = $state<D.DruckOptionen>({ ...gespeichert, dreh });
+  let mitKom = $state(true);
+  let kopiert = $state(false);
+
+  function pdf() {
+    const { dreh: _d, ...rest } = o;
+    localStorage.setItem('an-druck', JSON.stringify(rest));
+    onpdf($state.snapshot(o));
+  }
+  function herunterladen() {
+    const blob = new Blob([pgn(mitKom)], { type: 'application/x-chess-pgn' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = dateiname;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  async function kopieren() {
+    await navigator.clipboard.writeText(pgn(mitKom));
+    kopiert = true;
+    setTimeout(() => (kopiert = false), 1500);
+  }
+</script>
+
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+<div class="bg" onmousedown={(e) => { if (e.target === e.currentTarget) onzu(); }} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onzu(); }}>
+  <div class="dlg panel" role="dialog" aria-label={t('ax.titel')}>
+    <div class="reiter">
+      <button class:akt={art === 'pgn'} onclick={() => (art = 'pgn')}>PGN</button>
+      <button class:akt={art === 'pdf'} onclick={() => (art = 'pdf')}>PDF</button>
+      <button class="x" onclick={onzu} aria-label={t('dlg.cancel')}>×</button>
+    </div>
+    {#if art === 'pgn'}
+      <label class="h"><input type="checkbox" bind:checked={mitKom} disabled={!hatKommentare} /> {t('ax.kommentare')}</label>
+      <p class="muted small">{t('ax.pgnHinweis')}</p>
+      <div class="btns">
+        <button class="primary" onclick={herunterladen}>{t('ax.datei')}</button>
+        <button onclick={kopieren}>{kopiert ? t('ax.kopiert') : t('ax.kopieren')}</button>
+      </div>
+    {:else}
+      <fieldset>
+        <legend>{t('ax.inhalt')}</legend>
+        <label class="h"><input type="checkbox" bind:checked={o.kommentare} /> {t('ax.kommentare')}</label>
+        <label class="h"><input type="checkbox" bind:checked={o.varianten} /> {t('ax.varianten')}</label>
+        <label class="h" title={hatReview ? '' : t('ax.reviewLeer')}><input type="checkbox" checked={o.review && hatReview} onchange={(e) => (o.review = e.currentTarget.checked)} disabled={!hatReview} /> {t('ax.review')}</label>
+      </fieldset>
+      <fieldset>
+        <legend>{t('ax.diagramme')}</legend>
+        <label class="h" title={t('ax.markiertT')}><input type="checkbox" bind:checked={o.markiert} /> {t('ax.markiert')}{#if !hatMarkiert}<span class="muted small"> · {t('ax.keineMarkiert')}</span>{/if}</label>
+        <label class="h"><input type="checkbox" bind:checked={o.nachKommentar} /> {t('ax.nachKommentar')}</label>
+        <label class="h"><input type="checkbox" bind:checked={o.aktuell} /> {t('ax.aktuell')}</label>
+        <label class="h"><input type="checkbox" bind:checked={o.ende} /> {t('ax.ende')}</label>
+        <label class="h">{t('ax.alleN1')} <select bind:value={o.alleN}>{#each [0, 5, 10, 15, 20] as n (n)}<option value={n}>{n || t('ax.nie')}</option>{/each}</select> {t('ax.alleN2')}</label>
+        <label class="h"><input type="checkbox" bind:checked={o.dreh} /> {t('ax.dreh')}</label>
+      </fieldset>
+      <fieldset>
+        <legend>{t('ax.papier')}</legend>
+        <label class="h"><input type="radio" bind:group={o.papier} value="A4" /> A4 <span class="muted small">(210 × 297 mm)</span></label>
+        <label class="h"><input type="radio" bind:group={o.papier} value="Letter" /> US Letter <span class="muted small">(8.5 × 11 in)</span></label>
+      </fieldset>
+      <p class="muted small">{t('ax.pdfHinweis')}</p>
+      <div class="btns">
+        <button class="primary" onclick={pdf}>{t('ax.pdf')}</button>
+      </div>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.38);
+    z-index: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dlg {
+    width: min(460px, 94vw);
+    max-height: 90vh;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .reiter {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .reiter button {
+    border-radius: 14px;
+    padding: 3px 14px;
+  }
+  .reiter button.akt {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-text, #fff);
+  }
+  .x {
+    margin-left: auto;
+    border: none !important;
+    background: none !important;
+    font-size: 20px;
+    color: var(--muted);
+  }
+  fieldset {
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 6px 10px 8px;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  legend {
+    font-size: 12px;
+    color: var(--muted);
+    padding: 0 4px;
+  }
+  .h {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 13.5px;
+  }
+  .btns {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+  .small {
+    font-size: 12px;
+  }
+  p {
+    margin: 0;
+  }
+</style>

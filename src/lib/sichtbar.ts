@@ -31,15 +31,73 @@ function angreifer(pos: Position): Record<Color, number[][]> {
   return out;
 }
 
+export type Kontrolle = { farbe: 'w' | 'b' | 'u'; staerke: 1 | 2 | 3 };
+
+const ZENTRUM = new Set(['d4', 'e4', 'd5', 'e5']);
+const ERW_ZENTRUM = new Set(['c3', 'd3', 'e3', 'f3', 'c4', 'f4', 'c5', 'f5', 'c6', 'd6', 'e6', 'f6']);
+
+/**
+ * Feldkontrolle und starke Felder in einer Ansicht (Leon 14.12., nach ChessBase „Square control / strong squares“,
+ * Regeln aus seinem Screenshot abgeleitet):
+ * - Wer ein Feld nur angreift, beherrscht es.
+ * - Greifen beide an, zählt zuerst die billigste Figur (ein Bauer schlägt jede Figur, Leichtfigur den Turm …):
+ *   wer billiger UND mindestens gleich viele Angreifer hat, beherrscht das Feld; billiger, aber weniger → umkämpft.
+ * - Gleich billig: mehr Angreifer gewinnt, sonst umkämpft.
+ * - Steht eine Figur auf dem Feld und lohnt das Schlagen nicht (gedeckt, billigster Angreifer nicht billiger), gehört es ihrer Seite.
+ * - Rahmenstärke 1–3: +1 bei klarem Übergewicht (zwei Angreifer mehr oder Bauer gegen Figur), +1 für wichtige Felder
+ *   (Zentrum, Vorposten = starkes Feld, Feld neben dem gegnerischen König); im erweiterten Zentrum zählt das
+ *   Übergewicht schon ab einem Angreifer mehr.
+ * Felder, die niemand angreift, bleiben ohne Rahmen.
+ */
+export function feldKontrolle(pos: Position): Map<string, Kontrolle> {
+  const a = angreifer(pos);
+  const vp = new Map(vorposten(pos).map((v) => [v.sq, v.farbe]));
+  const koenig: Record<Color, number | undefined> = { white: pos.board.kingOf('white'), black: pos.board.kingOf('black') };
+  const umKoenig = (c: Color, s: number) => {
+    const k = koenig[c];
+    return k !== undefined && Math.abs(squareFile(k) - squareFile(s)) <= 1 && Math.abs(squareRank(k) - squareRank(s)) <= 1 && k !== s;
+  };
+  const out = new Map<string, Kontrolle>();
+  for (let s = 0; s < 64; s++) {
+    const w = a.white[s];
+    const b = a.black[s];
+    if (!w.length && !b.length) continue;
+    const minW = w.length ? Math.min(...w) : Infinity;
+    const minB = b.length ? Math.min(...b) : Infinity;
+    let farbe: 'w' | 'b' | 'u';
+    if (!b.length) farbe = 'w';
+    else if (!w.length) farbe = 'b';
+    else if (minW < minB) farbe = w.length >= b.length ? 'w' : 'u';
+    else if (minB < minW) farbe = b.length >= w.length ? 'b' : 'u';
+    else farbe = w.length > b.length ? 'w' : b.length > w.length ? 'b' : 'u';
+    const p = pos.board.get(s);
+    if (p && p.role !== 'king') {
+      const eigen = p.color === 'white' ? 'w' : 'b';
+      const ang = p.color === 'white' ? b : w;
+      const deck = p.color === 'white' ? w : b;
+      if (deck.length && Math.min(...ang) >= WERT[p.role]) farbe = eigen;
+    }
+    const sq = makeSquare(s);
+    let staerke = 1;
+    if (farbe !== 'u') {
+      const meine = farbe === 'w' ? w : b;
+      const deren = farbe === 'w' ? b : w;
+      const vorsprung = meine.length - deren.length;
+      const bauerGegenFigur = Math.min(...meine) === 1 && (!deren.length || Math.min(...deren) > 1);
+      if (vorsprung >= 2 || (bauerGegenFigur && deren.length) || (ERW_ZENTRUM.has(sq) || ZENTRUM.has(sq)) && vorsprung >= 1 && meine.length >= 2) staerke++;
+      const c: Color = farbe === 'w' ? 'white' : 'black';
+      const gegner: Color = c === 'white' ? 'black' : 'white';
+      if (ZENTRUM.has(sq) || vp.get(sq) === c || umKoenig(gegner, s)) staerke++;
+    }
+    out.set(sq, { farbe, staerke: Math.min(3, staerke) as 1 | 2 | 3 });
+  }
+  return out;
+}
+
 /** CSS-Klassen je Feld für Chessground (highlight.custom) */
 export function kontrollFelder(pos: Position): Map<string, string> {
-  const a = angreifer(pos);
   const m = new Map<string, string>();
-  for (let s = 0; s < 64; s++) {
-    const d = a.white[s].length - a.black[s].length;
-    if (!d) continue;
-    m.set(makeSquare(s), `vk-${d > 0 ? 'w' : 'b'}${Math.min(3, Math.abs(d))}`);
-  }
+  for (const [sq, k] of feldKontrolle(pos)) m.set(sq, `vk-${k.farbe}${k.staerke}`);
   return m;
 }
 
@@ -149,8 +207,8 @@ export function angreiferVerteidiger(pos: Position, ziel: string): { an: string[
 
 /**
  * Angriffe und Deckungen als Pfeile (Leon 13.12.: vorher nur zur zuletzt gezogenen Figur, Bauern schienen zu fehlen).
- * - jede angegriffene Figur (beide Seiten, Bauern und König eingeschlossen): rote Pfeile von allen Angreifern,
- *   grüne von allen Verteidigern
+ * - jede Figur (beide Seiten, Bauern und König eingeschlossen): rote Pfeile von allen Angreifern,
+ *   grüne von allen Verteidigern (seit 14.12. auch ohne Angriff)
  * - die zuletzt gezogene Figur: alles, was sie angreift (rot) oder deckt (grün), und wer sie deckt
  * Ohne Röntgen (eine Figur hinter einer anderen zählt nicht).
  */
@@ -171,12 +229,10 @@ export function beziehungen(pos: Position, zuletzt?: string): { von: string; nac
     for (const z of attacks(p, sq, occ)) auf[z].push({ sq, p });
   }
   const m = zuletzt === undefined ? undefined : parseSquare(zuletzt);
+  // Leon 14.12.: Verteidiger auch dann zeigen, wenn die Figur gerade nicht angegriffen wird
   for (const z of occ) {
     const ziel = pos.board.get(z)!;
-    const feinde = auf[z].filter((x) => x.p.color !== ziel.color);
-    if (!feinde.length && z !== m) continue;
-    for (const x of feinde) add(x.sq, z, 'an');
-    for (const x of auf[z]) if (x.p.color === ziel.color) add(x.sq, z, 'deck');
+    for (const x of auf[z]) add(x.sq, z, x.p.color !== ziel.color ? 'an' : 'deck');
   }
   if (m !== undefined) {
     const p = pos.board.get(m);

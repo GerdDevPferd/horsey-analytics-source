@@ -7,6 +7,7 @@
   import type { Snippet } from 'svelte';
   import { t } from './i18n.svelte';
   import * as TB from './tasten.svelte';
+  import { modus } from './modus.svelte';
 
   interface Props {
     tabs: [string, () => string][];
@@ -59,8 +60,12 @@
 <svelte:document onpointerdown={aussen} onkeydown={(e) => { if (offen && e.key === 'Escape') offen = false; else taste(e); }} />
 
 {#each direkt as [k, label] (k)}{@render knopf(k, label(), aktiv === k, () => onwahl(k))}{/each}
+<!-- Leon 14.12.: „Mehr ▾“ nahm zu viel Platz – liegt der gewählte Reiter im Menü, steht er als normaler Reiter da;
+     das Menü selbst ist nur noch ein kleines ⋯ (im Einfach-Modus ganz weg, wenn nichts versteckt ist) -->
+{#if aktivImMehr}{@render knopf(aktivImMehr[0], aktivImMehr[1](), true, () => {})}{/if}
+{#if mehr.length || !modus.einfach}
 <span class="mehr" bind:this={el}>
-  {@render knopf('__mehr', (aktivImMehr ? aktivImMehr[1]() : t('tl.mehr')) + ' ▾', !!aktivImMehr, () => (offen = !offen))}
+  <button class="punkte" class:offen title={mehr.length ? t('tl.mehrN', { n: mehr.length }) : t('tl.pinT')} aria-label={t('tl.mehr')} onclick={() => (offen = !offen)}>⋯{#if mehr.length}<span class="n">{mehr.length}</span>{/if}</button>
   {#if offen}
     <div class="drop" role="menu">
       {#each tabs as [k, label] (k)}
@@ -73,8 +78,30 @@
     </div>
   {/if}
 </span>
+{/if}
 
 <style>
+  .punkte {
+    border: none;
+    background: none;
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1;
+    padding: 2px 6px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    position: relative;
+  }
+  .punkte:hover,
+  .punkte.offen {
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  .punkte .n {
+    font-size: 10px;
+    vertical-align: super;
+    margin-left: 1px;
+  }
   .mehr {
     position: relative;
     display: inline-block;

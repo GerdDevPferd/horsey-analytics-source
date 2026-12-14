@@ -408,12 +408,15 @@
       <label class="haken"><input type="checkbox" bind:checked={check} /> {t('rg.check')}</label>
       <div class="zeile"><button class="primary" onclick={neu}>{t('rg.neu')}</button><span class="rechts"><Help text={t('rg.hilfe')} /></span></div>
     </div>
+    <!-- Leon 14.12.: Regelblatt nur beim Rule-Bot -->
+    {#if art === 'regeln'}
     <div class="kasten blatt">
       <div class="b-titel">{t('rg.blatt')} <button class="link" onclick={() => (erklOffen = true)}>{t('rg.alle')}</button></div>
       {#each blattZeilen as b (b.id)}
         <div class="b-zeile lv{b.level}" class:an={leuchtet === b.id}><span class="b-lv">{b.level}</span>{RG.blattText(b.id, sp)}</div>
       {/each}
     </div>
+    {/if}
   </div>
   <div class="ed-m">
     <div class="brett">

@@ -15,6 +15,27 @@ export interface Knoten {
   s?: string;
   p?: number;
   k: number[];
+  /** Kommentar zum Zug (Leon 14.12.) */
+  c?: string;
+  /** Diagramm an dieser Stellung im PDF */
+  d?: 1;
+}
+
+/** Partiedaten einer Analyse (Leon 14.12.): werden als PGN-Kopf geschrieben und im Öffnen-Fenster sortiert */
+export interface Meta {
+  event?: string;
+  round?: string;
+  site?: string;
+  /** JJJJ-MM-TT */
+  date?: string;
+  white?: string;
+  black?: string;
+  whiteElo?: string;
+  blackElo?: string;
+  result?: '1-0' | '0-1' | '1/2-1/2' | '*';
+  timeControl?: string;
+  /** eigene Notizen, nicht im PGN-Kopf */
+  notiz?: string;
 }
 
 export interface Tab {
@@ -28,6 +49,7 @@ export interface Tab {
   neu?: number[];
   /** Partie-Review: Bewertungen der Hauptlinie */
   review?: import('./review').ReviewDaten;
+  meta?: Meta;
 }
 
 export interface Saved {
@@ -39,6 +61,7 @@ export interface Saved {
   zeit: number;
   /** Dateiname in <Ordner für deine Dateien>/Analyses */
   datei?: string;
+  meta?: Meta;
 }
 
 export const START = INITIAL_FEN;
@@ -165,6 +188,8 @@ export function kompakt(N: (Knoten | null)[], akt: number): { knoten: Knoten[]; 
         x.s = n.s;
         x.p = map[n.p!];
       }
+      if (n.c) x.c = n.c;
+      if (n.d) x.d = 1;
       return x;
     }),
     akt: map[akt] ?? 0,
@@ -172,14 +197,16 @@ export function kompakt(N: (Knoten | null)[], akt: number): { knoten: Knoten[]; 
   };
 }
 
-/** PGN mit allen Varianten (für „In Lichess öffnen“). */
-export function pgnText(N: (Knoten | null)[]): string {
+const kommentar = (c: string | undefined) => (c?.trim() ? ' {' + c.trim().replace(/[{}]/g, '') + '}' : '');
+
+/** PGN mit allen Varianten (für „In Lichess öffnen“ und den Export), Kommentare in {} */
+export function pgnText(N: (Knoten | null)[], mitKommentar = true): string {
   const zug = (id: number, nr: boolean) => {
     const n = N[id]!;
     const p = N[n.p!]!;
     const w = p.f.split(' ')[1] === 'w';
     const z = +p.f.split(' ')[5];
-    return (w ? z + '. ' : nr ? z + '... ' : '') + n.s;
+    return (w ? z + '. ' : nr ? z + '... ' : '') + n.s + (mitKommentar ? kommentar(n.c) : '');
   };
   const lin = (id: number, nr: boolean): string => {
     let cur = id;
@@ -190,8 +217,9 @@ export function pgnText(N: (Knoten | null)[]): string {
       const h = k[0];
       t.push(zug(h, nn));
       nn = false;
+      if (mitKommentar && N[h]!.c?.trim()) nn = true;
       for (const v of k.slice(1)) {
-        t.push('(' + zug(v, true) + (N[v]!.k.length ? ' ' + lin(v, false) : '') + ')');
+        t.push('(' + zug(v, true) + (N[v]!.k.length ? ' ' + lin(v, !!(mitKommentar && N[v]!.c?.trim())) : '') + ')');
         nn = true;
       }
       cur = h;
@@ -199,20 +227,45 @@ export function pgnText(N: (Knoten | null)[]): string {
     return t.join(' ');
   };
   const kopf = N[0]!.f !== START ? '[SetUp "1"]\n[FEN "' + N[0]!.f + '"]\n\n' : '';
-  return kopf + (lin(0, true) || '*');
+  const vorweg = mitKommentar ? kommentar(N[0]!.c).trim() : '';
+  return kopf + ((vorweg ? vorweg + ' ' : '') + lin(0, true) || '*');
 }
 
 /** an_pgn: gespeicherte Analyse als PGN mit allen Varianten */
-export function anPgn(a: Saved): string {
+export function anPgn(a: { name: string; knoten: (Knoten | null)[]; zeit?: number; meta?: Meta }, mitKommentar = true): string {
   const N = a.knoten;
-  if (!N.length) return '';
+  if (!N.length || !N[0]) return '';
+  const m = a.meta ?? {};
   const d = new Date((a.zeit || Date.now() / 1000) * 1000);
   const p = (x: number) => String(x).padStart(2, '0');
   const esc = (x: string) => x.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  let kopf = `[Event "${esc(a.name)}"]\n[Site "Horsey Analytics"]\n[Date "${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}"]\n[Result "*"]\n`;
+  const datum = m.date ? m.date.replace(/-/g, '.') : `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}`;
+  const erg = m.result ?? '*';
+  const kz: [string, string | undefined][] = [
+    ['Event', m.event || a.name],
+    ['Site', m.site || 'Horsey Analytics'],
+    ['Date', datum],
+    ['Round', m.round],
+    ['White', m.white],
+    ['Black', m.black],
+    ['Result', erg],
+    ['WhiteElo', m.whiteElo],
+    ['BlackElo', m.blackElo],
+    ['TimeControl', m.timeControl],
+    ['Annotator', m.event && a.name !== m.event ? a.name : undefined],
+  ];
+  let kopf = kz.filter(([, v]) => v?.trim()).map(([k, v]) => `[${k} "${esc(v!.trim())}"]`).join('\n') + '\n';
   if (N[0].f.split(' ').slice(0, 4).join(' ') !== START.split(' ').slice(0, 4).join(' ')) kopf += `[SetUp "1"]\n[FEN "${N[0].f}"]\n`;
-  const t = pgnText(N).replace(/^\[SetUp[^\n]*\n\[FEN[^\n]*\n\n/, '');
-  return kopf + '\n' + (t === '*' ? '*' : t + ' *') + '\n';
+  const t = pgnText(N, mitKommentar).replace(/^\[SetUp[^\n]*\n\[FEN[^\n]*\n\n/, '');
+  return kopf + '\n' + (t === '*' ? erg : t + ' ' + erg) + '\n';
+}
+
+/** Name für eine Analyse aus den Partiedaten (z. B. „Müller – Schmidt, Bezirksliga 2026“) */
+export function metaName(m: Meta | undefined): string {
+  if (!m) return '';
+  const sp = m.white?.trim() && m.black?.trim() ? `${m.white.trim()} – ${m.black.trim()}` : '';
+  const ev = [m.event?.trim(), m.round?.trim() ? (m.round.trim().match(/^\d/) ? 'R' + m.round.trim() : m.round.trim()) : ''].filter(Boolean).join(' ');
+  return [sp, ev].filter(Boolean).join(', ');
 }
 
 const dateiname = (name: string) => (name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/^[ .]+|[ .]+$/g, '') || 'Analyse').slice(0, 100) + '.pgn';
@@ -298,7 +351,8 @@ export function pgnZuTabs(text: string, max = 30): Tab[] {
         const r = playUci(kn[vater].f, makeUci(m));
         if (!r) continue;
         if (kn[vater].k.some((id) => kn[id].u === r.u)) continue;
-        kn.push({ ...r, p: vater, k: [] });
+        const kom = (c.data.comments ?? []).join(' ').replace(/\[%[^\]]*\]/g, '').trim();
+        kn.push({ ...r, p: vater, k: [], ...(kom ? { c: kom } : {}) });
         const id = kn.length - 1;
         kn[vater].k.push(id);
         lauf(c, id);
@@ -306,11 +360,31 @@ export function pgnZuTabs(text: string, max = 30): Tab[] {
     };
     lauf(g.moves, 0);
     if (kn.length < 2 && start === START) continue;
-    const h = (k: string) => (g.headers.get(k) ?? '').trim();
-    const spieler = [h('White'), h('Black')].filter((x) => x && x !== '?');
-    const name = (spieler.length === 2 ? `${spieler[0]} – ${spieler[1]}` : h('Event') && h('Event') !== '?' ? h('Event') : '').slice(0, 120);
+    const vorweg = (g.comments ?? []).join(' ').trim();
+    if (vorweg) kn[0].c = vorweg;
+    const h = (k: string) => {
+      const v = (g.headers.get(k) ?? '').trim();
+      return v === '?' || v === '-' ? '' : v;
+    };
+    const spieler = [h('White'), h('Black')].filter(Boolean);
+    const name = (spieler.length === 2 ? `${spieler[0]} – ${spieler[1]}` : h('Event') ? h('Event') : '').slice(0, 120);
+    const erg = h('Result');
+    const datum = h('Date').replace(/\./g, '-');
+    const meta: Meta = {
+      event: h('Event') || undefined,
+      round: h('Round') || undefined,
+      site: h('Site') && !/^https?:/.test(h('Site')) ? h('Site') : undefined,
+      date: /^\d{4}-\d\d-\d\d$/.test(datum) ? datum : undefined,
+      white: h('White') || undefined,
+      black: h('Black') || undefined,
+      whiteElo: h('WhiteElo') || undefined,
+      blackElo: h('BlackElo') || undefined,
+      result: erg === '1-0' || erg === '0-1' || erg === '1/2-1/2' ? erg : undefined,
+      timeControl: h('TimeControl') || undefined,
+    };
+    for (const k of Object.keys(meta) as (keyof Meta)[]) if (meta[k] === undefined) delete meta[k];
     // Lichess-Studien schreiben [Orientation "black"]
-    out.push({ name, id: '', knoten: kn, akt: 0, dreh: h('Orientation').toLowerCase() === 'black', geaendert: true });
+    out.push({ name, id: '', knoten: kn, akt: 0, dreh: h('Orientation').toLowerCase() === 'black', geaendert: true, ...(Object.keys(meta).length ? { meta } : {}) });
   }
   return out;
 }

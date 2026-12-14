@@ -32,6 +32,11 @@
   import { ask, promptText } from '../lib/dialog.svelte';
   import { sfArrows, hoverArrow } from '../lib/arrows';
   import * as A from '../lib/analysis';
+  import * as D from '../lib/analyseDruck';
+  import AnalyseMetaDialog from '../lib/AnalyseMetaDialog.svelte';
+  import AnalyseOeffnen from '../lib/AnalyseOeffnen.svelte';
+  import AnalyseExport from '../lib/AnalyseExport.svelte';
+  import KommentarPanel from '../lib/KommentarPanel.svelte';
 
   let tabs = $state<A.Tab[]>([A.newTab()]);
   let ti = $state(0);
@@ -83,9 +88,6 @@
     if (sicht.angreifer)
       for (const b of VS.beziehungen(pos, lastMove?.[1]))
         out.push({ orig: b.von as Key, dest: b.nach as Key, brush: b.art === 'an' ? 'angr' : 'vert' });
-    if (sicht.vorposten)
-      for (const v of VS.vorposten(pos))
-        out.push({ orig: v.sq as Key, brush: v.farbe === 'white' ? 'vpW' : 'vpS', modifiers: v.besetzt ? { lineWidth: 12 } : undefined });
     return out;
   });
   const shapes = $derived.by((): DrawShape[] => {
@@ -278,14 +280,27 @@
     sichern();
   }
 
-  // ---------------- Speichern / Liste
+  // ---------------- Speichern / Öffnen / Partiedaten (Leon 14.12.: Öffnen-Fenster statt Kachel, Metadaten)
+  let metaDlg = $state<{ titel: string; name: string; meta: A.Meta; fertig: (name: string, meta: A.Meta) => void } | null>(null);
+  let oeffnenOffen = $state(false);
+  let exportArt = $state<'pgn' | 'pdf' | null>(null);
+  const eindeutig = (l: (string | undefined)[]) => [...new Set(l.map((x) => x?.trim()).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
+  const vorschlaege = $derived({
+    spieler: eindeutig(saved.flatMap((a) => [a.meta?.white, a.meta?.black])),
+    events: eindeutig(saved.map((a) => a.meta?.event)),
+    orte: eindeutig(saved.map((a) => a.meta?.site)),
+  });
+
   async function speichern() {
-    let nm = tab.name;
-    if (!tab.id) {
-      const r = await promptText(t('an.name'), tab.name || A.tabName(tab, t('an.start')));
-      if (r === null) return;
-      nm = r;
-    }
+    if (tab.id) return speichernAls(tab.name, tab.meta ?? {});
+    metaDlg = {
+      titel: t('am.speichernT'),
+      name: tab.name,
+      meta: tab.meta ?? {},
+      fertig: (nm, meta) => speichernAls(nm, meta),
+    };
+  }
+  async function speichernAls(nm: string, meta: A.Meta) {
     const k = A.kompakt(N, akt);
     if (k.knoten.length < 1) return;
     let a = tab.id ? saved.find((x) => x.id === tab.id) : undefined;
@@ -294,11 +309,13 @@
       saved.push(a);
     }
     const datum = new Date();
-    a.name = nm.trim().slice(0, 120) || `${datum.toLocaleDateString('de-DE')} ${datum.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+    a.name = nm.trim().slice(0, 120) || A.tabName(tab, '') || `${datum.toLocaleDateString('de-DE')} ${datum.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
     a.knoten = k.knoten;
     a.akt = k.akt;
     a.dreh = tab.dreh;
     a.zeit = Date.now() / 1000;
+    if (Object.keys(meta).length) a.meta = meta;
+    else delete a.meta;
     await A.anPgnSchreiben(a, saved);
     await A.storeSaved(saved);
     if (tab.review) {
@@ -311,17 +328,45 @@
     tab.neu = [];
     tab.id = a.id;
     tab.name = a.name;
+    tab.meta = a.meta;
     tab.geaendert = false;
     sichern();
   }
-  async function umbenennen(a: A.Saved) {
-    const nm = await promptText(t('an.newName'), a.name);
-    if (!nm) return;
-    a.name = nm.slice(0, 120);
-    for (const x of tabs) if (x.id === a.id) x.name = a.name;
-    await A.anPgnSchreiben(a, saved);
-    await A.storeSaved(saved);
-    sichern();
+  /** Stift: Name und Partiedaten einer gespeicherten Analyse ändern */
+  function aendern(a: A.Saved) {
+    metaDlg = {
+      titel: t('am.aendernT'),
+      name: a.name,
+      meta: a.meta ?? {},
+      fertig: async (nm, meta) => {
+        a.name = (nm || a.name).slice(0, 120);
+        if (Object.keys(meta).length) a.meta = meta;
+        else delete a.meta;
+        for (const x of tabs) if (x.id === a.id) {
+          x.name = a.name;
+          x.meta = a.meta;
+        }
+        await A.anPgnSchreiben(a, saved);
+        await A.storeSaved(saved);
+        saved = [...saved];
+        sichern();
+      },
+    };
+  }
+  /** Stift oben: Partiedaten des offenen Tabs (gespeichert → wie im Öffnen-Fenster) */
+  function aendernAktuell() {
+    const a = tab.id ? saved.find((x) => x.id === tab.id) : undefined;
+    if (a) return aendern(a);
+    metaDlg = {
+      titel: t('am.aendernT'),
+      name: tab.name,
+      meta: tab.meta ?? {},
+      fertig: (nm, meta) => {
+        tab.name = nm;
+        tab.meta = Object.keys(meta).length ? meta : undefined;
+        geaendert();
+      },
+    };
   }
   async function loeschenGespeichert(a: A.Saved) {
     if (!(await ask(t('an.delAsk')))) return;
@@ -335,13 +380,31 @@
     sichern();
   }
   function oeffnen(a: A.Saved) {
+    oeffnenOffen = false;
     const i = tabs.findIndex((x) => x.id === a.id);
     if (i >= 0) {
       tabWahl(i);
       return;
     }
-    tabs.push({ name: a.name, id: a.id, knoten: JSON.parse(JSON.stringify(a.knoten)), akt: a.akt, dreh: a.dreh, geaendert: false });
+    tabs.push({ name: a.name, id: a.id, knoten: JSON.parse(JSON.stringify(a.knoten)), akt: a.akt, dreh: a.dreh, geaendert: false, ...(a.meta ? { meta: { ...a.meta } } : {}) });
     tabWahl(tabs.length - 1);
+  }
+  // ---------------- Export (PGN) und PDF
+  const pgnFuerExport = (mitKom: boolean) => A.anPgn({ name: A.tabName(tab, t('an.start')), knoten: N, meta: tab.meta }, mitKom);
+  const exportName = $derived((A.tabName(tab, 'Analyse').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 80) || 'Analyse') + '.pgn');
+  function pdfErstellen(o: D.DruckOptionen) {
+    exportArt = null;
+    const html = D.druckHtml({ name: tab.name || A.tabName(tab, t('an.start')), knoten: N, akt, meta: tab.meta, review: tab.review }, o, {
+      titel: t('an.start'),
+      weiss: t('rv.weiss'),
+      schwarz: t('rv.schwarz'),
+      genau: t('rv.genau'),
+      ungenau: t('rv.ungenau'),
+      fehler: t('rv.fehler'),
+      patzer: t('rv.patzer'),
+      erstellt: t('ax.fuss', { d: new Date().toLocaleDateString() }),
+    });
+    D.drucken(html);
   }
   // Musterpartie: neuer Tab an der Stellung, aus der sie kam
   function masterTab(start: string, ucis: string[], bis: number, name: string, dreh: boolean) {
@@ -349,7 +412,6 @@
     tabs.push({ ...A.newTab(start), name, knoten: kn, akt: Math.min(bis, kn.length - 1), dreh });
     tabWahl(tabs.length - 1);
   }
-  const datum = (z: number) => new Date(z * 1000).toLocaleDateString(navigator.language.startsWith('en') ? 'en-GB' : 'de-DE');
 
   function lichess() {
     window.open(A.lichessUrl(N), '_blank', 'noopener');
@@ -407,14 +469,15 @@
   const status = $derived(tab.id ? (tab.geaendert ? '· ' + t('an.unsaved') : '· ' + t('an.saved') + ' ✓') : '');
   /** rechte Spalte nur so hoch wie das Fenster ab ihrer Oberkante; die Datenbank darin scrollt selbst */
   // Werkzeug-Leiste rechts (Leon 13.12.: mit allen Kästen rutschte die Datenbank aus dem Bild)
-  type Wz = '' | 'review' | 'maia' | 'plan' | 'sicht';
+  type Wz = '' | 'kommentar' | 'review' | 'maia' | 'plan' | 'sicht';
   const WZ: [Wz, () => string, () => string][] = [
+    ['kommentar', () => t('ak.titel'), () => t('ak.titelT')],
     ['review', () => t('rv.titel'), () => t('wz.reviewT')],
     ['maia', () => 'Maia 3', () => t('mx.titelT')],
     ['plan', () => t('pl.titel'), () => t('pl.titelT')],
     ['sicht', () => t('vs.titel'), () => t('vs.titelT')],
   ];
-  let werkzeug = $state<Wz>(((w) => (['review', 'maia', 'plan', 'sicht'].includes(w) ? (w as Wz) : ''))(localStorage.getItem('an-wz') ?? ''));
+  let werkzeug = $state<Wz>(((w) => (['kommentar', 'review', 'maia', 'plan', 'sicht'].includes(w) ? (w as Wz) : ''))(localStorage.getItem('an-wz') ?? ''));
   function wzWahl(k: Wz) {
     werkzeug = werkzeug === k ? '' : k;
     localStorage.setItem('an-wz', werkzeug);
@@ -428,7 +491,7 @@
   {@const n = N[id]!}
   {@const p = N[n.p!]!}
   {@const w = p.f.split(' ')[1] === 'w'}
-  <button class="z" class:akt={id === akt} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}{#if rvUrteil.get(id)}<span class="rv rv-{rvUrteil.get(id)}">{RV.URTEIL_ZEICHEN[rvUrteil.get(id)!]}</span>{/if}</button>{' '}
+  <button class="z" class:akt={id === akt} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}{#if rvUrteil.get(id)}<span class="rv rv-{rvUrteil.get(id)}">{RV.URTEIL_ZEICHEN[rvUrteil.get(id)!]}</span>{/if}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>{' '}{#if n.c}<span class="kom">{n.c}</span>{' '}{/if}
 {/snippet}
 
 {#snippet linie(id: number, erste: boolean)}
@@ -461,8 +524,20 @@
       <button class="ikon primary" title={t('an.save')} aria-label={t('an.save')} onclick={speichern}>
         <Icon name="save" />
       </button>
+      <button class="ikon" title={t('ao.titelT')} aria-label={t('ao.titel')} onclick={() => (oeffnenOffen = true)}>
+        <Icon name="open" />
+      </button>
+      <button class="ikon" title={t('am.aendernKopfT')} aria-label={t('an.rename')} onclick={aendernAktuell}>
+        <Icon name="edit" />
+      </button>
       <button class="ikon" class:an={pgnOffen} title={t('an.pgnT')} aria-label={t('an.pgnT')} onclick={() => (pgnOffen = !pgnOffen)}>
-        <Icon name="upload" />
+        <Icon name="import" />
+      </button>
+      <button class="ikon" title={t('ax.exportT')} aria-label={t('ax.exportT')} onclick={() => (exportArt = 'pgn')}>
+        <Icon name="export" />
+      </button>
+      <button class="ikon" title={t('ax.pdfT')} aria-label={t('ax.pdfT')} onclick={() => (exportArt = 'pdf')}>
+        <Icon name="printer" />
       </button>
       <button class="ikon" title={t('an.lichessT')} aria-label={t('an.lichessT')} onclick={lichess}>
         <LichessLogo size={18} />
@@ -486,19 +561,8 @@
     <div class="links">
       <section class="panel baum">
         {#if !N[0]!.k.length}<span class="muted small">{N[0]!.f === A.START ? t('an.start') : 'FEN: ' + N[0]!.f}</span>{/if}
+        {#if N[0]!.c}<span class="kom">{N[0]!.c}</span>{' '}{/if}
         {@render linie(0, true)}
-      </section>
-      <section class="panel liste">
-        <h3>{t('an.savedH')}</h3>
-        {#if !saved.length}<span class="muted small">{t('an.noSaved')}</span>{/if}
-        {#each saved as a (a.id)}
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <div class="an-e" class:akt={a.id === tab.id} onclick={() => oeffnen(a)}>
-            <span class="nm" title={a.name}>{a.name}</span><span class="muted small">{datum(a.zeit)}</span>
-            <button title={t('an.rename')} onclick={(e) => { e.stopPropagation(); umbenennen(a); }}>✎</button>
-            <button class="ik" title={t('an.del')} onclick={(e) => { e.stopPropagation(); loeschenGespeichert(a); }}><Icon name="del" size={14} /></button>
-          </div>
-        {/each}
       </section>
       <NavKachel bind:eingabe={steuerEl} {anfang} {zurueck} {vor} {ende} {drehen} {lichess} pfad={zz(A.wegText(N, akt) || t('an.start'))} {meldung}>
         {#snippet extra()}
@@ -527,7 +591,9 @@
           {/each}
         </div>
         <div class="wz-inhalt">
-        {#if werkzeug === 'review'}
+        {#if werkzeug === 'kommentar'}
+          <KommentarPanel {node} zug={akt ? zz(A.wegText(N, akt).split(' ').slice(-2).join(' ')) : t('an.start')} onaendern={geaendert} />
+        {:else if werkzeug === 'review'}
           <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
         {:else if werkzeug === 'maia'}
           <MaiaPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
@@ -545,6 +611,16 @@
     </div>
   </div>
 </div>
+
+{#if metaDlg}
+  <AnalyseMetaDialog titel={metaDlg.titel} name={metaDlg.name} meta={metaDlg.meta} spieler={vorschlaege.spieler} events={vorschlaege.events} orte={vorschlaege.orte} onabbruch={() => (metaDlg = null)} onok={(nm, meta) => { const f = metaDlg!.fertig; metaDlg = null; f(nm, meta); }} />
+{/if}
+{#if oeffnenOffen}
+  <AnalyseOeffnen {saved} aktiv={tab.id} onoeffne={oeffnen} onaendern={aendern} onloeschen={loeschenGespeichert} onzu={() => (oeffnenOffen = false)} />
+{/if}
+{#if exportArt}
+  <AnalyseExport art={exportArt} hatReview={!!tab.review && Object.keys(tab.review.cp).length > 0} hatMarkiert={N.some((n) => n?.d)} hatKommentare={N.some((n) => n?.c)} dreh={tab.dreh} pgn={pgnFuerExport} dateiname={exportName} onpdf={pdfErstellen} onzu={() => (exportArt = null)} />
+{/if}
 
 <style>
   .an {
@@ -746,42 +822,15 @@
   .var .z {
     font-weight: 400;
   }
-  .liste {
-    flex: none;
-    max-height: 38%;
-    overflow: auto;
-  }
-  .liste h3 {
-    margin: 0 0 6px;
-    font-size: 14px;
-  }
-  .an-e {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px 4px;
-    border-radius: 5px;
-    cursor: pointer;
+  .kom {
+    font-style: italic;
+    color: var(--muted);
     font-size: 13px;
   }
-  .an-e:hover {
-    background: var(--accent-soft);
-  }
-  .an-e.akt {
-    background: var(--accent-soft);
-    font-weight: 600;
-  }
-  .an-e .nm {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .an-e button {
-    padding: 0 5px;
-    font-size: 12px;
-    line-height: 18px;
+  .dia-m {
+    font-size: 10px;
+    margin-left: 2px;
+    color: var(--muted);
   }
   .mitte {
     display: flex;

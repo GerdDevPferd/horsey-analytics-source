@@ -48,8 +48,8 @@
     return MODI.includes(m) ? m : 'wiederholen';
   };
   let modus = $state<Modus>(fromHash());
-  // Einfach: nur Eröffnungen trainieren und Spielen
-  const EINFACH: Modus[] = ['wiederholen', 'spielen'];
+  // Einfach: Eröffnungen trainieren, Endspiele und Spielen
+  const EINFACH: Modus[] = ['wiederholen', 'endspiele', 'spielen']; // Leon 14.12.: Endspiele auch im Einfach-Modus
   const modi = $derived(ansichtModus.einfach ? EINFACH : MODI);
   $effect(() => {
     if (ansichtModus.einfach && !EINFACH.includes(modus)) go('wiederholen');

@@ -343,14 +343,15 @@
   .board-wrap:hover .griff {
     opacity: 0.8;
   }
-  /* Feldkontrolle (sichtbare Bewertung): Rahmen statt Füllung (wie ChessBase „Strong squares“, Leon 13.12.),
-     Weiß blau, Schwarz orange, dicker je mehr Übergewicht – so bleibt die Brettfarbe sichtbar */
-  .board :global(square.vk-w1) { box-shadow: inset 0 0 0 2px rgba(21, 80, 220, 0.85); }
-  .board :global(square.vk-w2) { box-shadow: inset 0 0 0 4px rgba(21, 80, 220, 0.9); }
-  .board :global(square.vk-w3) { box-shadow: inset 0 0 0 6px rgba(21, 80, 220, 0.95); }
-  .board :global(square.vk-b1) { box-shadow: inset 0 0 0 2px rgba(245, 150, 0, 0.9); }
-  .board :global(square.vk-b2) { box-shadow: inset 0 0 0 4px rgba(245, 150, 0, 0.95); }
-  .board :global(square.vk-b3) { box-shadow: inset 0 0 0 6px rgb(245, 150, 0); }
+  /* Feldkontrolle (Leon 14.12.): Rahmen leicht innerhalb des Feldes, damit man ihn dem Feld zuordnen kann;
+     blau = Weiß, schwarz = Schwarz, gelb = umkämpft; dicker = wichtiger bzw. fester beherrscht */
+  .board :global(square.vk-w1) { outline: 2px solid rgba(21, 70, 230, 0.9); outline-offset: -5px; }
+  .board :global(square.vk-w2) { outline: 3.5px solid rgba(21, 70, 230, 0.95); outline-offset: -6.5px; }
+  .board :global(square.vk-w3) { outline: 5px solid rgb(21, 70, 230); outline-offset: -8px; }
+  .board :global(square.vk-b1) { outline: 2px solid rgba(15, 15, 15, 0.85); outline-offset: -5px; }
+  .board :global(square.vk-b2) { outline: 3.5px solid rgba(15, 15, 15, 0.9); outline-offset: -6.5px; }
+  .board :global(square.vk-b3) { outline: 5px solid rgb(10, 10, 10); outline-offset: -8px; }
+  .board :global(square.vk-u1) { outline: 2px solid rgba(240, 210, 30, 0.95); outline-offset: -5px; }
   /* Figurenbewertung: farbiger Schein hinter der Figur (wie ChessBase „Visual evaluation“) */
   .board :global(square.fb-g) { background: radial-gradient(circle, rgba(60, 220, 60, 0.85) 0%, rgba(60, 220, 60, 0.45) 38%, transparent 66%); }
   .board :global(square.fb-y) { background: radial-gradient(circle, rgba(235, 220, 40, 0.9) 0%, rgba(235, 220, 40, 0.45) 38%, transparent 66%); }
