@@ -4,6 +4,7 @@
   import * as TK from '../lib/tactics';
   import * as ES from '../lib/endgames';
   import * as KS from '../lib/komplettSicherung';
+  import * as AB from '../lib/abgleich';
   import { ask } from '../lib/dialog.svelte';
   import { allesLoeschen } from '../lib/datenLoeschen';
   import { onMount, onDestroy } from 'svelte';
@@ -89,6 +90,46 @@
     if ((await ask(t('dl.frage2'), t('dl.ja'), t('dlg.cancel'), undefined, true)) !== true) return;
     dlLaeuft = true;
     allesLoeschen();
+  }
+  // Handy-Paket (lib/abgleich.ts, Leon 15.12.): Lernstände und Repertoires zwischen PC und Handy zusammenführen
+  let hpMsg = $state('');
+  let hpErr = $state('');
+  let hpLaeuft = $state(false);
+  async function hpErstellen() {
+    hpMsg = hpErr = '';
+    hpLaeuft = true;
+    try {
+      const p = await AB.paketBauen();
+      const f = await AB.paketAlsDatei(p);
+      const r = await AB.weitergeben(f);
+      if (r !== 'abgebrochen') hpMsg = t('hp.erstellt', { n: p.dateien.filter((d) => /\.pgn$/i.test(d.pfad)).length, mb: (f.size / 1e6).toFixed(1) });
+    } catch (e) {
+      hpErr = String(e);
+    } finally {
+      hpLaeuft = false;
+    }
+  }
+  async function hpEinlesen(e: Event) {
+    const inp = e.target as HTMLInputElement;
+    const f = inp.files?.[0];
+    inp.value = '';
+    if (!f) return;
+    hpMsg = hpErr = '';
+    try {
+      const p = await AB.paketLesen(f);
+      const wann = new Date(p.zeit).toLocaleString(i18n.lang === 'en' ? 'en-GB' : 'de-DE');
+      if ((await ask(t('hp.frage', { d: wann, g: p.geraet === 'Handy' ? t('hp.handy') : t('hp.pc') }), t('hp.ja'), t('dlg.cancel'))) !== true) return;
+      hpLaeuft = true;
+      const b = await AB.paketAnwenden(p);
+      let text = t('hp.bericht', { k: b.karten, e: b.eintraege, n: b.dateienNeu, a: b.dateienAktualisiert });
+      if (b.konflikte.length) text += '\n\n' + t('hp.konflikte', { liste: b.konflikte.join(', ') });
+      await ask(text, t('hp.neuLaden'));
+      location.reload();
+    } catch (err) {
+      hpErr = (err as Error).message === 'format' ? t('hp.falsch') : String(err);
+    } finally {
+      hpLaeuft = false;
+    }
   }
   // Komplett-Sicherung (lib/komplettSicherung.ts)
   let ksCache = $state(false);
@@ -627,6 +668,17 @@
   <!-- nur Web-App: Daten aus dem alten Programm übernehmen, als App installieren -->
   <section class="gruppe" id="g-web">
     <h2>{t('op.g.web')}</h2>
+    <div class="zeile" id="handy-paket">
+      <span class="lab">{t('hp.titel')}<Help text={t('hp.hilfe')} /></span>
+      <span class="feld spalte">
+        <span class="reihe">
+          <button type="button" class="primary" disabled={hpLaeuft} onclick={hpErstellen}>{t('hp.erstellen')}</button>
+        </span>
+        <span class="reihe"><span class="klein">{t('hp.einlesen')}</span> <input type="file" accept=".gz,.json,application/json,application/gzip" disabled={hpLaeuft} onchange={hpEinlesen} /></span>
+        {#if hpMsg}<span>{hpMsg}</span>{/if}
+        {#if hpErr}<span class="error">{hpErr}</span>{/if}
+      </span>
+    </div>
     <div class="zeile">
       <span class="lab">{t('ks.titel')}<Help text={t('ks.hilfe')} /></span>
       <span class="feld spalte">
@@ -833,8 +885,14 @@
   }
   @media (max-width: 700px) {
     .zeile {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 6px;
+    }
+    .reihe {
+      flex-wrap: wrap;
+    }
+    .feld input[type='file'] {
+      max-width: 100%;
     }
   }
   .akzente {

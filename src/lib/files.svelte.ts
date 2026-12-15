@@ -563,3 +563,26 @@ export async function exportSchreiben(unter: string, name: string, inhalt: strin
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   return name;
 }
+
+/** Abgleich PC ↔ Handy: die andere Fassung einer auf beiden Geräten geänderten Datei als Sicherung ablegen */
+export async function andereFassungSichern(pfad: string, text: string, woher: string): Promise<boolean> {
+  const root = await backupRoot();
+  if (!root) return false;
+  const name = pfad.split('/').pop()!.replace(/\.pgn$/i, '');
+  const sub = await root.getDirectoryHandle(safeName(name), { create: true });
+  const w = await (await sub.getFileHandle(`${safeName(name)} ${stamp()} (${safeName(woher)}).pgn.bak`, { create: true })).createWritable();
+  await w.write(text);
+  await w.close();
+  return true;
+}
+
+/** Abgleich PC ↔ Handy: Datei in den Repertoire-Ordner schreiben (vorhandene Repertoires mit Sicherung wie beim Speichern) */
+export async function dateiAbgleichen(pfad: string, text: string): Promise<void> {
+  const f = folder.files.find((x) => x.path === pfad);
+  if (f) {
+    const jetzt = (await f.handle.getFile()).lastModified;
+    await writeFile(f, text, jetzt);
+    return;
+  }
+  await dateienSchreiben([{ pfad, text }], true);
+}

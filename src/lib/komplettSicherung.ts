@@ -10,13 +10,13 @@ const NIE = new Set(['lichess-token']);
 const istCache = (k: string) => k.startsWith('ex|') || k.startsWith('wiki|');
 
 // JSON kann keine Map/Set/Date – als markierte Objekte ablegen
-function ersetzer(_k: string, v: unknown): unknown {
+export function ersetzer(_k: string, v: unknown): unknown {
   if (v instanceof Map) return { __t: 'Map', v: [...v] };
   if (v instanceof Set) return { __t: 'Set', v: [...v] };
   if (v instanceof Date) return { __t: 'Date', v: v.toISOString() };
   return v;
 }
-function wiederbeleber(_k: string, v: unknown): unknown {
+export function wiederbeleber(_k: string, v: unknown): unknown {
   if (v && typeof v === 'object' && '__t' in (v as object)) {
     const o = v as { __t: string; v: unknown };
     if (o.__t === 'Map') return new Map(o.v as [unknown, unknown][]);
@@ -26,7 +26,7 @@ function wiederbeleber(_k: string, v: unknown): unknown {
   return v;
 }
 /** Werte, die sich nicht als Datei speichern lassen (Ordner-Griffe, Dateien …) */
-function speicherbar(v: unknown, tiefe = 0): boolean {
+export function speicherbar(v: unknown, tiefe = 0): boolean {
   if (v === null || typeof v !== 'object') return typeof v !== 'function';
   if (typeof FileSystemHandle !== 'undefined' && v instanceof FileSystemHandle) return false;
   if (v instanceof Blob) return false;
@@ -98,12 +98,12 @@ export async function sichern(mitCache: boolean): Promise<Ergebnis> {
   return { eintraege: db.length + ls.length + dateien.length, bytes: blob.size };
 }
 
-async function packen(text: string): Promise<Blob> {
+export async function packen(text: string): Promise<Blob> {
   if (typeof CompressionStream === 'undefined') return new Blob([text], { type: 'application/json' });
   const s = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
   return new Response(s).blob();
 }
-async function lesen(f: File): Promise<string> {
+export async function lesen(f: File): Promise<string> {
   const kopf = new Uint8Array(await f.slice(0, 2).arrayBuffer());
   if (kopf[0] === 0x1f && kopf[1] === 0x8b) return new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text();
   return f.text();

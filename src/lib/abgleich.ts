@@ -1,0 +1,256 @@
+// Abgleich PC ↔ Handy (Leon 15.12., Etappe 1 „Handy-Paket“): Lernstände und Repertoires als eine Datei,
+// die das andere Gerät ZUSAMMENFÜHRT statt zu ersetzen. Etappe 2 (Google Drive) nutzt dieselben Regeln.
+//
+// Regeln:
+// - Trainer-Karten: je Stellung gewinnt die zuletzt geübte; Tageszähler und Verlauf je Tag das Maximum.
+// - Endspiel-Lektionen: je Übung der neuere Stand. Taktik/Endspiele aus Partien, Partien, Analysen: Vereinigung.
+// - Repertoire-Dateien: Drei-Wege-Vergleich mit dem Stand des letzten Abgleichs (Prüfsumme je Datei).
+//   Nur auf einem Gerät geändert → diese Fassung; auf beiden → das Paket gewinnt, die eigene Fassung landet in den Sicherungen.
+//   Gelöschte Dateien werden nicht übertragen.
+// - Geräte-Einstellungen (Ordner, Brettgröße, Tasten, Design, Lichess-Anmeldung) und Zwischenspeicher nie;
+//   übrige Einträge nur, wenn sie hier fehlen oder (mit Zeitstempel) neuer sind.
+import { entries, get, set } from './db';
+import { folder, alleDateien, dateiAbgleichen, andereFassungSichern } from './files.svelte';
+import { ersetzer, wiederbeleber, speicherbar, packen, lesen } from './komplettSicherung';
+import type { TrainerData, CardState } from './trainer';
+
+const FORMAT = 'horsey-analytics-paket';
+const BASIS = 'sync-basis'; // { [pfad]: prüfsumme beim letzten Abgleich }
+
+const NIE = new Set([
+  'lichess-token', 'repertoire-dir', 'repertoire-intern', 'haupt-ordner', 'sich-ordner', 'brett-px', 'tasten', 'theme', 'lang',
+  'optionen', 'notation-en', 'state', 'editor-goto', 'editor-place', 'an-tabs', 'es-spiel', BASIS, 'sync-zuletzt',
+]);
+const NIE_PREFIX = ['ex|', 'wiki|', 'wiki-de|', 'zurückgesetzt|', 'sync-'];
+const mitnehmen = (k: string, v: unknown) => !NIE.has(k) && !NIE_PREFIX.some((p) => k.startsWith(p)) && speicherbar(v);
+
+export interface Paket {
+  format: typeof FORMAT;
+  version: 1;
+  zeit: number;
+  geraet: string;
+  db: [string, unknown][];
+  dateien: { pfad: string; text: string; hash: string }[];
+}
+
+export interface Bericht {
+  karten: number; // übernommene/aktualisierte Trainer-Karten
+  eintraege: number; // übrige übernommene Einträge
+  dateienNeu: number;
+  dateienAktualisiert: number;
+  konflikte: string[];
+}
+
+export function geraetName(): string {
+  const ua = navigator.userAgent;
+  const handy = /iPhone|iPad|Android|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
+  return handy ? 'Handy' : 'PC';
+}
+
+async function pruefsumme(text: string): Promise<string> {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text.replace(/^﻿/, '').replace(/\r\n/g, '\n')));
+  return [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function lokaleDateien(): Promise<Map<string, { text: string; hash: string }>> {
+  const out = new Map<string, { text: string; hash: string }>();
+  if (folder.status !== 'ready') return out;
+  const dec = new TextDecoder();
+  for (const f of await alleDateien()) {
+    if (!/\.(pgn|info)$/i.test(f.pfad)) continue;
+    const text = dec.decode(f.daten);
+    out.set(f.pfad, { text, hash: await pruefsumme(text) });
+  }
+  return out;
+}
+
+export async function paketBauen(): Promise<Paket> {
+  const db: [string, unknown][] = [];
+  for (const [k, v] of await entries()) if (mitnehmen(k, v)) db.push([k, v]);
+  const lokal = await lokaleDateien();
+  const dateien = [...lokal].map(([pfad, x]) => ({ pfad, ...x }));
+  // was das andere Gerät gleich bekommt, ist der neue gemeinsame Stand
+  const basis = ((await get<Record<string, string>>(BASIS)) ?? {}) as Record<string, string>;
+  for (const d of dateien) basis[d.pfad] = d.hash;
+  await set(BASIS, basis);
+  return { format: FORMAT, version: 1, zeit: Date.now(), geraet: geraetName(), db, dateien };
+}
+
+export async function paketAlsDatei(p: Paket): Promise<File> {
+  const blob = await packen(JSON.stringify(p, ersetzer));
+  const d = new Date(p.zeit);
+  const z = (n: number) => String(n).padStart(2, '0');
+  const name = `Horsey Analytics ${p.geraet} ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}-${z(d.getMinutes())}.json.gz`;
+  return new File([blob], name, { type: 'application/gzip' });
+}
+
+export async function paketLesen(f: File): Promise<Paket> {
+  const o = JSON.parse(await lesen(f), wiederbeleber);
+  if (o?.format !== FORMAT || !Array.isArray(o.db) || !Array.isArray(o.dateien)) throw new Error('format');
+  return o as Paket;
+}
+
+/** Datei weitergeben: Teilen-Menü (Handy: AirDrop, Mail, Drive …), sonst herunterladen */
+export async function weitergeben(f: File): Promise<'geteilt' | 'geladen' | 'abgebrochen'> {
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.share && nav.canShare?.({ files: [f] }) && geraetName() === 'Handy') {
+    try {
+      await nav.share({ files: [f], title: f.name });
+      return 'geteilt';
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return 'abgebrochen';
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(f);
+  a.download = f.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return 'geladen';
+}
+
+// ---------- Zusammenführen ----------
+
+export function trainerZusammen(d: TrainerData, x: TrainerData): number {
+  let n = 0;
+  d.karten ??= {};
+  for (const [k, c] of Object.entries(x.karten ?? {})) {
+    const m = d.karten[k];
+    if (!m || (c.zuletzt ?? 0) > (m.zuletzt ?? 0)) {
+      d.karten[k] = c as CardState;
+      n++;
+    }
+  }
+  if (x.tag && d.tag?.datum === x.tag.datum) {
+    for (const f of ['neu', 'richtig', 'falsch'] as const) d.tag[f] = Math.max(d.tag[f] ?? 0, x.tag[f] ?? 0);
+  } else if (x.tag && (!d.tag || x.tag.datum > d.tag.datum)) d.tag = x.tag;
+  for (const feld of ['verlauf', 'stand_tage'] as const) {
+    const src = x[feld];
+    if (!src) continue;
+    const dst = (d[feld] ??= {});
+    for (const [tag, werte] of Object.entries(src)) {
+      const ziel = (dst[tag] ??= {});
+      for (const [k, v] of Object.entries(werte)) ziel[k] = Math.max(ziel[k] ?? 0, v);
+    }
+  }
+  if (x.verlauf_seit && (!d.verlauf_seit || x.verlauf_seit < d.verlauf_seit)) d.verlauf_seit = x.verlauf_seit;
+  const sr = x.partien_sr as Record<string, number> | undefined;
+  if (sr) {
+    const ziel = (d.partien_sr ??= {}) as Record<string, number>;
+    for (const [k, v] of Object.entries(sr)) ziel[k] = Math.max(ziel[k] ?? 0, v);
+  }
+  for (const [k, v] of Object.entries(x)) if (!(k in d)) d[k] = v;
+  return n;
+}
+
+type Obj = Record<string, unknown>;
+const istObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Map) && !(v instanceof Set);
+const zeitVon = (v: unknown) => (istObj(v) ? +(v.zeit as number) || +(v.zuletzt as number) || 0 : 0);
+
+/** Vereinigung je Schlüssel; bei beiden vorhanden gewinnt der neuere (zeit/zuletzt), sonst der eigene */
+function mapZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number] {
+  const out: Obj = { ...(a ?? {}) };
+  let n = 0;
+  for (const [k, v] of Object.entries(b ?? {})) {
+    if (!(k in out) || zeitVon(v) > zeitVon(out[k])) {
+      if (JSON.stringify(out[k], ersetzer) !== JSON.stringify(v, ersetzer)) n++;
+      out[k] = v;
+    }
+  }
+  return [out, n];
+}
+
+/** einen Eintrag zusammenführen; gibt den neuen Wert und die Zahl der Änderungen zurück (0 = nichts zu tun) */
+export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unknown, number] {
+  if (lokal === undefined) return [fremd, 1];
+  if (k === 'es-schule' && istObj(lokal) && istObj(fremd)) return mapZusammen(lokal, fremd);
+  if ((k === 'tactics' || k === 'endgames') && istObj(lokal) && istObj(fremd)) {
+    const out: Obj = { ...lokal };
+    let n = 0;
+    for (const f of ['partien', 'aufgaben', 'geloescht', 'papierkorb']) {
+      if (!(f in fremd)) continue;
+      if (Array.isArray(lokal[f]) || Array.isArray(fremd[f])) {
+        const alt = new Set((lokal[f] as string[]) ?? []);
+        const neu = [...alt, ...((fremd[f] as string[]) ?? []).filter((x) => !alt.has(x))];
+        n += neu.length - alt.size;
+        out[f] = neu;
+      } else {
+        const [m, d] = mapZusammen(lokal[f] as Obj, fremd[f] as Obj);
+        out[f] = m;
+        n += d;
+      }
+    }
+    if (zeitVon(fremd) > zeitVon(lokal)) out.zeit = fremd.zeit;
+    return [out, n];
+  }
+  if (k === 'games' && istObj(lokal) && istObj(fremd)) {
+    const [partien, n] = mapZusammen(lokal.partien as Obj, fremd.partien as Obj);
+    const out: Obj = { ...fremd, ...lokal, partien };
+    for (const f of ['letzte_partie_ms', 'letzte_cc_ms', 'zuletzt_geladen']) out[f] = Math.max(+(lokal[f] as number) || 0, +(fremd[f] as number) || 0);
+    if (fremd.aeltestes_ms && (!lokal.aeltestes_ms || (fremd.aeltestes_ms as number) < (lokal.aeltestes_ms as number))) out.aeltestes_ms = fremd.aeltestes_ms;
+    return [out, n];
+  }
+  if (k === 'analyses' && Array.isArray(lokal) && Array.isArray(fremd)) {
+    const m = new Map((lokal as { id: string; zeit?: number }[]).map((x) => [x.id, x]));
+    let n = 0;
+    for (const x of fremd as { id: string; zeit?: number }[]) {
+      const y = m.get(x.id);
+      if (!y || (x.zeit ?? 0) > (y.zeit ?? 0)) {
+        m.set(x.id, x);
+        n++;
+      }
+    }
+    return [[...m.values()], n];
+  }
+  // alles andere (berechnete Listen, Einstellungen): nur ersetzen, wenn das fremde nachweislich neuer ist
+  if (zeitVon(fremd) > zeitVon(lokal)) return [fremd, 1];
+  return [lokal, 0];
+}
+
+export async function paketAnwenden(p: Paket): Promise<Bericht> {
+  const bericht: Bericht = { karten: 0, eintraege: 0, dateienNeu: 0, dateienAktualisiert: 0, konflikte: [] };
+  for (const [k, fremd] of p.db) {
+    if (!mitnehmen(k, fremd)) continue;
+    const lokal = await get<unknown>(k);
+    if (k === 'trainer') {
+      const d = (lokal ?? { karten: {} }) as TrainerData;
+      const n = trainerZusammen(d, fremd as TrainerData);
+      if (n || !lokal) await set(k, d);
+      bericht.karten += n;
+      continue;
+    }
+    const [neu, n] = eintragZusammen(k, lokal, fremd);
+    if (n) {
+      await set(k, neu);
+      bericht.eintraege++;
+    }
+  }
+  // Dateien: Drei-Wege-Vergleich mit dem Stand des letzten Abgleichs
+  const basis = ((await get<Record<string, string>>(BASIS)) ?? {}) as Record<string, string>;
+  const lokal = await lokaleDateien();
+  for (const f of p.dateien) {
+    const hier = lokal.get(f.pfad);
+    if (hier && hier.hash === f.hash) {
+      basis[f.pfad] = f.hash;
+      continue;
+    }
+    if (!hier) {
+      await dateiAbgleichen(f.pfad, f.text);
+      bericht.dateienNeu++;
+    } else if (basis[f.pfad] && hier.hash === basis[f.pfad]) {
+      await dateiAbgleichen(f.pfad, f.text); // nur drüben geändert
+      bericht.dateienAktualisiert++;
+    } else if (basis[f.pfad] && f.hash === basis[f.pfad]) {
+      continue; // nur hier geändert: eigene Fassung bleibt, Basis auch
+    } else {
+      // auf beiden Geräten geändert (oder noch nie abgeglichen): das Paket gewinnt, die eigene Fassung kommt in die Sicherungen
+      if (/\.pgn$/i.test(f.pfad)) await andereFassungSichern(f.pfad, hier.text, geraetName());
+      await dateiAbgleichen(f.pfad, f.text);
+      bericht.konflikte.push(f.pfad);
+    }
+    basis[f.pfad] = f.hash;
+  }
+  await set(BASIS, basis);
+  await set('sync-zuletzt', Date.now());
+  return bericht;
+}
