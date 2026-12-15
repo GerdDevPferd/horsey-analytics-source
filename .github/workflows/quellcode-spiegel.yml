@@ -1,0 +1,42 @@
+# Spiegelt main in das öffentliche Repo GerdDevPferd/horsey-analytics-source (GPL: Quellcode zugänglich machen).
+# Dabei werden alle Autor-Adressen außer GitHub-Noreply und Claude auf die Noreply-Adresse umgeschrieben,
+# damit keine private Mail-Adresse öffentlich wird. Das Umschreiben ist deterministisch: gleiche Eingabe,
+# gleiche Commit-IDs, darum ist jeder Push ein normaler Fast-Forward.
+# Braucht das Secret SOURCE_REPO_TOKEN: Fine-grained Token nur für horsey-analytics-source,
+# Rechte „Contents: Read and write“ und „Workflows: Read and write“.
+name: Quellcode spiegeln
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: quellcode-spiegel
+  cancel-in-progress: false
+jobs:
+  spiegeln:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Token vorhanden?
+        id: token
+        env:
+          T: ${{ secrets.SOURCE_REPO_TOKEN }}
+        run: |
+          if [ -z "$T" ]; then echo "::warning::Secret SOURCE_REPO_TOKEN fehlt – nichts gespiegelt."; echo "ok=false" >> "$GITHUB_OUTPUT"; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.ok == 'true'
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verlauf bereinigen und pushen
+        if: steps.token.outputs.ok == 'true'
+        env:
+          T: ${{ secrets.SOURCE_REPO_TOKEN }}
+        run: |
+          pip install --quiet git-filter-repo
+          git checkout -q -B main origin/main
+          git filter-repo --force --refs main --email-callback '
+          keep = (b"noreply.github.com", b"@github.com", b"@anthropic.com")
+          return email if email.endswith(keep) else b"365366729+GerdDevPferd@users.noreply.github.com"
+          '
+          git push "https://x-access-token:${T}@github.com/GerdDevPferd/horsey-analytics-source.git" main:main

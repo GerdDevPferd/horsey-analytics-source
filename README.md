@@ -6,6 +6,8 @@ data stays on your computer. Installable as an app (PWA) in Edge or Chrome. Germ
 
 **Try it: [horsey-analytics.pages.dev](https://horsey-analytics.pages.dev)** (beta)
 
+Source code: [GerdDevPferd/horsey-analytics-source](https://github.com/GerdDevPferd/horsey-analytics-source) – bug reports and ideas welcome as issues.
+
 *Deutsch: [weiter unten](#deutsch).*
 
 ## Features
