@@ -73,6 +73,7 @@
         {/each}
       </ul>
     {/each}
+    <a class="fb-link" href="#feedback">{t('fb.titel')}</a>
   </nav>
   <div class="teile" bind:this={inhaltEl}>
     {#if treffer}
@@ -272,4 +273,5 @@
       max-height: none;
     }
   }
+  .fb-link { display: block; margin: 8px 0 4px; font-weight: 600; }
 </style>

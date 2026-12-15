@@ -7,6 +7,8 @@ export const brett = $state({ px: null as number | null });
 
 function anwenden() {
   document.documentElement.style.setProperty('--brett', brett.px ? `${brett.px}px` : BRETT_STANDARD);
+  // dasselbe, wenn die Kopfzeile in der Titelleiste steht (app.css, html.wco): 32 px mehr Höhe
+  document.documentElement.style.setProperty('--brett-oben', brett.px ? `${brett.px}px` : 'min(880px, calc(100vh - 128px))');
 }
 
 export async function loadBrett() {

@@ -548,7 +548,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="an" ondragover={(e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); }} ondrop={(e) => { if (e.dataTransfer?.files.length) { e.preventDefault(); pgnDateien(e.dataTransfer.files); } }}>
-  <div class="kopf">
+  <div class="kopf titelzeile">
     <div class="tabs">
       {#each tabs as tt, i (i)}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

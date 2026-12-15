@@ -25,6 +25,15 @@ import { rueckkehrAuswerten, beimStart as driveStart, imHintergrund } from './li
 
 initLog();
 
+// Installierte App mit Window Controls Overlay (Chrome/Edge): Klasse wco, solange die Titelleiste uns gehört –
+// dann rückt die Kopfzeile des Reiters in die Leiste neben den Fensterknöpfen (Leon 15.12.)
+{
+  const wco = (navigator as Navigator & { windowControlsOverlay?: EventTarget & { visible: boolean } }).windowControlsOverlay;
+  const setzen = () => document.documentElement.classList.toggle('wco', !!wco?.visible);
+  wco?.addEventListener('geometrychange', setzen);
+  setzen();
+}
+
 registerSW({ immediate: true });
 
 async function start() {

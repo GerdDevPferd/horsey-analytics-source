@@ -2,7 +2,11 @@
 :root {
   /* Brettbreite, die immer ins Fenster passt: links 300 px, rechts mind. 300 px, Leiste, Abstände */
   /* sichtbare Höhe ohne den Mehrabstand oben in der installierten App (Titelleiste), sonst scrollt es ein paar Pixel (Leon 13.12.) */
-  --vh: calc(100vh - max(0px, env(titlebar-area-height, 0px) - 16px));
+  --tb-x: env(titlebar-area-x, 0px);
+  --tb-y: env(titlebar-area-y, 0px);
+  --tb-w: env(titlebar-area-width, 0px);
+  --tb-h: env(titlebar-area-height, 0px);
+  --vh: calc(100vh - max(0px, var(--tb-h) - 16px));
   --brett-fit: max(280px, min(var(--brett), calc(100vw - 760px), calc(var(--vh) - 100px)));
   --bg: #f7f7f5;
   --panel: #ffffff;
@@ -445,5 +449,45 @@ button.ik { display: inline-flex; align-items: center; justify-content: center; 
   select,
   label {
     touch-action: manipulation;
+  }
+}
+
+/* Installierte App mit eigener Titelleiste (Window Controls Overlay, Leon 15.12.): Die Kopfzeile des Reiters
+   (Unterreiter, Prüfen-Leiste, Analyse-Tabs …) steht in der Leiste neben den Fensterknöpfen. Leere Stellen ziehen
+   das Fenster, Knöpfe bleiben klickbar. Nur in breiten Fenstern, sonst passt die Zeile nicht. */
+@media (min-width: 1100px) {
+  html.wco main .titelzeile:not([hidden]) {
+    position: fixed;
+    top: var(--tb-y);
+    left: calc(var(--tb-x) + 52px + 24px);
+    width: calc(var(--tb-w) - 52px - 24px - 8px);
+    height: var(--tb-h);
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    white-space: nowrap;
+    box-sizing: border-box;
+    z-index: 52;
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  html.wco main .titelzeile:not([hidden]) :is(button, a, input, select, label, summary, [role='button'], [role='menu'], [role='dialog'], .drop, .menu, ul, [class*='pop']) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+  html.wco main .titelzeile:not([hidden]) :is(button, select, input:not([type='checkbox']):not([type='radio'])) {
+    max-height: calc(var(--tb-h) - 4px);
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  /* Reiter mit Kopfzeile oben: Inhalt rückt hoch, Bretter bekommen die gewonnene Höhe */
+  html.wco main:has(> :not([hidden]) .titelzeile:not([hidden])) {
+    padding-top: calc(var(--tb-h) + 12px);
+    --vh: calc(100vh - max(0px, var(--tb-h) - 16px) + 32px);
+    --brett-fit: max(280px, min(var(--brett-oben, var(--brett)), calc(100vw - 760px), calc(var(--vh) - 100px)));
   }
 }

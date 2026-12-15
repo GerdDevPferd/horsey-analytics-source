@@ -67,7 +67,7 @@
 
 <svelte:window onhashchange={() => { if (location.hash.startsWith('#log') && fromHash() !== reiter) go(fromHash()); }} />
 
-<div class="prot-tabs">
+<div class="prot-tabs titelzeile">
   <button class:akt={reiter === 'log'} onclick={() => go('log')}>{t('log.tab')}</button>
   <button class:akt={reiter === 'daten'} onclick={() => go('daten')}>{t('log.daten')}</button>
 </div>
@@ -77,6 +77,7 @@
     <b>{t('log.tab')}</b><span class="klein">{t('log.hinweis')}</span>
     <button class="ik" style="margin-left:auto" title={t('log.kopieren')} aria-label={t('log.kopieren')} onclick={kopieren}><Icon name="copy" size={18} /></button>
     <span class="klein">{kopiert}</span>
+    <a href="#feedback" class="klein">{t('fb.fehlerMelden')}</a>
   </div>
   <pre class="log" bind:this={logEl}>{protokoll.text}</pre>
 {:else}

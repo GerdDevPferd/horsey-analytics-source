@@ -1226,6 +1226,8 @@ function blattRoh(nr: number): { id: string; level: Level }[] {
   const out: { id: string; level: Level }[] = [];
   for (const b of BLATT) {
     if (b.level > st.level) continue;
+    // „Wenn du schlagen kannst, tu es“ gilt nur auf Level 1; ab Level 2 ersetzt die Schlagregel nach Figurenwerten sie
+    if (b.id === 'schlagen1' && st.level >= 2) continue;
     const e = st.blatt?.[b.id];
     if (e === null) continue;
     out.push(e ? { id: e, level: b.level } : b);

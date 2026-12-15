@@ -18,18 +18,20 @@
   import ProfilWahl from './lib/ProfilWahl.svelte';
   import Willkommen from './lib/Willkommen.svelte';
   import HandyHinweis from './lib/HandyHinweis.svelte';
+  import DriveHinweis from './lib/DriveHinweis.svelte';
+  import Feedback from './views/Feedback.svelte';
   import { drive } from './lib/drive.svelte';
   import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
   import { verlauf, schritt, zurueck, vor } from './lib/verlauf.svelte';
 
-  type View = 'start' | 'trainer' | 'editor' | 'analysis' | 'games' | 'export' | 'settings' | 'log' | 'hilfe';
-  const all: View[] = ['start', 'trainer', 'editor', 'analysis', 'games', 'export', 'settings', 'log', 'hilfe'];
+  type View = 'start' | 'trainer' | 'editor' | 'analysis' | 'games' | 'export' | 'settings' | 'log' | 'hilfe' | 'feedback';
+  const all: View[] = ['start', 'trainer', 'editor', 'analysis', 'games', 'export', 'settings', 'log', 'hilfe', 'feedback'];
   // in der Leiste; die Startseite öffnet das Logo
   // Reihenfolge wie im Original (tr, rb, lc, an, ex); unten Optionen und Protokoll
   // Kern oben (Leon 13.12. „weniger Breite, mehr Kern“); Export ist selten und steht unten bei Optionen/Protokoll/Hilfe
   const views: View[] = ['trainer', 'editor', 'games', 'analysis'];
-  const UNTEN: View[] = ['export', 'settings', 'log', 'hilfe'];
+  const UNTEN: View[] = ['export', 'settings', 'log', 'feedback', 'hilfe'];
   // Export gehört zum Profil Eröffnungen
   const unten = $derived(hat('eroeffnungen') ? UNTEN : UNTEN.filter((v) => v !== 'export'));
   // Profil-Menü unten links (Leon 14.12., ersetzt Einfach | Voll)
@@ -65,7 +67,7 @@
   const letzteAdresse: Partial<Record<View, string>> = {};
 
   // Tabler-Icons (lib/Icon.svelte); Repertoire = eigener Zugbaum, Analyse = Brett
-  const icons: Record<View, string> = { start: 'home', trainer: 'trainer', editor: 'baum', analysis: 'brett', games: 'games', export: 'export', settings: 'settings', log: 'log', hilfe: 'help' };
+  const icons: Record<View, string> = { start: 'home', trainer: 'trainer', editor: 'baum', analysis: 'brett', games: 'games', export: 'export', settings: 'settings', log: 'log', hilfe: 'help', feedback: 'message' };
   const labels: Record<View, () => string> = {
     start: () => t('nav.start'),
     trainer: () => t('nav.trainer'),
@@ -76,6 +78,7 @@
     settings: () => t('nav.settings'),
     log: () => t('nav.log'),
     hilfe: () => t('nav.help'),
+    feedback: () => t('fb.titel'),
   };
 
   function goTo(v: View) {
@@ -132,7 +135,7 @@
     {/each}
     <div class="luecke"></div>
     {#each unten as v (v)}
-      <button class="nav klein" class:nurgross={v === 'export' || v === 'log'} class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : v === 'export' ? `${labels[v]()} (${TB.zeige(TB.belegung('nav5'), i18n.lang === 'en')})` : labels[v]()} aria-label={labels[v]()}>
+      <button class="nav klein" class:nurgross={v === 'export' || v === 'log' || v === 'feedback'} class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : v === 'export' ? `${labels[v]()} (${TB.zeige(TB.belegung('nav5'), i18n.lang === 'en')})` : labels[v]()} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={18} stroke={1.75} />
       </button>
     {/each}
@@ -171,6 +174,8 @@
       <Protocol />
     {:else if view === 'hilfe'}
       <Hilfe />
+    {:else if view === 'feedback'}
+      <Feedback />
     {:else}
       <Settings />
     {/if}
@@ -179,7 +184,7 @@
 {/if}
 <Dialog />
 <Prozesse />
-{#if !druck}<Willkommen /><HandyHinweis />{/if}
+{#if !druck}<Willkommen /><HandyHinweis /><DriveHinweis />{/if}
 {#if drive.neuLaden && !druck}
   <div class="sync-meldung panel" role="status">
     <span>{t('gd.meldung')}</span>
@@ -267,11 +272,11 @@
   /* Window Controls Overlay (Edge/Chrome, installierte App): env(titlebar-area-*) ist sonst 0 */
   .kopf {
     position: fixed;
-    top: env(titlebar-area-y, 0);
+    top: var(--tb-y);
     /* erst rechts von der Seitenleiste (52 px), damit die Pfeile über dem Logo klickbar bleiben */
-    left: calc(env(titlebar-area-x, 0px) + 52px);
-    width: max(0px, calc(env(titlebar-area-width, 0px) - 52px));
-    height: env(titlebar-area-height, 0);
+    left: calc(var(--tb-x) + 52px);
+    width: max(0px, calc(var(--tb-w) - 52px));
+    height: var(--tb-h);
     -webkit-app-region: drag;
     z-index: 50;
   }
@@ -367,7 +372,7 @@
   }
   main {
     flex: 1;
-    padding: max(24px, calc(env(titlebar-area-height, 0px) + 8px)) 24px 24px;
+    padding: max(24px, calc(var(--tb-h) + 8px)) 24px 24px;
     min-width: 0;
   }
   /* Handy (Leon 15.12.): Leiste unten statt links, wenig Rand; Export, Protokoll und Design stehen dann in den Optionen bzw. fallen weg */

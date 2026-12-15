@@ -502,7 +502,7 @@
 </script>
 
 <div class="sw">
-  <h1>
+  <h1 class="titelzeile">
     {gruss}{(profilName || lichessName) ? ', ' + (profilName || lichessName) : ''}
     <span class="profil"><ProfilMenu stand={profilStand} onumbenannt={(id, n) => id === PF.aktivesProfil().id && (profilName = n)} /></span>
     <div class="zustand-k">

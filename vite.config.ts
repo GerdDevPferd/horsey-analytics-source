@@ -11,6 +11,8 @@ const isolation = {
 
 export default defineConfig({
   base: './',
+  // Stand der App (für Feedback und Fehlerberichte)
+  define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ')) },
   server: { headers: isolation },
   preview: { headers: isolation },
   plugins: [

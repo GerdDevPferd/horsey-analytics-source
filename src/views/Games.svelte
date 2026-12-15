@@ -407,7 +407,7 @@
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else}
-  <div class="leiste">
+  <div class="leiste titelzeile">
     <button class="primary" onclick={check} disabled={working} title={t('gm.checkT')}>{t('gm.check')}</button>
     {#if voll}
     <Menu label={t('gm.options')} bind:open={optOpen}>

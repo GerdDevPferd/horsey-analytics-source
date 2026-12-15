@@ -333,7 +333,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.freibauerBlockade": "Blockade passed pawns with a knight.",
     "b.mattTurm": "Know the mate with king and rook.",
     "b.ueberlastungHinlenkung": "Spot overloading and deflection.",
-    "b.l6aktiv": "The rules of steps 1–8 still apply. When a rule allows several moves, points decide: play actively = more squares for the pieces (×1).",
+    "b.l6aktiv": "The rules of levels 1–8 still apply. When a rule allows several moves, points decide: play actively = more squares for the pieces (×1).",
     "b.l6mitte": "Control the center: attack or occupy d4, e4, d5, e5 (×3).",
     "b.l6tuerme": "Rooks on open and half-open files and the 7th rank (×4).",
     "b.l6koenig": "King safety: castle, keep the pawns in front of the king (×5).",

@@ -455,7 +455,7 @@
 
 <svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus && modi.includes(m)) go(m); }} />
 
-<div class="tabs">
+<div class="tabs titelzeile">
   {#key tabSchluessel}
   <TabLeiste tabs={modi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher={tabSchluessel} standard={hat('alles') ? ['wiederholen', 'kritisch', 'fallen', 'endspiele', 'spielen', 'fortschritt'] : modi}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}

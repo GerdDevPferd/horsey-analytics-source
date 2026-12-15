@@ -56,7 +56,7 @@
 
 <svelte:window onhashchange={hashWechsel} />
 
-<div class="tabs" hidden={erlaubt.length < 2}>
+<div class="tabs titelzeile" hidden={erlaubt.length < 2}>
   {#key erlaubt.join()}
   <TabLeiste tabs={tabNamen} aktiv={tab} onwahl={(k) => go(k as Tab)} speicher={hat('alles') ? 'rep-tabs2' : 'rep-tabs-' + erlaubt.join('-')} standard={hat('alles') ? ['editor', 'check', 'werkzeuge'] : erlaubt}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
