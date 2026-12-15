@@ -1,4 +1,10 @@
 <script lang="ts">
+  // Handy: welcher der zwei Tab-Bereiche offen ist (auf dem PC sind immer beide offen, die Klasse wirkt nur ≤700px)
+  let bereich = $state<'oben' | 'unten'>(localStorage.getItem('ed-bereich') === 'oben' ? 'oben' : 'unten');
+  function bereichSetzen(b: 'oben' | 'unten') {
+    bereich = b;
+    localStorage.setItem('ed-bereich', b);
+  }
   import { tippt } from '../lib/tippen';
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
@@ -921,8 +927,8 @@
         </Menu>
       </div>
 
-      <section class="oben">
-        <Reiter tabs={[['zuege', t('ed.tZuege')], ['engine', t('an.engine')], ['plan', t('ed.tPlan')]]} aktiv={obenTab} onwahl={obenWahl}>
+      <section class="oben" class:zu={bereich !== 'oben'}>
+        <Reiter tabs={[['zuege', t('ed.tZuege')], ['engine', t('an.engine')], ['plan', t('ed.tPlan')]]} aktiv={obenTab} onwahl={(k) => { obenWahl(k); bereichSetzen('oben'); }}>
           {#snippet rechts()}
             {#if obenTab === 'zuege'}
               <span class="seg">
@@ -957,8 +963,8 @@
         </div>
       </section>
 
-      <section class="unten">
-        <Reiter klein tabs={[['moves', t('ed.wikiPgn')], ['wiki', t('ed.wiki'), t('ed.wikiT')], ['kom', t('ed.comment')]]} aktiv={untenTab} onwahl={untenWahl}>
+      <section class="unten" class:zu={bereich !== 'unten'}>
+        <Reiter klein tabs={[['moves', t('ed.wikiPgn')], ['wiki', t('ed.wiki'), t('ed.wikiT')], ['kom', t('ed.comment')]]} aktiv={untenTab} onwahl={(k) => { untenWahl(k); bereichSetzen('unten'); }}>
           {#snippet rechts()}
             {#if untenTab === 'kom'}
               <button class="ik" title={t('ed.komSp') + ': ' + t('ed.komSpT')} aria-label={t('ed.komSp')} onclick={() => komSichern(true)}><Icon name="save" size={16} /></button>
@@ -1313,6 +1319,11 @@
     .ed { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     .mitte { width: var(--brett-fit); min-width: 0; justify-self: center; margin-left: 0; }
     .rechts { height: auto !important; min-width: 0; }
-    .tab-inhalt, .baum { max-height: 45vh; }
+    .tab-inhalt, .baum { max-height: 32vh; }
+    /* Handy (Leon 15.12.): kein langes Scrollen – beide Tab-Bereiche scrollen selbst, Umschalter kleiner */
+    /* Handy (Leon 15.12.): nur ein Bereich offen – der andere zeigt nur seine Tableiste; Tippen auf einen Tab öffnet ihn */
+    section.zu > :not(:first-child) { display: none !important; }
+    section.oben:not(.zu) .tab-inhalt, section.unten:not(.zu) > :not(:first-child) { max-height: max(220px, calc(var(--vh) - var(--brett-fit) - 250px)); overflow: auto; }
+    .seg button { font-size: 12px; padding: 3px 7px; white-space: nowrap; }
   }
 </style>

@@ -584,3 +584,8 @@ main .panel:not(.dlg):not([role='dialog']):not([role='menu']):not(.pop) {
 
 /* Keine Kacheln (Leon 15.12.): Kästen in den Ansichten nur mit Linie oben */
 main .kasten.kasten:not(.dlg) { background: transparent; border: none; border-top: 1px solid var(--line); border-radius: 0; padding-left: 0; padding-right: 0; }
+
+/* Handy (Leon 15.12.): Zug-Tippfeld unter dem Brett weglassen – getippt wird auf dem Brett */
+@media (max-width: 700px) {
+  .eingabe { display: none !important; }
+}

@@ -365,7 +365,13 @@
     ['sich', 'op.g.sich'],
     ['web', 'op.g.web'],
   ];
-  const springe = (id: string) => document.getElementById('g-' + id)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  // Seitenleiste mit den Überschriften wie bei En Croissant (Leon 15.12.): rechts steht nur die gewählte Gruppe
+  let gruppe = $state(GRUPPEN.some(([id]) => id === localStorage.getItem('op-gruppe')) ? localStorage.getItem('op-gruppe')! : 'allg');
+  function springe(id: string) {
+    gruppe = id;
+    localStorage.setItem('op-gruppe', id);
+    document.querySelector('main')?.scrollTo({ top: 0 });
+  }
   const VORSCHAU = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
   /** Repertoires aus dem Browser-Speicher in einen echten Ordner (Einstieg ohne Ordner, Leon 13.12.) */
   async function verschieben() {
@@ -381,15 +387,18 @@
 <svelte:window onkeydowncapture={erfassen} />
 
 <div class="einst">
-  <div class="kopf">
-    {#each GRUPPEN as [id, k]}<button type="button" class="chip" onclick={() => springe(id)}>{t(k as never)}</button>{/each}
-    <span class="luecke"></span>
-    {#if gespeichert}<span class="muted">{t('op.saved')}</span>{/if}
-    <button class="primary" onclick={speichern}>{t('op.save')}</button>
-  </div>
+  <nav class="seite" aria-label={t('nav.settings')}>
+    <h1>{t('nav.settings')}</h1>
+    {#each GRUPPEN as [id, k]}<button type="button" class:akt={gruppe === id} aria-current={gruppe === id ? 'page' : undefined} onclick={() => springe(id)}>{t(k as never)}</button>{/each}
+    <div class="speichern">
+      <button class="primary" onclick={speichern}>{t('op.save')}</button>
+      {#if gespeichert}<span class="muted">{t('op.saved')}</span>{/if}
+    </div>
+  </nav>
+  <div class="inhalt">
 
   <!-- Allgemein -->
-  <section class="gruppe" id="g-allg">
+  <section class="gruppe" id="g-allg" hidden={gruppe !== 'allg'}>
     <h2>{t('op.g.allg')}</h2>
     <div class="zeile">
       <span class="lab">{t('pf.titel')}</span>
@@ -467,7 +476,7 @@
   </section>
 
   <!-- Stockfish -->
-  <section class="gruppe" id="g-sf">
+  <section class="gruppe" id="g-sf" hidden={gruppe !== 'sf'}>
     <h2>{t('op.g.sf')}</h2>
     <div class="zeile">
       <span class="lab">{t('op.sf')}<Help text={t('op.sfH')} /></span>
@@ -502,7 +511,7 @@
   </section>
 
   <!-- Partien-Check -->
-  <section class="gruppe" id="g-lc">
+  <section class="gruppe" id="g-lc" hidden={gruppe !== 'lc'}>
     <h2>{t('op.g.lc')}</h2>
     <div class="zeile">
       <span class="lab">{t('op.lcTempo')}<Help text={t('op.lcTempoH')} /></span>
@@ -533,7 +542,7 @@
   </section>
 
   <!-- Repertoire-Builder -->
-  <section class="gruppe" id="g-rb">
+  <section class="gruppe" id="g-rb" hidden={gruppe !== 'rb'}>
     <h2>{t('op.g.rb')}</h2>
     <div class="zeile">
       <span class="lab">{t('op.rbTempo')}<Help text={t('op.rbTempoH')} /></span>
@@ -546,7 +555,7 @@
   </section>
 
   <!-- Darstellung -->
-  <section class="gruppe" id="g-dar">
+  <section class="gruppe" id="g-dar" hidden={gruppe !== 'dar'}>
     <h2>{t('op.g.dar')}</h2>
     <div class="zeile">
       <span class="lab">{t('op.sprache')}<Help text={t('op.spracheH')} /></span>
@@ -637,7 +646,7 @@
   </section>
 
   <!-- Tastenkürzel (Idee aus En Croissant) -->
-  <section class="gruppe" id="g-tasten">
+  <section class="gruppe" id="g-tasten" hidden={gruppe !== 'tasten'}>
     <h2>{t('op.g.tasten')}<Help text={t('op.tastenH')} /></h2>
     {#each BEREICHE as b (b)}
       <div class="tb-kopf">{t(('op.tb.' + b) as never)}</div>
@@ -659,7 +668,7 @@
   </section>
 
   <!-- Sicherungskopien -->
-  <section class="gruppe" id="g-sich">
+  <section class="gruppe" id="g-sich" hidden={gruppe !== 'sich'}>
     <h2>{t('op.g.sich')}</h2>
     <div class="zeile">
       <span class="lab">{t('op.sichOrdner')}<Help text={t('op.sichOrdnerH')} /></span>
@@ -684,7 +693,7 @@
   </section>
 
   <!-- nur Web-App: Daten aus dem alten Programm übernehmen, als App installieren -->
-  <section class="gruppe" id="g-web">
+  <section class="gruppe" id="g-web" hidden={gruppe !== 'web'}>
     <h2>{t('op.g.web')}</h2>
     <div class="zeile" id="handy-paket">
       <span class="lab">{t('hp.titel')}<Help text={t('hp.hilfe')} /></span>
@@ -784,6 +793,7 @@
   </section>
 
   <div class="fuss"><button class="primary" onclick={speichern}>{t('op.save')}</button>{#if gespeichert}<span class="muted">{t('op.saved')}</span>{/if}</div>
+  </div>
 </div>
 
 <style>
@@ -792,52 +802,65 @@
     border-color: #c0392b;
   }
   .einst {
-    max-width: 940px;
-    margin: 0 auto;
+    max-width: 1100px;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 0 34px;
+    align-items: start;
   }
-  .kopf {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-    margin-bottom: 12px;
+  .seite {
     position: sticky;
     top: 0;
-    z-index: 5;
-    background: var(--bg);
-    padding: 6px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-right: 18px;
+    border-right: 1px solid var(--line);
+    min-height: calc(var(--vh) - 60px);
   }
-  .chip {
-    border: 0;
-    border-radius: 999px;
-    padding: 3px 10px;
-    font-size: 13px;
-    background: color-mix(in srgb, currentColor 8%, transparent);
+  .seite h1 {
+    font-size: 20px;
+    margin: 4px 0 14px 10px;
   }
-  .luecke {
-    flex: 1;
+  .seite > button {
+    text-align: left;
+    border: none;
+    background: none;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 14px;
+    color: var(--muted);
+    cursor: pointer;
   }
-  .gruppe {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    overflow: hidden;
-    margin-bottom: 20px;
-    scroll-margin-top: 50px;
+  .seite > button:hover {
+    color: inherit;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+  }
+  .seite > button.akt {
+    color: inherit;
+    font-weight: 600;
+    background: var(--accent-soft);
+  }
+  .speichern {
+    margin-top: 18px;
+    padding: 0 10px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
   }
   .gruppe h2 {
-    margin: 0;
-    padding: 9px 16px;
-    font-size: 16px;
-    background: #2b2b2b;
-    color: #fff;
+    margin: 4px 0 6px;
+    padding: 0 0 10px;
+    font-size: 20px;
+    border-bottom: 1px solid var(--line);
   }
   .zeile {
     display: grid;
     grid-template-columns: 280px 1fr;
     gap: 16px;
-    padding: 9px 16px;
-    border-top: 1px solid var(--line);
+    padding: 10px 0;
+    border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
     align-items: start;
   }
   .gruppe h2 + .zeile {
@@ -919,6 +942,32 @@
     height: 100%;
     transform: none;
     background-size: cover;
+  }
+  @media (max-width: 900px) {
+    .einst {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .seite {
+      position: static;
+      flex-direction: row;
+      overflow-x: auto;
+      min-height: 0;
+      border-right: none;
+      border-bottom: 1px solid var(--line);
+      padding: 0 0 6px;
+      margin-bottom: 10px;
+    }
+    .seite h1 {
+      display: none;
+    }
+    .seite > button {
+      white-space: nowrap;
+      flex: none;
+    }
+    .speichern {
+      margin: 0;
+      flex: none;
+    }
   }
   @media (max-width: 700px) {
     .zeile {

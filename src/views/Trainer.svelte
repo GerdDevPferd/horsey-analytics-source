@@ -679,6 +679,10 @@
     .knoepfe button { min-height: 40px; }
     .knoepfe .ikon { min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
     .noten button { min-height: 52px; }
-    .zahlen { justify-content: space-between; }
+    .zahlen { justify-content: space-between; gap: 8px; font-size: 11px; }
+    .zahlen b { font-size: 17px; }
+    /* Handy (Leon 15.12.): Aufgabe gleich unter dem Brett, Zahlen und Kopf danach */
+    .tr-r .kasten { order: -1; }
+    .heute-balken { padding-bottom: 6px; }
   }
 </style>
