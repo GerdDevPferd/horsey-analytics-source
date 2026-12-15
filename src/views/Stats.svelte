@@ -156,6 +156,18 @@
   const covQ = $derived<S.CovQuelle | null>(st.covQuelle === 'eigene' ? { of: (fen, c) => eigene.get(c + '|' + fen) ?? null, min: S.MIN_EIGENE } : null);
   const res = $derived(bs.length ? S.evaluate(bs, statOf, st.nZug, st.zielZug, covQ) : null);
   const files = $derived(res?.files ?? []);
+  // Startseite › Repertoire zeigt die Abdeckung je Farbe (Leon 15.12.): nach jeder fertigen Rechnung merken
+  let abdGemerkt = '';
+  $effect(() => {
+    if (!res || fetching || missing.length) return;
+    const w = res.colorCov.find((c) => c.color === 'white')?.cov.value ?? null;
+    const b = res.colorCov.find((c) => c.color === 'black')?.cov.value ?? null;
+    if (w === null && b === null) return;
+    const sig = JSON.stringify([w, b, st.ziel, st.zielZug]);
+    if (sig === abdGemerkt) return;
+    abdGemerkt = sig;
+    set('start-abdeckung', { zeit: Date.now(), w, b, ziel: st.ziel, zug: st.zielZug });
+  });
   const allGames = $derived.by(() => {
     const r = stats.get('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
     return r ? r.white + r.draws + r.black : 0;

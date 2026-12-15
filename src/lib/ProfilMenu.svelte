@@ -6,7 +6,7 @@
   import { ask, promptText, message } from './dialog.svelte';
   import { t } from './i18n.svelte';
 
-  let { onumbenannt, stand = 0 }: { onumbenannt?: (id: string, name: string) => void; stand?: number } = $props();
+  let { onumbenannt, stand = 0, schlicht = false, anzeige = '' }: { onumbenannt?: (id: string, name: string) => void; stand?: number; schlicht?: boolean; anzeige?: string } = $props();
   let open = $state(false);
   let neu_ = $state(0);
   // neu lesen, wenn die Startseite den Namen gesetzt hat (stand) oder hier etwas geändert wurde
@@ -49,7 +49,7 @@
   }
 </script>
 
-<Menu label={t('pf.label', { p: nameVon(aktiv) })} title={t('pf.labelT')} bind:open>
+<Menu label={schlicht ? anzeige || nameVon(aktiv) : t('pf.label', { p: nameVon(aktiv) })} title={t('pf.labelT')} bind:open>
   <ul class="pf">
     {#each liste as p (p.id)}
       <li class:akt={p.id === aktiv.id}>
