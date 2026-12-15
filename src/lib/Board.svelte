@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { tippt, fokusFreigeben } from './tippen';
   import * as TB from './tasten.svelte';
   // gemeinsam für alle Bretter: wurde zuletzt getippt? Taste Z fokussiert das sichtbare Feld.
   export const typing = { on: false };
@@ -11,7 +12,7 @@
     }, true);
     document.addEventListener('keydown', (e) => {
       if (!TB.ist(e, 'zugEingabe')) return;
-      if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '')) return;
+      if (tippt(e.target)) return;
       const f = [...document.querySelectorAll<HTMLInputElement>('input.brett-tasten')].find((x) => x.offsetParent !== null);
       if (f) {
         e.preventDefault();
@@ -248,7 +249,7 @@
     // Wer zuletzt getippt hat, bleibt im Feld – auch wenn die Ansicht ein neues Brett aufbaut
     if (typing.on) setTimeout(() => {
       const a = document.activeElement as HTMLElement | null;
-      if (inp?.isConnected && inp.offsetParent !== null && !/INPUT|TEXTAREA|SELECT/.test(a?.tagName ?? '')) inp.focus({ preventScroll: true });
+      if (inp?.isConnected && inp.offsetParent !== null && !tippt(a)) inp.focus({ preventScroll: true });
     }, 0);
   });
 
@@ -262,7 +263,7 @@
   const promoTop = $derived(promo && (promo.dest[1] === '8') !== (orientation === 'black'));
 </script>
 
-<div class="board-wrap" class:gross class:blass bind:this={wrapEl}>
+<div class="board-wrap" class:gross class:blass bind:this={wrapEl} onpointerdown={() => fokusFreigeben(wrapEl)}>
   {#if balken}
     <div class="eval-balken" class:schwarz-unten={orientation === 'black'} title={formatScore(balken)}>
       <div class="weiss" style:height="{balkenWeiss}%"></div>

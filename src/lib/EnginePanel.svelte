@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { tippt } from './tippen';
   import { istAktiv, beiWechsel } from './ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -80,7 +81,7 @@
   });
   function tasteDroh(e: KeyboardEvent) {
     if (!ansichtAktiv()) return;
-    if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '') || !TB.ist(e, 'bedrohung')) return;
+    if (tippt(e.target) || !TB.ist(e, 'bedrohung')) return;
     e.preventDefault();
     anzeige.bedrohungAn = !anzeige.bedrohungAn;
   }

@@ -56,7 +56,9 @@ function speichern() {
 }
 
 export function setProfil(p: Profil, an: boolean) {
-  const neu = an ? [...new Set([...modus.profile, p])] : modus.profile.filter((x) => x !== p);
+  // „Alles“ und die Einzelprofile schließen sich aus (Leon 15.12.)
+  let neu = an ? [...new Set([...modus.profile, p])] : modus.profile.filter((x) => x !== p);
+  if (an) neu = p === 'alles' ? ['alles'] : neu.filter((x) => x !== 'alles');
   modus.profile = PROFILE.filter((x) => neu.includes(x));
   speichern();
 }

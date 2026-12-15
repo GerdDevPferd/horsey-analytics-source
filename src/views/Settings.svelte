@@ -5,6 +5,7 @@
   import * as ES from '../lib/endgames';
   import * as KS from '../lib/komplettSicherung';
   import { ask } from '../lib/dialog.svelte';
+  import { allesLoeschen } from '../lib/datenLoeschen';
   import { onMount, onDestroy } from 'svelte';
   import Help from '../lib/Help.svelte';
   import * as TB from '../lib/tasten.svelte';
@@ -76,6 +77,19 @@
     ffMsg = t('ff.importiert', { n });
   }
 
+  // Alle eigenen Daten löschen (Leon 15.12.): zweimal nachfragen, Sicherung anbieten, dann neu laden
+  let dlLaeuft = $state(false);
+  async function datenLoeschen() {
+    const r = await ask(t('dl.frage1'), t('dl.erstSichern'), t('dlg.cancel'), t('dl.weiter'), true);
+    if (r === true) {
+      await ksSichern();
+      return;
+    }
+    if (r !== 2) return;
+    if ((await ask(t('dl.frage2'), t('dl.ja'), t('dlg.cancel'), undefined, true)) !== true) return;
+    dlLaeuft = true;
+    allesLoeschen();
+  }
   // Komplett-Sicherung (lib/komplettSicherung.ts)
   let ksCache = $state(false);
   let ksMsg = $state('');
@@ -627,6 +641,13 @@
       </span>
     </div>
     <div class="zeile">
+      <span class="lab">{t('dl.titel')}<Help text={t('dl.hilfe')} /></span>
+      <span class="feld spalte">
+        <span><button type="button" class="gefahr" disabled={dlLaeuft} onclick={datenLoeschen}>{dlLaeuft ? t('dl.laeuft') : t('dl.knopf')}</button></span>
+        <span class="klein">{t('dl.klein')}</span>
+      </span>
+    </div>
+    <div class="zeile">
       <span class="lab">{t('set.import')}<Help text={t('set.importHint')} /></span>
       <span class="feld spalte">
         <input type="file" accept=".json,application/json" onchange={importTrainer} />
@@ -677,6 +698,10 @@
 </div>
 
 <style>
+  .gefahr {
+    color: #c0392b;
+    border-color: #c0392b;
+  }
   .einst {
     max-width: 940px;
     margin: 0 auto;

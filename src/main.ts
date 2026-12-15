@@ -2,6 +2,7 @@ import '@lichess-org/chessground/assets/chessground.base.css';
 import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './app.css';
+import { loeschenBeimStart } from './lib/datenLoeschen'; // ganz zuerst: „Alle meine Daten löschen“
 import './lib/modus.svelte'; // zuerst: erkennt neue Nutzer, bevor andere etwas speichern
 import { mount } from 'svelte';
 import { registerSW } from 'virtual:pwa-register';
@@ -26,6 +27,7 @@ initLog();
 registerSW({ immediate: true });
 
 async function start() {
+  await loeschenBeimStart();
   await Promise.all([loadLang(), loadTheme(), loadBrett(), loadExplorerFilter(), loadTrSettings(), loadOptionen(), loadTasten()]);
   const ordner = initFolder();
   mount(App, { target: document.getElementById('app')! });

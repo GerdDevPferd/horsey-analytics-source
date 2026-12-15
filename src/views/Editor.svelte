@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tippt } from '../lib/tippen';
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -532,7 +533,7 @@
       komSichern(true);
       return;
     }
-    if (/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName ?? '') || !cur) return;
+    if (tippt(e.target) || !cur) return;
     const a = TB.welche(e, ['rueckgaengig', 'stockfish', 'loeschen', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'umstellung', 'varHoch', 'varRunter', 'analyse']);
     if (a === 'rueckgaengig') rueckgaengig();
     else if (a === 'analyse') zurAnalyse();

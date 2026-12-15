@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tippt } from '../lib/tippen';
   import { istAktiv } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -156,7 +157,7 @@
   function onKey(ev: KeyboardEvent) {
     if (!ansichtAktiv()) return;
     const tg = ev.target as HTMLElement;
-    if (/INPUT|TEXTAREA|SELECT/.test(tg.tagName) || document.querySelector('.dlg')) return;
+    if (tippt(tg) || document.querySelector('.dlg')) return;
     const a = TB.welche(ev, ['mgMeins', 'mgNeu', 'mgBeide', 'mgOffen', 'varRunter', 'vor', 'varHoch', 'zurueck', 'drehen']);
     const k = ev.ctrlKey || ev.altKey || ev.metaKey ? '' : ev.key;
     const w = a === 'mgMeins' ? 1 : a === 'mgNeu' ? 2 : a === 'mgBeide' ? 3 : '123'.includes(k) && k.length === 1 ? +k : 0;
