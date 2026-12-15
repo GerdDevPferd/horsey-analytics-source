@@ -416,7 +416,7 @@
     <div class="kasten blatt">
       <div class="b-titel">{t('rg.blatt')} <button class="link" onclick={() => (erklOffen = true)}>{t('rg.alle')}</button></div>
       {#each blattZeilen as b (b.id)}
-        <div class="b-zeile lv{b.level}" class:an={leuchtet === b.id}><span class="b-lv">{b.level}</span>{RG.blattText(b.id, sp)}</div>
+        <div class="b-zeile lv{b.level}" class:an={leuchtet === b.id}><span class="b-lv">{b.ab}</span>{RG.blattText(b.id, sp)}</div>
       {/each}
     </div>
     {/if}

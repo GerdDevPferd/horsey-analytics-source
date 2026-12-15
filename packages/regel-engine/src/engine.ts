@@ -1219,8 +1219,9 @@ export const BLATT: { id: string; level: Level }[] = [
   { id: 'l6plaene', level: 6 },
   { id: 'l6eroeffnung', level: 6 },
 ];
-/** Regelblatt einer Stufe: Zeilen bis zu ihrem Level, ohne abgeschaltete, mit abweichenden Fassungen */
-export function blattFuerStufe(nr: number): { id: string; level: Level }[] {
+/** Regelblatt einer Stufe: Zeilen bis zu ihrem Level, ohne abgeschaltete, mit abweichenden Fassungen.
+ *  ab = erste Stufe (1–9), ab der die Zeile in dieser Fassung gilt */
+function blattRoh(nr: number): { id: string; level: Level }[] {
   const st = stufe(nr);
   const out: { id: string; level: Level }[] = [];
   for (const b of BLATT) {
@@ -1230,6 +1231,9 @@ export function blattFuerStufe(nr: number): { id: string; level: Level }[] {
     out.push(e ? { id: e, level: b.level } : b);
   }
   return out;
+}
+export function blattFuerStufe(nr: number): { id: string; level: Level; ab: number }[] {
+  return blattRoh(nr).map((z) => ({ ...z, ab: STUFEN.find((s) => blattRoh(s.nr).some((y) => y.id === z.id))?.nr ?? nr }));
 }
 
 /** Welche Zeile der Regelliste hat die Entscheidung ausgelöst (zum Aufleuchten) */
