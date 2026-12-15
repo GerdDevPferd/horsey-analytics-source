@@ -69,7 +69,7 @@
   const letzteAdresse: Partial<Record<View, string>> = {};
 
   // Tabler-Icons (lib/Icon.svelte); Repertoire = eigener Zugbaum, Analyse = Brett
-  const icons: Record<View, string> = { start: 'home', trainer: 'trainer', editor: 'baum', analysis: 'brett', games: 'games', export: 'export', settings: 'settings', log: 'log', hilfe: 'help', feedback: 'message' };
+  const icons: Record<View, string> = { start: 'home', trainer: 'target', editor: 'baum', analysis: 'brett', games: 'games', export: 'export', settings: 'settings', log: 'log', hilfe: 'help', feedback: 'message' };
   const labels: Record<View, () => string> = {
     start: () => t('nav.start'),
     trainer: () => t('nav.trainer'),

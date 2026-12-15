@@ -2431,6 +2431,12 @@ const de = {
   'gt.ansicht': 'Ansicht',
   'gt.grafik': 'Grafik',
   'gt.tabelle': 'Tabelle',
+  'tr.artT': 'Welche Stellungen abgefragt werden: alle Repertoire-Stellungen, Fallen oder kritische Stellungen',
+  'tr.artAlle': 'Alle Stellungen',
+  'tr.zumFortschritt': 'Fortschritt in der Auswertung ansehen',
+  'tr.heuteT': 'Heute erledigt: {a} von {b}',
+  'tr.nochHeute': 'noch {n} heute',
+  'tr.heuteFertig': 'für heute geschafft',
 } as const;
 
 export type Key = keyof typeof de;
@@ -4862,6 +4868,12 @@ const en: Record<Key, string> = {
   'gt.ansicht': 'View',
   'gt.grafik': 'Chart',
   'gt.tabelle': 'Table',
+  'tr.artT': 'Which positions are asked: all repertoire positions, traps or critical positions',
+  'tr.artAlle': 'All positions',
+  'tr.zumFortschritt': 'See progress in Insights',
+  'tr.heuteT': 'Done today: {a} of {b}',
+  'tr.nochHeute': '{n} left today',
+  'tr.heuteFertig': 'done for today',
 };
 
 const dicts: Record<Lang, Record<Key, string>> = { de, en };

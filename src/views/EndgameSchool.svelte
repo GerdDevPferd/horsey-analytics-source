@@ -432,7 +432,7 @@
   .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: flex; gap: 10px 26px; align-items: flex-start; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .ed-l { width: 300px; flex: none; max-height: calc(var(--vh) - 150px); overflow: auto; padding: 6px; }
-  .ed-m { flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .ed-m { order: -3; flex: none; display: flex; flex-direction: column; gap: 6px; }
   .brett { width: var(--fit); min-width: 280px; }
   .meldung { font-size: 13px; color: #c62828; }
   .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(var(--vh) - 150px); }

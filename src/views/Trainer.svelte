@@ -23,7 +23,6 @@
   import Board from '../lib/Board.svelte';
   import Menu from '../lib/Menu.svelte';
   import Help from '../lib/Help.svelte';
-  import Progress from './Progress.svelte';
   import Tactics from './Tactics.svelte';
   import EndgameArea from './EndgameArea.svelte';
   import Spielen from './Spielen.svelte';
@@ -51,6 +50,11 @@
   // Anwendungsprofile (Leon 14.12.): Basis = Eröffnungen trainieren, Endspiele, Spielen; der Rest je Profil
   const PROFIL_VON: Partial<Record<Modus, Profil[]>> = { kritisch: ['eroeffnungen', 'vorbereiten'], fallen: ['eroeffnungen'], fortschritt: ['eroeffnungen', 'lernen'], taktik: ['lernen', 'vorbereiten'], endspiele: ['lernen', 'vorbereiten'] };
   const modi = $derived(MODI.filter((m) => !PROFIL_VON[m] || hat(...PROFIL_VON[m]!)));
+  // Leon 15.12.: Fortschritt steht in der Auswertung; Kritisch und Fallen sind eine Auswahl im Tab „Eröffnungen“
+  const ARTEN: Modus[] = ['wiederholen', 'fallen', 'kritisch'];
+  const arten = $derived(ARTEN.filter((m) => modi.includes(m)));
+  const tabModi = $derived(modi.filter((m) => m !== 'kritisch' && m !== 'fallen' && m !== 'fortschritt'));
+  const tabAktiv = $derived(ARTEN.includes(modus) ? 'wiederholen' : modus);
   const tabSchluessel = $derived(hat('alles') ? 'tr-tabs' : 'tr-tabs-' + (ansichtModus.profile.join('-') || 'einfach'));
   $effect(() => {
     if (!modi.includes(modus)) go('wiederholen');
@@ -453,11 +457,11 @@
   let kopfOffen = $state(false);
 </script>
 
-<svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus && modi.includes(m)) go(m); }} />
+<svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus && modi.includes(m)) { if (m === 'fortschritt') location.hash = '#games/tab-vol'; else go(m); } }} />
 
 <div class="tabs titelzeile reiterleiste">
   {#key tabSchluessel}
-  <TabLeiste tabs={modi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher={tabSchluessel} standard={hat('alles') ? ['wiederholen', 'kritisch', 'fallen', 'endspiele', 'spielen', 'fortschritt'] : modi}>
+  <TabLeiste tabs={tabModi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={tabAktiv} onwahl={(k) => go(k === 'wiederholen' ? ((sessionStorage.getItem('tr-art') as Modus) || 'wiederholen') : (k as Modus))} speicher={tabSchluessel + '-2'} standard={tabModi}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
   {/key}
@@ -472,99 +476,10 @@
   <KeinOrdner />
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
-{:else if modus === 'fortschritt'}
-  <Progress {reps} {data} />
 {:else if modus === 'taktik'}
   <Tactics />
 {:else}
-  <div class="kopf" class:offen={kopfOffen}>
-    <button class="kopf-knopf ikon" class:aktiv={kopfOffen} title={t('tr.einstellungen')} aria-label={t('tr.einstellungen')} aria-expanded={kopfOffen} onclick={() => (kopfOffen = !kopfOffen)}>
-      <Icon name="settings" />
-    </button>
-    {#if modus !== 'fallen'}
-      <Menu label={t('tr.repsMenu', { x: kurz })} bind:open={menuOffen}>
-        <form class="auswahl" onsubmit={uebernehmen}>
-          {#each ['white', 'black'] as const as c}
-            {@const rs = reps.filter((r) => r.color === c)}
-            {#if rs.length}
-              <b class="klein">{c === 'white' ? t('ed.white') : t('ed.black')}</b>
-              {#each rs as r}<label><input type="checkbox" checked={wahl.includes(r.file.path)} onchange={(e) => (wahl = e.currentTarget.checked ? [...wahl, r.file.path] : wahl.filter((p) => p !== r.file.path))} /> {r.name}</label>{/each}
-            {/if}
-          {/each}
-          {#if !reps.length}<span class="klein">{t('tr.keineDateien')}</span>{/if}
-          <div class="zeile"><button class="primary">{t('tr.uebernehmen')}</button></div>
-        </form>
-      </Menu>
-    {/if}
-    <label class="schalter" title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => schalter(false)} /> {t('tr.rating')}</label>
-    {#if modus !== 'fallen'}
-      <label class="schalter" title={rare ? t('tr.seltenT', { n: selten }) : t('tr.seltenErst')}><input type="checkbox" bind:checked={trSettings.ohneSelten} disabled={!rare} onchange={() => schalter(true)} /> {t('tr.ohneSelten')}</label>
-    {/if}
-    <label class="schalter" title={t('tr.partienT')}><input type="checkbox" bind:checked={trSettings.fromGames} onchange={() => schalter(true)} /> {t('gm.asReview')}</label>
-    <label class="schalter" title={t('tr.einklickT')}><input type="checkbox" bind:checked={trSettings.oneClick} onchange={() => schalter(false)} /> {t('tr.oneClick')}</label>
-    <label class="schalter" title={t('tr.komT')}>{t('ed.comment')}
-      <select bind:value={trSettings.commentMode} onchange={() => schalter(false)}>
-        <option value="nachher">{t('tr.comAfter')}</option>
-        <option value="vorher">{t('tr.comBefore')}</option>
-        <option value="falsch">{t('tr.comWrong')}</option>
-      </select>
-    </label>
-    {#if modus === 'kritisch'}
-      {#if B.job.kind === 'critical'}
-        <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein">{B.job.text}</span>
-      {:else}
-        <button class:primary={true} onclick={searchCritical} disabled={B.job.busy} title={t('kr.searchTip')}>{crit.zeit ? t('kr.again') : t('kr.search')}</button>
-        <select bind:value={stufe} onchange={() => { set('kr-stufe', stufe); rebuild(); }} title={t('kr.stufeTip')}>
-          <option value="streng" title={t('kr.strengT')}>{t('kr.streng')}</option>
-          <option value="mittel" title={t('kr.mittelT')}>{t('kr.mittel')}</option>
-          <option value="locker" title={t('kr.lockerT')}>{t('kr.locker')}</option>
-        </select>
-        <span class="klein">{crit.zeit ? t('kr.stand', { d: new Date(crit.zeit).toLocaleString(en ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ''), n: nKrit, of: allCards.size }) : t('kr.never')}</span>
-      {/if}
-      {#if B.job.error}<span class="fehler">{B.job.error}</span>{/if}
-    {:else if modus === 'fallen'}
-      <span class="klein">{fallenZeit ? t('tr.fallenStand', { n: cards.size, d: new Date(fallenZeit).toLocaleString(en ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') }) : t('tr.fallenNie')}
-        · {t('tr.fallenWo')} <a href="#positions/fallen">{t('tr.fallenLink')}</a></span>
-    {/if}
-  </div>
-
   <div class="tr">
-    <div class="tr-l">
-      <!-- Zugeingabe links statt unter dem Brett: so passt das Brett ganz ins Bild -->
-      <div class="eingabe" bind:this={eingabeEl}></div>
-      <div class="kasten">
-        {#if !geladen}
-          <div class="gross klein">{t('tr.loading')}</div>
-        {:else}
-          <div class="gross">{@html aufgabe}</div>
-          <div class="klein info">{@html info}</div>
-          <div class="knoepfe">
-            {#if knoepfe === 'frage'}
-              <button title={t('tr.hintT')} onclick={hinweis}>{t('tr.hint')}</button>
-              <button title={t('tr.loesT')} onclick={() => antworten('', true)}>{t('tr.loesZeigen')}</button>
-              <button title={t('tr.skipT')} onclick={() => naechste(card?.key)}>{t('tr.skip')}</button>
-            {:else if knoepfe === 'weiter'}
-              <button class="primary" title={t('tr.weiterT')} onclick={() => naechste()}>{t('tr.weiterL')}</button>
-            {:else if knoepfe === 'noten'}
-              <span class="noten">
-                {#each [1, 2, 3, 4] as const as n}
-                  <button class="note{n}" class:primary={n === 3} title={t(`tr.n${n}T` as never)} onclick={() => bewerten(n)}><span><b>{n}</b> {t(`tr.r${n}` as never)}</span><span class="klein">{tageText(vorschau[n] ?? 0)}</span></button>
-                {/each}
-              </span>
-            {/if}
-            <span style="flex:1"></span>
-            {#if card}
-              <button class="ikon" title={t('tr.anT')} aria-label={t('tr.anT')} onclick={zurAnalyse}>
-                <Icon name="brett" />
-              </button>
-              <button class="ikon" title={t('tr.edT')} aria-label={t('tr.edT')} onclick={zumEditor}>
-                <Icon name="baum" />
-              </button>
-            {/if}
-          </div>
-        {/if}
-      </div>
-    </div>
     <div class="tr-m">
       <div class="brett" style:--rahmen={rahmen || 'transparent'}>
         {#if shown}
@@ -573,17 +488,117 @@
           <div class="leer-brett"></div>
         {/if}
       </div>
-      <div class="pfad">{zz(pfad)}</div>
+      <div class="unter">
+        <div class="pfad">{zz(pfad)}</div>
+        <div class="eingabe" bind:this={eingabeEl}></div>
+      </div>
     </div>
     <div class="tr-r">
-      <div class="kasten zahlen">
-        {#if z && data}
-          <span><b>{z.due}</b>{t('tr.due')}</span>
-          <span><b>{z.newToday}</b>{t('tr.neuHeute')}</span>
-          <span><b>{z.learned} / {z.total}</b>{t('tr.learned')}</span>
-          <span><b>{data.tag.richtig} / {data.tag.richtig + data.tag.falsch}</b>{t('tr.richtigHeute')}</span>
+    <div class="kopf" class:offen={kopfOffen}>
+      {#if arten.length > 1}
+        <select class="art" value={modus} title={t('tr.artT')} onchange={(e) => { const m = e.currentTarget.value as Modus; sessionStorage.setItem('tr-art', m); go(m); }}>
+          {#each arten as m (m)}<option value={m}>{t(m === 'wiederholen' ? 'tr.artAlle' : m === 'fallen' ? 'tr.traps' : 'tr.critical')}</option>{/each}
+        </select>
+      {/if}
+      {#if modus !== 'fallen'}
+        <Menu label={t('tr.repsMenu', { x: kurz })} bind:open={menuOffen}>
+          <form class="auswahl" onsubmit={uebernehmen}>
+            {#each ['white', 'black'] as const as c}
+              {@const rs = reps.filter((r) => r.color === c)}
+              {#if rs.length}
+                <b class="klein">{c === 'white' ? t('ed.white') : t('ed.black')}</b>
+                {#each rs as r}<label><input type="checkbox" checked={wahl.includes(r.file.path)} onchange={(e) => (wahl = e.currentTarget.checked ? [...wahl, r.file.path] : wahl.filter((p) => p !== r.file.path))} /> {r.name}</label>{/each}
+              {/if}
+            {/each}
+            {#if !reps.length}<span class="klein">{t('tr.keineDateien')}</span>{/if}
+            <div class="zeile"><button class="primary">{t('tr.uebernehmen')}</button></div>
+          </form>
+        </Menu>
+      {/if}
+      <Menu label={t('tr.einstellungen')} icon="settings" rechts bind:open={kopfOffen}>
+      <label class="schalter m" title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => schalter(false)} /> {t('tr.rating')}</label>
+      {#if modus !== 'fallen'}
+        <label class="schalter m" title={rare ? t('tr.seltenT', { n: selten }) : t('tr.seltenErst')}><input type="checkbox" bind:checked={trSettings.ohneSelten} disabled={!rare} onchange={() => schalter(true)} /> {t('tr.ohneSelten')}</label>
+      {/if}
+      <label class="schalter m" title={t('tr.partienT')}><input type="checkbox" bind:checked={trSettings.fromGames} onchange={() => schalter(true)} /> {t('gm.asReview')}</label>
+      <label class="schalter m" title={t('tr.einklickT')}><input type="checkbox" bind:checked={trSettings.oneClick} onchange={() => schalter(false)} /> {t('tr.oneClick')}</label>
+      <label class="schalter m" title={t('tr.komT')}>{t('ed.comment')}
+        <select bind:value={trSettings.commentMode} onchange={() => schalter(false)}>
+          <option value="nachher">{t('tr.comAfter')}</option>
+          <option value="vorher">{t('tr.comBefore')}</option>
+          <option value="falsch">{t('tr.comWrong')}</option>
+        </select>
+      </label>
+      </Menu>
+      <a class="fs-link" href="#games/tab-vol" title={t('tr.zumFortschritt')} aria-label={t('tr.zumFortschritt')}><Icon name="chart" size={17} /></a>
+      <div class="kopf-unten">
+      {#if modus === 'kritisch'}
+        {#if B.job.kind === 'critical'}
+          <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein">{B.job.text}</span>
+        {:else}
+          <button class:primary={true} onclick={searchCritical} disabled={B.job.busy} title={t('kr.searchTip')}>{crit.zeit ? t('kr.again') : t('kr.search')}</button>
+          <select bind:value={stufe} onchange={() => { set('kr-stufe', stufe); rebuild(); }} title={t('kr.stufeTip')}>
+            <option value="streng" title={t('kr.strengT')}>{t('kr.streng')}</option>
+            <option value="mittel" title={t('kr.mittelT')}>{t('kr.mittel')}</option>
+            <option value="locker" title={t('kr.lockerT')}>{t('kr.locker')}</option>
+          </select>
+          <span class="klein">{crit.zeit ? t('kr.stand', { d: new Date(crit.zeit).toLocaleString(en ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ''), n: nKrit, of: allCards.size }) : t('kr.never')}</span>
         {/if}
-      </div>
+        {#if B.job.error}<span class="fehler">{B.job.error}</span>{/if}
+      {:else if modus === 'fallen'}
+        <span class="klein">{fallenZeit ? t('tr.fallenStand', { n: cards.size, d: new Date(fallenZeit).toLocaleString(en ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') }) : t('tr.fallenNie')}
+          · {t('tr.fallenWo')} <a href="#positions/fallen">{t('tr.fallenLink')}</a></span>
+      {/if}
+    </div>
+    </div>
+
+      <!-- Leon 15.12.: Zahlen farbig, Fortschrittsbalken für heute -->
+      {#if z && data}
+        {@const erledigt = data.tag.richtig + data.tag.falsch}
+        {@const offenHeute = z.due + z.newToday}
+        <div class="zahlen">
+          <span class="zf faellig" class:null={!z.due}><b>{z.due}</b>{t('tr.due')}</span>
+          <span class="zf neu"><b>{z.newToday}</b>{t('tr.neuHeute')}</span>
+          <span class="zf gelernt"><b>{z.learned} / {z.total}</b>{t('tr.learned')}</span>
+          <span class="zf heute"><b>{data.tag.richtig} / {erledigt}</b>{t('tr.richtigHeute')}</span>
+        </div>
+        <div class="heute-balken" title={t('tr.heuteT', { a: erledigt, b: erledigt + offenHeute })}>
+          <div class="hb-spur"><div class="hb-voll" style:width="{erledigt + offenHeute ? (erledigt / (erledigt + offenHeute)) * 100 : 100}%"></div></div>
+          <span class="klein">{offenHeute ? t('tr.nochHeute', { n: offenHeute }) : t('tr.heuteFertig')}</span>
+        </div>
+      {/if}
+        <div class="kasten">
+          {#if !geladen}
+            <div class="gross klein">{t('tr.loading')}</div>
+          {:else}
+            <div class="gross">{@html aufgabe}</div>
+            <div class="klein info">{@html info}</div>
+            <div class="knoepfe">
+              {#if knoepfe === 'frage'}
+                <button title={t('tr.hintT')} onclick={hinweis}>{t('tr.hint')}</button>
+                <button title={t('tr.loesT')} onclick={() => antworten('', true)}>{t('tr.loesZeigen')}</button>
+                <button title={t('tr.skipT')} onclick={() => naechste(card?.key)}>{t('tr.skip')}</button>
+              {:else if knoepfe === 'weiter'}
+                <button class="primary" title={t('tr.weiterT')} onclick={() => naechste()}>{t('tr.weiterL')}</button>
+              {:else if knoepfe === 'noten'}
+                <span class="noten">
+                  {#each [1, 2, 3, 4] as const as n}
+                    <button class="note{n}" class:primary={n === 3} title={t(`tr.n${n}T` as never)} onclick={() => bewerten(n)}><span><b>{n}</b> {t(`tr.r${n}` as never)}</span><span class="klein">{tageText(vorschau[n] ?? 0)}</span></button>
+                  {/each}
+                </span>
+              {/if}
+              <span style="flex:1"></span>
+              {#if card}
+                <button class="ikon" title={t('tr.anT')} aria-label={t('tr.anT')} onclick={zurAnalyse}>
+                  <Icon name="brett" />
+                </button>
+                <button class="ikon" title={t('tr.edT')} aria-label={t('tr.edT')} onclick={zumEditor}>
+                  <Icon name="baum" />
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
     </div>
   </div>
 {/if}
@@ -593,7 +608,15 @@
   .tabs .rechts { margin-left: auto; }
   .narrow { max-width: 560px; }
   /* eine Zeile, feste Höhe: das Brett steht in allen Trainer-Reitern an derselben Stelle (Leons Liste 10) */
-  .kopf { display: flex; gap: 6px 4px; align-items: center; flex-wrap: wrap; min-height: 32px; margin-bottom: 8px; white-space: nowrap; }
+  /* Leon 15.12.: Optionen rechts über der Aufgabe – Auswahl Alle/Fallen/Kritisch, Repertoires, Zahnrad, Link zum Fortschritt */
+  .kopf { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 32px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .kopf .art { font-weight: 600; }
+  .kopf :global(.menu:has(.sum.ik)) { margin-left: auto; }
+  .fs-link { display: inline-flex; align-items: center; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+  .fs-link:hover { color: var(--accent); border-color: var(--accent); }
+  .kopf-unten { flex-basis: 100%; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .kopf-unten:not(:has(*)) { display: none; }
+  .schalter.m { margin-left: 0; white-space: nowrap; }
   .kopf > .klein { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-left: 10px; }
   .schalter input { margin: 0; }
@@ -603,19 +626,32 @@
   .zeile { margin-top: 6px; }
   .klein { font-size: 12.5px; color: var(--muted); }
   .fehler { color: #c62828; }
-  /* Brett in der Mitte wie Analyse/Editor (Leon 13.12.): links Aufgabe, rechts Zahlen */
-  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 150px)); display: grid; grid-template-columns: 300px auto minmax(260px, 1fr); gap: 10px 26px; align-items: start; }
-  .tr-l { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  .eingabe { order: 9; }
+  /* Leon 15.12.: Brett links, darunter Linie und Zugeingabe; rechts Optionen, Zahlen und Aufgabe */
+  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto minmax(320px, 560px); gap: 10px 30px; justify-content: start; align-items: start; }
+  .unter { display: flex; gap: 12px; align-items: center; }
+  .eingabe { flex: 0 1 220px; margin-left: auto; }
+  .eingabe:empty { display: none; }
   .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }
-  .tr-m { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .tr-m { flex: none; display: flex; flex-direction: column; gap: 8px; }
   .brett { width: var(--fit); min-width: 280px; border-radius: 2px; }
   .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
-  .pfad { font-size: 13px; text-align: center; max-width: var(--fit); }
-  .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-  .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-  .zahlen { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; min-height: 22px; }
-  .zahlen b { font-size: 18px; display: block; }
+  .pfad { font-size: 13px; color: var(--muted); flex: 1; min-width: 0; }
+  .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .kasten { padding: 2px 0 0; }
+  .zahlen { display: flex; gap: 22px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+  .zahlen b { font-size: 22px; display: block; font-weight: 600; line-height: 1.2; }
+  .zf.faellig b { color: #e07b00; }
+  .zf.faellig.null b { color: #2e7d32; }
+  .zf.neu b { color: #1976d2; }
+  .zf.gelernt b { color: #2e7d32; }
+  .zf.heute b { color: var(--text); }
+  :global(.dark) .zf.faellig b { color: #ffb74d; }
+  :global(.dark) .zf.faellig.null b, :global(.dark) .zf.gelernt b { color: #81c784; }
+  :global(.dark) .zf.neu b { color: #64b5f6; }
+  .heute-balken { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .hb-spur { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .hb-voll { height: 100%; background: linear-gradient(90deg, #e07b00, #2e7d32); border-radius: 4px; transition: width 0.3s; }
+  .heute-balken .klein { white-space: nowrap; }
   .gross { font-size: 15px; line-height: 1.5; }
   .gross :global(.ok) { color: #2e7d32; font-weight: 600; }
   .gross :global(.falsch), .info :global(.falsch) { color: #c62828; font-weight: 600; }
@@ -630,21 +666,14 @@
   .note4 { border-color: #2e7d32 !important; }
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  @media (max-width: 1100px) { .tr { grid-template-columns: 1fr; } .brett { width: min(var(--brett), 92vw); } }
-  .kopf-knopf { display: none; }
+  @media (max-width: 1000px) { .tr { grid-template-columns: 1fr; } .brett { width: min(var(--brett), 92vw); } }
   /* Handy (Leon 15.12.): Brett zuerst und bildschirmbreit, darunter Aufgabe und Knöpfe; Schalter hinter ⚙ */
   @media (max-width: 700px) {
     /* eine Zeile, seitlich wischen; das ⋯-Menü liegt auf dem Handy fest über der Seite und wird nicht abgeschnitten */
     .tabs { margin: 0 0 6px; }
     .tabs > button { flex: none; }
     .tabs .rechts { position: sticky; right: 0; background: var(--bg); padding-left: 4px; }
-    .kopf { white-space: normal; margin-bottom: 6px; }
-    .kopf-knopf { display: inline-flex; padding: 6px 8px; }
-    .kopf-knopf.aktiv { background: var(--accent-soft); }
-    .kopf:not(.offen) .schalter { display: none; }
-    .kopf.offen .schalter { display: flex; width: 100%; margin-left: 4px; }
     .tr { gap: 8px; }
-    .tr-m { order: -1; }
     .brett { width: var(--brett-fit); min-width: 0; }
     .pfad { max-width: 100%; }
     .knoepfe button { min-height: 40px; }

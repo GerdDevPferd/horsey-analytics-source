@@ -424,10 +424,10 @@
   .liste-p a { color: var(--accent); }
   table.db th, table.db td.n { white-space: nowrap; }
   .liste-p h3.liste { margin-top: 0; }
-  /* Brett in der Mitte wie Analyse/Editor (Leon 13.12.) */
-  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 125px)); display: grid; grid-template-columns: 300px auto minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
+  /* Brett links (Leon 15.12.) */
+  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 125px)); display: grid; grid-template-columns: auto 300px minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
   .gx-l { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .mitte { width: var(--fit); }
+  .mitte { width: var(--fit); order: -1; }
   @media (max-width: 1100px) { .gx { grid-template-columns: 1fr; } .mitte { width: min(var(--brett), 92vw); } }
   .rechts { min-width: 0; max-height: var(--fit); overflow: auto; display: flex; flex-direction: column; gap: 10px; }
   .gx-r { min-width: 0; }

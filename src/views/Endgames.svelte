@@ -546,7 +546,7 @@
   .ed-r .kasten { overflow-wrap: anywhere; }
   td:first-child, th:first-child { white-space: nowrap; }
   .ed-l { width: 300px; flex: none; max-height: calc(var(--vh) - 150px); overflow: auto; }
-  .ed-m { flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .ed-m { order: -3; flex: none; display: flex; flex-direction: column; gap: 6px; }
   .brett { width: var(--fit); min-width: 280px; }
   .meldung { font-size: 13px; color: #c62828; }
   .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(var(--vh) - 150px); }

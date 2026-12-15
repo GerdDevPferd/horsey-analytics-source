@@ -503,11 +503,11 @@
   .auswahl label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
   .klein { font-size: 12.5px; color: var(--muted); }
   .fehler { color: #c62828; }
-  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 150px)); display: grid; grid-template-columns: 300px auto minmax(260px, 1fr); gap: 10px 26px; align-items: start; }
+  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 150px)); display: grid; grid-template-columns: auto 300px minmax(260px, 1fr); gap: 10px 26px; align-items: start; }
   .tr-l { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .eingabe { order: 9; }
   .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }
-  .tr-m { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .tr-m { order: -1; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
   .brett { width: var(--fit); min-width: 280px; border-radius: 2px; }
   .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
   .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 8px; }

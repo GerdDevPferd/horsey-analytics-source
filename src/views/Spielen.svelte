@@ -492,7 +492,7 @@
   .ed-l { width: 300px; flex: none; height: calc(var(--vh) - 90px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }
   /* Leon 13.12.: linke Spalte bis ganz unten – der untere Kasten (Regelblatt) füllt den Rest und scrollt selbst */
   .ed-l > :last-child { flex: 1 1 auto; min-height: 120px; overflow: auto; }
-  .ed-m { flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .ed-m { order: -3; flex: none; display: flex; flex-direction: column; gap: 6px; }
   .brett { width: var(--fit); min-width: 280px; }
   .meldung { font-size: 13px; color: #c62828; }
   .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; height: calc(var(--vh) - 90px); }
