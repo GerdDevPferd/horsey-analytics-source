@@ -41,6 +41,8 @@ export default defineConfig({
         // ONNX-Runtime für Maia 3 (15 MB) nur bei Bedarf laden, nicht vorab für alle
         globIgnores: ['**/ort-wasm*.wasm'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        // eigene Seiten (Google-Branding): nicht auf die App umleiten
+        navigateFallbackDenylist: [/^\/(privacy|terms)\.html$/],
       },
     }),
   ],

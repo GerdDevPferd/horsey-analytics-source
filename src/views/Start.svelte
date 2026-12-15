@@ -788,8 +788,13 @@
     {/if}
   </div>
 </div>
+<!-- Links für Google (Branding der Anmeldung) und Besucher: Datenschutz und Nutzungsbedingungen als eigene Seiten -->
+<p class="rechtliches"><a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a> · <a href="#hilfe/ueber">{t('re.ueber')}</a></p>
+
 
 <style>
+  .rechtliches { margin: 28px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
+  .rechtliches a { color: inherit; }
   /* Leon 13.12.: alles auf einen Bildschirm, im Zweifel scrollen die Kacheln selbst */
   .sw {
     padding: 0;

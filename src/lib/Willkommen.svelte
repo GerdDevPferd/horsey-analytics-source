@@ -128,7 +128,7 @@
           <button class:an={i18n.lang === 'de' && !i18n.auto} onclick={() => setLang('de')}>Deutsch</button>
           <button class:an={i18n.lang === 'en' && !i18n.auto} onclick={() => setLang('en')}>English</button>
         </div>
-        <p class="hinweis">🔒 {t('wk.datenschutz')}</p>
+        <p class="hinweis">🔒 {t('wk.datenschutz')} <a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a></p>
       {:else if schritt === 'name'}
         <h2>{t('wk.nameT')}</h2>
         <p class="lead">{t('wk.name')}</p>
