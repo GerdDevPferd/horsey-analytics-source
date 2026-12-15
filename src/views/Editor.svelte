@@ -32,6 +32,12 @@
   import * as T from '../lib/pgntree';
   import { openInAnalysis, lineKnoten, lichessUrl, START as A_START } from '../lib/analysis';
   import PlanPanel from '../lib/PlanPanel.svelte';
+  import MaiaPanel from '../lib/MaiaPanel.svelte';
+  import SichtPanel from '../lib/SichtPanel.svelte';
+  import Reiter from '../lib/Reiter.svelte';
+  import Menu from '../lib/Menu.svelte';
+  import * as VS from '../lib/sichtbar';
+  import type { Key } from '@lichess-org/chessground/types';
   import { planShapes } from '../lib/arrows';
   import type { PlanVorschau } from '../lib/plaene';
   import LichessLogo from '../lib/LichessLogo.svelte';
@@ -169,7 +175,7 @@
   let hover = $state<string | null>(null);
   const shapes = $derived.by((): DrawShape[] => {
     if (planAn && planVorschau) return planShapes(planVorschau);
-    const rep = repArrows(cur ? cur.kids.map((c) => c.uci!) : []);
+    const rep = [...sichtKreise, ...repArrows(cur ? cur.kids.map((c) => c.uci!) : [])];
     if (hover) return [...rep, ...hoverArrow(hover)];
     return [...rep, ...(engineOn && cur ? sfArrows(lines, cur.pos.turn) : [])];
   });
@@ -586,15 +592,52 @@
     return e.fen === STARTFEN && wikiMoeglich(out) ? out : null;
   });
   let wikiHtml = $state('');
-  let wikiAn = $state(localStorage.getItem('ed-wiki') !== 'pgn');
   // Pläne im Editor (Leon 13.12.: vor allem für Eröffnungen interessant)
-  let planAn = $state(localStorage.getItem('ed-plan') === '1');
+  // Leon 15.12.: rechts oben Tabs Züge (Datenbank/eigene Partien/Maia) · Stockfish · Pläne/Sichtbare Bewertung,
+  // darunter Tabs Züge (PGN) · Erklärung · Kommentar
+  type Oben = 'zuege' | 'engine' | 'plan';
+  type Unten = 'moves' | 'wiki' | 'kom';
+  let obenTab = $state<Oben>(((v) => (['zuege', 'engine', 'plan'].includes(v) ? (v as Oben) : 'zuege'))(localStorage.getItem('ed-oben') ?? ''));
+  let zugQuelle = $state<'l' | 'm' | 'maia'>(((v) => (v === 'm' || v === 'maia' ? v : 'l'))(localStorage.getItem('ed-zq') ?? ''));
+  let planArt = $state<'plan' | 'sicht'>(localStorage.getItem('ed-pa') === 'sicht' ? 'sicht' : 'plan');
+  let untenTab = $state<Unten>(((v) => (['moves', 'wiki', 'kom'].includes(v) ? (v as Unten) : 'moves'))(localStorage.getItem('ed-unten') ?? ''));
+  const planAn = $derived(obenTab === 'plan' && planArt === 'plan');
   let planVorschau = $state<PlanVorschau | null>(null);
-  function planSchalten(an: boolean) {
-    planAn = an;
-    if (!an) planVorschau = null;
-    localStorage.setItem('ed-plan', an ? '1' : '0');
+  function obenWahl(k: string) {
+    obenTab = k as Oben;
+    if (!planAn) planVorschau = null;
+    localStorage.setItem('ed-oben', k);
   }
+  function untenWahl(k: string) {
+    untenTab = k as Unten;
+    localStorage.setItem('ed-unten', k);
+    if (k === 'moves' && cur) tick().then(() => baumEl?.querySelector(`[data-k="${cur.key}"]`)?.scrollIntoView({ block: 'nearest' }));
+  }
+  // Sichtbare Bewertung auch im Editor (wie Analyse, eigene Schalter)
+  let sicht = $state<VS.Sicht>((() => {
+    try {
+      return { kontrolle: false, vorposten: false, haengend: false, ...JSON.parse(localStorage.getItem('ed-sicht') ?? '{}') };
+    } catch {
+      return { kontrolle: false, vorposten: false, haengend: false };
+    }
+  })());
+  $effect(() => {
+    try {
+      localStorage.setItem('ed-sicht', JSON.stringify(sicht));
+    } catch { /* egal */ }
+  });
+  const sichtAn = $derived(obenTab === 'plan' && planArt === 'sicht');
+  const felder = $derived.by(() => {
+    if (!sichtAn || !cur) return new Map<string, string>();
+    const m = sicht.kontrolle ? VS.kontrollFelder(cur.pos) : new Map<string, string>();
+    if (sicht.haengend) for (const [sq, b] of VS.figurenBewertung(cur.pos)) m.set(sq, ((m.get(sq) ?? '') + ' fb-' + b).trim());
+    return m;
+  });
+  const sichtKreise = $derived.by((): DrawShape[] => {
+    if (!sichtAn || !cur || !sicht.angreifer) return [];
+    return VS.beziehungen(cur.pos, lastMove?.[1]).map((b) => ({ orig: b.von as Key, dest: b.nach as Key, brush: b.art === 'an' ? 'angr' : 'vert' }));
+  });
+  let optOffen = $state(false);
   function planOeffnen(start: string, ucis: string[], bis: number, name: string, drehen: boolean) {
     if (!start) return openInAnalysis(A_START, ucis, bis, name, drehen);
     const l = linieBisHier();
@@ -673,12 +716,6 @@
       clearTimeout(tm);
     };
   });
-  function wikiSchalten(an: boolean) {
-    planSchalten(false);
-    wikiAn = an;
-    localStorage.setItem('ed-wiki', an ? 'wiki' : 'pgn');
-    if (!an && cur) tick().then(() => baumEl?.querySelector(`[data-k="${cur.key}"]`)?.scrollIntoView({ block: 'nearest' }));
-  }
   let steuerEl = $state<HTMLDivElement | null>(null);
   $effect(() => {
     const k = selKey;
@@ -851,91 +888,121 @@
       {#each auch as a, i}{#if i} · {/if}<button class="link" onclick={() => { const x = a; auch = []; laden(x.f, { epd: x.epd }); }}>{a.f.name}</button>{/each}
     </div>
   {/if}
-  <div class="kopf">
-    <label class="datei">{t('ed.datei')}
-      <span class="fpunkt" class:schwarz={meineFarbe === 'black'} title={meineFarbe === 'black' ? t('ed.black') : t('ed.white')}></span>
-      <select value={file?.path} onchange={dateiWahl}>
-        {#if weisseDateien.length}<optgroup label={t('ed.white')}>{#each weisseDateien as f (f.path)}<option value={f.path}>{f.name}</option>{/each}</optgroup>{/if}
-        {#if schwarzeDateien.length}<optgroup label={t('ed.black')}>{#each schwarzeDateien as f (f.path)}<option value={f.path}>{f.name}</option>{/each}</optgroup>{/if}
-      </select>
-    </label>
-    <button title={t('ed.neuRepT')} onclick={neueDatei}>{t('ed.neuRep')}</button>
-    <button class="ikon" title={t('ed.wegRepT')} aria-label={t('ed.wegRepT')} onclick={dateiLoeschen} disabled={!file}>
-      <Icon name="del" />
-    </button>
-    <button title={t('ed.neuKapT')} onclick={neuesKapitel} disabled={!file}>{t('ed.neuKapK')}</button>
-    {#if folder.intern}
-      <!-- Firefox: Repertoires im Browser-Speicher -->
-      <label class="button" title={t('ff.dateienT')}>{t('ff.dateien')}<input type="file" multiple accept=".pgn" hidden onchange={ffImport} /></label>
-      <button title={t('ff.zipT')} onclick={() => zipHerunterladen()} disabled={!folder.files.length}>{t('ff.zip')}</button>
-    {/if}
-    <label class="schalter" title={t('ed.showEvalT')}><input type="checkbox" bind:checked={zeigEv} onchange={() => lsSet('ed-ev2', zeigEv ? '1' : '0')} /> {t('ed.showEval')}</label>
-    <label class="schalter" title={t('ed.showCommentsT')}><input type="checkbox" bind:checked={zeigKom} onchange={() => lsSet('ed-kom2', zeigKom ? '1' : '0')} /> {t('ed.showComments')}</label>
-    <span class="stand muted">{stand}</span>
-  </div>
-
   <div class="ed">
-    <div class="links" use:passHoehe>
-      <div class="panel baum" bind:this={baumEl}>
-        <div class="wiki-umschalter">
-          {#if wikiHtml}<button class:an={wikiAn && !planAn} title={t('ed.wikiT')} onclick={() => wikiSchalten(true)}>{t('ed.wiki')}</button>{/if}
-          <button class:an={(!wikiAn || !wikiHtml) && !planAn} title={t('ed.wikiPgnT')} onclick={() => wikiSchalten(false)}>{t('ed.wikiPgn')}</button>
-          <button class:an={planAn} title={t('ed.plaeneT')} onclick={() => planSchalten(true)}>{t('ed.plaene')}</button>
-        </div>
-        {#if planAn && cur}
-          <PlanPanel pos={cur.pos} eingebettet ls="ed-plan-o" repSeite={meineFarbe} repId={file?.path ?? ''} {repEnden} onspring={(k) => waehle(index.map.get(k))} onvorschau={(v) => (planVorschau = v)} onoeffne={planOeffnen} />
-        {:else if wikiHtml && wikiAn}
-          {#if i18n.lang === 'de' && deStatus !== 'nein'}
-            <div class="wiki-de muted">
-              {#if wikiDe}
-                {wikiOriginal ? t('ed.wikiEn') : t('ed.wikiDe')} · <button class="link" onclick={() => (wikiOriginal = !wikiOriginal)}>{wikiOriginal ? t('ed.wikiZeigDe') : t('ed.wikiZeigEn')}</button>
-              {:else if deStatus === 'laden'}
-                <button class="link" disabled={deLaeuft} title={t('ed.wikiUebT')} onclick={wikiUebersetzen}>{deLaeuft ? t('ed.wikiUebLaeuft') : t('ed.wikiUeb')}</button>
-              {:else}{t('ed.wikiUebLaeuft')}{/if}
-            </div>
+    <div class="mitte">
+      {#if cur}
+        <Board pos={cur.pos} {orientation} {lastMove} {shapes} {felder} blass={planAn && !!planVorschau} onmove={onBoardMove} inputZiel={steuerEl} gross />
+      {/if}
+      <NavKachel bind:eingabe={steuerEl} {anfang} zurueck={() => waehle(cur?.parent)} vor={() => waehle(cur?.kids[0])} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} lichess={aufLichess} pfad={pfad} {meldung}>
+        {#snippet extra()}
+          {#if trans && cur}<button class="nk-b" title={t('ed.transT')} onclick={() => naechsteUmstellung()}><Icon name="trans" size={14} /> {trans.indexOf(cur) + 1}/{trans.length}</button>{/if}
+        {/snippet}
+      </NavKachel>
+    </div>
+
+    <div class="rechts" use:passHoehe>
+      <!-- Kopfzeile zum Repertoire (Leon 15.12.): Auswahl, der Rest hinter dem Zahnrad -->
+      <div class="kopf">
+        <span class="fpunkt" class:schwarz={meineFarbe === 'black'} title={meineFarbe === 'black' ? t('ed.black') : t('ed.white')}></span>
+        <select class="datei" value={file?.path} onchange={dateiWahl} title={t('ed.datei')} aria-label={t('ed.datei')}>
+          {#if weisseDateien.length}<optgroup label={t('ed.white')}>{#each weisseDateien as f (f.path)}<option value={f.path}>{f.name}</option>{/each}</optgroup>{/if}
+          {#if schwarzeDateien.length}<optgroup label={t('ed.black')}>{#each schwarzeDateien as f (f.path)}<option value={f.path}>{f.name}</option>{/each}</optgroup>{/if}
+        </select>
+        <span class="stand muted">{stand}</span>
+        <Menu label={t('ed.optionen')} icon="settings" rechts bind:open={optOffen}>
+          <button class="m-b" title={t('ed.neuRepT')} onclick={() => { optOffen = false; neueDatei(); }}>{t('ed.neuRep')}</button>
+          <button class="m-b" title={t('ed.neuKapT')} onclick={() => { optOffen = false; neuesKapitel(); }} disabled={!file}>{t('ed.neuKapK')}</button>
+          {#if folder.intern}
+            <!-- Firefox/ohne Ordner: Repertoires im Browser-Speicher -->
+            <label class="m-b button" title={t('ff.dateienT')}>{t('ff.dateien')}<input type="file" multiple accept=".pgn" hidden onchange={(e) => { optOffen = false; ffImport(e); }} /></label>
+            <button class="m-b" title={t('ff.zipT')} onclick={() => { optOffen = false; zipHerunterladen(); }} disabled={!folder.files.length}>{t('ff.zip')}</button>
           {/if}
-          <div class="wiki">{@html wikiDe && !wikiOriginal ? wikiDe : wikiHtml}</div>
-        {:else}
+          <button class="m-b gefahr" title={t('ed.wegRepT')} onclick={() => { optOffen = false; dateiLoeschen(); }} disabled={!file}><Icon name="del" size={15} /> {t('ed.wegRep')}</button>
+        </Menu>
+      </div>
+
+      <section class="oben">
+        <Reiter tabs={[['zuege', t('ed.tZuege')], ['engine', t('an.engine')], ['plan', t('ed.tPlan')]]} aktiv={obenTab} onwahl={obenWahl}>
+          {#snippet rechts()}
+            {#if obenTab === 'zuege'}
+              <span class="seg">
+                <button class:an={zugQuelle === 'l'} onclick={() => { zugQuelle = 'l'; localStorage.setItem('ed-zq', 'l'); }}>{t('ed.qDb')}</button>
+                <button class:an={zugQuelle === 'm'} onclick={() => { zugQuelle = 'm'; localStorage.setItem('ed-zq', 'm'); }}>{t('ex.meine')}</button>
+                <button class:an={zugQuelle === 'maia'} onclick={() => { zugQuelle = 'maia'; localStorage.setItem('ed-zq', 'maia'); }}>Maia</button>
+              </span>
+            {:else if obenTab === 'plan'}
+              <span class="seg">
+                <button class:an={planArt === 'plan'} onclick={() => { planArt = 'plan'; localStorage.setItem('ed-pa', 'plan'); }}>{t('ed.plaene')}</button>
+                <button class:an={planArt === 'sicht'} onclick={() => { planArt = 'sicht'; planVorschau = null; localStorage.setItem('ed-pa', 'sicht'); }}>{t('vs.titel')}</button>
+              </span>
+            {/if}
+          {/snippet}
+        </Reiter>
+        <div class="tab-inhalt">
+          <!-- Stockfish bleibt geladen, damit die Pfeile auch in den anderen Tabs stehen -->
+          <div hidden={obenTab !== 'engine'}>{#if cur}<EnginePanel pos={cur.pos} bind:on={engineOn} bind:lines onplay={spielen} />{/if}</div>
+          {#if cur && obenTab === 'zuege'}
+            {#if zugQuelle === 'maia'}
+              <MaiaPanel pos={cur.pos} onplay={spielen} onhover={(u) => (hover = u)} />
+            {:else}
+              <ExplorerPanel pos={cur.pos} {known} ls="ed" farbe={meineFarbe} quelleFest={zugQuelle} onplay={spielen} onhover={(u) => (hover = u)} musterAuto={known.length === 0} />
+            {/if}
+          {:else if cur && obenTab === 'plan'}
+            {#if planArt === 'plan'}
+              <PlanPanel pos={cur.pos} eingebettet ls="ed-plan-o" repSeite={meineFarbe} repId={file?.path ?? ''} {repEnden} onspring={(k) => waehle(index.map.get(k))} onvorschau={(v) => (planVorschau = v)} onoeffne={planOeffnen} />
+            {:else}
+              <SichtPanel bind:sicht />
+            {/if}
+          {/if}
+        </div>
+      </section>
+
+      <section class="unten">
+        <Reiter klein tabs={[['moves', t('ed.wikiPgn')], ['wiki', t('ed.wiki'), t('ed.wikiT')], ['kom', t('ed.comment')]]} aktiv={untenTab} onwahl={untenWahl}>
+          {#snippet rechts()}
+            {#if untenTab === 'kom'}
+              <button class="ik" title={t('ed.komSp') + ': ' + t('ed.komSpT')} aria-label={t('ed.komSp')} onclick={() => komSichern(true)}><Icon name="save" size={16} /></button>
+            {/if}
+            <button class="ik" title={t('ed.mainline') + ': ' + t('ed.mainlineT')} aria-label={t('ed.mainline')} onclick={() => aktion('haupt')}><Icon name="main" size={16} /></button>
+            <button class="ik" title={t('ed.promote') + ': ' + t('ed.promoteT')} aria-label={t('ed.promote')} onclick={() => aktion('hoch')}><Icon name="up" size={16} /></button>
+            <button class="ik" title={t('ed.delete') + ': ' + t('ed.deleteT')} aria-label={t('ed.delete')} onclick={() => aktion('loeschen')}><Icon name="del" size={16} /></button>
+          {/snippet}
+        </Reiter>
+        <div class="baum" bind:this={baumEl} hidden={untenTab !== 'moves'}>
           {#if !folder.files.length}<span class="muted">{t('ed.keine')}</span>{/if}
           {#each index.roots as r (r.key)}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="kap" class:akt={r.key === selKey} data-k={r.key} onclick={() => waehle(r)}>{T.chapterName(games[r.ci], r.ci)}</div>
             <div>{#if r.kom && zeigKom}<span class="kom">{r.kom}</span>{/if}{@render linie(r, true)}</div>
           {/each}
+        </div>
+        {#if untenTab === 'moves'}
+          <div class="fuss">
+            <label class="schalter" title={t('ed.showEvalT')}><input type="checkbox" bind:checked={zeigEv} onchange={() => lsSet('ed-ev2', zeigEv ? '1' : '0')} /> {t('ed.showEval')}</label>
+            <label class="schalter" title={t('ed.showCommentsT')}><input type="checkbox" bind:checked={zeigKom} onchange={() => lsSet('ed-kom2', zeigKom ? '1' : '0')} /> {t('ed.showComments')}</label>
+          </div>
+        {:else if untenTab === 'wiki'}
+          <div class="baum">
+            {#if wikiHtml}
+              {#if i18n.lang === 'de' && deStatus !== 'nein'}
+                <div class="wiki-de muted">
+                  {#if wikiDe}
+                    {wikiOriginal ? t('ed.wikiEn') : t('ed.wikiDe')} · <button class="link" onclick={() => (wikiOriginal = !wikiOriginal)}>{wikiOriginal ? t('ed.wikiZeigDe') : t('ed.wikiZeigEn')}</button>
+                  {:else if deStatus === 'laden'}
+                    <button class="link" disabled={deLaeuft} title={t('ed.wikiUebT')} onclick={wikiUebersetzen}>{deLaeuft ? t('ed.wikiUebLaeuft') : t('ed.wikiUeb')}</button>
+                  {:else}{t('ed.wikiUebLaeuft')}{/if}
+                </div>
+              {/if}
+              <div class="wiki">{@html wikiDe && !wikiOriginal ? wikiDe : wikiHtml}</div>
+            {:else}
+              <span class="muted">{t('ed.keinWiki')}</span>
+            {/if}
+          </div>
+        {:else}
+          <div class="kom-box">
+            <textarea placeholder={t('ed.komPlatz')} bind:value={komText} oninput={komInput} onblur={() => komSichern()}></textarea>
+          </div>
         {/if}
-      </div>
-      <NavKachel bind:eingabe={steuerEl} {anfang} zurueck={() => waehle(cur?.parent)} vor={() => waehle(cur?.kids[0])} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} lichess={aufLichess} pfad={pfad} {meldung}>
-        {#snippet extra()}
-          {#if trans && cur}<button class="nk-b breit" title={t('ed.transT')} onclick={() => naechsteUmstellung()}><Icon name="trans" size={14} /> {trans.indexOf(cur) + 1}/{trans.length}</button>{/if}
-        {/snippet}
-      </NavKachel>
-    </div>
-
-    <div class="mitte">
-      {#if cur}
-        <Board pos={cur.pos} {orientation} {lastMove} {shapes} blass={planAn && !!planVorschau} onmove={onBoardMove} inputZiel={steuerEl} gross />
-      {/if}
-    </div>
-
-    <div class="rechts" use:passHoehe>
-      {#if cur}
-        <EnginePanel pos={cur.pos} bind:on={engineOn} bind:lines onplay={spielen} />
-        <div class="db">
-          <ExplorerPanel pos={cur.pos} {known} ls="ed" farbe={meineFarbe} onplay={spielen} onhover={(u) => (hover = u)} musterAuto={known.length === 0} />
-        </div>
-      {/if}
-      <section class="panel kombox">
-        <div class="kom-kopf">
-          <h2>{t('ed.comment')}</h2>
-          <span class="knoepfe">
-            <button class="ik" title={t('ed.komSp') + ': ' + t('ed.komSpT')} aria-label={t('ed.komSp')} onclick={() => komSichern(true)}><Icon name="save" /></button>
-            <span class="sep"></span>
-            <button class="ik" title={t('ed.mainline') + ': ' + t('ed.mainlineT')} aria-label={t('ed.mainline')} onclick={() => aktion('haupt')}><Icon name="main" /></button>
-            <button class="ik" title={t('ed.promote') + ': ' + t('ed.promoteT')} aria-label={t('ed.promote')} onclick={() => aktion('hoch')}><Icon name="up" /></button>
-            <button class="ik" title={t('ed.delete') + ': ' + t('ed.deleteT')} aria-label={t('ed.delete')} onclick={() => aktion('loeschen')}><Icon name="del" /></button>
-          </span>
-        </div>
-        <textarea rows="2" placeholder={t('ed.komPlatz')} bind:value={komText} oninput={komInput} onblur={() => komSichern()}></textarea>
       </section>
     </div>
   </div>
@@ -964,11 +1031,6 @@
   }
   .wiki-de { font-size: 12px; margin-bottom: 4px; }
   .wiki-de .link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
-  .wiki-umschalter { position: sticky; top: -8px; z-index: 1; display: flex; gap: 2px; margin: -2px 0 8px; background: var(--panel); padding: 2px 0; }
-  .wiki-umschalter button { font: inherit; font-size: 12px; padding: 2px 10px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
-  .wiki-umschalter button:first-child { border-radius: 6px 0 0 6px; }
-  .wiki-umschalter button:last-child { border-radius: 0 6px 6px 0; }
-  .wiki-umschalter button.an { background: var(--accent-soft); color: var(--text); }
   .wiki { font-size: 13px; line-height: 1.5; }
   .wiki :global(p) { margin: 0 0 8px; }
   .wiki :global(h2), .wiki :global(h3) { font-size: 14px; margin: 12px 0 6px; }
@@ -998,17 +1060,18 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 8px;
     font-size: 13px;
+    padding-bottom: 8px;
   }
-  .datei {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+  .kopf .datei {
+    font-size: 14px;
+    font-weight: 600;
+    min-width: 0;
+    max-width: 60%;
   }
   .fpunkt {
     display: inline-block;
+    flex: none;
     width: 11px;
     height: 11px;
     border-radius: 50%;
@@ -1019,48 +1082,117 @@
   .fpunkt.schwarz {
     background: #111;
   }
-  select {
-    padding: 3px 22px 3px 6px;
+  .kopf :global(.menu) {
+    margin-left: auto;
   }
-  .ikon {
-    width: 32px;
-    height: 28px;
-    padding: 3px;
-    display: inline-flex;
+  .kopf :global(.m-b) {
+    text-align: left;
+    border: none;
+    background: none;
+    padding: 4px 6px;
+    border-radius: 5px;
+    display: flex;
     align-items: center;
-    justify-content: center;
+    gap: 6px;
   }
-  .ikon :global(svg) {
-    width: 18px;
-    height: 18px;
+  .kopf :global(.m-b:hover:not(:disabled)) {
+    background: var(--accent-soft);
+  }
+  .kopf :global(.m-b.gefahr) {
+    color: var(--error);
   }
   .schalter {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    margin-left: 6px;
+    font-size: 12.5px;
+    color: var(--muted);
   }
   .stand {
-    margin-left: auto;
     font-size: 12px;
   }
-  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 125px));
+  /* Leon 15.12.: Brett links mit Navigation darunter, rechts oben Tabs (Züge, Stockfish, Pläne), darunter Züge/Erklärung/Kommentar */
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 110px));
     display: grid;
-    grid-template-columns: 300px auto minmax(280px, 1fr);
-    gap: 10px 26px; /* Platz für den Bewertungsbalken links am Brett */
+    grid-template-columns: auto minmax(360px, 1fr);
+    gap: 10px 30px;
     align-items: start;
   }
-  .links {
+  .rechts {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    max-width: 760px;
+  }
+  .oben,
+  .unten {
     display: flex;
     flex-direction: column;
     min-height: 0;
   }
+  .oben {
+    flex: 1 1 45%;
+  }
+  .unten {
+    flex: 1 1 55%;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+  }
+  .tab-inhalt {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  .tab-inhalt :global(section.panel) {
+    padding-top: 0;
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .seg button {
+    border: none;
+    border-radius: 0;
+    background: none;
+    padding: 2px 9px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .seg button + button {
+    border-left: 1px solid var(--line);
+  }
+  .seg button.an {
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+  .fuss {
+    display: flex;
+    gap: 14px;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+  .kom-box {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+  .kom-box textarea {
+    flex: 1;
+    resize: none;
+  }
   .baum {
     flex: 1;
+    min-height: 0;
     overflow: auto;
     font-size: 13.5px;
     line-height: 1.7;
-    padding: 8px 10px;
+    padding: 2px 2px 8px;
+  }
+  .baum[hidden] {
+    display: none;
   }
   .kap {
     font-weight: 600;
@@ -1128,31 +1260,11 @@
   .mitte {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 6px;
+    align-items: stretch;
+    gap: 10px;
     width: var(--fit);
     min-width: 280px;
-  }
-  /* bleibt in der Kachel, auch mit dem Zugumstellungs-Knopf (Leon 13.12.) */
-  .rechts {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-    min-height: 0;
-  }
-  .db {
-    flex: 1 1 auto;
-    min-height: 90px;
-    overflow-y: auto;
-  }
-  .kombox {
-    flex: none;
-    margin-top: auto;
-  }
-  h2 {
-    font-size: 14px;
-    margin: 0 0 6px;
+    margin-left: 22px; /* Platz für den Bewertungsbalken */
   }
   textarea {
     width: 100%;
@@ -1167,25 +1279,8 @@
     padding: 6px 8px;
     resize: vertical;
   }
-  .kom-kopf {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
-  }
-  .kom-kopf h2 {
-    margin: 0;
-  }
-  .knoepfe {
-    display: flex;
-    gap: 4px;
-    margin-left: auto;
-  }
-  .sep {
-    width: 8px;
-  }
   .ik {
-    padding: 5px 7px;
+    padding: 3px 6px;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1216,9 +1311,8 @@
   /* Handy (Leon 15.12.): eine Spalte, Brett zuerst und bildschirmbreit; Zugbaum und Datenbank darunter mit eigener Bildlaufleiste. Am PC unverändert. */
   @media (max-width: 700px) {
     .ed { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-    .mitte { order: -1; width: var(--brett-fit); min-width: 0; justify-self: center; }
-    .links { height: auto !important; max-height: 50vh; min-width: 0; }
-    .rechts { height: auto !important; max-height: none; min-width: 0; }
-    .rechts .db { max-height: 50vh; }
+    .mitte { width: var(--brett-fit); min-width: 0; justify-self: center; margin-left: 0; }
+    .rechts { height: auto !important; min-width: 0; }
+    .tab-inhalt, .baum { max-height: 45vh; }
   }
 </style>

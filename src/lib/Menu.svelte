@@ -1,7 +1,9 @@
 <script lang="ts">
   // Aufklappmenü wie „Optionen ▾“ im alten Programm: Klick öffnet, Klick daneben oder Esc schließt.
+  // Mit icon: nur ein Symbolknopf (z. B. Zahnrad für „Optionen“, Leon 15.12.); rechts: Menü rechtsbündig aufklappen.
   import type { Snippet } from 'svelte';
-  let { label, title = '', open = $bindable(false), children }: { label: string; title?: string; open?: boolean; children: Snippet } = $props();
+  import Icon from './Icon.svelte';
+  let { label, title = '', open = $bindable(false), icon = '', rechts = false, children }: { label: string; title?: string; open?: boolean; icon?: string; rechts?: boolean; children: Snippet } = $props();
   let el: HTMLDivElement;
   function outside(e: PointerEvent) {
     if (open && el && !el.contains(e.target as Node)) open = false;
@@ -13,9 +15,13 @@
 
 <svelte:document onpointerdown={outside} onkeydown={key} />
 <div class="menu" bind:this={el}>
-  <button type="button" class="sum" class:open {title} onclick={() => (open = !open)}>{label} <span class="arrow">▾</span></button>
+  {#if icon}
+    <button type="button" class="sum ik" class:open title={title || label} aria-label={label} aria-expanded={open} onclick={() => (open = !open)}><Icon name={icon} size={18} /></button>
+  {:else}
+    <button type="button" class="sum" class:open {title} onclick={() => (open = !open)}>{label} <span class="arrow">▾</span></button>
+  {/if}
   {#if open}
-    <div class="drop">{@render children()}</div>
+    <div class="drop" class:rechts>{@render children()}</div>
   {/if}
 </div>
 
@@ -48,6 +54,15 @@
     flex-direction: column;
     gap: 6px;
     white-space: nowrap;
+  }
+  .drop.rechts {
+    left: auto;
+    right: 0;
+  }
+  .sum.ik {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 6px;
   }
   .drop :global(label) {
     display: flex;

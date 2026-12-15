@@ -1060,6 +1060,11 @@
         {/if}
       </div>
       <!-- Zugnavigation links wie in Analyse/Editor (Leon 13.12.) -->
+
+    </div>
+
+    <div class="mitte">
+      <Board {pos} orientation={dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} interactive={!!ein} inputZiel={eingabeEl} />
       <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} {vor} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => window.open(lichessUrl(lineKnoten(A_START, ucis(akt))), '_blank', 'noopener')} pfad={wegText(akt) || t('ed.grund')} {meldung} {meldungOk}>
         {#snippet extra()}
           <span></span>
@@ -1068,10 +1073,6 @@
           <button class="nk-b" title={t('ed.delete') + ': ' + t('ed.deleteT')} aria-label={t('ed.delete')} onclick={loeschen}><Icon size={16} name="del" /></button>
         {/snippet}
       </NavKachel>
-    </div>
-
-    <div class="mitte">
-      <Board {pos} orientation={dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} interactive={!!ein} inputZiel={eingabeEl} />
     </div>
 
     <div class="rechts" use:passHoehe>
@@ -1206,10 +1207,10 @@
     color: var(--error, #c62828);
     font-size: 12px;
   }
-  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 140px));
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 195px));
     display: grid;
-    grid-template-columns: 300px auto minmax(280px, 1fr);
-    gap: 10px 26px; /* Brett an derselben Stelle wie im Editor */
+    grid-template-columns: auto minmax(260px, 320px) minmax(280px, 1fr);
+    gap: 10px 26px; /* Leon 15.12.: Brett links, Navigation darunter */
     align-items: start;
   }
   .links {
@@ -1270,10 +1271,11 @@
     color: var(--muted);
   }
   .mitte {
+    order: -1;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 6px;
+    align-items: stretch;
+    gap: 10px;
     width: var(--fit);
     min-width: 280px;
   }

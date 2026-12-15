@@ -38,7 +38,11 @@
   import AnalyseOeffnen from '../lib/AnalyseOeffnen.svelte';
   import AnalyseExport from '../lib/AnalyseExport.svelte';
   import KommentarPanel from '../lib/KommentarPanel.svelte';
-  import { ecoVon } from '../lib/eroeffnungsTabelle';
+  import { ecoVon, eroeffnungsTabelle } from '../lib/eroeffnungsTabelle';
+  import Reiter from '../lib/Reiter.svelte';
+  import Menu from '../lib/Menu.svelte';
+  import StellungAufbauen from '../lib/StellungAufbauen.svelte';
+  import { wikiLaden } from '../lib/wiki';
 
   let tabs = $state<A.Tab[]>([A.newTab()]);
   let ti = $state(0);
@@ -80,13 +84,13 @@
   });
   // Chessground setzt je Feld eine Klasse; Rahmen (Feldkontrolle) und Schein (Figurenbewertung) können zusammen stehen
   const felder = $derived.by(() => {
-    if (!wzErlaubt.includes('sicht')) return new Map<string, string>();
+    if (!sichtAn) return new Map<string, string>();
     const m = sicht.kontrolle ? VS.kontrollFelder(pos) : new Map<string, string>();
     if (sicht.haengend) for (const [sq, b] of VS.figurenBewertung(pos)) m.set(sq, ((m.get(sq) ?? '') + ' fb-' + b).trim());
     return m;
   });
   const sichtKreise = $derived.by((): DrawShape[] => {
-    if (!wzErlaubt.includes('sicht')) return [];
+    if (!sichtAn) return [];
     const out: DrawShape[] = [];
     if (sicht.angreifer)
       for (const b of VS.beziehungen(pos, lastMove?.[1]))
@@ -94,9 +98,9 @@
     return out;
   });
   const shapes = $derived.by((): DrawShape[] => {
-    if (planVorschau && werkzeug === 'plan' && wzErlaubt.includes('plan')) return planShapes(planVorschau);
+    if (planVorschau && planAn) return planShapes(planVorschau);
     const basis = hover ? hoverArrow(hover) : engineOn ? sfArrows(lines, pos.turn) : [];
-    return [...sichtKreise, ...basis];
+    return [...sichtKreise, ...basis, ...labelPlakette];
   });
 
   // ---------------- Laden / Sichern
@@ -503,27 +507,112 @@
   const zugNr = (f: string, w: boolean) => (w ? +f.split(' ')[5] + '.' : +f.split(' ')[5] + '…');
   const status = $derived(tab.id ? (tab.geaendert ? '· ' + t('an.unsaved') : '· ' + t('an.saved') + ' ✓') : '');
   /** rechte Spalte nur so hoch wie das Fenster ab ihrer Oberkante; die Datenbank darin scrollt selbst */
-  // Werkzeug-Leiste rechts (Leon 13.12.: mit allen Kästen rutschte die Datenbank aus dem Bild)
-  type Wz = '' | 'kommentar' | 'review' | 'maia' | 'plan' | 'sicht';
-  const WZ: [Wz, () => string, () => string][] = [
-    ['kommentar', () => t('ak.titel'), () => t('ak.titelT')],
-    ['review', () => t('rv.titel'), () => t('wz.reviewT')],
-    ['maia', () => 'Maia 3', () => t('mx.titelT')],
-    ['plan', () => t('pl.titel'), () => t('pl.titelT')],
-    ['sicht', () => t('vs.titel'), () => t('vs.titelT')],
-  ];
-  // Anwendungsprofile (Leon 14.12.): Kommentar/Review für Vorbereiten, Maia für Lernen und Vorbereiten,
-  // Pläne für Eröffnungen, Sichtbare Bewertung fürs Lernen
-  const WZ_PROFIL: Record<Exclude<Wz, ''>, Profil[]> = { kommentar: ['vorbereiten'], review: ['vorbereiten'], maia: ['lernen', 'vorbereiten'], plan: ['eroeffnungen'], sicht: ['lernen'] };
-  const wzListe = $derived(WZ.filter(([k]) => hat(...WZ_PROFIL[k as Exclude<Wz, ''>])));
-  const wzErlaubt = $derived(wzListe.map(([k]) => k));
-  let werkzeug = $state<Wz>(((w) => (['kommentar', 'review', 'maia', 'plan', 'sicht'].includes(w) ? (w as Wz) : ''))(localStorage.getItem('an-wz') ?? ''));
-  const wzAktiv = $derived(wzErlaubt.includes(werkzeug) ? werkzeug : '');
-  function wzWahl(k: Wz) {
-    werkzeug = werkzeug === k ? '' : k;
-    localStorage.setItem('an-wz', werkzeug);
+  // Leon 15.12.: rechts Tabs wie im Editor – Züge (Datenbank/eigene Partien/Maia) · Stockfish mit Game Review ·
+  // Pläne/Sichtbare Bewertung; unten Züge (PGN) · Erklärung · Kommentar. Werkzeuge je Anwendungsprofil wie bisher.
+  type Wz = 'kommentar' | 'review' | 'maia' | 'plan' | 'sicht';
+  const WZ_PROFIL: Record<Wz, Profil[]> = { kommentar: ['vorbereiten'], review: ['vorbereiten'], maia: ['lernen', 'vorbereiten'], plan: ['eroeffnungen'], sicht: ['lernen'] };
+  const darf = (k: Wz) => hat(...WZ_PROFIL[k]);
+  type Oben = 'zuege' | 'engine' | 'plan';
+  type Unten = 'moves' | 'wiki' | 'kom';
+  let obenWahl = $state<Oben>(((v) => (['zuege', 'engine', 'plan'].includes(v) ? (v as Oben) : 'zuege'))(localStorage.getItem('an-oben') ?? ''));
+  let zugQuelle = $state<'l' | 'm' | 'maia'>(((v) => (v === 'm' || v === 'maia' ? v : 'l'))(localStorage.getItem('an-zq') ?? ''));
+  let planArtWahl = $state<'plan' | 'sicht'>(localStorage.getItem('an-pa') === 'sicht' ? 'sicht' : 'plan');
+  let untenWahl = $state<Unten>(((v) => (['moves', 'wiki', 'kom'].includes(v) ? (v as Unten) : 'moves'))(localStorage.getItem('an-unten') ?? ''));
+  const planArten = $derived((['plan', 'sicht'] as const).filter((k) => darf(k)));
+  const planArt = $derived(planArten.includes(planArtWahl) ? planArtWahl : planArten[0]);
+  const obenTabs = $derived<[string, string][]>([
+    ['zuege', t('ed.tZuege')],
+    ['engine', t('an.engine')],
+    ...(planArten.length ? [['plan', planArten.length > 1 || planArt === 'plan' ? t('ed.tPlan') : t('vs.titel')] as [string, string]] : []),
+  ]);
+  const obenTab = $derived(obenTabs.some(([k]) => k === obenWahl) ? obenWahl : 'zuege');
+  const quelle = $derived(zugQuelle === 'maia' && !darf('maia') ? 'l' : zugQuelle);
+  const untenTabs = $derived<[string, string, string?][]>([
+    ['moves', t('ed.wikiPgn')],
+    ['wiki', t('ed.wiki'), t('ed.wikiT')],
+    ...(darf('kommentar') ? [['kom', t('ak.titel'), t('ak.titelT')] as [string, string, string]] : []),
+  ]);
+  const untenTab = $derived(untenTabs.some(([k]) => k === untenWahl) ? untenWahl : 'moves');
+  const planAn = $derived(obenTab === 'plan' && planArt === 'plan');
+  const sichtAn = $derived(obenTab === 'plan' && planArt === 'sicht');
+  function obenSetzen(k: string) {
+    obenWahl = k as Oben;
+    localStorage.setItem('an-oben', k);
+  }
+  function untenSetzen(k: string) {
+    untenWahl = k as Unten;
+    localStorage.setItem('an-unten', k);
+  }
+  function quelleSetzen(q: 'l' | 'm' | 'maia') {
+    zugQuelle = q;
+    localStorage.setItem('an-zq', q);
+  }
+  function planArtSetzen(a: 'plan' | 'sicht') {
+    planArtWahl = a;
+    if (a === 'sicht') planVorschau = null;
+    localStorage.setItem('an-pa', a);
+  }
+  let optOffen = $state(false);
+  let aufbauOffen = $state(false);
+  function stellungUebernehmen(fen: string) {
+    aufbauOffen = false;
+    pgnImport(fen);
+  }
+  async function fenKopieren() {
+    try {
+      await navigator.clipboard.writeText(node.f);
+      meldung = t('an.fenKopiert');
+    } catch {
+      meldung = node.f;
+    }
   }
 
+  // ---- Game Review: Labels (Buch, Bester, … Patzer) auf dem Brett und in der Zugliste (Leon 15.12.)
+  let buchTab = $state<Record<string, string> | null>(null);
+  $effect(() => {
+    if (tab.review && !buchTab) eroeffnungsTabelle().then((x) => (buchTab = x)).catch(() => {});
+  });
+  const epdVon = (f: string) => f.split(' ').slice(0, 4).join(' ');
+  const labels = $derived.by(() => {
+    const m = new Map<number, RV.Label>();
+    for (const z of rvErg.zuege) m.set(z.id, RV.labelVon(z));
+    if (buchTab && N[0]!.f === A.START)
+      for (const id of rvErg.ids.slice(1)) {
+        if (!buchTab[epdVon(N[id]!.f)]) break;
+        if (m.has(id)) m.set(id, 'buch');
+      }
+    return m;
+  });
+  const labelPlakette = $derived.by((): DrawShape[] => {
+    const l = labels.get(akt);
+    if (!l || !node.u) return [];
+    return [{ orig: node.u.slice(2, 4) as Key, customSvg: { html: RV.plakette(l) } }];
+  });
+
+  // ---- Erklärung (Wikibooks) auch in der Analyse, wenn die Partie in der Grundstellung beginnt
+  let wikiHtml = $state('');
+  const wikiSans = $derived.by(() => {
+    if (N[0]!.f !== A.START) return null;
+    const out: string[] = [];
+    for (let id = akt; id && N[id]?.p !== undefined; id = N[id]!.p!) out.unshift(N[id]!.s ?? '');
+    return out;
+  });
+  $effect(() => {
+    const s = wikiSans;
+    if (untenTab !== 'wiki' || !s) {
+      if (!s) wikiHtml = '';
+      return;
+    }
+    let weg = false;
+    const tm = setTimeout(async () => {
+      const h = await wikiLaden(s);
+      if (!weg) wikiHtml = h ?? '';
+    }, 250);
+    return () => {
+      weg = true;
+      clearTimeout(tm);
+    };
+  });
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -532,7 +621,7 @@
   {@const n = N[id]!}
   {@const p = N[n.p!]!}
   {@const w = p.f.split(' ')[1] === 'w'}
-  <button class="z" class:akt={id === akt} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}{#if rvUrteil.get(id)}<span class="rv rv-{rvUrteil.get(id)}">{RV.URTEIL_ZEICHEN[rvUrteil.get(id)!]}</span>{/if}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>{' '}{#if n.c}<span class="kom">{n.c}</span>{' '}{/if}
+  <button class="z" class:akt={id === akt} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}{#if labels.get(id)}{@const l = labels.get(id)!}<span class="lb" style:background={RV.LABEL_FARBE[l]} title={t(('rv.l.' + l) as never)}>{#if l === 'buch'}<Icon name="buch" size={10} stroke={2.4} />{:else}{RV.LABEL_ZEICHEN[l]}{/if}</span>{/if}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>{' '}{#if n.c}<span class="kom">{n.c}</span>{' '}{/if}
 {/snippet}
 
 {#snippet linie(id: number, erste: boolean)}
@@ -560,30 +649,6 @@
       {/each}
       <button class="plus" title={t('an.newTab')} onclick={tabNeu}>+</button>
     </div>
-    <div class="kopf-r">
-      <span class="muted small">{status}</span>
-      <button class="ikon primary" title={t('an.save')} aria-label={t('an.save')} onclick={speichern}>
-        <Icon name="save" />
-      </button>
-      <button class="ikon" title={t('ao.titelT')} aria-label={t('ao.titel')} onclick={() => (oeffnenOffen = true)}>
-        <Icon name="open" />
-      </button>
-      <button class="ikon" title={t('am.aendernKopfT')} aria-label={t('an.rename')} onclick={aendernAktuell}>
-        <Icon name="edit" />
-      </button>
-      <button class="ikon" class:an={pgnOffen} title={t('an.pgnT')} aria-label={t('an.pgnT')} onclick={() => (pgnOffen = !pgnOffen)}>
-        <Icon name="import" />
-      </button>
-      <button class="ikon" title={t('ax.exportT')} aria-label={t('ax.exportT')} onclick={() => (exportArt = 'pgn')}>
-        <Icon name="export" />
-      </button>
-      <button class="ikon" title={t('ax.pdfT')} aria-label={t('ax.pdfT')} onclick={() => (exportArt = 'pdf')}>
-        <Icon name="printer" />
-      </button>
-      <button class="ikon" title={t('an.lichessT')} aria-label={t('an.lichessT')} onclick={lichess}>
-        <LichessLogo size={18} />
-      </button>
-    </div>
   </div>
 
   {#if pgnOffen}
@@ -599,60 +664,107 @@
   {/if}
 
   <div class="ed">
-    <div class="links">
-      <section class="panel baum">
-        {#if !N[0]!.k.length}<span class="muted small">{N[0]!.f === A.START ? t('an.start') : 'FEN: ' + N[0]!.f}</span>{/if}
-        {#if N[0]!.c}<span class="kom">{N[0]!.c}</span>{' '}{/if}
-        {@render linie(0, true)}
-      </section>
+    <div class="mitte">
+      <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && planAn} onmove={onBoardMove} inputZiel={steuerEl} gross zeichnung={zeichnung} onzeichnung={zeichnen} />
       <NavKachel bind:eingabe={steuerEl} {anfang} {zurueck} {vor} {ende} {drehen} {lichess} pfad={zz(A.wegText(N, akt) || t('an.start'))} {meldung}>
         {#snippet extra()}
-          <span></span>
           <button class="nk-b" onclick={rueckgaengig} title={t('an.undo')} aria-label={t('an.undo')}><Icon name="undo" size={16} /></button>
-          <button class="nk-b" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" size={16} /></button>
-          <button class="nk-b" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')}><Icon name="del" size={16} /></button>
-          <button class="nk-b" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" size={16} /></button>
         {/snippet}
       </NavKachel>
     </div>
 
-    <div class="mitte">
-      <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && werkzeug === 'plan' && wzErlaubt.includes('plan')} onmove={onBoardMove} inputZiel={steuerEl} gross zeichnung={zeichnung} onzeichnung={zeichnen} />
-    </div>
-
     <div class="rechts">
-      {#if ready}
-        <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
-        <!-- seltener gebraucht: eine Leiste, nur das gewählte Werkzeug klappt auf – die Datenbank bleibt im Bild -->
-        <!-- Einfach: nur Brett, Stockfish und Datenbank -->
-        {#if wzListe.length}
-        <div class="wz">
-          {#each wzListe as [k, name, tip] (k)}
-            <button class:akt={werkzeug === k} title={tip()} onclick={() => wzWahl(k)}>{name()}</button>
-          {/each}
-        </div>
-        <div class="wz-inhalt">
-        {#if wzAktiv === 'kommentar'}
-          <KommentarPanel {node} zug={akt ? zz(A.wegText(N, akt).split(' ').slice(-2).join(' ')) : t('an.start')} onaendern={geaendert} />
-        {:else if wzAktiv === 'review'}
-          <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
-        {:else if wzAktiv === 'maia'}
-          <MaiaPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
-        {:else if wzAktiv === 'plan'}
-          <PlanPanel {pos} onvorschau={(v) => (planVorschau = v)} onoeffne={(st, z, bis, name, dreh) => masterTab(st || A.START, z, bis, name, dreh)} />
-        {:else if wzAktiv === 'sicht'}
-          <SichtPanel bind:sicht />
-        {/if}
-        </div>
-        {/if}
-      {/if}
-      <div class="db-scroll">
-        <ExplorerPanel {pos} ls="an" onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
+      <!-- Knopfleiste rechts (Leon 15.12.) -->
+      <div class="leiste">
+        <span class="muted small">{status}</span>
+        <span class="knoepfe">
+          <button class="ikon primary" title={t('an.save')} aria-label={t('an.save')} onclick={speichern}><Icon name="save" /></button>
+          <button class="ikon" title={t('ao.titelT')} aria-label={t('ao.titel')} onclick={() => (oeffnenOffen = true)}><Icon name="open" /></button>
+          <button class="ikon" title={t('am.aendernKopfT')} aria-label={t('an.rename')} onclick={aendernAktuell}><Icon name="edit" /></button>
+          <button class="ikon" title={t('sa.titelT')} aria-label={t('sa.titel')} onclick={() => (aufbauOffen = true)}><Icon name="aufbau" /></button>
+          <button class="ikon" class:an={pgnOffen} title={t('an.pgnFenT')} aria-label={t('an.pgnFenT')} onclick={() => (pgnOffen = !pgnOffen)}><Icon name="import" /></button>
+          <Menu label={t('ax.exportT')} icon="export" rechts bind:open={optOffen}>
+            <button class="m-b" onclick={() => { optOffen = false; exportArt = 'pgn'; }}>{t('an.alsPgn')}</button>
+            <button class="m-b" onclick={() => { optOffen = false; fenKopieren(); }}>{t('an.fenKopieren')}</button>
+            <button class="m-b" onclick={() => { optOffen = false; exportArt = 'pdf'; }}><Icon name="printer" size={15} /> {t('ax.pdfT')}</button>
+          </Menu>
+          <button class="ikon" title={t('an.lichessT')} aria-label={t('an.lichessT')} onclick={lichess}><LichessLogo size={18} /></button>
+        </span>
       </div>
+      {#if ready}
+        <section class="oben">
+          <Reiter tabs={obenTabs} aktiv={obenTab} onwahl={obenSetzen}>
+            {#snippet rechts()}
+              {#if obenTab === 'zuege'}
+                <span class="seg-ik txt">
+                  <button class:an={quelle === 'l'} onclick={() => quelleSetzen('l')}>{t('ed.qDb')}</button>
+                  <button class:an={quelle === 'm'} onclick={() => quelleSetzen('m')}>{t('ex.meine')}</button>
+                  {#if darf('maia')}<button class:an={quelle === 'maia'} onclick={() => quelleSetzen('maia')}>Maia</button>{/if}
+                </span>
+              {:else if obenTab === 'plan' && planArten.length > 1}
+                <span class="seg-ik txt">
+                  <button class:an={planArt === 'plan'} onclick={() => planArtSetzen('plan')}>{t('ed.plaene')}</button>
+                  <button class:an={planArt === 'sicht'} onclick={() => planArtSetzen('sicht')}>{t('vs.titel')}</button>
+                </span>
+              {/if}
+            {/snippet}
+          </Reiter>
+          <div class="tab-inhalt">
+            <!-- Stockfish bleibt geladen (Pfeile, Bewertungsbalken), Game Review darunter (nur Analyse) -->
+            <div hidden={obenTab !== 'engine'}>
+              <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
+              {#if darf('review')}
+                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
+              {/if}
+            </div>
+            {#if obenTab === 'zuege'}
+              {#if quelle === 'maia'}
+                <MaiaPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
+              {:else}
+                <ExplorerPanel {pos} ls="an" farbe={orientation} quelleFest={quelle} onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
+              {/if}
+            {:else if obenTab === 'plan'}
+              {#if planArt === 'plan'}
+                <PlanPanel {pos} eingebettet onvorschau={(v) => (planVorschau = v)} onoeffne={(st, z, bis, name, dreh) => masterTab(st || A.START, z, bis, name, dreh)} />
+              {:else}
+                <SichtPanel bind:sicht />
+              {/if}
+            {/if}
+          </div>
+        </section>
+      {/if}
+
+      <section class="unten">
+        <Reiter klein tabs={untenTabs} aktiv={untenTab} onwahl={untenSetzen}>
+          {#snippet rechts()}
+            <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" size={16} /></button>
+            <button class="ik" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" size={16} /></button>
+            <button class="ik" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')}><Icon name="del" size={16} /></button>
+          {/snippet}
+        </Reiter>
+        {#if untenTab === 'moves'}
+          <div class="baum">
+            {#if !N[0]!.k.length}<span class="muted small">{N[0]!.f === A.START ? t('an.start') : 'FEN: ' + N[0]!.f}</span>{/if}
+            {#if N[0]!.c}<span class="kom">{N[0]!.c}</span>{' '}{/if}
+            {@render linie(0, true)}
+          </div>
+        {:else if untenTab === 'wiki'}
+          <div class="baum wiki">
+            {#if wikiHtml}{@html wikiHtml}{:else}<span class="muted small">{t('ed.keinWiki')}</span>{/if}
+          </div>
+        {:else}
+          <div class="baum">
+            <KommentarPanel {node} zug={akt ? zz(A.wegText(N, akt).split(' ').slice(-2).join(' ')) : t('an.start')} onaendern={geaendert} />
+          </div>
+        {/if}
+      </section>
     </div>
   </div>
 </div>
 
+{#if aufbauOffen}
+  <StellungAufbauen fen={node.f} onok={stellungUebernehmen} onzu={() => (aufbauOffen = false)} />
+{/if}
 {#if metaDlg}
   <AnalyseMetaDialog titel={metaDlg.titel} name={metaDlg.name} meta={metaDlg.meta} spieler={vorschlaege.spieler} events={vorschlaege.events} orte={vorschlaege.orte} tags={vorschlaege.tags} knoten={metaDlg.knoten} onabbruch={() => (metaDlg = null)} onok={(nm, meta) => { const f = metaDlg!.fertig; metaDlg = null; f(nm, meta); }} />
 {/if}
@@ -735,12 +847,6 @@
     padding: 2px 10px;
     color: var(--muted);
   }
-  .kopf-r {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    padding: 3px 0 5px 8px;
-  }
   .ikon {
     width: 34px;
     height: 30px;
@@ -786,52 +892,100 @@
   .datei input {
     display: none;
   }
+  /* Leon 15.12.: Brett links mit Navigation darunter, rechts Knopfleiste, oben Tabs, unten Züge/Erklärung/Kommentar */
   .ed {
-    --spalten-h: max(var(--brett-fit), calc(var(--vh) - 90px));
+    --fit: min(var(--brett-fit), calc(var(--vh) - 150px));
+    --spalten-h: calc(var(--vh) - 110px);
     display: grid;
-    grid-template-columns: 300px auto minmax(280px, 1fr);
-    gap: 10px 26px; /* Platz für den Bewertungsbalken links am Brett */
+    grid-template-columns: auto minmax(360px, 1fr);
+    gap: 10px 30px;
     align-items: start;
-  }
-  .links {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    /* Leon 13.12.: Seitenspalten bis ganz nach unten, nicht nur bis zur Brettunterkante */
-    height: var(--spalten-h);
-  }
-  .steuer {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    align-items: center;
-    padding: 6px 8px;
-  }
-  .reihe {
-    display: flex;
-    gap: 3px;
-    align-items: center;
-    justify-content: center;
-  }
-  .linie {
-    max-width: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    direction: rtl;
-    text-align: center;
-  }
-  .eingabe :global(.brett-tasten) {
-    width: 112px;
-    margin: 0 4px 0 0;
   }
   .ik {
     padding: 3px 6px;
     line-height: 0;
   }
+  .leiste {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 6px;
+  }
+  .leiste .knoepfe {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .leiste :global(.m-b) {
+    text-align: left;
+    border: none;
+    background: none;
+    padding: 4px 6px;
+    border-radius: 5px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .leiste :global(.m-b:hover) {
+    background: var(--accent-soft);
+  }
+  .leiste :global(.sum.ik) {
+    width: 34px;
+    height: 30px;
+    justify-content: center;
+  }
+  .oben,
+  .unten {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .oben {
+    flex: 1 1 50%;
+  }
+  .unten {
+    flex: 1 1 50%;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+  }
+  .tab-inhalt {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  .tab-inhalt :global(section.panel) {
+    padding-top: 0;
+  }
+  .seg-ik.txt button {
+    font-size: 12px;
+    padding: 2px 9px;
+  }
+  .lb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    margin-left: 3px;
+    border-radius: 8px;
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 700;
+    vertical-align: 1px;
+    line-height: 1;
+  }
+  .wiki {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .wiki :global(p) {
+    margin: 0 0 8px;
+  }
   .baum {
     flex: 1;
+    min-height: 0;
     overflow: auto;
     font-size: 14px;
     line-height: 1.7;
@@ -880,78 +1034,27 @@
   .mitte {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    width: var(--brett-fit);
+    align-items: stretch;
+    gap: 10px;
+    width: var(--fit);
     min-width: 280px;
-  }
-  .nav {
-    display: flex;
-    gap: 4px;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
+    margin-left: 22px; /* Platz für den Bewertungsbalken */
   }
   .rechts {
     display: flex;
     flex-direction: column;
-    gap: 8px;
     min-width: 0;
-    /* Leon: die Datenbank soll ins Bild passen und selbst scrollen; Spalte bis ganz nach unten (13.12.) */
+    max-width: 760px;
     height: var(--spalten-h);
-  }
-  /* Leon 13.12.: mit voller Datenbank wurde das Werkzeug (Maia, Pläne …) auf ein paar Pixel gequetscht –
-     jetzt bekommt es seine volle Höhe (bis gut die Hälfte der Spalte), die Datenbank den Rest */
-  .wz-inhalt {
-    flex: 0 0 auto;
-    max-height: 58%;
-    overflow-y: auto;
-  }
-  .wz-inhalt:empty {
-    display: none;
-  }
-  .wz {
-    display: flex;
-    gap: 4px;
-    flex-wrap: wrap;
-    flex: none;
-  }
-  .wz button {
-    font-size: 12.5px;
-    padding: 3px 9px;
-    border-radius: 14px;
-  }
-  .wz button.akt {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-text, #fff);
-  }
-  .db-scroll {
-    flex: 1 1 0;
-    min-height: 120px;
-    overflow-y: auto;
   }
   .small {
     font-size: 12px;
   }
-  .rv {
-    font-weight: 700;
-    margin-left: 1px;
-  }
-  .rv-ungenau {
-    color: #56b4e9;
-  }
-  .rv-fehler {
-    color: #e69f00;
-  }
-  .rv-patzer {
-    color: #df5353;
-  }
   /* Handy (Leon 15.12.): eine Spalte, Brett zuerst und bildschirmbreit; Zugbaum und Datenbank darunter mit eigener Bildlaufleiste. Am PC unverändert. */
   @media (max-width: 700px) {
     .ed { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-    .mitte { order: -1; width: var(--brett-fit); min-width: 0; justify-self: center; }
-    .links { height: auto !important; max-height: 50vh; min-width: 0; }
-    .rechts { height: auto !important; max-height: none; min-width: 0; }
-    .rechts .db { max-height: 50vh; }
+    .mitte { width: var(--brett-fit); min-width: 0; justify-self: center; margin-left: 0; }
+    .rechts { height: auto; min-width: 0; }
+    .tab-inhalt, .baum { max-height: 45vh; }
   }
 </style>

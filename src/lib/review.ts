@@ -100,3 +100,33 @@ export function auswerten(N: (Knoten | null)[], r: ReviewDaten | undefined): Rev
 }
 
 export const URTEIL_ZEICHEN: Record<Exclude<Urteil, null>, string> = { ungenau: '?!', fehler: '?', patzer: '??' };
+
+// ---- Zug-Labels wie Tempo/chess.com (Leon 15.12.): auf dem Brett und in der Zugliste
+export type Label = 'buch' | 'bester' | 'exzellent' | 'gut' | 'ungenau' | 'fehler' | 'patzer';
+/** Label aus dem Verlust an Gewinnchance (Prozentpunkte); Buch setzt die Analyse selbst */
+export function labelVon(z: ZugReview): Label {
+  if (z.urteil) return z.urteil;
+  const verlust = z.vorher - z.nachher;
+  return verlust <= 1 ? 'bester' : verlust <= 2.5 ? 'exzellent' : 'gut';
+}
+export const LABEL_FARBE: Record<Label, string> = {
+  buch: '#a8865f',
+  bester: '#2f9e5b',
+  exzellent: '#26a69a',
+  gut: '#7cb342',
+  ungenau: '#e3b008',
+  fehler: '#ef8a2b',
+  patzer: '#d9443b',
+};
+export const LABEL_ZEICHEN: Record<Label, string> = { buch: '', bester: '★', exzellent: '!', gut: '✓', ungenau: '?!', fehler: '?', patzer: '??' };
+/** kleines aufgeschlagenes Buch (Tabler „book“) im 24er-Raster */
+const BUCH_PFAD = 'M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6v13M12 6v13M21 6v13';
+/** SVG-Plakette für Chessground (customSvg, Feld = 100 × 100), oben rechts im Zielfeld */
+export function plakette(l: Label): string {
+  const f = LABEL_FARBE[l];
+  const innen =
+    l === 'buch'
+      ? `<g transform="translate(71 11) scale(0.75)"><path d="${BUCH_PFAD}" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>`
+      : `<text x="80" y="${l === 'bester' ? 28 : 27.5}" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="700" font-size="${LABEL_ZEICHEN[l].length > 1 ? 15 : 19}" fill="#fff">${LABEL_ZEICHEN[l]}</text>`;
+  return `<g><circle cx="80" cy="20" r="17" fill="${f}" stroke="#fff" stroke-width="2.5"/>${innen}</g>`;
+}

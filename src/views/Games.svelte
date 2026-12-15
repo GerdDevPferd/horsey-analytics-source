@@ -497,7 +497,7 @@
 
   <div class="bericht">
 
-    <div class="lc-tabs" hidden={erlaubt.length < 2}>
+    <div class="lc-tabs reiterleiste" hidden={erlaubt.length < 2}>
       {#key erlaubt.join()}
       <TabLeiste tabs={tabsSichtbar} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher={hat('eroeffnungen') ? 'lc-tabs' : 'lc-tabs-' + erlaubt.join('-')} standard={hat('eroeffnungen') ? ['partien', 'neu', 'stell', 'eroeff'] : erlaubt}>
         {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:akt={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
@@ -680,31 +680,13 @@
     margin: 0 auto;
   }
   .lc-tabs {
-    display: flex;
-    gap: 4px;
-    flex-wrap: wrap;
-    border-bottom: 2px solid var(--line);
     margin: 8px 0 0;
   }
   .lc-tabs[hidden] {
     display: none;
   }
-  .lc-tabs button {
-    border: 0;
-    background: var(--line);
-    padding: 5px 12px;
-    border-radius: 7px 7px 0 0;
-    font-weight: 600;
-    color: var(--muted);
-  }
-  .lc-tabs button.akt {
-    background: var(--panel);
-    color: var(--text);
-  }
   .lc-pane {
-    background: var(--panel);
-    border-radius: 0 0 6px 6px;
-    padding: 0.4rem 1rem 1rem;
+    padding: 0.6rem 0 1rem;
     margin-bottom: 1rem;
   }
   .filter {

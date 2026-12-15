@@ -491,3 +491,93 @@ button.ik { display: inline-flex; align-items: center; justify-content: center; 
     --brett-fit: max(280px, min(var(--brett-oben, var(--brett)), calc(100vw - 760px), calc(var(--vh) - 100px)));
   }
 }
+
+/* ---- Ruhiger Look (Leon 15.12., nach Tempo/En Croissant): keine Kacheln, Abschnitte nur durch Linien getrennt ---- */
+main .panel:not(.dlg):not([role='dialog']):not([role='menu']):not(.pop) {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 12px 0;
+}
+/* Tableisten überall gleich: Text, aktiver Tab unterstrichen, eine Linie unter der ganzen Leiste */
+.reiterleiste {
+  display: flex;
+  align-items: flex-end;
+  gap: 22px;
+  border-bottom: 1px solid var(--line);
+  margin: 0 0 14px;
+  min-width: 0;
+}
+.reiterleiste > button,
+.reiterleiste > .mehr > .punkte {
+  border: none;
+  border-radius: 0;
+  background: none;
+  padding: 6px 0 8px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 14.5px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.reiterleiste > button:hover:not(:disabled) {
+  color: var(--text);
+  border-color: transparent;
+  border-bottom-color: var(--line);
+}
+.reiterleiste > button.active,
+.reiterleiste > button.akt,
+.reiterleiste > button[aria-selected='true'] {
+  color: var(--text);
+  font-weight: 600;
+  border-bottom-color: var(--text);
+}
+.reiterleiste.klein {
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.reiterleiste.klein > button {
+  font-size: 13px;
+  padding: 4px 0 6px;
+}
+.reiterleiste > .rechts {
+  margin-left: auto;
+  align-self: center;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding-bottom: 4px;
+}
+/* Umschalter mit Symbolen (Grafik ⇄ Tabelle usw.) */
+.seg-ik {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.seg-ik > button {
+  border: none;
+  border-radius: 0;
+  background: none;
+  padding: 3px 7px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+}
+.seg-ik > button + button {
+  border-left: 1px solid var(--line);
+}
+.seg-ik > button.an {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+@media (max-width: 700px) {
+  .reiterleiste {
+    gap: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}

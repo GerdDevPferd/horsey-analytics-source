@@ -31,8 +31,10 @@
     farbe?: 'white' | 'black';
     /** Schlüssel, unter dem An/Aus und Quelle gemerkt werden (alt: ed, an, st) */
     ls?: string;
+    /** Quelle von außen festgelegt (Umschalter im Tab „Züge“, Leon 15.12.): dann ohne eigene Auswahl */
+    quelleFest?: 'l' | 'm';
   }
-  let { pos, known = [], onplay, onhover, musterAuto = false, onmaster, farbe, ls = 'ed' }: Props = $props();
+  let { pos, known = [], onplay, onhover, musterAuto = false, onmaster, farbe, ls = 'ed', quelleFest }: Props = $props();
 
   // An/Aus und Quelle (Lichess-Datenbank / Meine Partien) wie im alten Programm je Ansicht gemerkt
   const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -41,7 +43,7 @@
   let an = $state(lsGet(ls + '-db') !== '0');
   // svelte-ignore state_referenced_locally
   let quelle = $state(lsGet(ls + '-dbq') === 'm' ? 'm' : 'l');
-  const eigen = $derived(quelle === 'm' && !!farbe);
+  const eigen = $derived((quelleFest ?? quelle) === 'm' && !!farbe);
 
   // ---- Musterpartien (wie im alten Programm: aufklappbar, Zustand gemerkt, am Linien-Ende von selbst offen)
   let musterOffen = $state((() => { try { return localStorage.getItem('muster-offen') === '1'; } catch { return false; } })());
@@ -167,7 +169,9 @@
 
 <section class="panel">
   <header>
-    {#if farbe}
+    {#if quelleFest}
+      <h2>{quelleFest === 'm' ? t('ex.meine') : t('ex.title')}</h2>
+    {:else if farbe}
       <select class="quelle" title={t('ex.quelleT')} bind:value={quelle} onchange={() => lsSet(ls + '-dbq', quelle)}>
         <option value="l">{t('ex.title')}</option>
         <option value="m">{t('ex.meine')}</option>

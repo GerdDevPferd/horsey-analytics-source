@@ -56,7 +56,7 @@
 
 <svelte:window onhashchange={hashWechsel} />
 
-<div class="tabs titelzeile" hidden={erlaubt.length < 2}>
+<div class="tabs titelzeile reiterleiste" hidden={erlaubt.length < 2}>
   {#key erlaubt.join()}
   <TabLeiste tabs={tabNamen} aktiv={tab} onwahl={(k) => go(k as Tab)} speicher={hat('alles') ? 'rep-tabs2' : 'rep-tabs-' + erlaubt.join('-')} standard={hat('alles') ? ['editor', 'check', 'werkzeuge'] : erlaubt}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
@@ -87,13 +87,10 @@
 {/if}
 
 <style>
-  .tabs { display: flex; gap: 4px; margin: -8px 0 10px; }
+  .tabs { margin: -8px 0 14px; }
   .tabs[hidden] { display: none; }
-  .tabs { align-items: center; }
-  .wz { display: inline-flex; margin-left: 10px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .wz { display: inline-flex; margin: 0 0 6px 10px; align-self: center; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
   .wz button { border: none; border-radius: 0; background: none; padding: 3px 11px; font-size: 13px; color: var(--muted); }
   .wz button + button { border-left: 1px solid var(--line); }
   .wz button.an { background: var(--accent); color: var(--accent-text, #fff); }
-  .tabs button { border: none; background: none; padding: 6px 12px; border-radius: 6px; color: var(--muted); }
-  .tabs button.active { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
 </style>

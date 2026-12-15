@@ -455,7 +455,7 @@
 
 <svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus && modi.includes(m)) go(m); }} />
 
-<div class="tabs titelzeile">
+<div class="tabs titelzeile reiterleiste">
   {#key tabSchluessel}
   <TabLeiste tabs={modi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher={tabSchluessel} standard={hat('alles') ? ['wiederholen', 'kritisch', 'fallen', 'endspiele', 'spielen', 'fortschritt'] : modi}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
@@ -589,9 +589,7 @@
 {/if}
 
 <style>
-  .tabs { display: flex; gap: 4px; margin: -8px 0 10px; align-items: center; }
-  .tabs button { border: none; background: none; padding: 6px 12px; border-radius: 6px; color: var(--muted); }
-  .tabs button.active { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+  .tabs { margin: -8px 0 14px; }
   .tabs .rechts { margin-left: auto; }
   .narrow { max-width: 560px; }
   /* eine Zeile, feste Höhe: das Brett steht in allen Trainer-Reitern an derselben Stelle (Leons Liste 10) */
@@ -637,8 +635,8 @@
   /* Handy (Leon 15.12.): Brett zuerst und bildschirmbreit, darunter Aufgabe und Knöpfe; Schalter hinter ⚙ */
   @media (max-width: 700px) {
     /* eine Zeile, seitlich wischen; das ⋯-Menü liegt auf dem Handy fest über der Seite und wird nicht abgeschnitten */
-    .tabs { margin: 0 0 6px; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-    .tabs button { padding: 6px 8px; white-space: nowrap; flex: none; }
+    .tabs { margin: 0 0 6px; }
+    .tabs > button { flex: none; }
     .tabs .rechts { position: sticky; right: 0; background: var(--bg); padding-left: 4px; }
     .kopf { white-space: normal; margin-bottom: 6px; }
     .kopf-knopf { display: inline-flex; padding: 6px 8px; }

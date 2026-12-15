@@ -283,11 +283,12 @@
         {/each}
       </div>
       <!-- Zugnavigation links wie in Analyse/Editor (Leon 13.12.) -->
-      <NavKachel mitEingabe={false} zurueck={() => geh(-1)} vor={() => geh(1)} drehen={() => (dreh = !dreh)} pfad={e ? deZeile(e.weg) || t('mg.start') : ''} meldung={fehler || meldung} {meldungOk} />
+
     </div>
 
     <div class="mitte">
       <Board {pos} orientation={dreh ? 'black' : 'white'} {shapes} interactive={false} keyinput={false} />
+      <NavKachel mitEingabe={false} zurueck={() => geh(-1)} vor={() => geh(1)} drehen={() => (dreh = !dreh)} pfad={e ? deZeile(e.weg) || t('mg.start') : ''} meldung={fehler || meldung} {meldungOk} />
     </div>
 
     <div class="rechts">
@@ -341,7 +342,7 @@
   .rechts-ab { margin-left: auto; }
   .mg-name { font-size: 13.5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .klein { font-size: 12px; }
-  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 125px)); display: grid; grid-template-columns: 300px auto minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 160px)); display: grid; grid-template-columns: auto minmax(260px, 320px) minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
   .links { display: flex; flex-direction: column; gap: 6px; height: var(--fit); min-height: 320px; }
   .listenkopf { flex: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 10px; }
   .listenkopf b { font-size: 14px; }
@@ -355,7 +356,7 @@
   .mg-z .st { flex: none; font-size: 11.5px; padding: 0 5px; border-radius: 8px; background: #eceff3; color: #444; }
   .mg-z .st.neu { background: #ffe0cc; color: #8a3200; }
   .mg-z .st.beide { background: #e8dcf5; color: #4a1f7a; }
-  .mitte { display: flex; flex-direction: column; align-items: center; gap: 6px; width: var(--fit); min-width: 280px; }
+  .mitte { order: -1; display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: var(--fit); min-width: 280px; }
   .detail { overflow: auto; max-height: calc(var(--vh) - 150px); }
   .mg-titel { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
   .mg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
