@@ -23,16 +23,26 @@ export interface DruckOptionen {
   papier: 'A4' | 'Letter';
   /** Diagramme aus der Sicht von Schwarz */
   dreh: boolean;
+  /** Zeichen ?! ? ?? aus dem Partie-Review hinter den Zügen (Leon 15.12.) */
+  zeichen: boolean;
+  /** gezeichnete Pfeile und Kreise in den Diagrammen */
+  pfeile: boolean;
+  /** Figurinen (♘) statt Buchstaben */
+  figurinen: boolean;
+  /** zweispaltiger Satz */
+  zweispaltig: boolean;
 }
 
-export const STANDARD: DruckOptionen = { kommentare: true, varianten: true, markiert: true, nachKommentar: false, alleN: 0, aktuell: false, ende: true, review: true, papier: 'A4', dreh: false };
+export const STANDARD: DruckOptionen = { kommentare: true, varianten: true, markiert: true, nachKommentar: false, alleN: 0, aktuell: false, ende: true, review: true, papier: 'A4', dreh: false, zeichen: true, pfeile: true, figurinen: false, zweispaltig: false };
 
 const FIG: Record<string, string> = {};
 for (const m of cburnett.matchAll(/piece\.(\w+)\.(white|black)\s*\{\s*background-image:\s*url\('([^']+)'\)/g)) FIG[m[1] + m[2]] = m[3];
 const ROLLE: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 
 /** Stellungsdiagramm als SVG (Brett 8 × 45 Einheiten, Koordinaten am Rand), druckfreundliche Farben */
-export function diagrammSvg(fen: string, dreh: boolean, zuletzt?: string): string {
+const PFEILFARBE: Record<string, string> = { G: '#15781b', R: '#882020', B: '#003088', Y: '#c28a00' };
+
+export function diagrammSvg(fen: string, dreh: boolean, zuletzt?: string, pfeile?: string[]): string {
   const S = 45;
   const R = 12; // Rand für Koordinaten
   const brett = fen.split(' ')[0].split('/');
@@ -67,6 +77,27 @@ export function diagrammSvg(fen: string, dreh: boolean, zuletzt?: string): strin
     const linie = String.fromCharCode(97 + (dreh ? 7 - i : i));
     teile.push(`<text x="${R / 2}" y="${i * S + S / 2 + 4}" class="k">${rang}</text>`);
     teile.push(`<text x="${R + i * S + S / 2}" y="${8 * S + 10}" class="k">${linie}</text>`);
+  }
+  // Pfeile und Kreise (wie auf dem Brett gezeichnet)
+  const mitte = (q: string) => {
+    const f = q.charCodeAt(0) - 97;
+    const r = +q[1] - 1;
+    return [((dreh ? 7 - f : f) + 0.5) * S + R, ((dreh ? r : 7 - r) + 0.5) * S];
+  };
+  for (const p of pfeile ?? []) {
+    const farbe = PFEILFARBE[p[0]] ?? PFEILFARBE.G;
+    const [x1, y1] = mitte(p.slice(1, 3));
+    if (p.length === 3) {
+      teile.push(`<circle cx="${x1}" cy="${y1}" r="${S / 2 - 3}" fill="none" stroke="${farbe}" stroke-width="3.5" opacity="0.8"/>`);
+      continue;
+    }
+    const [x2, y2] = mitte(p.slice(3, 5));
+    const l = Math.hypot(x2 - x1, y2 - y1);
+    const kx = x2 - ((x2 - x1) / l) * 13;
+    const ky = y2 - ((y2 - y1) / l) * 13;
+    const nx = (-(y2 - y1) / l) * 8;
+    const ny = ((x2 - x1) / l) * 8;
+    teile.push(`<g opacity="0.8"><line x1="${x1}" y1="${y1}" x2="${kx}" y2="${ky}" stroke="${farbe}" stroke-width="6" stroke-linecap="round"/><polygon points="${x2},${y2} ${kx + nx},${ky + ny} ${kx - nx},${ky - ny}" fill="${farbe}"/></g>`);
   }
   const amZug = fen.split(' ')[1] === 'w';
   teile.push(`<rect x="${R}" y="0" width="${8 * S}" height="${8 * S}" fill="none" stroke="#444" stroke-width="1.2"/>`);
@@ -116,11 +147,37 @@ export interface Texte {
   erstellt: string;
 }
 
+const FIGURINE: Record<string, string> = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘' };
+/** SAN für den Druck: Figurinen (unabhängig von der Sprache) oder Buchstaben der Sprache */
+const sanDruck = (san: string, fig: boolean) => (fig ? esc(san).replace(/[KQRBN]/g, (x) => `<span class="fig">${FIGURINE[x]}</span>`) : esc(zeigeSan(san)));
+
+export type DruckAnalyse = { name: string; knoten: (Knoten | null)[]; akt: number; meta?: Meta; review?: RV.ReviewDaten };
+
 /** Ganze Druckseite als HTML */
-export function druckHtml(a: { name: string; knoten: (Knoten | null)[]; akt: number; meta?: Meta; review?: RV.ReviewDaten }, o: DruckOptionen, texte: Texte): string {
+export function druckHtml(a: DruckAnalyse, o: DruckOptionen, texte: Texte): string {
+  return seite(a.name?.trim() || texte.titel, o, partieHtml(a, o, texte, 'h1'), texte);
+}
+
+/** Turnierheft (Leon 15.12.): mehrere gespeicherte Analysen in einem PDF, vorne ein Inhaltsverzeichnis */
+export function heftHtml(liste: DruckAnalyse[], titel: string, o: DruckOptionen, texte: Texte & { inhalt: string }): string {
+  const ergebnis = (m?: Meta) => (m?.result && m.result !== '*' ? m.result.replace(/1\/2/g, '½') : '');
+  const zeile = (a: DruckAnalyse, i: number) => {
+    const m = a.meta ?? {};
+    const sp = m.white || m.black ? `${esc(m.white?.trim() || '?')} – ${esc(m.black?.trim() || '?')}` : esc(a.name || '');
+    return `<tr><td>${i + 1}.</td><td>${m.round ? esc('R ' + m.round) : ''}</td><td>${sp}</td><td>${ergebnis(m)}</td></tr>`;
+  };
+  const inhalt = `<h1>${esc(titel)}</h1><h2 class="ihv">${esc(texte.inhalt)}</h2><table class="toc">${liste.map(zeile).join('')}</table>`;
+  const partien = liste.map((a, i) => `<section class="partie${i ? ' neu' : ''}">${partieHtml(a, o, texte, 'h2', i + 1)}</section>`).join('\n');
+  return seite(titel, o, inhalt + `<div class="heft">${partien}</div>`, texte);
+}
+
+function partieHtml(a: DruckAnalyse, o: DruckOptionen, texte: Texte, h: 'h1' | 'h2', nummer?: number): string {
   const N = a.knoten;
   const m = a.meta ?? {};
   const haupt = RV.hauptlinie(N);
+  // ?! ? ?? aus dem Review hinter den Zügen der Hauptlinie
+  const urteil = new Map<number, string>();
+  if (o.zeichen && a.review) for (const z of RV.auswerten(N, a.review).zuege) if (z.urteil) urteil.set(z.id, RV.URTEIL_ZEICHEN[z.urteil]);
   const inHaupt = new Set(haupt);
   const diaBei = new Set<number>();
   haupt.forEach((id, i) => {
@@ -146,7 +203,7 @@ export function druckHtml(a: { name: string; knoten: (Knoten | null)[]; akt: num
     const p = N[n.p!]!;
     const w = p.f.split(' ')[1] === 'w';
     const z = +p.f.split(' ')[5];
-    return (w ? z + '.' : nr ? z + '…' : '') + ' ' + esc(zeigeSan(n.s ?? ''));
+    return (w ? z + '.' : nr ? z + '…' : '') + ' ' + sanDruck(n.s ?? '', o.figurinen) + (urteil.get(id) ?? '');
   };
   const kom = (id: number) => (o.kommentare && N[id]!.c?.trim() ? `<span class="kom">${esc(N[id]!.c!.trim())}</span>` : '');
   /** Variante als Text (rekursiv, in Klammern) */
@@ -175,7 +232,7 @@ export function druckHtml(a: { name: string; knoten: (Knoten | null)[]; akt: num
   const dia = (id: number, unter: string) => {
     absatzZu();
     const n = N[id]!;
-    bloecke.push(`<figure>${diagrammSvg(n.f, o.dreh, n.u)}<figcaption>${unter}</figcaption></figure>`);
+    bloecke.push(`<figure>${diagrammSvg(n.f, o.dreh, n.u, o.pfeile ? n.a : undefined)}<figcaption>${unter}</figcaption></figure>`);
   };
   if (o.kommentare && N[0]!.c?.trim()) bloecke.push(`<p class="kom vorweg">${esc(N[0]!.c!.trim())}</p>`);
   if (diaBei.has(0) || (haupt.length === 1 && o.ende)) dia(0, '');
@@ -210,8 +267,15 @@ export function druckHtml(a: { name: string; knoten: (Knoten | null)[]; akt: num
   const spieler = (name?: string, elo?: string) => (name?.trim() ? esc(name.trim()) + (elo?.trim() ? ` <span class="elo">(${esc(elo.trim())})</span>` : '') : '');
   const kopfSpieler = m.white || m.black ? `<div class="spieler">${spieler(m.white, m.whiteElo) || '?'} – ${spieler(m.black, m.blackElo) || '?'}${ergebnis ? ` <b>${ergebnis}</b>` : ''}</div>` : '';
   const kopfZeile = [m.event, m.round ? 'R ' + m.round : '', m.site, m.date ? new Date(m.date).toLocaleDateString() : '', m.timeControl].filter((x) => x?.trim()).map((x) => esc(x!.trim())).join(' · ');
-  const titel = a.name?.trim() || texte.titel;
+  const titel = (nummer ? nummer + '. ' : '') + (a.name?.trim() || texte.titel);
+  return `<${h}>${esc(titel)}</${h}>
+${kopfSpieler}
+${kopfZeile ? `<div class="meta">${kopfZeile}</div>` : '<div class="meta"></div>'}
+${o.review ? reviewSvg(N, a.review, texte) : ''}
+<div class="text">${bloecke.join('\n')}</div>`;
+}
 
+function seite(titel: string, o: DruckOptionen, inhalt: string, texte: Texte): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(titel)}</title><style>
 @page { size: ${o.papier === 'Letter' ? 'letter' : 'A4'} portrait; margin: 16mm 17mm 16mm 17mm; }
 * { box-sizing: border-box; }
@@ -238,13 +302,18 @@ figcaption { font: 9pt system-ui, sans-serif; color: #444; margin-top: 1mm; }
 .pkt { display: inline-block; width: 2mm; height: 2mm; border-radius: 50%; margin-right: 1mm; }
 .fuss { font: 8pt system-ui, sans-serif; color: #888; margin-top: 6mm; }
 @media screen { body { margin: 10mm auto; } }
+h2 { font: 600 12.5pt/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 0 0 1mm; break-after: avoid; page-break-after: avoid; }
+.fig { font-family: 'Segoe UI Symbol', 'DejaVu Sans', 'Noto Sans Symbols 2', 'Apple Symbols', sans-serif; font-weight: normal; }
+.zwei .text { column-count: 2; column-gap: 7mm; }
+.zwei figure, .zwei figure .dia { width: 60mm; }
+.partie.neu { margin-top: 8mm; padding-top: 4mm; border-top: 0.4mm solid #333; }
+.toc { font: 10pt/1.5 system-ui, sans-serif; border-collapse: collapse; margin-bottom: 6mm; }
+.toc td { padding: 0 3mm 0 0; }
+.ihv { margin-top: 4mm; }
+.heft { break-before: page; page-break-before: always; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-</style></head><body>
-<h1>${esc(titel)}</h1>
-${kopfSpieler}
-${kopfZeile ? `<div class="meta">${kopfZeile}</div>` : '<div class="meta"></div>'}
-${o.review ? reviewSvg(N, a.review, texte) : ''}
-${bloecke.join('\n')}
+</style></head><body${o.zweispaltig ? ' class="zwei"' : ''}>
+${inhalt}
 <div class="fuss">${esc(texte.erstellt)}</div>
 </body></html>`;
 }

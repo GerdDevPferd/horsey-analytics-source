@@ -19,7 +19,32 @@ export interface Knoten {
   c?: string;
   /** Diagramm an dieser Stellung im PDF */
   d?: 1;
+  /** gezeichnete Pfeile/Kreise (Leon 15.12.) wie im PGN: Farbe G/R/B/Y + Felder, z. B. „Ge2e4“ (Pfeil) oder „Re4“ (Kreis) */
+  a?: string[];
 }
+
+const FARBE_ZU: Record<string, string> = { green: 'G', red: 'R', blue: 'B', yellow: 'Y' };
+const FARBE_VON: Record<string, string> = { G: 'green', R: 'red', B: 'blue', Y: 'yellow' };
+/** Zeichnung des Bretts → Knoten-Format */
+export function zeichnungZuText(s: { orig: string; dest?: string; brush?: string }[]): string[] {
+  return s.map((x) => (FARBE_ZU[x.brush ?? 'green'] ?? 'G') + x.orig + (x.dest && x.dest !== x.orig ? x.dest : ''));
+}
+/** Knoten-Format → Zeichnung fürs Brett */
+export function zeichnungVonText(a: string[] | undefined): { orig: string; dest?: string; brush: string }[] {
+  return (a ?? []).filter((x) => /^[GRBY][a-h][1-8]([a-h][1-8])?$/.test(x)).map((x) => ({ orig: x.slice(1, 3), ...(x.length > 3 ? { dest: x.slice(3, 5) } : {}), brush: FARBE_VON[x[0]] }));
+}
+/** [%cal …] [%csl …] im PGN-Kommentar */
+const zeichnungPgn = (a: string[] | undefined) => {
+  if (!a?.length) return '';
+  const cal = a.filter((x) => x.length === 5);
+  const csl = a.filter((x) => x.length === 3);
+  return [cal.length ? `[%cal ${cal.join(',')}]` : '', csl.length ? `[%csl ${csl.join(',')}]` : ''].filter(Boolean).join(' ');
+};
+const zeichnungLesen = (kom: string): string[] => {
+  const out: string[] = [];
+  for (const m of kom.matchAll(/\[%c(?:al|sl)\s+([^\]]+)\]/g)) for (const x of m[1].split(',')) if (/^[GRBY][a-h][1-8]([a-h][1-8])?$/.test(x.trim())) out.push(x.trim());
+  return out;
+};
 
 /** Partiedaten einer Analyse (Leon 14.12.): werden als PGN-Kopf geschrieben und im Öffnen-Fenster sortiert */
 export interface Meta {
@@ -34,9 +59,29 @@ export interface Meta {
   blackElo?: string;
   result?: '1-0' | '0-1' | '1/2-1/2' | '*';
   timeControl?: string;
+  /** ECO-Code und Eröffnung (automatisch aus der Lichess-Liste, änderbar) */
+  eco?: string;
+  opening?: string;
+  /** deine Farbe in dieser Partie */
+  farbe?: 'white' | 'black';
+  /** Schlagwörter, mit Komma getrennt */
+  tags?: string;
   /** eigene Notizen, nicht im PGN-Kopf */
   notiz?: string;
 }
+
+/** Stellungen (EPD) der Hauptlinie – für die automatische Eröffnung */
+export function hauptEpds(N: (Knoten | null)[]): string[] {
+  const out: string[] = [];
+  let c = N[0];
+  while (c && c.k.length && out.length < 40) {
+    c = N[c.k[0]];
+    if (c) out.push(c.f.split(' ').slice(0, 4).join(' '));
+  }
+  return out;
+}
+/** Schlagwörter als Liste */
+export const tagListe = (m: Meta | undefined) => (m?.tags ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 
 export interface Tab {
   name: string;
@@ -62,6 +107,8 @@ export interface Saved {
   /** Dateiname in <Ordner für deine Dateien>/Analyses */
   datei?: string;
   meta?: Meta;
+  /** Partie-Review (für PDF und Turnierheft) */
+  review?: import('./review').ReviewDaten;
 }
 
 export const START = INITIAL_FEN;
@@ -190,6 +237,7 @@ export function kompakt(N: (Knoten | null)[], akt: number): { knoten: Knoten[]; 
       }
       if (n.c) x.c = n.c;
       if (n.d) x.d = 1;
+      if (n.a?.length) x.a = [...n.a];
       return x;
     }),
     akt: map[akt] ?? 0,
@@ -197,7 +245,11 @@ export function kompakt(N: (Knoten | null)[], akt: number): { knoten: Knoten[]; 
   };
 }
 
-const kommentar = (c: string | undefined) => (c?.trim() ? ' {' + c.trim().replace(/[{}]/g, '') + '}' : '');
+const kommentar = (c: string | undefined, a?: string[]) => {
+  const t = [zeichnungPgn(a), c?.trim().replace(/[{}]/g, '') ?? ''].filter(Boolean).join(' ');
+  return t ? ' {' + t + '}' : '';
+};
+const hatKommentar = (n: Knoten) => !!(n.c?.trim() || n.a?.length);
 
 /** PGN mit allen Varianten (für „In Lichess öffnen“ und den Export), Kommentare in {} */
 export function pgnText(N: (Knoten | null)[], mitKommentar = true): string {
@@ -206,7 +258,7 @@ export function pgnText(N: (Knoten | null)[], mitKommentar = true): string {
     const p = N[n.p!]!;
     const w = p.f.split(' ')[1] === 'w';
     const z = +p.f.split(' ')[5];
-    return (w ? z + '. ' : nr ? z + '... ' : '') + n.s + (mitKommentar ? kommentar(n.c) : '');
+    return (w ? z + '. ' : nr ? z + '... ' : '') + n.s + (mitKommentar ? kommentar(n.c, n.a) : '');
   };
   const lin = (id: number, nr: boolean): string => {
     let cur = id;
@@ -217,9 +269,9 @@ export function pgnText(N: (Knoten | null)[], mitKommentar = true): string {
       const h = k[0];
       t.push(zug(h, nn));
       nn = false;
-      if (mitKommentar && N[h]!.c?.trim()) nn = true;
+      if (mitKommentar && hatKommentar(N[h]!)) nn = true;
       for (const v of k.slice(1)) {
-        t.push('(' + zug(v, true) + (N[v]!.k.length ? ' ' + lin(v, !!(mitKommentar && N[v]!.c?.trim())) : '') + ')');
+        t.push('(' + zug(v, true) + (N[v]!.k.length ? ' ' + lin(v, !!(mitKommentar && hatKommentar(N[v]!))) : '') + ')');
         nn = true;
       }
       cur = h;
@@ -227,7 +279,7 @@ export function pgnText(N: (Knoten | null)[], mitKommentar = true): string {
     return t.join(' ');
   };
   const kopf = N[0]!.f !== START ? '[SetUp "1"]\n[FEN "' + N[0]!.f + '"]\n\n' : '';
-  const vorweg = mitKommentar ? kommentar(N[0]!.c).trim() : '';
+  const vorweg = mitKommentar ? kommentar(N[0]!.c, N[0]!.a).trim() : '';
   return kopf + ((vorweg ? vorweg + ' ' : '') + lin(0, true) || '*');
 }
 
@@ -252,6 +304,8 @@ export function anPgn(a: { name: string; knoten: (Knoten | null)[]; zeit?: numbe
     ['WhiteElo', m.whiteElo],
     ['BlackElo', m.blackElo],
     ['TimeControl', m.timeControl],
+    ['ECO', m.eco],
+    ['Opening', m.opening],
     ['Annotator', m.event && a.name !== m.event ? a.name : undefined],
   ];
   let kopf = kz.filter(([, v]) => v?.trim()).map(([k, v]) => `[${k} "${esc(v!.trim())}"]`).join('\n') + '\n';
@@ -351,8 +405,10 @@ export function pgnZuTabs(text: string, max = 30): Tab[] {
         const r = playUci(kn[vater].f, makeUci(m));
         if (!r) continue;
         if (kn[vater].k.some((id) => kn[id].u === r.u)) continue;
-        const kom = (c.data.comments ?? []).join(' ').replace(/\[%[^\]]*\]/g, '').trim();
-        kn.push({ ...r, p: vater, k: [], ...(kom ? { c: kom } : {}) });
+        const roh = (c.data.comments ?? []).join(' ');
+        const kom = roh.replace(/\[%[^\]]*\]/g, '').trim();
+        const zei = zeichnungLesen(roh);
+        kn.push({ ...r, p: vater, k: [], ...(kom ? { c: kom } : {}), ...(zei.length ? { a: zei } : {}) });
         const id = kn.length - 1;
         kn[vater].k.push(id);
         lauf(c, id);
@@ -360,8 +416,11 @@ export function pgnZuTabs(text: string, max = 30): Tab[] {
     };
     lauf(g.moves, 0);
     if (kn.length < 2 && start === START) continue;
-    const vorweg = (g.comments ?? []).join(' ').trim();
+    const vorwegRoh = (g.comments ?? []).join(' ');
+    const vorweg = vorwegRoh.replace(/\[%[^\]]*\]/g, '').trim();
     if (vorweg) kn[0].c = vorweg;
+    const z0 = zeichnungLesen(vorwegRoh);
+    if (z0.length) kn[0].a = z0;
     const h = (k: string) => {
       const v = (g.headers.get(k) ?? '').trim();
       return v === '?' || v === '-' ? '' : v;
@@ -381,6 +440,8 @@ export function pgnZuTabs(text: string, max = 30): Tab[] {
       blackElo: h('BlackElo') || undefined,
       result: erg === '1-0' || erg === '0-1' || erg === '1/2-1/2' ? erg : undefined,
       timeControl: h('TimeControl') || undefined,
+      eco: h('ECO') || undefined,
+      opening: h('Opening') || undefined,
     };
     for (const k of Object.keys(meta) as (keyof Meta)[]) if (meta[k] === undefined) delete meta[k];
     // Lichess-Studien schreiben [Orientation "black"]

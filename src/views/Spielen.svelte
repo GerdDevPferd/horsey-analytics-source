@@ -45,7 +45,10 @@
     return null;
   };
   let art = $state<Art>((LS('art') as Art) ?? 'regeln');
-  let level = $state<RG.Level>((Number(LS('level')) || 1) as RG.Level);
+  // Stufe 1–9 (Leon 14.12.: Zwischenstufen unter Level 2); alte Einstellung „Level“ wird übernommen
+  let stufeNr = $state<number>(Number(LS('stufe')) || RG.stufeVonLevel(Number(LS('level')) || 1));
+  const stufe = $derived(RG.stufe(stufeNr));
+  const level = $derived(stufe.level);
   let maiaElo = $state(Number(LS('maia')) || 1500);
   let sfStufe = $state(Number(LS('sf')) || 3);
   let farbeWahl = $state<'white' | 'black' | 'zufall'>((LS('farbe') as 'white') ?? 'white');
@@ -153,7 +156,7 @@
         uci = zufall ? repZuege[Math.floor(Math.random() * repZuege.length)] : repZuege[0];
       } else if (art === 'regeln') {
         await new Promise((r) => setTimeout(r, 250));
-        const e = RG.waehle(p, level, { zufall });
+        const e = RG.waehle(p, level, { zufall, aus: stufe.aus });
         if (e) { uci = e.uci; regel = e; }
       } else if (art === 'maia') {
         const M = await import('../lib/maia');
@@ -207,7 +210,7 @@
     const nm = normalizeMove(pos, m);
     if (!pos.isLegal(nm)) return;
     const uci = makeUci(nm);
-    const pruef = check ? RG.pruefe(pos, uci, level) : undefined;
+    const pruef = check ? RG.pruefe(pos, uci, level, stufe.aus) : undefined;
     const soll = repModus !== 'aus' ? (repBuch.get(epdVon(pos)) ?? []) : [];
     const rep = soll.length ? { ok: soll.includes(uci), soll } : undefined;
     hinweis = null;
@@ -278,7 +281,7 @@
     tick().then(gegnerZug);
   }
   function gegnerText() {
-    if (art === 'regeln') return t('rg.gegnerRegeln', { l: level, name: RG.levelName(level, sp) });
+    if (art === 'regeln') return t('rg.gegnerRegeln', { l: stufeNr, name: RG.stufeName(stufeNr, sp) });
     if (art === 'maia') return 'Maia ' + maiaElo;
     return t('rg.gegnerSf', { n: sfStufe });
   }
@@ -324,16 +327,16 @@
   }
   function blattHinweis() {
     if (!dranIch || ergebnis) return;
-    hinweis = hinweis ? null : RG.waehle(pos, level, { zufall: false });
+    hinweis = hinweis ? null : RG.waehle(pos, level, { zufall: false, aus: stufe.aus });
   }
   function zurAnalyse() {
     openInAnalysis(startFen, zuege.map((z) => z.uci), zuege.length, gegnerName, ich === 'black');
   }
   const speichern = () => {
-    LS('art', art); LS('level', String(level)); LS('maia', String(maiaElo)); LS('sf', String(sfStufe));
+    LS('art', art); LS('stufe', String(stufeNr)); LS('maia', String(maiaElo)); LS('sf', String(sfStufe));
     LS('farbe', farbeWahl); LS('zufall', zufall ? '1' : '0'); LS('check', check ? '1' : '0'); LS('rep', repModus);
   };
-  $effect(() => { void [art, level, maiaElo, sfStufe, farbeWahl, zufall, check, repModus]; speichern(); });
+  $effect(() => { void [art, stufeNr, maiaElo, sfStufe, farbeWahl, zufall, check, repModus]; speichern(); });
 
   const statusText = $derived.by(() => {
     if (!laeuft) return { kl: '', txt: t('rg.waehle') };
@@ -341,7 +344,7 @@
     if (denkt) return { kl: '', txt: t('rg.denkt', { name: gegnerName }) };
     return { kl: '', txt: dranIch ? t('rg.duAmZug') : '' };
   });
-  const blattZeilen = $derived(RG.BLATT.filter((b) => b.level <= (art === 'regeln' ? level : level)));
+  const blattZeilen = $derived(RG.blattFuerStufe(stufeNr));
   let erklOffen = $state(false);
   let zuegeEl = $state<HTMLDivElement | null>(null);
   $effect(() => { void zuege.length; if (zuegeEl) zuegeEl.scrollTop = zuegeEl.scrollHeight; });
@@ -360,8 +363,8 @@
       </div>
       <div class="zeile">
         <span class="lbl">{art === 'regeln' ? t('rg.level') : t('rg.levelCheck')}</span>
-        <select bind:value={level}>
-          {#each RG.LEVELS as l}<option value={l}>{l} · {RG.levelName(l, sp)} (≈{RG.ELO[l]})</option>{/each}
+        <select bind:value={stufeNr}>
+          {#each RG.STUFEN as s}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)} (≈{s.elo})</option>{/each}
         </select>
       </div>
       {#if art === 'maia'}

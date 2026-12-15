@@ -89,7 +89,7 @@ export const KAPITEL: Kapitel[] = [
           de: '<p>Zwei Läufer <b>nebeneinander</b> bilden eine diagonale Wand, über die der König nicht kommt. Schieb diese Wand Feld für Feld in Richtung einer Ecke – welche Ecke, ist egal.</p><p>Dein König geht dabei mit und deckt die Felder, die die Läufer gerade nicht erreichen. In der Ecke geben die Läufer abwechselnd Schach, bis kein Feld mehr bleibt.</p><p>Achte darauf, dass kein Läufer ungedeckt neben dem gegnerischen König steht, und auf Patt, wenn der König in der Ecke sitzt.</p>',
           en: '<p>Two bishops <b>side by side</b> form a diagonal wall the king cannot cross. Push this wall square by square towards a corner – any corner will do.</p><p>Your king comes along and covers the squares the bishops cannot reach at the moment. In the corner the bishops give check in turn until no square is left.</p><p>Make sure no bishop stands unprotected next to the enemy king, and watch out for stalemate once the king sits in the corner.</p>',
         },
-        bild: { fen: '8/8/2k5/8/3BB3/8/3K4/8 w - - 0 1', pfeile: ['d4a7', 'e4b7'] },
+        bild: { fen: '2k5/8/8/8/3BB3/8/3K4/8 w - - 0 1', pfeile: ['d4a7', 'e4b7'] },
         uebungen: [
           { fen: '8/8/8/4k3/8/8/8/2B1KB2 w - - 0 1', ziel: 'gewinn' },
           { fen: '8/8/3k4/8/8/8/2BB4/6K1 w - - 0 1', ziel: 'gewinn' },

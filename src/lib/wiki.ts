@@ -110,10 +110,16 @@ export async function uebersetzerStatus(): Promise<'bereit' | 'laden' | 'nein'> 
 }
 
 /** Erklärung ins Deutsche: jeder Textknoten einzeln, das HTML (Links, Fettdruck) bleibt. Gespeichert wie das Original. */
+/** schon gespeicherte Übersetzung (braucht keinen Übersetzer, also auch in Browsern ohne Translator-API) */
+export async function wikiDeutschGespeichert(html: string, sans: string[]): Promise<string | null> {
+  const g = await get<{ t: number; html: string; quelle: string }>(`wiki-de|${wikiPfad(sans)}`);
+  return g && g.quelle === html ? g.html : null;
+}
+
 export async function wikiDeutsch(html: string, sans: string[]): Promise<string | null> {
   const key = `wiki-de|${wikiPfad(sans)}`;
-  const g = await get<{ t: number; html: string; quelle: string }>(key);
-  if (g && g.quelle === html) return g.html;
+  const fertig = await wikiDeutschGespeichert(html, sans);
+  if (fertig) return fertig;
   const a = api();
   if (!a) return null;
   try {

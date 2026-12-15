@@ -10,7 +10,7 @@
   import Stats from './Stats.svelte';
   import { t } from '../lib/i18n.svelte';
   import TabLeiste from '../lib/TabLeiste.svelte';
-  import { modus } from '../lib/modus.svelte';
+  import { hat, type Profil } from '../lib/modus.svelte';
 
   // Leon 13.12.: Nischen (Stellungen mit neu/selten/schwach/Fallen, Merger, Ableiten) gebündelt unter „Werkzeuge“
   const TABS = ['editor', 'check', 'stats', 'opponent', 'werkzeuge'] as const;
@@ -27,9 +27,12 @@
   };
   let tab = $state<Tab>(fromHash());
   let wz = $state<Wz>(((h) => ((WERKZEUGE as readonly string[]).includes(h) ? (h as Wz) : ((sessionStorage.getItem('rep-wz') as Wz) || 'positions')))(kopfHash()));
-  // Einfach: nur der Editor (Merger, Ableiten, Stellungen, Prüfen, Auswertung, Gegner sind Voll-Funktionen)
+  // Anwendungsprofile (Leon 14.12.): Editor immer; Prüfen, Auswertung, Werkzeuge für Eröffnungen; Gegner für Eröffnungen und Vorbereiten
+  const PROFIL_VON: Partial<Record<Tab, Profil[]>> = { check: ['eroeffnungen'], stats: ['eroeffnungen'], werkzeuge: ['eroeffnungen'], opponent: ['eroeffnungen', 'vorbereiten'] };
+  const erlaubt = $derived(TABS.filter((k) => !PROFIL_VON[k] || hat(...PROFIL_VON[k]!)));
+  const tabNamen = $derived(TAB_NAMEN.filter(([k]) => erlaubt.includes(k as Tab)));
   $effect(() => {
-    if (modus.einfach && tab !== 'editor') tab = 'editor';
+    if (!erlaubt.includes(tab)) tab = 'editor';
   });
   function go(v: Tab) {
     tab = v;
@@ -53,10 +56,12 @@
 
 <svelte:window onhashchange={hashWechsel} />
 
-<div class="tabs" hidden={modus.einfach}>
-  <TabLeiste tabs={TAB_NAMEN} aktiv={tab} onwahl={(k) => go(k as Tab)} speicher="rep-tabs2" standard={['editor', 'check', 'werkzeuge']}>
+<div class="tabs" hidden={erlaubt.length < 2}>
+  {#key erlaubt.join()}
+  <TabLeiste tabs={tabNamen} aktiv={tab} onwahl={(k) => go(k as Tab)} speicher={hat('alles') ? 'rep-tabs2' : 'rep-tabs-' + erlaubt.join('-')} standard={hat('alles') ? ['editor', 'check', 'werkzeuge'] : erlaubt}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
+  {/key}
   {#if tab === 'werkzeuge'}
     <span class="wz" role="tablist">
       {#each WERKZEUGE as w (w)}

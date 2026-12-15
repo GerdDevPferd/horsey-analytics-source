@@ -65,8 +65,12 @@
     felder?: Map<string, string>;
     /** Figuren der Stellung verblassen (Pläne: nur die Vorschau-Figuren aus shapes stehen kräftig) */
     blass?: boolean;
+    /** selbst gezeichnete Pfeile/Kreise dieser Stellung (Analyse: werden mit dem Zug gespeichert) */
+    zeichnung?: DrawShape[];
+    /** Rückmeldung, wenn Pfeile/Kreise gezeichnet oder gelöscht werden */
+    onzeichnung?: (s: DrawShape[]) => void;
   }
-  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false, felder, blass = false }: Props = $props();
+  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false, felder, blass = false, zeichnung, onzeichnung }: Props = $props();
   // Eingabefeld per „Portal“ ins Ziel verschieben
   function portal(node: HTMLElement, ziel: HTMLElement | null) {
     const setzen = (z: HTMLElement | null) => z && z.appendChild(node);
@@ -140,7 +144,7 @@
       animation: { enabled: true, duration: 150 },
       premovable: { enabled: false },
       draggable: { showGhost: true },
-      drawable: { enabled: true, autoShapes: shapes, brushes: { ...BRUSHES } as never },
+      drawable: { enabled: true, eraseOnMovablePieceClick: !onzeichnung, autoShapes: shapes, brushes: { ...BRUSHES } as never, onChange: (s: DrawShape[]) => onzeichnung?.(s.map((x) => ({ orig: x.orig, dest: x.dest, brush: x.brush }))) },
       movable: { ...config().movable, events: { after: afterMove } },
       events: {
         select: (key: Key) => {
@@ -187,6 +191,12 @@
   $effect(() => {
     cg?.set(config());
     cg?.setAutoShapes([...shapes, ...drohPfeil]);
+  });
+  // gespeicherte Zeichnung der Stellung zeigen (nur wo jemand sie verwaltet)
+  $effect(() => {
+    const z = zeichnung;
+    void pos;
+    if (onzeichnung) cg?.setShapes(z ? z.map((x) => ({ ...x })) : []);
   });
 
   // ---- Zugeingabe per Tastatur (wie BRETT_JS im alten Programm)

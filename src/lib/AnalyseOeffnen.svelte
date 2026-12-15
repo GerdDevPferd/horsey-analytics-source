@@ -2,6 +2,7 @@
   // Analyse › Öffnen (Leon 14.12.): gespeicherte Analysen in einem Fenster statt in einer Kachel,
   // nach jeder Spalte sortierbar und durchsuchbar; Stift = Ändern (Name und Partiedaten), Papierkorb = Löschen.
   import type { Saved } from './analysis';
+  import { tagListe } from './analysis';
   import { t } from './i18n.svelte';
   import Icon from './Icon.svelte';
 
@@ -12,10 +13,19 @@
     onaendern: (a: Saved) => void;
     onloeschen: (a: Saved) => void;
     onzu: () => void;
+    /** Turnierheft aus den angehakten Analysen (in der Reihenfolge der Tabelle) */
+    onheft?: (liste: Saved[]) => void;
   }
-  let { saved, aktiv, onoeffne, onaendern, onloeschen, onzu }: Props = $props();
+  let { saved, aktiv, onoeffne, onaendern, onloeschen, onzu, onheft }: Props = $props();
+  let gewaehlt = $state<Set<string>>(new Set());
+  const umschalten = (id: string) => {
+    const n = new Set(gewaehlt);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    gewaehlt = n;
+  };
 
-  type Spalte = 'name' | 'event' | 'white' | 'black' | 'result' | 'date' | 'zeit';
+  type Spalte = 'name' | 'event' | 'white' | 'black' | 'result' | 'opening' | 'farbe' | 'date' | 'zeit';
   let sortNach = $state<Spalte>((localStorage.getItem('an-oeffnen-sort') as Spalte) || 'zeit');
   let ab = $state(localStorage.getItem('an-oeffnen-ab') !== '0');
   let suche = $state('');
@@ -32,6 +42,8 @@
     if (s === 'white') return (m.white ?? '').toLowerCase() + (m.whiteElo ? ' ' + m.whiteElo : '');
     if (s === 'black') return (m.black ?? '').toLowerCase();
     if (s === 'result') return m.result ?? '';
+    if (s === 'opening') return (m.eco ?? '') + ' ' + (m.opening ?? '').toLowerCase();
+    if (s === 'farbe') return m.farbe ?? '';
     return ((m.event ?? '') + ' ' + (m.round ?? '').padStart(3, '0')).toLowerCase();
   };
   const liste = $derived.by(() => {
@@ -39,7 +51,7 @@
     const l = saved.filter((a) => {
       if (!q) return true;
       const m = a.meta ?? {};
-      return [a.name, m.event, m.white, m.black, m.site, m.date, m.round, m.notiz].some((x) => x?.toLowerCase().includes(q));
+      return [a.name, m.event, m.white, m.black, m.site, m.date, m.round, m.notiz, m.eco, m.opening, m.tags].some((x) => x?.toLowerCase().includes(q));
     });
     return l.sort((a, b) => {
       const x = wert(a, sortNach);
@@ -66,6 +78,8 @@
     ['white', () => t('am.white')],
     ['black', () => t('am.black')],
     ['result', () => t('am.result')],
+    ['opening', () => t('ao.opening')],
+    ['farbe', () => t('ao.farbe')],
     ['date', () => t('am.date')],
     ['zeit', () => t('ao.gespeichert')],
   ];
@@ -86,6 +100,9 @@
       <h3>{t('ao.titel')}</h3>
       <input bind:this={sucheEl} class="suche" type="search" bind:value={suche} placeholder={t('ao.suche')} />
       <span class="muted small">{liste.length} / {saved.length}</span>
+      {#if onheft}
+        <button disabled={!gewaehlt.size} title={t('ao.heftT')} onclick={() => onheft(liste.filter((a) => gewaehlt.has(a.id)))}><Icon name="printer" size={14} /> {t('ao.heft')}{gewaehlt.size ? ` (${gewaehlt.size})` : ''}</button>
+      {/if}
       <button class="x" onclick={onzu} aria-label={t('dlg.cancel')}>×</button>
     </div>
     {#if !saved.length}
@@ -95,6 +112,7 @@
         <table>
           <thead>
             <tr>
+              {#if onheft}<th class="wahl" title={t('ao.heftT')}><input type="checkbox" checked={liste.length > 0 && liste.every((a) => gewaehlt.has(a.id))} onchange={(e) => (gewaehlt = e.currentTarget.checked ? new Set(liste.map((a) => a.id)) : new Set())} /></th>{/if}
               {#each SPALTEN as [s, n] (s)}
                 <th class:akt={sortNach === s} onclick={() => sortiere(s)}>{n()}{#if sortNach === s}<span class="pfeil">{ab ? '▾' : '▴'}</span>{/if}</th>
               {/each}
@@ -105,11 +123,14 @@
             {#each liste as a (a.id)}
               {@const m = a.meta ?? {}}
               <tr class:akt={a.id === aktiv} onclick={() => onoeffne(a)} title={m.notiz ?? ''}>
-                <td class="nm">{a.name}</td>
+                {#if onheft}<td class="wahl"><input type="checkbox" checked={gewaehlt.has(a.id)} onclick={(e) => e.stopPropagation()} onchange={() => umschalten(a.id)} /></td>{/if}
+                <td class="nm">{a.name}{#each tagListe(m) as tg (tg)}<button class="tag" title={t('ao.suche')} onclick={(e) => { e.stopPropagation(); suche = tg; }}>{tg}</button>{/each}</td>
                 <td>{m.event ?? ''}{m.round ? ' · ' + m.round : ''}</td>
                 <td>{m.white ?? ''}{#if m.whiteElo}<span class="elo">{m.whiteElo}</span>{/if}</td>
                 <td>{m.black ?? ''}{#if m.blackElo}<span class="elo">{m.blackElo}</span>{/if}</td>
                 <td class="erg">{erg(m.result)}</td>
+                <td title={m.opening ?? ''}>{#if m.eco}<span class="eco">{m.eco}</span>{/if}{m.opening ?? ''}</td>
+                <td>{#if m.farbe}<span class="farbe {m.farbe}" title={m.farbe === 'white' ? t('am.weiss') : t('am.schwarz')}></span>{/if}</td>
                 <td class="d">{spielDatum(m.date)}</td>
                 <td class="d muted">{datum(a.zeit)}</td>
                 <td class="akt-k">
@@ -221,6 +242,41 @@
   }
   .d {
     font-variant-numeric: tabular-nums;
+  }
+  .wahl {
+    width: 24px;
+    padding-right: 0;
+    cursor: default;
+  }
+  .tag {
+    margin-left: 5px;
+    padding: 0 6px;
+    border-radius: 9px;
+    font-size: 11px;
+    line-height: 16px;
+    background: var(--accent-soft);
+    border: 1px solid var(--line);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .eco {
+    margin-right: 5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .farbe {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1px solid var(--muted);
+    vertical-align: middle;
+  }
+  .farbe.white {
+    background: #fff;
+  }
+  .farbe.black {
+    background: #222;
   }
   .akt-k {
     text-align: right;

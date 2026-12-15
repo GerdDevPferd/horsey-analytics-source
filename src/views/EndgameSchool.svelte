@@ -252,7 +252,13 @@
   }
 
   // ---------------- Anzeige
-  const bildPos = $derived(fromFen(akt.l.bild?.fen ?? akt.l.uebungen[0].fen));
+  const bildPos = $derived.by(() => {
+    try {
+      return fromFen(akt.l.bild?.fen ?? akt.l.uebungen[0].fen);
+    } catch {
+      return fromFen(akt.l.uebungen[0].fen);
+    }
+  });
   const bildShapes = $derived.by((): DrawShape[] => {
     const b = akt.l.bild;
     if (!b) return [];

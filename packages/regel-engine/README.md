@@ -16,6 +16,19 @@ printed "chess sheet" with six colour-coded levels. Each level adds rules to the
 | 5 | A few last tricks | Check the opponent's combinations before every move, overloading, deflection, trade when ahead, K+R mate | 1550 |
 | 6 | Principles | Opening book; plans from Silman's imbalances (outpost, open file/7th rank, weak pawn, pawn majority, bishop pair); when a rule allows several moves, weighted principles decide (activity, center, rooks, king safety, pawn structure, checks and mate threats); combinations from a one-pawn gain | 1650 |
 
+Below and between the levels there are three in-between **skill steps** (`STUFEN`, `stufe(nr)`), nine in all.
+They switch single rules off via `waehle(pos, level, { aus })`:
+
+| Step | Level | Name | Leaves out | ≈ Elo |
+|---|---|---|---|---|
+| 1 | 1 | First steps | What is threatened?, passed pawns, pawn moves, toward the center, K+Q mate | 650 |
+| 2 | 1 | The basics | – | 800 |
+| 3 | 2 | Piece values | capture sequences across the board, never hang a piece, leave nothing undefended | 1050 |
+| 4 | 2 | Safe moves | capture sequences across the board, leave nothing undefended | 1250 |
+| 5–9 | 2–6 | levels 2–6 | – | 1350–1650 |
+
+The in-between steps were rated from 400 games each against levels 1 and 2.
+
 Strength was measured in games against [Maia](https://www.maiachess.com/) 1100, 1300, 1500, 1700, 1900
 and Stockfish with `UCI_Elo` 1320 and 1600 (140 games per level, rated against the Maia levels, about ±60).
 Levels 4 and 5 come out level there; in direct matches (400 games each) every level beats the one below:
@@ -79,6 +92,7 @@ or in [lichess-bot](https://github.com/lichess-bot-devs/lichess-bot). Options:
 
 | Option | Type | Default | |
 |---|---|---|---|
+| `Skill` | spin 1–9 | 6 | skill step (overrides `Level` when set later) |
 | `Level` | spin 1–6 | 3 | rule level |
 | `Random` | check | true | random choice among equally good moves |
 | `Language` | combo en/de | en | language of the reason |
@@ -86,7 +100,7 @@ or in [lichess-bot](https://github.com/lichess-bot-devs/lichess-bot). Options:
 On `go` it answers at once (time controls are ignored) and prints the reason first:
 
 ```
-info string level 3 | rule Opening: castle early | Castle early: the king goes to the corner, the rook toward the center.
+info string skill 6 | rule Opening: castle early | Castle early: the king goes to the corner, the rook toward the center.
 bestmove e1g1
 ```
 

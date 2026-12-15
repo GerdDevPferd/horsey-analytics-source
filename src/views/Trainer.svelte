@@ -5,7 +5,7 @@
   import KeinOrdner from '../lib/KeinOrdner.svelte';
   import { escHtml, sichereUrl } from '../lib/sicher';
   import TabLeiste from '../lib/TabLeiste.svelte';
-  import { modus as ansichtModus } from '../lib/modus.svelte';
+  import { modus as ansichtModus, hat, type Profil } from '../lib/modus.svelte';
   import { schritt } from '../lib/verlauf.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -48,11 +48,12 @@
     return MODI.includes(m) ? m : 'wiederholen';
   };
   let modus = $state<Modus>(fromHash());
-  // Einfach: Eröffnungen trainieren, Endspiele und Spielen
-  const EINFACH: Modus[] = ['wiederholen', 'endspiele', 'spielen']; // Leon 14.12.: Endspiele auch im Einfach-Modus
-  const modi = $derived(ansichtModus.einfach ? EINFACH : MODI);
+  // Anwendungsprofile (Leon 14.12.): Basis = Eröffnungen trainieren, Endspiele, Spielen; der Rest je Profil
+  const PROFIL_VON: Partial<Record<Modus, Profil[]>> = { kritisch: ['eroeffnungen', 'vorbereiten'], fallen: ['eroeffnungen'], fortschritt: ['eroeffnungen', 'lernen'], taktik: ['lernen', 'vorbereiten'], endspiele: ['lernen', 'vorbereiten'] };
+  const modi = $derived(MODI.filter((m) => !PROFIL_VON[m] || hat(...PROFIL_VON[m]!)));
+  const tabSchluessel = $derived(hat('alles') ? 'tr-tabs' : 'tr-tabs-' + (ansichtModus.profile.join('-') || 'einfach'));
   $effect(() => {
-    if (ansichtModus.einfach && !EINFACH.includes(modus)) go('wiederholen');
+    if (!modi.includes(modus)) go('wiederholen');
   });
   const en = $derived(i18n.lang === 'en');
 
@@ -453,8 +454,8 @@
 <svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus && modi.includes(m)) go(m); }} />
 
 <div class="tabs">
-  {#key ansichtModus.einfach}
-  <TabLeiste tabs={modi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher={ansichtModus.einfach ? 'tr-tabs-einfach' : 'tr-tabs'} standard={ansichtModus.einfach ? EINFACH : ['wiederholen', 'kritisch', 'fallen', 'endspiele', 'spielen', 'fortschritt']}>
+  {#key tabSchluessel}
+  <TabLeiste tabs={modi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={modus} onwahl={(k) => go(k as Modus)} speicher={tabSchluessel} standard={hat('alles') ? ['wiederholen', 'kritisch', 'fallen', 'endspiele', 'spielen', 'fortschritt'] : modi}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
   {/key}

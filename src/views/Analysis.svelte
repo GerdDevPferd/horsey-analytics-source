@@ -15,7 +15,7 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
-  import { modus } from '../lib/modus.svelte';
+  import { hat, type Profil } from '../lib/modus.svelte';
   import SichtPanel from '../lib/SichtPanel.svelte';
   import MaiaPanel from '../lib/MaiaPanel.svelte';
   import PlanPanel from '../lib/PlanPanel.svelte';
@@ -37,6 +37,7 @@
   import AnalyseOeffnen from '../lib/AnalyseOeffnen.svelte';
   import AnalyseExport from '../lib/AnalyseExport.svelte';
   import KommentarPanel from '../lib/KommentarPanel.svelte';
+  import { ecoVon } from '../lib/eroeffnungsTabelle';
 
   let tabs = $state<A.Tab[]>([A.newTab()]);
   let ti = $state(0);
@@ -77,13 +78,13 @@
   });
   // Chessground setzt je Feld eine Klasse; Rahmen (Feldkontrolle) und Schein (Figurenbewertung) können zusammen stehen
   const felder = $derived.by(() => {
-    if (modus.einfach) return new Map<string, string>();
+    if (!wzErlaubt.includes('sicht')) return new Map<string, string>();
     const m = sicht.kontrolle ? VS.kontrollFelder(pos) : new Map<string, string>();
     if (sicht.haengend) for (const [sq, b] of VS.figurenBewertung(pos)) m.set(sq, ((m.get(sq) ?? '') + ' fb-' + b).trim());
     return m;
   });
   const sichtKreise = $derived.by((): DrawShape[] => {
-    if (modus.einfach) return [];
+    if (!wzErlaubt.includes('sicht')) return [];
     const out: DrawShape[] = [];
     if (sicht.angreifer)
       for (const b of VS.beziehungen(pos, lastMove?.[1]))
@@ -91,7 +92,7 @@
     return out;
   });
   const shapes = $derived.by((): DrawShape[] => {
-    if (planVorschau && werkzeug === 'plan' && !modus.einfach) return planShapes(planVorschau);
+    if (planVorschau && werkzeug === 'plan' && wzErlaubt.includes('plan')) return planShapes(planVorschau);
     const basis = hover ? hoverArrow(hover) : engineOn ? sfArrows(lines, pos.turn) : [];
     return [...sichtKreise, ...basis];
   });
@@ -173,6 +174,15 @@
   function drehen() {
     tab.dreh = !tab.dreh;
     sichern();
+  }
+  // gezeichnete Pfeile/Kreise gehören zur Stellung und werden mit der Analyse gespeichert (Leon 15.12.: Pfeile im PDF)
+  const zeichnung = $derived(A.zeichnungVonText(node.a) as DrawShape[]);
+  function zeichnen(s: DrawShape[]) {
+    const neu = A.zeichnungZuText(s);
+    if ((node.a ?? []).join() === neu.join()) return;
+    if (neu.length) node.a = neu;
+    else delete node.a;
+    geaendert();
   }
   function geaendert() {
     tab.geaendert = true;
@@ -281,7 +291,7 @@
   }
 
   // ---------------- Speichern / Öffnen / Partiedaten (Leon 14.12.: Öffnen-Fenster statt Kachel, Metadaten)
-  let metaDlg = $state<{ titel: string; name: string; meta: A.Meta; fertig: (name: string, meta: A.Meta) => void } | null>(null);
+  let metaDlg = $state.raw<{ titel: string; name: string; meta: A.Meta; knoten?: (A.Knoten | null)[]; fertig: (name: string, meta: A.Meta) => void } | null>(null);
   let oeffnenOffen = $state(false);
   let exportArt = $state<'pgn' | 'pdf' | null>(null);
   const eindeutig = (l: (string | undefined)[]) => [...new Set(l.map((x) => x?.trim()).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
@@ -289,6 +299,7 @@
     spieler: eindeutig(saved.flatMap((a) => [a.meta?.white, a.meta?.black])),
     events: eindeutig(saved.map((a) => a.meta?.event)),
     orte: eindeutig(saved.map((a) => a.meta?.site)),
+    tags: eindeutig(saved.flatMap((a) => A.tagListe(a.meta))),
   });
 
   async function speichern() {
@@ -297,10 +308,15 @@
       titel: t('am.speichernT'),
       name: tab.name,
       meta: tab.meta ?? {},
+      knoten: N,
       fertig: (nm, meta) => speichernAls(nm, meta),
     };
   }
   async function speichernAls(nm: string, meta: A.Meta) {
+    if (!meta.eco && !meta.opening) {
+      const e = await ecoVon(A.hauptEpds(N));
+      if (e) meta = { ...meta, eco: e.eco, opening: e.name };
+    }
     const k = A.kompakt(N, akt);
     if (k.knoten.length < 1) return;
     let a = tab.id ? saved.find((x) => x.id === tab.id) : undefined;
@@ -316,13 +332,14 @@
     a.zeit = Date.now() / 1000;
     if (Object.keys(meta).length) a.meta = meta;
     else delete a.meta;
-    await A.anPgnSchreiben(a, saved);
-    await A.storeSaved(saved);
     if (tab.review) {
       const cp: Record<number, number> = {};
       for (const [i, v] of Object.entries(tab.review.cp)) if (k.map[+i] !== undefined) cp[k.map[+i]] = v;
       tab.review = { sek: tab.review.sek, cp };
-    }
+      a.review = $state.snapshot(tab.review);
+    } else delete a.review;
+    await A.anPgnSchreiben(a, saved);
+    await A.storeSaved(saved);
     tab.knoten = k.knoten;
     tab.akt = k.akt;
     tab.neu = [];
@@ -338,6 +355,7 @@
       titel: t('am.aendernT'),
       name: a.name,
       meta: a.meta ?? {},
+      knoten: a.knoten,
       fertig: async (nm, meta) => {
         a.name = (nm || a.name).slice(0, 120);
         if (Object.keys(meta).length) a.meta = meta;
@@ -361,6 +379,7 @@
       titel: t('am.aendernT'),
       name: tab.name,
       meta: tab.meta ?? {},
+      knoten: N,
       fertig: (nm, meta) => {
         tab.name = nm;
         tab.meta = Object.keys(meta).length ? meta : undefined;
@@ -386,15 +405,13 @@
       tabWahl(i);
       return;
     }
-    tabs.push({ name: a.name, id: a.id, knoten: JSON.parse(JSON.stringify(a.knoten)), akt: a.akt, dreh: a.dreh, geaendert: false, ...(a.meta ? { meta: { ...a.meta } } : {}) });
+    tabs.push({ name: a.name, id: a.id, knoten: JSON.parse(JSON.stringify(a.knoten)), akt: a.akt, dreh: a.dreh, geaendert: false, ...(a.meta ? { meta: { ...a.meta } } : {}), ...(a.review ? { review: JSON.parse(JSON.stringify(a.review)) } : {}) });
     tabWahl(tabs.length - 1);
   }
   // ---------------- Export (PGN) und PDF
   const pgnFuerExport = (mitKom: boolean) => A.anPgn({ name: A.tabName(tab, t('an.start')), knoten: N, meta: tab.meta }, mitKom);
   const exportName = $derived((A.tabName(tab, 'Analyse').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 80) || 'Analyse') + '.pgn');
-  function pdfErstellen(o: D.DruckOptionen) {
-    exportArt = null;
-    const html = D.druckHtml({ name: tab.name || A.tabName(tab, t('an.start')), knoten: N, akt, meta: tab.meta, review: tab.review }, o, {
+  const druckTexte = () => ({
       titel: t('an.start'),
       weiss: t('rv.weiss'),
       schwarz: t('rv.schwarz'),
@@ -403,8 +420,24 @@
       fehler: t('rv.fehler'),
       patzer: t('rv.patzer'),
       erstellt: t('ax.fuss', { d: new Date().toLocaleDateString() }),
-    });
-    D.drucken(html);
+      inhalt: t('ax.heftInhalt'),
+  });
+  function pdfErstellen(o: D.DruckOptionen, heftTitel: string) {
+    exportArt = null;
+    if (heftAuswahl) {
+      const liste = heftAuswahl;
+      heftAuswahl = null;
+      D.drucken(D.heftHtml(liste.map((a) => ({ name: a.name, knoten: a.knoten, akt: a.akt, meta: a.meta, review: a.review })), heftTitel, o, druckTexte()));
+      return;
+    }
+    D.drucken(D.druckHtml({ name: tab.name || A.tabName(tab, t('an.start')), knoten: N, akt, meta: tab.meta, review: tab.review }, o, druckTexte()));
+  }
+  // Turnierheft: im Öffnen-Fenster ausgewählte Analysen
+  let heftAuswahl = $state<A.Saved[] | null>(null);
+  function heftDrucken(liste: A.Saved[]) {
+    oeffnenOffen = false;
+    heftAuswahl = liste;
+    exportArt = 'pdf';
   }
   // Musterpartie: neuer Tab an der Stellung, aus der sie kam
   function masterTab(start: string, ucis: string[], bis: number, name: string, dreh: boolean) {
@@ -477,7 +510,13 @@
     ['plan', () => t('pl.titel'), () => t('pl.titelT')],
     ['sicht', () => t('vs.titel'), () => t('vs.titelT')],
   ];
+  // Anwendungsprofile (Leon 14.12.): Kommentar/Review für Vorbereiten, Maia für Lernen und Vorbereiten,
+  // Pläne für Eröffnungen, Sichtbare Bewertung fürs Lernen
+  const WZ_PROFIL: Record<Exclude<Wz, ''>, Profil[]> = { kommentar: ['vorbereiten'], review: ['vorbereiten'], maia: ['lernen', 'vorbereiten'], plan: ['eroeffnungen'], sicht: ['lernen'] };
+  const wzListe = $derived(WZ.filter(([k]) => hat(...WZ_PROFIL[k as Exclude<Wz, ''>])));
+  const wzErlaubt = $derived(wzListe.map(([k]) => k));
   let werkzeug = $state<Wz>(((w) => (['kommentar', 'review', 'maia', 'plan', 'sicht'].includes(w) ? (w as Wz) : ''))(localStorage.getItem('an-wz') ?? ''));
+  const wzAktiv = $derived(wzErlaubt.includes(werkzeug) ? werkzeug : '');
   function wzWahl(k: Wz) {
     werkzeug = werkzeug === k ? '' : k;
     localStorage.setItem('an-wz', werkzeug);
@@ -576,7 +615,7 @@
     </div>
 
     <div class="mitte">
-      <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && werkzeug === 'plan' && !modus.einfach} onmove={onBoardMove} inputZiel={steuerEl} gross />
+      <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && werkzeug === 'plan' && wzErlaubt.includes('plan')} onmove={onBoardMove} inputZiel={steuerEl} gross zeichnung={zeichnung} onzeichnung={zeichnen} />
     </div>
 
     <div class="rechts">
@@ -584,22 +623,22 @@
         <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
         <!-- seltener gebraucht: eine Leiste, nur das gewählte Werkzeug klappt auf – die Datenbank bleibt im Bild -->
         <!-- Einfach: nur Brett, Stockfish und Datenbank -->
-        {#if !modus.einfach}
+        {#if wzListe.length}
         <div class="wz">
-          {#each WZ as [k, name, tip] (k)}
+          {#each wzListe as [k, name, tip] (k)}
             <button class:akt={werkzeug === k} title={tip()} onclick={() => wzWahl(k)}>{name()}</button>
           {/each}
         </div>
         <div class="wz-inhalt">
-        {#if werkzeug === 'kommentar'}
+        {#if wzAktiv === 'kommentar'}
           <KommentarPanel {node} zug={akt ? zz(A.wegText(N, akt).split(' ').slice(-2).join(' ')) : t('an.start')} onaendern={geaendert} />
-        {:else if werkzeug === 'review'}
+        {:else if wzAktiv === 'review'}
           <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
-        {:else if werkzeug === 'maia'}
+        {:else if wzAktiv === 'maia'}
           <MaiaPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
-        {:else if werkzeug === 'plan'}
+        {:else if wzAktiv === 'plan'}
           <PlanPanel {pos} onvorschau={(v) => (planVorschau = v)} onoeffne={(st, z, bis, name, dreh) => masterTab(st || A.START, z, bis, name, dreh)} />
-        {:else if werkzeug === 'sicht'}
+        {:else if wzAktiv === 'sicht'}
           <SichtPanel bind:sicht />
         {/if}
         </div>
@@ -613,13 +652,17 @@
 </div>
 
 {#if metaDlg}
-  <AnalyseMetaDialog titel={metaDlg.titel} name={metaDlg.name} meta={metaDlg.meta} spieler={vorschlaege.spieler} events={vorschlaege.events} orte={vorschlaege.orte} onabbruch={() => (metaDlg = null)} onok={(nm, meta) => { const f = metaDlg!.fertig; metaDlg = null; f(nm, meta); }} />
+  <AnalyseMetaDialog titel={metaDlg.titel} name={metaDlg.name} meta={metaDlg.meta} spieler={vorschlaege.spieler} events={vorschlaege.events} orte={vorschlaege.orte} tags={vorschlaege.tags} knoten={metaDlg.knoten} onabbruch={() => (metaDlg = null)} onok={(nm, meta) => { const f = metaDlg!.fertig; metaDlg = null; f(nm, meta); }} />
 {/if}
 {#if oeffnenOffen}
-  <AnalyseOeffnen {saved} aktiv={tab.id} onoeffne={oeffnen} onaendern={aendern} onloeschen={loeschenGespeichert} onzu={() => (oeffnenOffen = false)} />
+  <AnalyseOeffnen {saved} aktiv={tab.id} onheft={heftDrucken} onoeffne={oeffnen} onaendern={aendern} onloeschen={loeschenGespeichert} onzu={() => (oeffnenOffen = false)} />
 {/if}
 {#if exportArt}
-  <AnalyseExport art={exportArt} hatReview={!!tab.review && Object.keys(tab.review.cp).length > 0} hatMarkiert={N.some((n) => n?.d)} hatKommentare={N.some((n) => n?.c)} dreh={tab.dreh} pgn={pgnFuerExport} dateiname={exportName} onpdf={pdfErstellen} onzu={() => (exportArt = null)} />
+  {#if heftAuswahl}
+    <AnalyseExport art="pdf" heft={heftAuswahl.length} hatReview={heftAuswahl.some((a) => a.review && Object.keys(a.review.cp).length > 0)} hatMarkiert={heftAuswahl.some((a) => a.knoten.some((n) => n?.d))} hatKommentare dreh={false} pgn={pgnFuerExport} dateiname={exportName} onpdf={pdfErstellen} onzu={() => { exportArt = null; heftAuswahl = null; }} />
+  {:else}
+    <AnalyseExport art={exportArt} hatReview={!!tab.review && Object.keys(tab.review.cp).length > 0} hatMarkiert={N.some((n) => n?.d)} hatKommentare={N.some((n) => n?.c)} dreh={tab.dreh} pgn={pgnFuerExport} dateiname={exportName} onpdf={pdfErstellen} onzu={() => (exportArt = null)} />
+  {/if}
 {/if}
 
 <style>

@@ -201,7 +201,10 @@
       for (let i = 0; i < enden.length && !abbruch.ab; i++) {
         const e = enden[i];
         g.status(t('pl.repStand', { i: i + 1, n: enden.length }));
-        const p = Chess.fromSetup(parseFen(e.fen).unwrap()).unwrap();
+        const ps = parseFen(e.fen);
+        const pp = ps.isOk ? Chess.fromSetup(ps.value) : null;
+        if (!pp || pp.isErr) continue; // ungültige Stellung überspringen statt den ganzen Lauf abzubrechen
+        const p = pp.value;
         const r = await P.plaene(p, s, ['db'], horizont, { nachElo, maxAbfragen: 40, abbruch });
         const sz = r.szenarien[0];
         out.push({ key: e.key, name: e.name, n: r.db?.n ?? 0, punkte: r.punkte, plan: sz ? sz.ziele.map((k) => r.ziele.find((z) => z.key === k)?.san ?? k).join(' → ') : (r.ziele[0]?.san ?? ''), planP: sz ? sz.punkte : (r.ziele[0]?.punkte ?? r.punkte) });

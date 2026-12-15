@@ -1,6 +1,7 @@
 // Texte des Regel-Gegners (Deutsch/Englisch): Regelnamen, Begründungen, Regelblatt, Level.
 // Schlüssel: fig.<rolle>, t.<taktik>, p.<prinzip>, n.<regel> (Name), r.<regel> (Begründung mit {Platzhaltern}), b.<zeile> (Regelblatt), l1–l6.
 import type { Aenderung, Entscheidung, Level } from './engine';
+import { stufe } from './engine';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
@@ -33,6 +34,13 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "l4": "Bauern",
     "l5": "Ein paar letzte Kniffe",
     "l6": "Prinzipien",
+    "s1": "Erste Schritte",
+    "s3": "Figurenwerte",
+    "s4": "Sicher ziehen",
+    "b.matt1": "Matt in einem Zug spielen.",
+    "b.zufall": "Sonst: irgendein Zug.",
+    "b.schlagen2a": "Nur ohne Verlust schlagen, nach Figurenwerten (Bauer 1, Läufer/Springer 3, Turm 5, Dame 9): Schlagen und Wiederschlagen auf dem Schlagfeld durchzählen.",
+    "b.schlagen2b": "Nur ohne Verlust schlagen, nach Figurenwerten (Bauer 1, Läufer/Springer 3, Turm 5, Dame 9): Schlagen und Wiederschlagen auf dem Schlagfeld durchzählen. Nie einen Zug machen, nach dem man mit Verlust geschlagen werden kann.",
     "n.einziger": "Einziger Zug",
     "n.matt": "Matt",
     "n.mattAbwehr": "Was droht? Matt verhindern",
@@ -63,6 +71,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "n.bauerMitte": "Bauernzug in der Mitte",
     "n.bauer": "Bauernzug",
     "n.mitte": "Zur Mitte",
+    "n.zufall": "Irgendein Zug",
     "n.l6": "Prinzip",
     "n.buch": "Eröffnung kennen",
     "r.einziger": "Es gibt nur diesen einen legalen Zug.",
@@ -96,6 +105,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.bauerMitte": "Sonst nichts zu tun: Bauernzug in der Mitte ({von}–{nach}).",
     "r.bauer": "Sonst nichts zu tun: ein Bauernzug ({von}–{nach}).",
     "r.mitte": "Keine Regel gibt einen Zug vor: die Figur, die am meisten vom Rand zur Mitte kommt.",
+    "r.zufall": "Keine Regel gibt einen Zug vor: irgendein Zug.",
     "r.l6": "Beste Punktzahl nach den Prinzipien, vor allem „{prinzip}“.",
     "r.buch": "Eröffnung kennen: {linien} benannte Eröffnungslinien gehen durch diesen Zug.",
     "tausch": "(Abtausch: Material bleibt gleich.)",
@@ -191,6 +201,13 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "l4": "Pawns",
     "l5": "A few last tricks",
     "l6": "Principles",
+    "s1": "First steps",
+    "s3": "Piece values",
+    "s4": "Safe moves",
+    "b.matt1": "Play mate in one.",
+    "b.zufall": "Otherwise: any move.",
+    "b.schlagen2a": "Only capture without losing material, by piece values (pawn 1, bishop/knight 3, rook 5, queen 9): count captures and recaptures on the capture square.",
+    "b.schlagen2b": "Only capture without losing material, by piece values (pawn 1, bishop/knight 3, rook 5, queen 9): count captures and recaptures on the capture square. Never make a move after which you can be captured with loss.",
     "n.einziger": "Only move",
     "n.matt": "Checkmate",
     "n.mattAbwehr": "What is threatened? Stop the mate",
@@ -221,6 +238,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "n.bauerMitte": "Central pawn move",
     "n.bauer": "Pawn move",
     "n.mitte": "Toward the center",
+    "n.zufall": "Any move",
     "n.l6": "Principle",
     "n.buch": "Know your opening",
     "r.einziger": "This is the only legal move.",
@@ -254,6 +272,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.bauerMitte": "Nothing else to do: a central pawn move ({von}–{nach}).",
     "r.bauer": "Nothing else to do: a pawn move ({von}–{nach}).",
     "r.mitte": "No rule gives a move: the piece that gets furthest from the edge toward the center.",
+    "r.zufall": "No rule gives a move: any move.",
     "r.l6": "Best score by the principles, mostly “{prinzip}”.",
     "r.buch": "Know your opening: {linien} named opening lines go through this move.",
     "tausch": "(Trade: material stays equal.)",
@@ -338,6 +357,11 @@ const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const regelName = (e: Entscheidung, lang: Sprache = 'en') => text('n.' + e.regel, lang);
 /** Name eines Levels (z. B. „Gute Orte für die Figuren“) */
 export const levelName = (l: Level, lang: Sprache = 'en') => text('l' + l, lang);
+/** Name einer Stufe 1–9: eigene Namen für die Zwischenstufen, sonst der Name ihres Levels */
+export function stufeName(nr: number, lang: Sprache = 'en'): string {
+  const st = stufe(nr);
+  return TEXTE[lang]['s' + nr] ?? TEXTE.de['s' + nr] ?? levelName(st.level, lang);
+}
 /** Text einer Zeile des Regelblatts (BLATT[i].id) */
 export const blattText = (id: string, lang: Sprache = 'en') => text('b.' + id, lang);
 
@@ -351,7 +375,7 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel === 'plan' ? 'plan.' + e.p.plan + (e.p.plan === 'vorposten' && Number(e.p.zuege) > 1 ? 'Weg' : '') : e.regel), lang, p);
   if (e.regel === 'schlagen' && e.p.tausch) s += ' ' + text('tausch', lang);
   if (e.p.aus && e.regel !== 'l6') s += ' ' + text('l6wahl', lang, p);
-  if (e.gleich > 1) s += ' ' + text(e.zufall ? 'gleichZufall' : 'gleich', lang, { n: e.gleich });
+  if (e.gleich > 1 && e.regel !== 'zufall') s += ' ' + text(e.zufall ? 'gleichZufall' : 'gleich', lang, { n: e.gleich });
   const andere = andereZuege(e, lang);
   if (andere) s += ' ' + text('auchMoeglich', lang, { zuege: andere });
   return gross(s);

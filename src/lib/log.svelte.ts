@@ -35,7 +35,11 @@ export function initLog() {
       log(...(art === 'log' || art === 'info' ? a : [art === 'warn' ? 'Warnung:' : 'Fehler:', ...a]));
     };
   }
-  addEventListener('error', (e) => log('Fehler:', e.message, e.filename ? `(${e.filename}:${e.lineno})` : ''));
+  addEventListener('error', (e) => {
+    // harmloser Browser-Hinweis (Layout wurde im selben Bild noch einmal angepasst), kein Fehler der App
+    if (/ResizeObserver loop/.test(e.message ?? '')) return;
+    log('Fehler:', e.error instanceof Error ? str(e.error) : e.message, e.filename ? `(${e.filename}:${e.lineno})` : '');
+  });
   addEventListener('unhandledrejection', (e) => log('Fehler:', (e as PromiseRejectionEvent).reason));
   log(`Horsey Analytics gestartet · ${navigator.userAgent}`);
 }

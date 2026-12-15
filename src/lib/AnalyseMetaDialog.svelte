@@ -1,8 +1,9 @@
 <script lang="ts">
   // Analyse › Speichern/Ändern (Leon 14.12.): Name und Partiedaten (Veranstaltung, Spieler, Wertung, Ergebnis, Datum …).
   // Spielernamen und Veranstaltungen schlägt das Feld beim Tippen aus den bisherigen Analysen vor.
-  import type { Meta } from './analysis';
-  import { metaName } from './analysis';
+  import type { Meta, Knoten } from './analysis';
+  import { metaName, hauptEpds } from './analysis';
+  import { ecoVon } from './eroeffnungsTabelle';
   import { t } from './i18n.svelte';
 
   interface Props {
@@ -12,10 +13,13 @@
     spieler: string[];
     events: string[];
     orte: string[];
+    tags?: string[];
+    /** Züge der Analyse: daraus ECO und Eröffnung, solange die Felder leer sind */
+    knoten?: (Knoten | null)[];
     onok: (name: string, meta: Meta) => void;
     onabbruch: () => void;
   }
-  let { titel, name: name0, meta: meta0, spieler, events, orte, onok, onabbruch }: Props = $props();
+  let { titel, name: name0, meta: meta0, spieler, events, orte, tags = [], knoten, onok, onabbruch }: Props = $props();
   // svelte-ignore state_referenced_locally
   let name = $state(name0);
   // svelte-ignore state_referenced_locally
@@ -23,6 +27,24 @@
   // svelte-ignore state_referenced_locally
   let nameVonHand = $state(!!name0 && name0 !== metaName(meta0));
   const vorschlag = $derived(metaName(m));
+  // ECO/Eröffnung automatisch (Leon 15.12.), nur wenn noch leer
+  $effect(() => {
+    if (!knoten || m.eco || m.opening) return;
+    const epds = hauptEpds(knoten);
+    if (!epds.length) return;
+    ecoVon(epds).then((e) => {
+      if (e && !m.eco && !m.opening) {
+        m.eco = e.eco;
+        m.opening = e.name;
+      }
+    });
+  });
+  // Schlagwort-Vorschläge: nach dem letzten Komma ergänzen
+  const tagVorschlaege = $derived.by(() => {
+    const teile = (m.tags ?? '').split(',');
+    const vorne = teile.slice(0, -1).map((x) => x.trim()).filter(Boolean);
+    return tags.filter((x) => !vorne.includes(x)).map((x) => [...vorne, x].join(', '));
+  });
   let nameEl = $state<HTMLInputElement>();
   $effect(() => {
     setTimeout(() => nameEl?.select(), 60);
@@ -69,10 +91,21 @@
       </label>
       <label>{t('am.site')}<input list="am-orte" bind:value={m.site} /></label>
       <label>{t('am.tc')}<input bind:value={m.timeControl} placeholder="90+30" class="kurz" /></label>
+      <label>{t('am.opening')}<input bind:value={m.opening} /></label>
+      <label>ECO<input bind:value={m.eco} class="kurz" maxlength="3" /></label>
+      <label>{t('am.tags')}<input list="am-tags" bind:value={m.tags} placeholder={t('am.tagsPh')} /></label>
+      <label>{t('am.farbe')}
+        <select bind:value={m.farbe}>
+          <option value={undefined}>–</option>
+          <option value="white">{t('am.weiss')}</option>
+          <option value="black">{t('am.schwarz')}</option>
+        </select>
+      </label>
     </div>
     <label class="voll">{t('am.notiz')}<textarea rows="2" bind:value={m.notiz}></textarea></label>
     <datalist id="am-spieler">{#each spieler as s (s)}<option value={s}></option>{/each}</datalist>
     <datalist id="am-events">{#each events as s (s)}<option value={s}></option>{/each}</datalist>
+    <datalist id="am-tags">{#each tagVorschlaege as s (s)}<option value={s}></option>{/each}</datalist>
     <datalist id="am-orte">{#each orte as s (s)}<option value={s}></option>{/each}</datalist>
     <div class="btns">
       <button class="primary" onclick={ok}>{t('am.ok')}</button>

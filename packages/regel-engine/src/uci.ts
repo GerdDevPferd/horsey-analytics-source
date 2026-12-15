@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // UCI-Schnittstelle der Regel-Engine – für Schach-GUIs (Arena, Cute Chess, En Croissant …) und lichess-bot.
-// Option „Level“ (1–6), „Random“ (Zufall bei Gleichstand), „Language“ (en/de) für die Begründung in „info string“.
+// Option „Skill“ (Stufe 1–9, mit Zwischenstufen) oder „Level“ (1–6), „Random“ (Zufall bei Gleichstand), „Language“ (en/de) für die Begründung in „info string“.
 import { createInterface } from 'node:readline';
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen, INITIAL_FEN } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
-import { zugFuerFen, type Level, type Sprache } from './index';
+import { zugFuerFen, stufe, stufeVonLevel, type Level, type Sprache } from './index';
 
-let level: Level = 3;
+let stufeNr = stufeVonLevel(3);
 let zufall = true;
 let sprache: Sprache = 'en';
 let fen = INITIAL_FEN;
@@ -33,6 +33,7 @@ rl.on('line', (zeile) => {
     case 'uci':
       aus('id name Rule-Bot (Horsey Analytics)');
       aus('id author Horsey Analytics');
+      aus('option name Skill type spin default 6 min 1 max 9');
       aus('option name Level type spin default 3 min 1 max 6');
       aus('option name Random type check default true');
       aus('option name Language type combo default en var en var de');
@@ -46,7 +47,8 @@ rl.on('line', (zeile) => {
       const v = t.indexOf('value');
       const name = t.slice(n + 1, v < 0 ? undefined : v).join(' ').toLowerCase();
       const wert = v < 0 ? '' : t.slice(v + 1).join(' ');
-      if (name === 'level') level = Math.min(6, Math.max(1, Number(wert) || 3)) as Level;
+      if (name === 'skill') stufeNr = Math.min(9, Math.max(1, Number(wert) || 6));
+      else if (name === 'level') stufeNr = stufeVonLevel(Math.min(6, Math.max(1, Number(wert) || 3)) as Level);
       else if (name === 'random') zufall = wert !== 'false';
       else if (name === 'language') sprache = wert === 'de' ? 'de' : 'en';
       break;
@@ -58,9 +60,10 @@ rl.on('line', (zeile) => {
       position(t.slice(1));
       break;
     case 'go': {
-      const z = zugFuerFen(fen, level, { zufall, sprache });
+      const st = stufe(stufeNr);
+      const z = zugFuerFen(fen, st.level, { zufall, sprache, aus: st.aus });
       if (!z) { aus('bestmove 0000'); break; }
-      aus(`info string level ${level} | rule ${z.name} | ${z.begruendung}`);
+      aus(`info string skill ${stufeNr} | rule ${z.name} | ${z.begruendung}`);
       aus(`bestmove ${z.uci}`);
       break;
     }

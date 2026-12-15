@@ -15,7 +15,9 @@ export type Level = 1 | 2 | 3 | 4 | 5 | 6;
 export const LEVELS: Level[] = [1, 2, 3, 4, 5, 6];
 /** Nur für Tests: einzelne Regeln abschalten (Namen siehe an()) */
 export const TEST = { aus: new Set<string>() };
-const an = (id: string) => !TEST.aus.has(id);
+/** für die Dauer eines waehle()-Aufrufs abgeschaltete Regeln (Stufen unter Level 2) */
+let AUS_JETZT: ReadonlySet<string> = new Set();
+const an = (id: string) => !TEST.aus.has(id) && !AUS_JETZT.has(id);
 /** Grob geschätzte Stärke (Turnier 13.12.: je 24 Partien gegen Maia 1100/1500/1900, ± etwa 100) */
 export const ELO: Record<Level, number> = { 1: 800, 2: 1350, 3: 1500, 4: 1550, 5: 1550, 6: 1650 };
 
@@ -24,6 +26,7 @@ export type TaktikTyp = 'schachSchlag' | 'gabel' | 'spiess' | 'fesselung' | 'abz
 /** Regel-Kennung → Texte in i18n unter rg.r.<id> (Begründung mit Platzhaltern) und rg.n.<id> (Name). */
 export type RegelId =
   | 'einziger'
+  | 'zufall'
   | 'matt'
   | 'mattAbwehr'
   | 'angreiferSchlagen'
@@ -211,6 +214,12 @@ function gegnerGewinn(pos: Chess, level: Level, mattPruefen: boolean): Verlust {
         // Level 1 kennt noch keine Figurenwerte: bedroht ist nur eine ungedeckte Figur
         const gedeckt = angreifer(pos, m.to, opposite(pos.turn), pos.board.occupied.without(m.from)).nonEmpty();
         if (!gedeckt) best = { wert: Math.max(best.wert, 1), feld: best.wert >= 1 ? best.feld : m.to };
+        continue;
+      }
+      // Stufe „Figurenwerte“: nur der Abtausch auf dem einen Feld (SEE), noch keine Schlagfolgen über das Brett
+      if (!an('ruhe')) {
+        const g = see(pos, m.from, m.to);
+        if (g > best.wert) best = { wert: g, feld: m.to };
         continue;
       }
       // Schlagfolge bis zur Ruhe (Turochamp): alle Schlag- und Wiederschlagzüge, auch auf anderen Feldern
@@ -453,7 +462,8 @@ function taktik(pos: Chess, level: Level, zz: NormalMove[], ohneTaktik: number):
   const ich = pos.turn;
   const du = opposite(ich);
   const basis = bilanz(pos, ich);
-  const minG = level >= 6 && !TEST.aus.has('bauerKombi') ? 1 : 2;
+  // Kombinationen, die nur einen Bauern gewinnen: ab L5 (Leon 14.12.; vorher erst L6)
+  const minG = (level >= 6 && an('bauerKombi')) || (level === 5 && an('bauerKombi5')) ? 1 : 2;
   const out: { m: NormalMove; typ: TaktikTyp; gewinn: number }[] = [];
   for (const m of zz) {
     if (istRochade(pos, m)) continue;
@@ -629,13 +639,47 @@ export interface Optionen {
   /** Zufall bei Gleichstand; aus = immer derselbe Zug */
   zufall: boolean;
   rng?: Rng;
+  /** abgeschaltete Regeln (siehe STUFEN) */
+  aus?: readonly string[];
 }
 
 export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true }): Entscheidung | null {
-  const e = waehleKern(pos, level, opt);
-  if (e) e.fen = makeFen(pos.toSetup());
-  return e;
+  const vorher = AUS_JETZT;
+  AUS_JETZT = new Set(opt.aus ?? []);
+  try {
+    const e = waehleKern(pos, level, opt);
+    if (e) e.fen = makeFen(pos.toSetup());
+    return e;
+  } finally {
+    AUS_JETZT = vorher;
+  }
 }
+
+/**
+ * Spielstufen für die Oberfläche (Leon 14.12.: kleinere Sprünge unter 1350). Eine Stufe ist ein Level,
+ * bei dem einzelne Regeln noch fehlen: 1 „Erste Schritte“ schlägt alles, sieht aber keine Drohungen;
+ * 3 „Figurenwerte“ zählt Material, aber nur auf dem einen Feld; 4 „Schlagfolgen“ rechnet Abtausch über das ganze Brett,
+ * lässt aber noch Figuren ungedeckt. Stärke grob aus Testpartien (siehe ELO).
+ */
+/** Spielstärke-Stufen (Leon 14.12.): unter Level 2 Zwischenstufen, die einzelne Regeln abschalten.
+ *  blatt: Zeilen des Regelblatts, die auf dieser Stufe wegfallen (null) oder anders lauten (neue id). Elo grob, aus Duellen gegen Level 1/2. */
+export interface Stufe { nr: number; level: Level; aus: readonly string[]; elo: number; blatt?: Readonly<Record<string, string | null>> }
+export const STUFEN: Stufe[] = [
+  { nr: 1, level: 1, aus: ['droht', 'mitteTie', 'mattTechnik', 'freibauer', 'bauerRegel'], elo: 650, blatt: { droht: null, matt: 'matt1', freibauerVor: null, bauer: null, mitte: 'zufall' } },
+  { nr: 2, level: 1, aus: [], elo: 800 },
+  { nr: 3, level: 2, aus: ['sicher', 'ruhe', 'ungedeckt'], elo: 1050, blatt: { schlagen2: 'schlagen2a', ungedeckt: null } },
+  { nr: 4, level: 2, aus: ['ruhe', 'ungedeckt'], elo: 1250, blatt: { schlagen2: 'schlagen2b', ungedeckt: null } },
+  { nr: 5, level: 2, aus: [], elo: ELO[2] },
+  { nr: 6, level: 3, aus: [], elo: ELO[3] },
+  { nr: 7, level: 4, aus: [], elo: ELO[4] },
+  { nr: 8, level: 5, aus: [], elo: ELO[5] },
+  { nr: 9, level: 6, aus: [], elo: ELO[6] },
+];
+export const stufe = (nr: number): Stufe => STUFEN.find((s) => s.nr === nr) ?? STUFEN[1];
+/** Stufe zu einem alten Level 1–6 (gespeicherte Einstellungen) */
+export const stufeVonLevel = (l: number): number => STUFEN.find((s) => s.level === l && !s.aus.length)?.nr ?? 2;
+/** Stufe, die einer Spielstärke (Elo) am nächsten liegt */
+export const stufeFuerElo = (elo: number): number => STUFEN.reduce((a, b) => (Math.abs(b.elo - elo) < Math.abs(a.elo - elo) ? b : a)).nr;
 
 function waehleKern(pos: Chess, level: Level, opt: Optionen): Entscheidung | null {
   const rng: Rng | null = opt.zufall ? (opt.rng ?? Math.random) : null;
@@ -676,7 +720,7 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen): Entscheidung | nul
   }
 
   // Matt mit König und Dame (L1) / Turm (L5)
-  const mt = mattTechnik(pos, level, alle, rng);
+  const mt = an('mattTechnik') ? mattTechnik(pos, level, alle, rng) : null;
   if (mt) return mt;
 
   // Verlust nach jedem Zug, zwischengespeichert (L1 sieht nur ungedeckte Figuren, ab L2 wird gezählt)
@@ -698,7 +742,7 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen): Entscheidung | nul
   // 0. Was droht der Gegner? (ungedeckte/zu schwach gedeckte Figur, Matt in 1)
   const ga = gegnerAmZug(pos);
   const droht = ga ? gegnerGewinn(ga, level, true) : { wert: 0 };
-  if (droht.wert > 0 && droht.feld !== undefined) {
+  if (droht.wert > 0 && droht.feld !== undefined && an('droht')) {
     const eroeff = level >= 3 ? new Set((eroeffnung(pos, alle)?.l ?? []).map(makeUci)) : new Set<string>();
     const b0 = besteNach(alle, netto);
     // unter gleich guten: Eröffnungszug zuerst, dann mit der schwächsten Figur
@@ -734,12 +778,17 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen): Entscheidung | nul
     const roh = unentwickelt(pos, ich).length > 0;
     const ok = schlaege.filter((m) => {
       if (an('bauerSchlagRegel') && level >= 4 && opfer(pos, m) === 'pawn' && pos.board.pawn.has(m.to)) {
-        // Für Bauern gilt die Schlagregel nur mit Grund; Figuren holen keine Bauern, solange die Entwicklung fehlt
-        if (!bauerZaehlt(pos, m.to) && !bauerZaehlt(pos, m.from)) return false;
+        // Für Bauern gilt die Schlagregel nur mit Grund; Figuren holen keine Bauern, solange die Entwicklung fehlt.
+        // Leon 14.12.: nur noch, solange Springer/Läufer zu Hause stehen – danach wird jeder sichere Bauer genommen
+        if ((roh || !an('bauerNurRoh')) && !bauerZaehlt(pos, m.to) && !bauerZaehlt(pos, m.from)) return false;
         if (roh && !pos.board.pawn.has(m.from) && !bauerZaehlt(pos, m.to)) return false;
       }
       const n = netto(m);
-      return hinten ? n > 0 : n >= 0;
+      if (!(hinten ? n > 0 : n >= 0)) return false;
+      // L6 „Spannung halten“ (Leon 14.12.): einen gleichen Tausch nicht eingehen, wenn er das eigene Läuferpaar kostet
+      // oder der Gegner mit einer noch unentwickelten Figur zurückschlägt (er entwickelt sich dabei); wer vorn liegt, tauscht
+      if (level >= 6 && an('spannung') && n === 0 && verlust(m).wert > 0 && bilanz(pos, ich) <= 0 && gibtNach(pos, m)) return false;
+      return true;
     });
     const ohne = ok.length ? Math.max(...ok.map(netto)) : 0;
     // Kombination (Schach/Schlag ab L2, Gabel ab L3 …) nur, wenn sie mehr bringt als der beste Schlagzug
@@ -760,7 +809,7 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen): Entscheidung | nul
 
   // ab L2: keinen Zug machen, nach dem man mit Verlust geschlagen werden kann
   let sicher = alle;
-  if (level >= 2) {
+  if (level >= 2 && an('sicher')) {
     sicher = alle.filter((m) => verlust(m).wert <= 0);
     if (!sicher.length) {
       const b = besteNach(alle, (m) => netto(m));
@@ -768,7 +817,7 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen): Entscheidung | nul
     }
   }
   // ab L2: keine Figur ungedeckt lassen (Turochamp) – Züge, nach denen mehr eigene Figuren ungedeckt sind, fallen weg
-  if (level >= 2) {
+  if (level >= 2 && an('ungedeckt')) {
     const ungedeckt = (p: Chess) => {
       let n = 0;
       for (const q of p.board[ich].diff(p.board.pawn).diff(p.board.king)) if (p.kingAttackers(q, ich, p.board.occupied.without(q)).isEmpty()) n++;
@@ -824,7 +873,7 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen): Entscheidung | nul
   // 4. Freibauern
   const meineFrei = [...pos.board.pieces(ich, 'pawn')].filter((s) => istFreibauer(pos, s));
   const vor = sicher.filter((m) => meineFrei.includes(m.from) && squareFile(m.from) === squareFile(m.to));
-  if (vor.length) {
+  if (vor.length && an('freibauer')) {
     const b = besteNach(vor, (m) => reihe(m.to, ich));
     return wahl(b, 'freibauerVor', 1);
   }
@@ -912,10 +961,26 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen): Entscheidung | nul
     const mz = bz.filter((m) => squareFile(m.from) >= 2 && squareFile(m.from) <= 5);
     if (mz.length) return wahl(mz, 'bauerMitte', 4);
   }
-  if (bz.length) return wahl(bz, 'bauer', 1);
+  if (bz.length && an('bauerRegel')) return wahl(bz, 'bauer', 1);
 
   // 8. Zur Mitte
-  return wahl(sicher, 'mitte', 1);
+  // Stufe 1 ohne „Zur Mitte“: irgendein Zug
+  return wahl(sicher, an('mitteTie') ? 'mitte' : 'zufall', 1);
+}
+
+/** „Spannung halten“: Tausch kostet das Läuferpaar oder entwickelt beim Wiederschlagen eine gegnerische Figur */
+function gibtNach(pos: Chess, m: NormalMove): boolean {
+  const ich = pos.turn;
+  const du = opposite(ich);
+  const b = pos.board;
+  if (b.bishop.has(m.from) && b.pieces(ich, 'bishop').size() === 2 && b.pieces(du, 'bishop').size() < 2 && opfer(pos, m) !== 'bishop') return true;
+  const a = nach(pos, m);
+  const wieder = angreifer(a, m.to, du, a.board.occupied);
+  for (const s of wieder) {
+    const r = a.board.getRole(s);
+    if ((r === 'knight' || r === 'bishop') && reihe(s, du) === 0) return true;
+  }
+  return false;
 }
 
 /** Level 6: unter den Zügen, die eine Regel zulässt, die besten nach fünf gewichteten Prinzipien (+ Bonus für Schach/Mattdrohung);
@@ -1154,6 +1219,18 @@ export const BLATT: { id: string; level: Level }[] = [
   { id: 'l6plaene', level: 6 },
   { id: 'l6eroeffnung', level: 6 },
 ];
+/** Regelblatt einer Stufe: Zeilen bis zu ihrem Level, ohne abgeschaltete, mit abweichenden Fassungen */
+export function blattFuerStufe(nr: number): { id: string; level: Level }[] {
+  const st = stufe(nr);
+  const out: { id: string; level: Level }[] = [];
+  for (const b of BLATT) {
+    if (b.level > st.level) continue;
+    const e = st.blatt?.[b.id];
+    if (e === null) continue;
+    out.push(e ? { id: e, level: b.level } : b);
+  }
+  return out;
+}
 
 /** Welche Zeile der Regelliste hat die Entscheidung ausgelöst (zum Aufleuchten) */
 export function blattZeile(e: Entscheidung): string {
@@ -1198,8 +1275,8 @@ export interface Pruefung {
 }
 
 /** Regel-Check für den Zug des Spielers (UCI wie chessops). */
-export function pruefe(pos: Chess, uci: string, level: Level): Pruefung {
-  const blatt = waehle(pos, level, { zufall: false });
+export function pruefe(pos: Chess, uci: string, level: Level, aus?: readonly string[]): Pruefung {
+  const blatt = waehle(pos, level, { zufall: false, aus });
   const m = zuege(pos).find((x) => makeUci(x) === uci);
   if (!m) return { blatt, passt: false, verlust: 0, matt: false, aenderungen: [] };
   const a = nach(pos, m);

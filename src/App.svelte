@@ -14,7 +14,9 @@
   import Prozesse from './lib/Prozesse.svelte';
   import Icon from './lib/Icon.svelte';
   import Ansicht from './lib/Ansicht.svelte';
-  import { modus, setEinfach } from './lib/modus.svelte';
+  import { modus, hat } from './lib/modus.svelte';
+  import ProfilWahl from './lib/ProfilWahl.svelte';
+  import Willkommen from './lib/Willkommen.svelte';
   import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
   import { verlauf, schritt, zurueck, vor } from './lib/verlauf.svelte';
@@ -26,8 +28,14 @@
   // Kern oben (Leon 13.12. „weniger Breite, mehr Kern“); Export ist selten und steht unten bei Optionen/Protokoll/Hilfe
   const views: View[] = ['trainer', 'editor', 'games', 'analysis'];
   const UNTEN: View[] = ['export', 'settings', 'log', 'hilfe'];
-  // Einfach: Export ist eine Nische
-  const unten = $derived(modus.einfach ? UNTEN.filter((v) => v !== 'export') : UNTEN);
+  // Export gehört zum Profil Eröffnungen
+  const unten = $derived(hat('eroeffnungen') ? UNTEN : UNTEN.filter((v) => v !== 'export'));
+  // Profil-Menü unten links (Leon 14.12., ersetzt Einfach | Voll)
+  let profilOffen = $state(false);
+  let profilEl = $state<HTMLElement>();
+  const profilKurz = $derived(
+    hat('alles') ? t('pf.kurzAlles') : modus.profile.length ? modus.profile.map((p) => t(('pf.' + p) as never).slice(0, 1)).join('·') : t('pf.kurzBasis'),
+  );
   const NAV_TASTEN: View[] = [...views, 'export'];
   const druck = location.hash.startsWith('#report');
 
@@ -125,9 +133,17 @@
         <Icon name={icons[v]} size={18} stroke={1.75} />
       </button>
     {/each}
-    <button class="nav klein modus" class:einfach={modus.einfach} onclick={() => setEinfach(!modus.einfach)} title={modus.einfach ? t('mo.einfachT') : t('mo.vollT')} aria-label={modus.einfach ? t('mo.einfach') : t('mo.voll')}>
-      {modus.einfach ? t('mo.einfachK') : t('mo.vollK')}
-    </button>
+    <span class="profil" bind:this={profilEl}>
+      <button class="nav klein modus" class:einfach={!hat('alles')} class:offen={profilOffen} onclick={() => (profilOffen = !profilOffen)} title={t('pf.knopfT')} aria-label={t('pf.knopfT')} aria-expanded={profilOffen}>
+        {profilKurz}
+      </button>
+      {#if profilOffen}
+        <div class="profil-pop panel" role="dialog" aria-label={t('pf.titel')}>
+          <div class="pp-t">{t('pf.titel')}</div>
+          <ProfilWahl />
+        </div>
+      {/if}
+    </span>
     <button
       class="nav klein"
       onclick={() => setTheme(NAECHST[theme.value])}
@@ -160,6 +176,8 @@
 {/if}
 <Dialog />
 <Prozesse />
+{#if !druck}<Willkommen />{/if}
+<svelte:document onpointerdown={(e) => { if (profilOffen && profilEl && !profilEl.contains(e.target as Node)) profilOffen = false; }} onkeydown={(e) => { if (profilOffen && e.key === 'Escape') profilOffen = false; }} />
 
 <style>
   .nav.modus {
@@ -182,6 +200,25 @@
     color: #81c784;
     background: rgba(129, 199, 132, 0.14);
     border-color: rgba(129, 199, 132, 0.5);
+  }
+  .profil {
+    position: relative;
+    display: flex;
+    justify-content: center;
+  }
+  .profil-pop {
+    position: fixed;
+    left: 58px;
+    bottom: 12px;
+    z-index: 200;
+    width: 330px;
+    max-height: calc(100vh - 30px);
+    overflow: auto;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+  }
+  .pp-t {
+    font-weight: 700;
+    margin: 0 0 6px 4px;
   }
   .shell {
     display: flex;

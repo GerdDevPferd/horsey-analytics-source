@@ -1,25 +1,72 @@
-// Einfach | Voll (Leon 13.12.): Einsteiger sehen nur den Kern – Startseite, Editor, Eröffnungs-Trainer, Spielen,
-// Partien (Abweichungen vom Repertoire) und das Analysebrett mit Stockfish. Alles andere bleibt in „Voll“.
-// Neue Nutzer (noch nichts gespeichert) starten mit Einfach, wer die App schon benutzt, behält Voll.
-const KEY = 'ansicht-modus';
+// Anwendungsprofile (Leon 14.12., ersetzt Einfach | Voll vom 13.12.):
+// „Einfach“ ist die Basis und immer da – Startseite, Analysebrett mit Stockfish und Datenbank, Repertoire-Editor,
+// Trainer › Eröffnungen/Endspiele/Spielen, Partien (Abweichungen vom Repertoire).
+// Darauf lassen sich beliebig viele Profile setzen; „Alles“ zeigt jede Funktion.
+// Neue Nutzer starten mit der Basis, wer die App schon benutzt (früher „Voll“), behält „Alles“.
+const KEY = 'ansicht-profile';
+const ALT = 'ansicht-modus';
 
-function start(): boolean {
+export type Profil = 'eroeffnungen' | 'lernen' | 'vorbereiten' | 'alles';
+export const PROFILE: Profil[] = ['eroeffnungen', 'lernen', 'vorbereiten', 'alles'];
+
+/** ganz neuer Nutzer (noch nichts im Browser gespeichert) – dann kommt der Willkommens-Ablauf */
+export const ersterStart = (() => {
   try {
-    const v = localStorage.getItem(KEY);
-    if (v) return v === 'einfach';
-    const neu = localStorage.length === 0;
-    localStorage.setItem(KEY, neu ? 'einfach' : 'voll');
-    return neu;
+    return localStorage.length === 0;
   } catch {
     return false;
   }
+})();
+/** Willkommens-Ablauf offen (auch von Hand aus den Optionen) */
+export const willkommen = $state({ offen: ersterStart && !(() => { try { return localStorage.getItem('willkommen'); } catch { return '1'; } })() });
+
+function start(): Profil[] {
+  try {
+    const v = localStorage.getItem(KEY);
+    if (v) return (JSON.parse(v) as Profil[]).filter((p) => PROFILE.includes(p));
+    const alt = localStorage.getItem(ALT);
+    const neu = localStorage.length === 0;
+    const p: Profil[] = alt ? (alt === 'einfach' ? [] : ['alles']) : neu ? [] : ['alles'];
+    localStorage.setItem(KEY, JSON.stringify(p));
+    return p;
+  } catch {
+    return ['alles'];
+  }
 }
 
-export const modus = $state({ einfach: start() });
+class Modus {
+  profile = $state<Profil[]>(start());
+  /** nur die Basis (kein Profil gewählt) */
+  get einfach() {
+    return this.profile.length === 0;
+  }
+}
+export const modus = new Modus();
 
-export function setEinfach(v: boolean) {
-  modus.einfach = v;
+/** Gehört eine Funktion zu einem der gewählten Profile? („Alles“ zeigt immer alles) */
+export function hat(...p: Profil[]): boolean {
+  return modus.profile.includes('alles') || p.some((x) => modus.profile.includes(x));
+}
+
+function speichern() {
   try {
-    localStorage.setItem(KEY, v ? 'einfach' : 'voll');
+    localStorage.setItem(KEY, JSON.stringify(modus.profile));
+    localStorage.setItem(ALT, modus.einfach ? 'einfach' : 'voll');
   } catch { /* egal */ }
+}
+
+export function setProfil(p: Profil, an: boolean) {
+  const neu = an ? [...new Set([...modus.profile, p])] : modus.profile.filter((x) => x !== p);
+  modus.profile = PROFILE.filter((x) => neu.includes(x));
+  speichern();
+}
+
+export function setProfile(l: Profil[]) {
+  modus.profile = PROFILE.filter((x) => l.includes(x));
+  speichern();
+}
+
+/** alte Schnittstelle: Einfach = nur Basis, sonst Alles */
+export function setEinfach(v: boolean) {
+  setProfile(v ? [] : ['alles']);
 }

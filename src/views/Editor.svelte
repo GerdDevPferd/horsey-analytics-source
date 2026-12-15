@@ -8,7 +8,7 @@
   // Repertoire › Editor wie im alten Programm (EDITOR_HTML/EDITOR_JS): alle Kapitel der Datei in einem Baum,
   // Zugumstellungen (⇄) innerhalb der Datei abgleichen, Rückfragen beim zweiten eigenen Zug und beim Löschen,
   // + Repertoire / Papierkorb / + Kapitel, Kommentar mit Autosave, Strg+Z für eben eingegebene Züge.
-  import { tick, untrack } from 'svelte';
+  import { tick, untrack, onDestroy } from 'svelte';
   import { normalizeMove, Chess } from 'chessops/chess';
   import type { Position } from 'chessops/chess';
   import { makeFen } from 'chessops/fen';
@@ -34,7 +34,7 @@
   import { planShapes } from '../lib/arrows';
   import type { PlanVorschau } from '../lib/plaene';
   import LichessLogo from '../lib/LichessLogo.svelte';
-  import { wikiLaden, wikiMoeglich, wikiDeutsch, uebersetzerStatus } from '../lib/wiki';
+  import { wikiLaden, wikiMoeglich, wikiDeutsch, wikiDeutschGespeichert, uebersetzerStatus } from '../lib/wiki';
 
   type Farbe = 'white' | 'black';
   /** ein Knoten des Baums mit Stellung (für Zugumstellungen, Brett und Zugnummern) */
@@ -606,7 +606,27 @@
   let deStatus = $state<'bereit' | 'laden' | 'nein'>('nein');
   let deLaeuft = $state(false);
   let wikiOriginal = $state(false);
+  let naechsteAktion: (() => void) | null = null;
+  const aktionLoesen = () => {
+    if (!naechsteAktion) return;
+    removeEventListener('pointerdown', naechsteAktion, true);
+    removeEventListener('keydown', naechsteAktion, true);
+    naechsteAktion = null;
+  };
+  /** einmalig beim nächsten Klick/Tastendruck (Nutzeraktion, die der Browser zum Laden des Sprachmodells verlangt) */
+  function beiNaechsterAktion(f: () => void) {
+    aktionLoesen();
+    const h = () => {
+      aktionLoesen();
+      f();
+    };
+    naechsteAktion = h;
+    addEventListener('pointerdown', h, true);
+    addEventListener('keydown', h, true);
+  }
+  onDestroy(aktionLoesen);
   async function wikiUebersetzen() {
+    if (deLaeuft) return;
     deLaeuft = true;
     const d = await wikiDeutsch(wikiHtml, wikiQuelle);
     deLaeuft = false;
@@ -628,13 +648,23 @@
       wikiHtml = h ?? '';
       wikiDe = '';
       wikiQuelle = s;
-      // Deutsch: eingebauter Übersetzer von Chrome/Edge (Leon 13.12.); muss das Modell erst laden, braucht es einen Klick
+      // Deutsch: eingebauter Übersetzer von Chrome/Edge (Leon 13.12.), automatisch beim Laden und gespeichert (Leon 15.12.).
+      // Muss der Browser das Sprachmodell erst laden, verlangt er eine Nutzeraktion: dann startet der nächste Klick
+      // oder Tastendruck irgendwo in der App die Übersetzung, ein eigener Knopf ist nicht nötig.
       if (h && i18n.lang === 'de') {
+        const alt = await wikiDeutschGespeichert(h, s);
+        if (weg) return;
+        if (alt) {
+          wikiDe = alt;
+          deStatus = 'bereit';
+          return;
+        }
         deStatus = await uebersetzerStatus();
-        if (deStatus === 'bereit' && !weg) {
+        if (weg) return;
+        if (deStatus === 'bereit') {
           const d = await wikiDeutsch(h, s);
           if (!weg) wikiDe = d ?? '';
-        }
+        } else if (deStatus === 'laden') beiNaechsterAktion(() => !weg && !wikiDe && wikiUebersetzen());
       }
     }, 300);
     return () => {

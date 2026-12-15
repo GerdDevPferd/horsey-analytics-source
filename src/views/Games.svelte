@@ -6,7 +6,7 @@
   import LichessLogo from '../lib/LichessLogo.svelte';
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
-  import { modus } from '../lib/modus.svelte';
+  import { hat } from '../lib/modus.svelte';
   // Reiter „Partien“ (Partien-Check) wie im alten Programm: Kopfleiste mit Prüfen, Optionen ▾, Repertoires ▾,
   // Zeitraum ▾, Abbrechen und Zugfolgen-Suche; darunter der Bericht mit seinen Reitern.
   import { openInAnalysis as openAnalysisTab } from '../lib/analysis';
@@ -48,9 +48,13 @@
     ['prog', () => t('gm.tabProg')],
   ];
   let tab = $state<Tab>((sessionStorage.getItem('lc-reiter') as Tab) || 'partien');
-  // Einfach: nur die Partienliste mit den Abweichungen vom Repertoire, keine Statistik-Reiter
+  // Anwendungsprofile (Leon 14.12.): Basis = nur die Partienliste mit den Abweichungen vom Repertoire;
+  // Vorbereiten = Partien + Eröffnungen mit allen Filtern; Eröffnungen = alles
+  const voll = $derived(hat('eroeffnungen', 'vorbereiten'));
+  const erlaubt = $derived(hat('eroeffnungen') ? TABS.map(([k]) => k) : hat('vorbereiten') ? ['partien', 'eroeff'] : ['partien']);
+  const tabsSichtbar = $derived(TABS.filter(([k]) => erlaubt.includes(k)));
   $effect(() => {
-    if (modus.einfach && tab !== 'partien') tab = 'partien';
+    if (!erlaubt.includes(tab)) tab = 'partien';
   });
   if (!TABS.some(([k]) => k === tab)) tab = 'partien';
   function showTab(k: Tab) {
@@ -112,7 +116,7 @@
   const filtered = $derived(
     list.filter(
       (g) =>
-        (modus.einfach ? EINFACH_ZEIGT.includes(g.check?.status ?? 'nicht_im_rep') : show[g.check?.status ?? 'nicht_im_rep'] !== false) &&
+        (!voll ? EINFACH_ZEIGT.includes(g.check?.status ?? 'nicht_im_rep') : show[g.check?.status ?? 'nicht_im_rep'] !== false) &&
         (!fColor || g.farbe === fColor) &&
         passtOpening(g) &&
         (!zfTokens.length || LC.zfMatch(LC.zugKette(g), zfTokens)),
@@ -246,7 +250,7 @@
     if (m) jumpTo(m[1]);
     // Sprung von der Startseite: #games/tab-vol, #games/filter-w-<Eröffnung>
     const tb = /#games\/tab-(\w+)/.exec(location.hash);
-    if (tb && TABS.some(([k]) => k === tb[1]) && (!modus.einfach || tb[1] === 'partien')) showTab(tb[1] as Tab);
+    if (tb && TABS.some(([k]) => k === tb[1]) && erlaubt.includes(tb[1])) showTab(tb[1] as Tab);
     const fl = /#games\/filter-([ws])-(.+)$/.exec(location.hash);
     if (fl) {
       showTab('partien');
@@ -405,7 +409,7 @@
 {:else}
   <div class="leiste">
     <button class="primary" onclick={check} disabled={working} title={t('gm.checkT')}>{t('gm.check')}</button>
-    {#if !modus.einfach}
+    {#if voll}
     <Menu label={t('gm.options')} bind:open={optOpen}>
       <label><input type="checkbox" bind:checked={run.lc.ohneStockfish} /> {t('gm.optNoSf')}</label>
       <label><input type="checkbox" bind:checked={run.lc.bewertungenNeu} /> {t('gm.optEvalsNew')}</label>
@@ -448,7 +452,7 @@
       </span>
       <div><button onclick={applyZr} disabled={working} title={t('gm.applyZrT')}>{t('gm.apply')}</button></div>
     </Menu>
-    {#if !modus.einfach}
+    {#if voll}
     <Menu label={t('gm.rating') + rtShort} title={t('gm.ratingT')} bind:open={rtOpen}>
       <div class="zeile">
         {t('gm.from')} <input type="number" min="0" max="3500" step="50" style="width:80px" bind:value={rtVon} />
@@ -464,7 +468,7 @@
       <div><button onclick={() => rtSetzen(rtVon, rtBis)}>{t('gm.apply')}</button></div>
     </Menu>
     {/if}
-    {#if konten.length > 1 && !modus.einfach}
+    {#if konten.length > 1 && voll}
       <Menu label={t('gm.konten') + kontenShort} title={t('gm.kontenT')} bind:open={kontenOpen}>
         {#each konten as [k, n] (k)}
           <label><input type="checkbox" checked={!kontenSel.length || kontenSel.includes(k)} onchange={(e) => kontoUm(k, e.currentTarget.checked)} /> {n}</label>
@@ -493,10 +497,12 @@
 
   <div class="bericht">
 
-    <div class="lc-tabs" hidden={modus.einfach}>
-      <TabLeiste tabs={TABS} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher="lc-tabs" standard={['partien', 'neu', 'stell', 'eroeff']}>
+    <div class="lc-tabs" hidden={erlaubt.length < 2}>
+      {#key erlaubt.join()}
+      <TabLeiste tabs={tabsSichtbar} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher={hat('eroeffnungen') ? 'lc-tabs' : 'lc-tabs-' + erlaubt.join('-')} standard={hat('eroeffnungen') ? ['partien', 'neu', 'stell', 'eroeff'] : erlaubt}>
         {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:akt={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
       </TabLeiste>
+      {/key}
     </div>
 
     {#if tab === 'prog'}
@@ -515,7 +521,7 @@
       <div class="lc-pane"><LcVolumen /></div>
     {:else}
       <div class="filter pfilter">
-        {#if !modus.einfach}
+        {#if voll}
         {t('gm.show')}
         {#each [['abweichung', '✗ ' + t('gm.fDev')], ['neuerung', '? ' + t('gm.fNov')], ['ende', '✓ ' + t('gm.fEnd')], ['nicht_im_rep', '– ' + t('gm.fNa')]] as [k, label]}
           <label><input type="checkbox" bind:checked={show[k]} /> {label}</label>
@@ -541,7 +547,7 @@
 
       {#if !list.length}
         <p class="muted">{t('gm.none')}</p>
-      {:else if modus.einfach && !filtered.length}
+      {:else if !voll && !filtered.length}
         <p class="muted">{t('gm.keineAbw')}</p>
       {/if}
       {#each filtered.slice(0, limit) as g (g.id)}
