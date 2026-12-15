@@ -45,7 +45,8 @@
   let saved = $state<A.Saved[]>([]);
   let ready = $state(false);
   let engineOn = $state(true);
-  let limit = $state<string | null>('frei');
+  // Standard Tiefe 22 (Leon 15.12.); neuer Schlüssel, damit der alte Standard „bis Tiefe 40“ nicht hängen bleibt
+  let limit = $state<string | null>('d22');
   let lines = $state<EngineLine[]>([]);
   let hover = $state<string | null>(null);
   let planVorschau = $state<PlanVorschau | null>(null);
@@ -112,7 +113,7 @@
       if (ohne.some((a) => a.datei)) await A.storeSaved(saved);
     })();
     try {
-      const l = localStorage.getItem('an-sflim');
+      const l = localStorage.getItem('an-sflim2');
       if (l) limit = l;
       const s = localStorage.getItem('an-sf');
       if (s !== null) engineOn = s === '1';
@@ -145,7 +146,7 @@
   $effect(() => {
     if (!ready) return;
     try {
-      localStorage.setItem('an-sflim', limit ?? 'frei');
+      localStorage.setItem('an-sflim2', limit ?? 'd22');
       localStorage.setItem('an-sf', engineOn ? '1' : '0');
     } catch { /* egal */ }
   });

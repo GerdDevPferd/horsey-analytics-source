@@ -12,7 +12,7 @@
     ['nav.games', ['lc']],
     ['nav.analysis', ['analyse']],
     ['nav.export', ['export']],
-    ['hl.gEinst', ['darstellung', 'sicherung', 'tasten', 'dateien', 'probleme']],
+    ['hl.gEinst', ['darstellung', 'sicherung', 'tasten', 'dateien', 'probleme', 'ueber']],
   ];
   const teile = $derived(
     HILFE.map((x) => {

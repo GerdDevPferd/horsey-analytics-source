@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { hat } from '../lib/modus.svelte';
+  import { hat, willkommen } from '../lib/modus.svelte';
+  import { untrack } from 'svelte';
   /** Basis-Startseite ohne Statistik-Kacheln, solange weder Eröffnungen noch Vorbereiten gewählt sind */
   const startEinfach = $derived(!hat('eroeffnungen', 'vorbereiten'));
+  // Erinnerungen an tägliches Training nur, wer Repertoire trainieren oder lernen will (Leon 15.12.)
+  const trainErinnern = $derived(hat('eroeffnungen', 'lernen'));
   import * as KS from '../lib/komplettSicherung';
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -51,6 +54,14 @@
   // Begrüßung mit dem Profilnamen (Leon 13.12.); beim ersten Start wird nach dem Namen gefragt
   let profilName = $state(PF.aktivesProfil().name);
   let profilStand = $state(0);
+  // Der Willkommens-Ablauf setzt den Profilnamen, während die Startseite schon steht: danach neu lesen (Leon 15.12.)
+  $effect(() => {
+    if (willkommen.offen) return;
+    untrack(() => {
+      profilName = PF.aktivesProfil().name;
+      profilStand++;
+    });
+  });
   let ccName = $state('');
   let ratingVerlauf = $state.raw<{ name: string; points: [number, number, number, number][] }[]>([]);
   let rcZeit = $state(0);
@@ -406,7 +417,7 @@
   const aufgabe = $derived.by((): Aufgabe | null => {
     void run.version;
     if (einstiegAn || !reps.length) return null;
-    const faellig = training2 ? training2.faellig + training2.neu : 0;
+    const faellig = training2 && trainErinnern ? training2.faellig + training2.neu : 0;
     if (run.index && partien.length) {
       const abw = R.deviations(partienRt).sort((a, b) => b.games.length - a.games.length);
       if (abw.length) {
@@ -517,7 +528,7 @@
   {/if}
   {#if einstiegAn}<Einstieg onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{/if}
   <!-- Einfach (Leon 13.12.): ohne Kacheln für Voll-Funktionen (Statistik-Reiter, Stellungen, Prüfen, Taktik) -->
-  <div class="raster" class:einfach={startEinfach}>
+  <div class="raster" class:einfach={startEinfach} class:ohneTraining={!trainErinnern}>
     <!-- Seit dem letzten Abgleich -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
     <section
@@ -595,6 +606,7 @@
     </section>
 
     <!-- Heute trainieren -->
+    {#if trainErinnern}
     <a class="gk k-train" href="#trainer" title={t('sx.trainT')}>
       <div class="t"><b>{t('sx.train')}</b></div>
       {#if training2 && training2.gesamt}
@@ -620,6 +632,7 @@
         <div class="klein" style="padding:20px 0;text-align:center">{t('sx.trainLeer')}</div>
       {/if}
     </a>
+    {/if}
 
     <!-- Größte Lücken -->
     <div class="gk k-luecken">
@@ -909,6 +922,12 @@
   }
   .raster.einfach .k-rat {
     grid-area: 1/4/3/5;
+  }
+  .raster.ohneTraining .k-vol {
+    grid-area: 1/2/3/3;
+  }
+  .raster.einfach.ohneTraining .k-rep {
+    grid-area: 1/2/3/3;
   }
   .chips[hidden] {
     display: none !important;

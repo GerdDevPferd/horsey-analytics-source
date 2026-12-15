@@ -126,6 +126,8 @@ engine:
 
 ## License
 
+Copyright (C) 2026 Leon Alscher.
+
 GPL-3.0-or-later, like Horsey Analytics (see `LICENSE`). Depends on
 [chessops](https://github.com/niklasf/chessops) (GPL-3.0-or-later). The opening book is derived from
 [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).

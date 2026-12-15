@@ -122,6 +122,7 @@
     <button class="brand" onclick={() => goTo('start')} title={labels.start()}>
       <img src="./icons/logo.svg" alt="Horsey Analytics" />
     </button>
+    <a class="beta" href="#hilfe/ueber" title={t('app.betaT')}>Beta</a>
     {#each views as v, i (v)}
       <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={22} stroke={1.75} />
@@ -180,6 +181,19 @@
 <svelte:document onpointerdown={(e) => { if (profilOffen && profilEl && !profilEl.contains(e.target as Node)) profilOffen = false; }} onkeydown={(e) => { if (profilOffen && e.key === 'Escape') profilOffen = false; }} />
 
 <style>
+  .beta {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-decoration: none;
+    margin: -4px 0 4px;
+    text-align: center;
+  }
+  .beta:hover {
+    color: var(--accent);
+  }
   .nav.modus {
     font-size: 10px;
     font-weight: 700;

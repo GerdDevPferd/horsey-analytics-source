@@ -1,6 +1,6 @@
 Horsey Analytics – verwendete fremde Bestandteile / third-party components
 
-Horsey Analytics itself is licensed under GPL-3.0 (see LICENSE in the repository).
+Horsey Analytics – Copyright (C) 2026 Leon Alscher. Licensed under GPL-3.0-or-later (see LICENSE in the repository). No warranty.
 
 - Stockfish 19 (WebAssembly build, npm "stockfish") – GPL-3.0 – https://github.com/nmrugg/stockfish.js, https://stockfishchess.org
 - Chessground (@lichess-org/chessground) – GPL-3.0-or-later – https://github.com/lichess-org/chessground

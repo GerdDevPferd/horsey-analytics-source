@@ -58,6 +58,8 @@ The earlier Windows program written in Python (`Horsey Analytics.pyw`) is in [le
 
 ## Licence
 
+Copyright (C) 2026 Leon Alscher.
+
 Horsey Analytics is free software under the [GNU General Public License v3.0](LICENSE) (like Chessground and
 Stockfish).
 
