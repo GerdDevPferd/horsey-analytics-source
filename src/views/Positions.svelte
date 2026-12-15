@@ -1325,4 +1325,12 @@
     padding: 1px 8px;
     font-size: 12px;
   }
+  /* Handy (Leon 15.12.): eine Spalte, Brett zuerst und bildschirmbreit; Zugbaum und Datenbank darunter mit eigener Bildlaufleiste. Am PC unverändert. */
+  @media (max-width: 700px) {
+    .ed { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .mitte { order: -1; width: var(--brett-fit); min-width: 0; justify-self: center; }
+    .links { height: auto !important; max-height: 50vh; min-width: 0; }
+    .rechts { height: auto !important; max-height: none; min-width: 0; }
+    .rechts .db { max-height: 50vh; }
+  }
 </style>

@@ -370,4 +370,6 @@
   .mg-hilfe :global(kbd) { font-size: 11px; border: 1px solid #bbb; border-radius: 3px; padding: 0 3px; }
   .mg-leer { padding: 30px; font-size: 14px; color: var(--muted); max-width: 640px; }
   .narrow { max-width: 480px; }
+  /* Handy (Leon 15.12.) */
+  @media (max-width: 700px) { .ed { grid-template-columns: minmax(0, 1fr); gap: 8px; } .mitte { order: -1; width: var(--brett-fit); min-width: 0; justify-self: center; } .links { height: auto; max-height: 50vh; min-width: 0; } }
 </style>

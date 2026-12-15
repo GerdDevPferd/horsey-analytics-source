@@ -17,6 +17,7 @@
   import { modus, hat } from './lib/modus.svelte';
   import ProfilWahl from './lib/ProfilWahl.svelte';
   import Willkommen from './lib/Willkommen.svelte';
+  import HandyHinweis from './lib/HandyHinweis.svelte';
   import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
   import { verlauf, schritt, zurueck, vor } from './lib/verlauf.svelte';
@@ -177,7 +178,7 @@
 {/if}
 <Dialog />
 <Prozesse />
-{#if !druck}<Willkommen />{/if}
+{#if !druck}<Willkommen /><HandyHinweis />{/if}
 <svelte:document onpointerdown={(e) => { if (profilOffen && profilEl && !profilEl.contains(e.target as Node)) profilOffen = false; }} onkeydown={(e) => { if (profilOffen && e.key === 'Escape') profilOffen = false; }} />
 
 <style>

@@ -452,4 +452,6 @@
   table.gg :global(th) { cursor: pointer; }
   .ok { color: #2e7d32; }
   .luecke { color: #c62828; font-weight: 600; }
+  /* Handy (Leon 15.12.) */
+  @media (max-width: 700px) { .gx { gap: 8px; } .mitte { width: var(--brett-fit); justify-self: center; } .rechts { max-height: none; } }
 </style>
