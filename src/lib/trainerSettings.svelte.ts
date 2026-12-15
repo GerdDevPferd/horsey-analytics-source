@@ -8,6 +8,7 @@ export const trSettings = $state({
   files: [] as string[], // leer = alle
   fromGames: true, // Partien zählen als Wiederholung
   ohneSelten: false, // Ohne seltene Stellungen (tr_ohne_selten)
+  nurHaupt: false, // Nur Hauptzüge (★, erster eigener Zug) gelten als richtig (Leon 16.12.)
 });
 
 export async function loadTrSettings() {

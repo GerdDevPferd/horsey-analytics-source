@@ -285,15 +285,26 @@
     gezeigt = { start: c.start, weg: [...c.weg, uci] };
   }
 
+  /** Lösungen, die zählen: mit „Nur Hauptzüge“ nur der erste eigene Zug (★), sonst alle (Leon 16.12.) */
+  const gueltig = (c: TR.Card) => (trSettings.nurHaupt && modus === 'wiederholen' ? c.loesung.slice(0, 1) : c.loesung);
   function loesungText(c: TR.Card): string {
     const p = TR.positionOf(c);
-    return c.loesung.map((u) => esc(zeigeSan(makeSan(p, parseUci(u)!)))).join(', ');
+    const mehr = c.loesung.length > 1;
+    return c.loesung.map((u, i) => (mehr && i === 0 ? '★' : '') + esc(zeigeSan(makeSan(p, parseUci(u)!)))).join(', ');
   }
 
   async function antworten(uci: string, aufgeben: boolean) {
     if (!card || !data || fertig || laeuft) return;
     const c = card;
-    const richtig = !aufgeben && c.loesung.includes(uci);
+    const richtig = !aufgeben && gueltig(c).includes(uci);
+    if (!aufgeben && !richtig && c.loesung.includes(uci)) {
+      // Nebenzug bei „Nur Hauptzüge“: weder richtig noch falsch, nochmal versuchen
+      const p = TR.positionOf(c);
+      info = `<span class=klein>${esc(t('tr.nebenzug', { z: zeigeSan(makeSan(p, parseUci(uci)!)) }))}</span>`;
+      shown = p;
+      lastMove = c.weg.length ? [c.weg[c.weg.length - 1].slice(0, 2), c.weg[c.weg.length - 1].slice(2, 4)] : undefined;
+      return;
+    }
     if (zweiter) {
       // zweiter Versuch: ändert die Lernstände nicht mehr
       fertig = true;
@@ -371,7 +382,7 @@
     if (!kand.length) return;
     const ohneUmw = kand.filter((m) => m.length === 4 || m[4] === 'q');
     if (ohneUmw.length === 1) return antworten(ohneUmw[0], false);
-    const z = card.loesung.find((m) => kand.includes(m));
+    const z = gueltig(card).find((m) => kand.includes(m)) ?? card.loesung.find((m) => kand.includes(m));
     antworten(z || ohneUmw[0] || kand[0], false);
   }
 
@@ -384,10 +395,10 @@
       return;
     }
     if (zeich.h === 1) {
-      zeich = { h: 2, shapes: card.loesung.map((u) => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: BLAU })) };
+      zeich = { h: 2, shapes: gueltig(card).map((u) => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: BLAU })) };
       return;
     }
-    zeich = { h: 1, shapes: [...new Set(card.loesung.map((u) => u.slice(0, 2)))].sort().map((s) => ({ orig: s as Key, brush: BLAU })) };
+    zeich = { h: 1, shapes: [...new Set(gueltig(card).map((u) => u.slice(0, 2)))].sort().map((s) => ({ orig: s as Key, brush: BLAU })) };
   }
 
   async function zurAnalyse() {
@@ -521,6 +532,7 @@
         <label class="schalter m" title={rare ? t('tr.seltenT', { n: selten }) : t('tr.seltenErst')}><input type="checkbox" bind:checked={trSettings.ohneSelten} disabled={!rare} onchange={() => schalter(true)} /> {t('tr.ohneSelten')}</label>
       {/if}
       <label class="schalter m" title={t('tr.partienT')}><input type="checkbox" bind:checked={trSettings.fromGames} onchange={() => schalter(true)} /> {t('gm.asReview')}</label>
+      <label class="schalter m" title={t('tr.nurHauptT')}><input type="checkbox" bind:checked={trSettings.nurHaupt} onchange={() => schalter(false)} /> {t('tr.nurHaupt')}</label>
       <label class="schalter m" title={t('tr.einklickT')}><input type="checkbox" bind:checked={trSettings.oneClick} onchange={() => schalter(false)} /> {t('tr.oneClick')}</label>
       <label class="schalter m" title={t('tr.komT')}>{t('ed.comment')}
         <select bind:value={trSettings.commentMode} onchange={() => schalter(false)}>

@@ -5,6 +5,7 @@
     bereich = b;
     localStorage.setItem('ed-bereich', b);
   }
+  import RepBaum from '../lib/RepBaum.svelte';
   import { tippt } from '../lib/tippen';
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
@@ -602,11 +603,11 @@
   // Leon 15.12.: rechts oben Tabs Züge (Datenbank/eigene Partien/Maia) · Stockfish · Pläne/Sichtbare Bewertung,
   // darunter Tabs Züge (PGN) · Erklärung · Kommentar
   type Oben = 'zuege' | 'engine' | 'plan';
-  type Unten = 'moves' | 'wiki' | 'kom';
+  type Unten = 'moves' | 'rbaum' | 'wiki' | 'kom';
   let obenTab = $state<Oben>(((v) => (['zuege', 'engine', 'plan'].includes(v) ? (v as Oben) : 'zuege'))(localStorage.getItem('ed-oben') ?? ''));
   let zugQuelle = $state<'l' | 'm' | 'maia'>(((v) => (v === 'm' || v === 'maia' ? v : 'l'))(localStorage.getItem('ed-zq') ?? ''));
   let planArt = $state<'plan' | 'sicht'>(localStorage.getItem('ed-pa') === 'sicht' ? 'sicht' : 'plan');
-  let untenTab = $state<Unten>(((v) => (['moves', 'wiki', 'kom'].includes(v) ? (v as Unten) : 'moves'))(localStorage.getItem('ed-unten') ?? ''));
+  let untenTab = $state<Unten>(((v) => (['moves', 'rbaum', 'wiki', 'kom'].includes(v) ? (v as Unten) : 'moves'))(localStorage.getItem('ed-unten') ?? ''));
   const planAn = $derived(obenTab === 'plan' && planArt === 'plan');
   let planVorschau = $state<PlanVorschau | null>(null);
   function obenWahl(k: string) {
@@ -964,7 +965,7 @@
       </section>
 
       <section class="unten" class:zu={bereich !== 'unten'}>
-        <Reiter klein tabs={[['moves', t('ed.wikiPgn')], ['wiki', t('ed.wiki'), t('ed.wikiT')], ['kom', t('ed.comment')]]} aktiv={untenTab} onwahl={(k) => { untenWahl(k); bereichSetzen('unten'); }}>
+        <Reiter klein tabs={[['moves', t('ed.wikiPgn')], ['rbaum', t('rb.tab'), t('rb.tabT')], ['wiki', t('ed.wiki'), t('ed.wikiT')], ['kom', t('ed.comment')]]} aktiv={untenTab} onwahl={(k) => { untenWahl(k); bereichSetzen('unten'); }}>
           {#snippet rechts()}
             {#if untenTab === 'kom'}
               <button class="ik" title={t('ed.komSp') + ': ' + t('ed.komSpT')} aria-label={t('ed.komSp')} onclick={() => komSichern(true)}><Icon name="save" size={16} /></button>
@@ -987,6 +988,8 @@
             <label class="schalter" title={t('ed.showEvalT')}><input type="checkbox" bind:checked={zeigEv} onchange={() => lsSet('ed-ev2', zeigEv ? '1' : '0')} /> {t('ed.showEval')}</label>
             <label class="schalter" title={t('ed.showCommentsT')}><input type="checkbox" bind:checked={zeigKom} onchange={() => lsSet('ed-kom2', zeigKom ? '1' : '0')} /> {t('ed.showComments')}</label>
           </div>
+        {:else if untenTab === 'rbaum'}
+          <div class="baum"><RepBaum roots={index.roots} farbe={meineFarbe} aktiv={cur?.key ?? ''} onwahl={(k) => waehle(index.map.get(k.key))} /></div>
         {:else if untenTab === 'wiki'}
           <div class="baum">
             {#if wikiHtml}
