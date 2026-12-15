@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GrafikTabelle from '../lib/GrafikTabelle.svelte';
   // Reiter „Spielvolumen“ wie im alten Bericht (spielvolumen_abschnitt): Stunden pro Woche der letzten 52 Wochen
   // als gestapelte Säulen je Tempo, darunter die Monate mit Partien, Stunden, Ø Dauer und Aufteilung nach Tempo.
   import Help from '../lib/Help.svelte';
@@ -107,7 +108,9 @@
   {#if !vol}
     <p class="muted">{t('le.none')}</p>
   {:else}
-    <h3>{t('lsv.title')}<Help text={hinweis} /></h3>
+    <GrafikTabelle id="lsv">
+    {#snippet kopf()}{t('lsv.title')}<Help text={hinweis} />{/snippet}
+    {#snippet grafik()}
     <div class="gk">
       <div class="t">
         <b>{t('lsv.chartTitle')}</b>
@@ -140,6 +143,8 @@
         <div class="klein leer">{t('lsv.noData')}</div>
       {/if}
     </div>
+    {/snippet}
+    {#snippet tabelle()}
     <table>
       <thead><tr><th>{t('lv.month')}</th><th>{t('lv.games')}</th><th>{t('lsv.hours')}</th><th>{t('lsv.avg')}</th><th>{t('lsv.byTempo')}</th></tr></thead>
       <tbody>
@@ -148,15 +153,14 @@
         {/each}
       </tbody>
     </table>
+    {/snippet}
+    </GrafikTabelle>
   {/if}
 </div>
 
 <style>
   .gk {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 8px 10px 6px;
+    padding: 8px 0 6px;
     max-width: 900px;
   }
   .t {

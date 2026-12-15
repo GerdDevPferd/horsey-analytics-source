@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GrafikTabelle from '../lib/GrafikTabelle.svelte';
   // Reiter „Stellungen“ wie im alten Bericht: wie oft du die Stellungen deines Repertoires erreicht hast.
   import Help from '../lib/Help.svelte';
   import { t, type Key } from '../lib/i18n.svelte';
@@ -21,6 +22,8 @@
   <h4>{f.farbe === 'white' ? t('ed.white') : t('ed.black')}</h4>
   <p class="sum">{t('ls.sum', { g: f.gesamt, a: f.alle, p: f.partien, e: f.erreicht, pc: pc(f.erreicht, f.gesamt) })}</p>
   <div class="tabs2">
+    <GrafikTabelle id={'ls-stufen-' + f.farbe} spalte={2} prozent>
+    {#snippet tabelle()}
     <table>
       <thead><tr><th>{t('ls.reached')}</th><th>{t('ls.positions')}</th><th>{t('ls.share')}</th><th></th></tr></thead>
       <tbody>
@@ -34,6 +37,10 @@
         {/each}
       </tbody>
     </table>
+    {/snippet}
+    </GrafikTabelle>
+    <GrafikTabelle id={'ls-tiefe-' + f.farbe} spalte={2}>
+    {#snippet tabelle()}
     <table>
       <thead><tr><th>{t('ls.depth')}</th><th>{t('ls.positions')}</th><th>{t('ls.min1')}</th><th>{t('ls.min5')}</th></tr></thead>
       <tbody>
@@ -47,6 +54,8 @@
         {/each}
       </tbody>
     </table>
+    {/snippet}
+    </GrafikTabelle>
   </div>
 {/each}
 
@@ -68,6 +77,10 @@
     gap: 2rem;
     flex-wrap: wrap;
     align-items: flex-start;
+  }
+  .tabs2 > :global(.gt) {
+    flex: 1 1 340px;
+    max-width: 560px;
   }
   table {
     border-collapse: collapse;

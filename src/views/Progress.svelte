@@ -326,7 +326,7 @@
 <style>
   .fs { padding: 4px 0 24px; }
   .fs h3 { font-size: 15px; margin: 18px 0 8px; }
-  .gk { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .gk { border-top: 1px solid var(--line); padding: 10px 2px; }
   .kz { display: flex; gap: 10px; flex-wrap: wrap; }
   .kz > div { padding: 8px 14px; min-width: 140px; }
   .kz b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }

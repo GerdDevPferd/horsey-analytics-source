@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GrafikTabelle from '../lib/GrafikTabelle.svelte';
   // Reiter „Verlauf & Ausbeute“ wie im alten Bericht: oben die fünf Kennzahlen-Karten (_lc_karten),
   // darunter Repertoire-Tiefe, Verlauf der Eröffnung, Punkteausbeute und Zeitformate (baue_auswertung).
   import Help from '../lib/Help.svelte';
@@ -244,10 +245,10 @@
   {#if !partien.length}
     <p class="muted">{t('lv.none')}</p>
   {:else}
-    <h3>{mass === 'median' ? t('lv.depthTitleMed') : t('lv.depthTitle')}<Help text={t('lv.depthHint')} /></h3>
-    <Bars werte={tiefeMonat.balken} max={tiefeMonat.max} farben="#607d8b" fmt={fz} yTitel={t('lv.moves')} />
-    <details>
-      <summary>{t('lv.table')}<Help text={t('lv.inBrackets')} /></summary>
+    <GrafikTabelle id="lv-tiefe">
+      {#snippet kopf()}{mass === 'median' ? t('lv.depthTitleMed') : t('lv.depthTitle')}<Help text={t('lv.depthHint')} />{/snippet}
+      {#snippet grafik()}<Bars werte={tiefeMonat.balken} max={tiefeMonat.max} farben="#607d8b" fmt={fz} yTitel={t('lv.moves')} />{/snippet}
+      {#snippet tabelle()}
       {#key run.version}
         <table use:sortable={t('lb.sortTip')}>
           <thead><tr><th>{t('lv.month')}</th><th>{t('ed.white')}</th><th>{t('ed.black')}</th><th>{t('lv.total')}</th></tr></thead>
@@ -263,13 +264,16 @@
           </tbody>
         </table>
       {/key}
-    </details>
+      {/snippet}
+    </GrafikTabelle>
 
-    <h3>{t('lv.courseTitle')}<Help text={t('lv.courseHint')} /></h3>
-    <div class="legende">{#each ST as [, lab, f]}<i style="background:{f}"></i>{lab}{/each}</div>
-    <Stacked zeilen={verlaufMonat} farben={ST.map(([, , f]) => f)} />
-    <details>
-      <summary>{t('lv.table')}</summary>
+    <GrafikTabelle id="lv-verlauf">
+      {#snippet kopf()}{t('lv.courseTitle')}<Help text={t('lv.courseHint')} />{/snippet}
+      {#snippet grafik()}
+        <div class="legende">{#each ST as [, lab, f]}<i style="background:{f}"></i>{lab}{/each}</div>
+        <Stacked zeilen={verlaufMonat} farben={ST.map(([, , f]) => f)} />
+      {/snippet}
+      {#snippet tabelle()}
       {#key run.version}
         <table use:sortable={t('lb.sortTip')}>
           <thead><tr><th>{t('lv.month')}</th><th>{t('lv.games')}</th><th>{t('lv.stDev')}</th><th>{t('lv.stNov')}</th><th>{t('lv.stEndShort')}</th></tr></thead>
@@ -284,10 +288,13 @@
           </tbody>
         </table>
       {/key}
-    </details>
+      {/snippet}
+    </GrafikTabelle>
 
-    <h3>{t('lv.scoreTitle')}<Help text={t('lv.scoreHint')} /></h3>
-    <Bars werte={nachVerlauf.balken} max={100} farben={nachVerlauf.farben} fmt={(v) => f0(v) + ' %'} />
+    <GrafikTabelle id="lv-ausbeute">
+      {#snippet kopf()}{t('lv.scoreTitle')}<Help text={t('lv.scoreHint')} />{/snippet}
+      {#snippet grafik()}<Bars werte={nachVerlauf.balken} max={100} farben={nachVerlauf.farben} fmt={(v) => f0(v) + ' %'} />{/snippet}
+      {#snippet tabelle()}
     {#key run.version}
       <table use:sortable={t('lb.sortTip')}>
         <thead>
@@ -309,9 +316,13 @@
         </tbody>
       </table>
     {/key}
+      {/snippet}
+    </GrafikTabelle>
 
-    <h3>{t('lv.depthScoreTitle')}<Help text={t('lv.depthScoreHint')} /></h3>
-    <Bars werte={nachTiefe.balken} max={100} farben="#607d8b" fmt={(v) => f0(v) + ' %'} yTitel={t('lv.points')} />
+    <GrafikTabelle id="lv-tiefe-ausbeute">
+      {#snippet kopf()}{t('lv.depthScoreTitle')}<Help text={t('lv.depthScoreHint')} />{/snippet}
+      {#snippet grafik()}<Bars werte={nachTiefe.balken} max={100} farben="#607d8b" fmt={(v) => f0(v) + ' %'} yTitel={t('lv.points')} />{/snippet}
+      {#snippet tabelle()}
     {#key run.version}
       <table use:sortable={t('lb.sortTip')}>
         <thead>
@@ -327,10 +338,16 @@
         </tbody>
       </table>
     {/key}
+      {/snippet}
+    </GrafikTabelle>
 
-    <h3>{t('lv.tfTitle')}<Help text={t('lv.courseHint')} /></h3>
-    <div class="legende">{#each ST as [, lab, f]}<i style="background:{f}"></i>{lab}{/each}</div>
-    <Stacked zeilen={nachFormat.map((z) => ({ ...z, name: `${z.name} (${z.anz})` }))} farben={ST.map(([, , f]) => f)} />
+    <GrafikTabelle id="lv-format">
+      {#snippet kopf()}{t('lv.tfTitle')}<Help text={t('lv.courseHint')} />{/snippet}
+      {#snippet grafik()}
+        <div class="legende">{#each ST as [, lab, f]}<i style="background:{f}"></i>{lab}{/each}</div>
+        <Stacked zeilen={nachFormat.map((z) => ({ ...z, name: `${z.name} (${z.anz})` }))} farben={ST.map(([, , f]) => f)} />
+      {/snippet}
+      {#snippet tabelle()}
     {#key run.version}
       <table use:sortable={t('lb.sortTip')}>
         <thead>
@@ -347,6 +364,8 @@
         </tbody>
       </table>
     {/key}
+      {/snippet}
+    </GrafikTabelle>
   {/if}
 </div>
 

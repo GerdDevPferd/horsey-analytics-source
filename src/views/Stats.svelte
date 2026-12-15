@@ -26,7 +26,8 @@
     median: boolean;
     covQuelle?: 'db' | 'eigene';
   }
-  let st = $state<Settings>({ nZug: 8, ziel: 80, zielZug: 10, median: false, covQuelle: 'db' });
+  // Leon 15.12.: Abdeckungsziel standardmäßig 50 % bis Zug 4
+  let st = $state<Settings>({ nZug: 8, ziel: 50, zielZug: 4, median: false, covQuelle: 'db' });
   let bs = $state.raw<S.FileBasis[]>([]);
   let stats = $state.raw(new Map<string, ExplorerResult>());
   let missing = $state.raw<string[]>([]);
@@ -39,7 +40,7 @@
   // eigener Filter der Auswertung (EINST rs_db_filter); ohne eigene Wahl wie unter „Neue Stellungen“
   let rsFilter = $state<RbFilter | null>(null);
   const filt = (): RbFilter => $state.snapshot(rsFilter ?? rbEinst.filter) as RbFilter;
-  let zEin = $state({ ziel: 80, zug: 10 });
+  let zEin = $state({ ziel: 50, zug: 4 });
 
   const saveSt = () => set('stats-settings', $state.snapshot(st));
 
@@ -225,8 +226,8 @@
   }
   async function zielAnwenden(e: SubmitEvent) {
     e.preventDefault();
-    st.ziel = Math.max(1, Math.min(100, Math.round(zEin.ziel || 80)));
-    st.zielZug = Math.max(2, Math.min(30, Math.round(zEin.zug || 10)));
+    st.ziel = Math.max(1, Math.min(100, Math.round(zEin.ziel || 50)));
+    st.zielZug = Math.max(2, Math.min(30, Math.round(zEin.zug || 4)));
     zEin = { ziel: st.ziel, zug: st.zielZug };
     await setZiel();
   }

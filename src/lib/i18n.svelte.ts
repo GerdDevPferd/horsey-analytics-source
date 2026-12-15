@@ -205,7 +205,7 @@ const de = {
   'set.importDone': '{added} Stellungen übernommen, {updated} aktualisiert.',
   'set.importBad': 'Das ist keine Lernstand-Datei des alten Programms.',
   'set.exportTr': 'Lernstände als Datei sichern',
-  'nav.games': 'Partien',
+  'nav.games': 'Auswertung',
   'gm.name': 'Lichess-Name',
   'gm.fetch': 'Neue Partien laden',
   'gm.asReview': 'Partien zählen als Wiederholung',
@@ -2424,6 +2424,13 @@ const de = {
   'rv.l.ungenau': 'Ungenauigkeit',
   'rv.l.fehler': 'Fehler',
   'rv.l.patzer': 'Patzer',
+  'gm.tabStellEr': 'Stellungen & Eröffnungen',
+  'gm.tabVolFort': 'Volumen & Fortschritt',
+  'gm.tabAbdeckung': 'Abdeckung',
+  'gm.tabCheck': 'Repertoire-Check',
+  'gt.ansicht': 'Ansicht',
+  'gt.grafik': 'Grafik',
+  'gt.tabelle': 'Tabelle',
 } as const;
 
 export type Key = keyof typeof de;
@@ -2629,7 +2636,7 @@ const en: Record<Key, string> = {
   'set.importDone': '{added} positions imported, {updated} updated.',
   'set.importBad': 'This is not a learning progress file from the old program.',
   'set.exportTr': 'Save learning progress as a file',
-  'nav.games': 'Games',
+  'nav.games': 'Insights',
   'gm.name': 'Lichess name',
   'gm.fetch': 'Load new games',
   'gm.asReview': 'Games count as reviews',
@@ -4848,6 +4855,13 @@ const en: Record<Key, string> = {
   'rv.l.ungenau': 'Inaccuracy',
   'rv.l.fehler': 'Mistake',
   'rv.l.patzer': 'Blunder',
+  'gm.tabStellEr': 'Positions & openings',
+  'gm.tabVolFort': 'Volume & progress',
+  'gm.tabAbdeckung': 'Coverage',
+  'gm.tabCheck': 'Repertoire check',
+  'gt.ansicht': 'View',
+  'gt.grafik': 'Chart',
+  'gt.tabelle': 'Table',
 };
 
 const dicts: Record<Lang, Record<Key, string>> = { de, en };

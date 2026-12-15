@@ -50,7 +50,9 @@
 
   function fromHash(): View {
     const h = location.hash.slice(1).split('/')[0] as View;
-    if (['positions', 'check', 'merger', 'derive', 'opponent', 'stats'].includes(h)) return 'editor';
+    if (['positions', 'merger', 'derive', 'opponent'].includes(h)) return 'editor';
+    // Abdeckung und Repertoire-Check stehen seit Leon 15.12. in der Auswertung
+    if ((h as string) === 'check' || (h as string) === 'stats') return 'games';
     return all.includes(h) ? h : 'start';
   }
 

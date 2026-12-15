@@ -3,17 +3,16 @@
   import { schritt } from '../lib/verlauf.svelte';
   import Editor from './Editor.svelte';
   import Positions from './Positions.svelte';
-  import Check from './Check.svelte';
   import Merger from './Merger.svelte';
   import Derive from './Derive.svelte';
   import Opponent from './Opponent.svelte';
-  import Stats from './Stats.svelte';
   import { t } from '../lib/i18n.svelte';
   import TabLeiste from '../lib/TabLeiste.svelte';
   import { hat, type Profil } from '../lib/modus.svelte';
 
   // Leon 13.12.: Nischen (Stellungen mit neu/selten/schwach/Fallen, Merger, Ableiten) gebündelt unter „Werkzeuge“
-  const TABS = ['editor', 'check', 'stats', 'opponent', 'werkzeuge'] as const;
+  // Leon 15.12.: Reihenfolge Editor, Werkzeuge, Gegner; Prüfen und Statistik stehen jetzt in der Auswertung
+  const TABS = ['editor', 'werkzeuge', 'opponent'] as const;
   type Tab = (typeof TABS)[number];
   const WERKZEUGE = ['positions', 'merger', 'derive'] as const;
   type Wz = (typeof WERKZEUGE)[number];
@@ -28,7 +27,7 @@
   let tab = $state<Tab>(fromHash());
   let wz = $state<Wz>(((h) => ((WERKZEUGE as readonly string[]).includes(h) ? (h as Wz) : ((sessionStorage.getItem('rep-wz') as Wz) || 'positions')))(kopfHash()));
   // Anwendungsprofile (Leon 14.12.): Editor immer; Prüfen, Auswertung, Werkzeuge für Eröffnungen; Gegner für Eröffnungen und Vorbereiten
-  const PROFIL_VON: Partial<Record<Tab, Profil[]>> = { check: ['eroeffnungen'], stats: ['eroeffnungen'], werkzeuge: ['eroeffnungen'], opponent: ['eroeffnungen', 'vorbereiten'] };
+  const PROFIL_VON: Partial<Record<Tab, Profil[]>> = { werkzeuge: ['eroeffnungen'], opponent: ['eroeffnungen', 'vorbereiten'] };
   const erlaubt = $derived(TABS.filter((k) => !PROFIL_VON[k] || hat(...PROFIL_VON[k]!)));
   const tabNamen = $derived(TAB_NAMEN.filter(([k]) => erlaubt.includes(k as Tab)));
   $effect(() => {
@@ -58,7 +57,7 @@
 
 <div class="tabs titelzeile reiterleiste" hidden={erlaubt.length < 2}>
   {#key erlaubt.join()}
-  <TabLeiste tabs={tabNamen} aktiv={tab} onwahl={(k) => go(k as Tab)} speicher={hat('alles') ? 'rep-tabs2' : 'rep-tabs-' + erlaubt.join('-')} standard={hat('alles') ? ['editor', 'check', 'werkzeuge'] : erlaubt}>
+  <TabLeiste tabs={tabNamen} aktiv={tab} onwahl={(k) => go(k as Tab)} speicher={hat('alles') ? 'rep-tabs3' : 'rep-tabs3-' + erlaubt.join('-')} standard={erlaubt}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
   {/key}
@@ -72,10 +71,6 @@
 </div>
 {#if tab === 'editor'}
   <Editor />
-{:else if tab === 'check'}
-  <Check />
-{:else if tab === 'stats'}
-  <Stats />
 {:else if tab === 'opponent'}
   <Opponent />
 {:else if wz === 'positions'}

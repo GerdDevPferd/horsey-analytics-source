@@ -118,12 +118,13 @@
 {/if}
 
 <style>
+  /* Leon 15.12.: keine Kacheln – Kennzahl mit Linie darüber */
   .kz {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 9px 12px 6px;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    background: transparent;
+    border: none;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    padding: 9px 2px 6px;
     display: flex;
     flex-direction: column;
   }
@@ -131,7 +132,7 @@
     cursor: zoom-in;
   }
   .kz.klick:hover {
-    border-color: #b9c2d0;
+    border-top-color: var(--accent);
   }
   .t {
     font-size: 0.8rem;

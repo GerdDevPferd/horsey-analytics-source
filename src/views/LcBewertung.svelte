@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GrafikTabelle from '../lib/GrafikTabelle.svelte';
   // Reiter „Bewertung“ wie im alten Bericht (bewertung_auswertung + genauigkeit_auswertung):
   // drei Messpunkte je Gruppe und Zeitformat, Linien je Zeitformat, „Nach dem Repertoire“, Balken je Gruppe/Monat.
   import Help from '../lib/Help.svelte';
@@ -127,7 +128,9 @@
           <h4 class="tab-titel">{t('lb.linesTitle')}<Help text={t('lb.linesHint')} /></h4>
           <Lines {serien} labels={LC.MESSPUNKTE.map((m) => MP_NAME[m])} max={linienMax} fmtAxis={fmtLineAxis} fmtVal={txt} gamesWord={t('gm.games')} />
         {/if}
-        <h4 class="tab-titel">{tab.titel}</h4>
+        <GrafikTabelle id={'lb-' + ti}>
+        {#snippet kopf()}{tab.titel}{/snippet}
+        {#snippet tabelle()}
         <table use:sortable={t('lb.sortTip')}>
           <thead><tr><th></th>{#each LC.MESSPUNKTE as mp}<th>{MP_NAME[mp]}</th>{/each}</tr></thead>
           <tbody>
@@ -141,12 +144,16 @@
             {/each}
           </tbody>
         </table>
+        {/snippet}
+        </GrafikTabelle>
       {/each}
 
       <h3>{t('lb.afterTitle', { n: LC.GENAU_ZUEGE })}<Help text={t(ein === 'cp' ? 'lb.afterHintCp' : 'lb.afterHint', { n: LC.GENAU_ZUEGE, mass: mass === 'median' ? 'Median' : t('lb.mean') })} /></h3>
       {#if !genau.length}
         <p class="hinweis"><i>{t('lb.afterNone')}</i></p>
       {:else}
+        <GrafikTabelle id="lb-genau" spalte={2}>
+        {#snippet tabelle()}
         <table use:sortable={t('lb.sortTip')}>
           <thead><tr><th></th><th>{t('gm.games')}</th><th>{ein === 'cp' ? t('lb.deltaCp') : t('lb.deltaChance')}</th></tr></thead>
           <tbody>
@@ -159,6 +166,8 @@
             {/each}
           </tbody>
         </table>
+        {/snippet}
+        </GrafikTabelle>
       {/if}
     {/key}
 
