@@ -4,6 +4,8 @@
 opening database and Stockfish.** A web app that runs entirely in your browser: no installation, no server, your
 data stays on your computer. Installable as an app (PWA) in Edge or Chrome. German and English.
 
+**Try it: [horsey-analytics.pages.dev](https://horsey-analytics.pages.dev)** (beta)
+
 *Deutsch: [weiter unten](#deutsch).*
 
 ## Features
@@ -19,8 +21,8 @@ data stays on your computer. Installable as an app (PWA) in Edge or Chrome. Germ
 - **Opponent** – what a Lichess player plays against your repertoire.
 - **Games** – load your games from Lichess and Chess.com, see where you or your opponent left the repertoire, how
   well you come out of the opening, and a forecast of what a flawless repertoire would be worth.
-- **Analysis board** with Stockfish 19 (WebAssembly, multi-threaded), game review, Maia 3 human move prediction,
-  Maia 3 (which moves humans of a given rating play) and a visual evaluation (square control, strong squares,
+- **Analysis board** with Stockfish 19 (WebAssembly, multi-threaded), game review, Maia 3 (which moves
+  humans of a given rating play) and a visual evaluation (square control, strong squares,
   hanging pieces); **export** as PDF report, PGN or Lichess study.
 - **Full backup** of all app data in one file, restorable in any browser.
 
@@ -30,8 +32,9 @@ data stays on your computer. Installable as an app (PWA) in Edge or Chrome. Germ
   Access API (Edge/Chrome). Before the first change of a session it saves a backup to `Web-Backups/`. In Firefox
   the files live in the browser's private storage instead (load PGNs, download all as ZIP).
 - Learning progress, games and cached database figures are stored in the browser (IndexedDB).
-- Network requests go only to Lichess (games, opening database, login via OAuth with PKCE), Chess.com (games),
-  Wikibooks (opening explanations) and, once when Maia is switched on, Hugging Face (Maia 3 model).
+- Network requests go only to Lichess (games, opening database, tablebase, login via OAuth with PKCE), Chess.com
+  (games), Wikibooks (opening explanations), GitHub (opening names from lichess-org/chess-openings) and, once when
+  Maia is switched on, Hugging Face (Maia 3 model). There is no server of our own, no account, no tracking.
 
 ## Development
 
