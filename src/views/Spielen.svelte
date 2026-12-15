@@ -542,4 +542,6 @@
   .ck.schlecht { color: #c62828; font-weight: 700; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l, .ed-r { height: auto; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
+  /* Handy (Leon 15.12.): Brett zuerst, dann Partie, Einstellungen und Regelblatt darunter */
+  @media (max-width: 700px) { .ed { gap: 8px; align-items: stretch; } .ed-m { order: -2; align-items: center; } .ed-r { order: -1; min-width: 0; } .sp-zuege { flex: none; max-height: 30vh; } .brett { width: var(--brett-fit); min-width: 0; } }
 </style>

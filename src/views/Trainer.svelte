@@ -449,6 +449,8 @@
   const selten = $derived(rare ? rare.farben.white.schnitte.length + rare.farben.black.schnitte.length : 0);
   const nKrit = $derived(modus === 'kritisch' ? cards.size : 0);
   let eingabeEl = $state<HTMLDivElement | null>(null);
+  // Handy: Schalter der Kopfzeile hinter einem Knopf, damit das Brett oben bleibt
+  let kopfOffen = $state(false);
 </script>
 
 <svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus && modi.includes(m)) go(m); }} />
@@ -475,7 +477,10 @@
 {:else if modus === 'taktik'}
   <Tactics />
 {:else}
-  <div class="kopf">
+  <div class="kopf" class:offen={kopfOffen}>
+    <button class="kopf-knopf ikon" class:aktiv={kopfOffen} title={t('tr.einstellungen')} aria-label={t('tr.einstellungen')} aria-expanded={kopfOffen} onclick={() => (kopfOffen = !kopfOffen)}>
+      <Icon name="settings" />
+    </button>
     {#if modus !== 'fallen'}
       <Menu label={t('tr.repsMenu', { x: kurz })} bind:open={menuOffen}>
         <form class="auswahl" onsubmit={uebernehmen}>
@@ -628,4 +633,25 @@
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   @media (max-width: 1100px) { .tr { grid-template-columns: 1fr; } .brett { width: min(var(--brett), 92vw); } }
+  .kopf-knopf { display: none; }
+  /* Handy (Leon 15.12.): Brett zuerst und bildschirmbreit, darunter Aufgabe und Knöpfe; Schalter hinter ⚙ */
+  @media (max-width: 700px) {
+    /* eine Zeile, seitlich wischen; das ⋯-Menü liegt auf dem Handy fest über der Seite und wird nicht abgeschnitten */
+    .tabs { margin: 0 0 6px; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+    .tabs button { padding: 6px 8px; white-space: nowrap; flex: none; }
+    .tabs .rechts { position: sticky; right: 0; background: var(--bg); padding-left: 4px; }
+    .kopf { white-space: normal; margin-bottom: 6px; }
+    .kopf-knopf { display: inline-flex; padding: 6px 8px; }
+    .kopf-knopf.aktiv { background: var(--accent-soft); }
+    .kopf:not(.offen) .schalter { display: none; }
+    .kopf.offen .schalter { display: flex; width: 100%; margin-left: 4px; }
+    .tr { gap: 8px; }
+    .tr-m { order: -1; }
+    .brett { width: var(--brett-fit); min-width: 0; }
+    .pfad { max-width: 100%; }
+    .knoepfe button { min-height: 40px; }
+    .knoepfe .ikon { min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+    .noten button { min-height: 52px; }
+    .zahlen { justify-content: space-between; }
+  }
 </style>

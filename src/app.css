@@ -435,3 +435,15 @@ th .pfeil {
 
 /* Symbolknöpfe (Tabler-Icons über lib/Icon.svelte) */
 button.ik { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 5px 7px; line-height: 1; }
+
+/* Handy (Leon 15.12.): Brett so breit wie der Bildschirm, Knöpfe ohne Doppeltipp-Zoom */
+@media (max-width: 700px) {
+  :root {
+    --brett-fit: min(calc(100vw - 20px), calc(var(--vh) - 190px));
+  }
+  button,
+  select,
+  label {
+    touch-action: manipulation;
+  }
+}

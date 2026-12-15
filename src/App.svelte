@@ -130,7 +130,7 @@
     {/each}
     <div class="luecke"></div>
     {#each unten as v (v)}
-      <button class="nav klein" class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : v === 'export' ? `${labels[v]()} (${TB.zeige(TB.belegung('nav5'), i18n.lang === 'en')})` : labels[v]()} aria-label={labels[v]()}>
+      <button class="nav klein" class:nurgross={v === 'export' || v === 'log'} class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : v === 'export' ? `${labels[v]()} (${TB.zeige(TB.belegung('nav5'), i18n.lang === 'en')})` : labels[v]()} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={18} stroke={1.75} />
       </button>
     {/each}
@@ -146,7 +146,7 @@
       {/if}
     </span>
     <button
-      class="nav klein"
+      class="nav klein nurgross"
       onclick={() => setTheme(NAECHST[theme.value])}
       title={t('theme.btn.title', { a: tName(theme.value), b: t(('theme.btn.next.' + NAECHST[theme.value]) as never) })}
       aria-label={tName(theme.value)}
@@ -343,5 +343,67 @@
     flex: 1;
     padding: max(24px, calc(env(titlebar-area-height, 0px) + 8px)) 24px 24px;
     min-width: 0;
+  }
+  /* Handy (Leon 15.12.): Leiste unten statt links, wenig Rand; Export, Protokoll und Design stehen dann in den Optionen bzw. fallen weg */
+  @media (max-width: 700px) {
+    .shell {
+      flex-direction: column;
+    }
+    .kopf,
+    .verlauf,
+    .beta,
+    .luecke,
+    .nurgross {
+      display: none;
+    }
+    nav {
+      position: fixed;
+      top: auto;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      width: auto;
+      height: calc(56px + env(safe-area-inset-bottom, 0px));
+      flex-direction: row;
+      justify-content: space-around;
+      padding: 0 4px env(safe-area-inset-bottom, 0px);
+      border-right: none;
+      border-top: 1px solid var(--line);
+      z-index: 60;
+    }
+    .brand {
+      margin: 0;
+    }
+    .brand img {
+      width: 26px;
+      height: 26px;
+    }
+    .nav,
+    .nav.klein {
+      width: 44px;
+      height: 48px;
+    }
+    .nav.modus {
+      width: auto;
+    }
+    .nav.active::before {
+      left: 8px;
+      right: 8px;
+      top: -4px;
+      bottom: auto;
+      width: auto;
+      height: 3px;
+    }
+    main {
+      padding: 10px 10px calc(70px + env(safe-area-inset-bottom, 0px));
+      overflow-x: clip;
+    }
+    .profil-pop {
+      left: 8px;
+      right: 8px;
+      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+      width: auto;
+      max-height: 70vh;
+    }
   }
 </style>

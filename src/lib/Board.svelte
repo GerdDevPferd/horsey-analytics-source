@@ -315,6 +315,12 @@
     outline: 2px solid var(--accent);
     outline-offset: 0;
   }
+  /* Touch-Geräte: Zugeingabe per Tastatur blendet nur die Bildschirmtastatur ein */
+  @media (hover: none) and (pointer: coarse) {
+    .brett-tasten {
+      display: none;
+    }
+  }
   .brett-tasten.falsch {
     border-color: #c62828;
     color: #c62828;

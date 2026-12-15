@@ -529,4 +529,6 @@
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   @media (max-width: 1100px) { .tr { grid-template-columns: 1fr; } .brett { width: min(var(--brett), 92vw); } }
+  /* Handy (Leon 15.12.): Brett zuerst, bildschirmbreit */
+  @media (max-width: 700px) { .tr { gap: 8px; } .tr-m { order: -1; } .tr-r { min-width: 0; } .brett { width: var(--brett-fit); min-width: 0; } }
 </style>

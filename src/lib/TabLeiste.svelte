@@ -118,6 +118,16 @@
     padding: 6px;
     min-width: 210px;
   }
+  @media (max-width: 700px) {
+    .drop {
+      position: fixed;
+      top: 56px;
+      left: 10px;
+      right: 10px;
+      max-height: 70vh;
+      overflow: auto;
+    }
+  }
   .zeile {
     display: flex;
     align-items: center;

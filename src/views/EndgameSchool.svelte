@@ -480,4 +480,6 @@
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
+  /* Handy (Leon 15.12.): Lektionsliste kurz und scrollbar, Brett bildschirmbreit, Text darunter */
+  @media (max-width: 700px) { .ed { gap: 8px; align-items: stretch; } .ed-l { max-height: 32vh; } .ed-m { align-items: center; } .ed-r { min-width: 0; max-height: none; } .prinzip.kurz { max-height: none; } .brett { width: var(--brett-fit); min-width: 0; } }
 </style>
