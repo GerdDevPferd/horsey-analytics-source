@@ -21,12 +21,15 @@ import { get } from './lib/db';
 import { pruefen, names } from './lib/gamesRun.svelte';
 import { rateGames } from './lib/batch.svelte';
 import { initLog } from './lib/log.svelte';
+import { rueckkehrAuswerten, beimStart as driveStart, imHintergrund } from './lib/drive.svelte';
 
 initLog();
 
 registerSW({ immediate: true });
 
 async function start() {
+  // Rückkehr von der Google-Anmeldung: vor dem Einhängen, sonst hielte die App #access_token=… für einen Reiter
+  rueckkehrAuswerten();
   await loeschenBeimStart();
   await Promise.all([loadLang(), loadTheme(), loadBrett(), loadExplorerFilter(), loadTrSettings(), loadOptionen(), loadTasten()]);
   const ordner = initFolder();
@@ -37,6 +40,9 @@ async function start() {
   // „Beim Programmstart prüfen“ (lc_autostart, Standard an): einmal den vollen Partien-Check laufen lassen
   await Promise.allSettled([ordner, li]);
   if (location.hash.startsWith('#report')) return;
+  // Abgleich PC ↔ Handy über Google Drive: beim Start und wenn die App in den Hintergrund geht
+  driveStart();
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && imHintergrund());
   // Sicherungskopien: beim Start und danach stündlich (Optionen › Automatisch sichern)
   loadExtraOrdner();
   const sichern = () => opt.sich_aktiv && sichernAlle(opt).catch(() => {});

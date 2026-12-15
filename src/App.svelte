@@ -18,6 +18,7 @@
   import ProfilWahl from './lib/ProfilWahl.svelte';
   import Willkommen from './lib/Willkommen.svelte';
   import HandyHinweis from './lib/HandyHinweis.svelte';
+  import { drive } from './lib/drive.svelte';
   import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
   import { verlauf, schritt, zurueck, vor } from './lib/verlauf.svelte';
@@ -179,9 +180,33 @@
 <Dialog />
 <Prozesse />
 {#if !druck}<Willkommen /><HandyHinweis />{/if}
+{#if drive.neuLaden && !druck}
+  <div class="sync-meldung panel" role="status">
+    <span>{t('gd.meldung')}</span>
+    <button class="primary" onclick={() => location.reload()}>{t('gd.meldungKnopf')}</button>
+  </div>
+{/if}
 <svelte:document onpointerdown={(e) => { if (profilOffen && profilEl && !profilEl.contains(e.target as Node)) profilOffen = false; }} onkeydown={(e) => { if (profilOffen && e.key === 'Escape') profilOffen = false; }} />
 
 <style>
+  .sync-meldung {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 180;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+  }
+  @media (max-width: 700px) {
+    .sync-meldung {
+      left: 8px;
+      right: 8px;
+      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+      justify-content: space-between;
+    }
+  }
   .beta {
     font-size: 9px;
     font-weight: 600;

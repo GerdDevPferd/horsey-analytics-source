@@ -5,6 +5,7 @@
   import * as ES from '../lib/endgames';
   import * as KS from '../lib/komplettSicherung';
   import * as AB from '../lib/abgleich';
+  import * as GD from '../lib/drive.svelte';
   import { ask } from '../lib/dialog.svelte';
   import { allesLoeschen } from '../lib/datenLoeschen';
   import { onMount, onDestroy } from 'svelte';
@@ -130,6 +131,23 @@
     } finally {
       hpLaeuft = false;
     }
+  }
+  // Abgleich über Google Drive (lib/drive.svelte.ts)
+  async function gdJetzt() {
+    if (!GD.angemeldet()) return GD.anmelden();
+    const b = await GD.abgleichen();
+    if (b === null && !GD.angemeldet()) return GD.anmelden();
+    if (b && GD.drive.neuLaden) {
+      let text = t('hp.bericht', { k: b.karten, e: b.eintraege, n: b.dateienNeu, a: b.dateienAktualisiert });
+      if (b.konflikte.length) text += '\n\n' + t('hp.konflikte', { liste: b.konflikte.join(', ') });
+      await ask(text, t('hp.neuLaden'));
+      location.reload();
+    }
+  }
+  async function gdTrennen() {
+    const r = await ask(t('gd.trennenFrage'), t('gd.trennenBehalten'), t('dlg.cancel'), t('gd.trennenLoeschen'));
+    if (r === true) await GD.trennen(false);
+    else if (r === 2) await GD.trennen(true);
   }
   // Komplett-Sicherung (lib/komplettSicherung.ts)
   let ksCache = $state(false);
@@ -679,6 +697,25 @@
         {#if hpErr}<span class="error">{hpErr}</span>{/if}
       </span>
     </div>
+    {#if GD.driveMoeglich}
+    <div class="zeile" id="google-drive">
+      <span class="lab">{t('gd.titel')}<Help text={t('gd.hilfe')} /></span>
+      <span class="feld spalte">
+        {#if !GD.drive.an}
+          <span class="reihe"><button type="button" class="primary" onclick={() => GD.anmelden()}>{t('gd.verbinden')}</button></span>
+          <span class="klein">{t('gd.klein')}</span>
+        {:else}
+          <span class="reihe">
+            <button type="button" class="primary" disabled={GD.drive.laeuft} onclick={gdJetzt}>{GD.drive.laeuft ? t('gd.laeuft') : t('gd.jetzt')}</button>
+            <label><input type="checkbox" checked={GD.drive.auto} onchange={(e) => GD.setAuto(e.currentTarget.checked)} /> {t('gd.auto')}</label>
+            <button type="button" onclick={gdTrennen}>{t('gd.trennen')}</button>
+          </span>
+          <span class="klein">{GD.drive.zuletzt ? t('gd.zuletzt', { d: new Date(GD.drive.zuletzt).toLocaleString(i18n.lang === 'en' ? 'en-GB' : 'de-DE') }) : t('gd.nochNie')}{GD.angemeldet() ? '' : ' · ' + t('gd.abgelaufen')}</span>
+        {/if}
+        {#if GD.drive.fehler}<span class="error">{GD.drive.fehler === 'abgelehnt' ? t('gd.abgelehnt') : GD.drive.fehler}</span>{/if}
+      </span>
+    </div>
+    {/if}
     <div class="zeile">
       <span class="lab">{t('ks.titel')}<Help text={t('ks.hilfe')} /></span>
       <span class="feld spalte">

@@ -36,7 +36,8 @@ Source code: [GerdDevPferd/horsey-analytics-source](https://github.com/GerdDevPf
 - Learning progress, games and cached database figures are stored in the browser (IndexedDB).
 - Network requests go only to Lichess (games, opening database, tablebase, login via OAuth with PKCE), Chess.com
   (games), Wikibooks (opening explanations), GitHub (opening names from lichess-org/chess-openings) and, once when
-  Maia is switched on, Hugging Face (Maia 3 model). There is no server of our own, no account, no tracking.
+  Maia is switched on, Hugging Face (Maia 3 model). If you switch on the sync between PC and phone, Google
+  (login and one file in the hidden app folder of your own Google Drive). There is no server of our own, no account, no tracking.
 
 ## Development
 
