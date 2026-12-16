@@ -1,6 +1,7 @@
+
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self'; connect-src 'self' https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh https://raw.githubusercontent.com https://api.chess.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://en.wikibooks.org https://www.googleapis.com https://oauth2.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self'; connect-src 'self' https://lichess.org https://explorer.lichess.ovh https://tablebase.lichess.ovh https://raw.githubusercontent.com https://api.chess.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://en.wikibooks.org https://www.googleapis.com https://oauth2.googleapis.com https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
