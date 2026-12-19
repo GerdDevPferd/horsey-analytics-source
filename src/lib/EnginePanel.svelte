@@ -1,5 +1,13 @@
 <script lang="ts" module>
+  import type { EngineLine as EL } from './engine';
   const besitzer: { von: object | null } = { von: null };
+  /** Stockfish-Ergebnisse je Stellung (Reiterwechsel, Zurückblättern): nichts doppelt rechnen. fertig = erreichtes Ziel */
+  const sfCache = new Map<string, { lines: EL[]; fertig: string }>();
+  function merke(key: string, e: { lines: EL[]; fertig: string }) {
+    sfCache.delete(key);
+    sfCache.set(key, e);
+    if (sfCache.size > 400) sfCache.delete(sfCache.keys().next().value!);
+  }
 </script>
 
 <script lang="ts">
@@ -34,7 +42,24 @@
     ['t1', 'an.lim.t'], ['t3', 'an.lim.t'], ['t5', 'an.lim.t'], ['t10', 'an.lim.t'], ['t30', 'an.lim.t'], ['t60', 'an.lim.t']];
   const limLabel = (v: string, k: string) => t(k as never).replace('{n}', v.slice(1));
 
+  /** Erwartung (Gewinn + halbes Remis) aus Sicht der Seite am Zug; ohne WDL nach der Lichess-Formel aus cp */
+  function gewinnChance(l: EngineLine): { p: number; t: string } {
+    const weiss = pos.turn === 'white';
+    const seite = t(weiss ? 'ed.white' : 'ed.black');
+    if (l.wdl) {
+      const [w, d, v] = weiss ? l.wdl : [l.wdl[2], l.wdl[1], l.wdl[0]];
+      const p = Math.round((w + d / 2) / 10);
+      return { p, t: t('an.wdlZ', { s: seite, w: Math.round(w / 10), d: Math.round(d / 10), v: Math.round(v / 10) }) };
+    }
+    const cp = l.mate !== undefined ? (l.mate > 0 ? 10000 : -10000) : (l.cp ?? 0);
+    const ws = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+    const p = Math.round(weiss ? ws : 100 - ws);
+    return { p, t: t('an.wdlT') };
+  }
+
   let ready = $state(false);
+  let zielJetzt = '';
+  const cacheKey = (f: string) => `${f}|${Math.max(1, Math.min(5, opt.sf_linien || 3))}`;
   const engine = getEngine();
   const fen = $derived(makeFen(pos.toSetup()));
 
@@ -58,12 +83,23 @@
   $effect(() => {
     if (!ansichtAktiv()) return;
     engine.onUpdate((l, f) => {
-      if (f === fen) lines = l;
+      if (f !== fen) return;
+      const k = cacheKey(f);
+      const c = sfCache.get(k);
+      // tiefer gerechnetes Ergebnis aus dem Speicher stehen lassen, bis die neue Rechnung es einholt
+      if (c?.lines[0] && l[0] && c.lines[0].depth > l[0].depth && c.lines.length >= l.length) return;
+      lines = l;
+      merke(k, { lines: l, fertig: '' });
+    });
+    engine.onFertig((f) => {
+      const c = sfCache.get(cacheKey(f));
+      if (c && f === fen) c.fertig = zielJetzt;
     });
   });
   onDestroy(() => {
     if (!ansichtAktiv()) return;
     engine.onUpdate(null);
+    engine.onFertig(null);
     engine.stop();
     anzeige.linie = null;
     anzeige.fen = '';
@@ -113,12 +149,22 @@
 
   $effect(() => {
     const f = fen;
-    if (!ansichtAktiv()) return; // versteckt: rechnet nicht, beim Zurückkommen neu
-    lines = [];
-    if (!ready) return;
+    if (!ansichtAktiv()) return; // versteckt: rechnet nicht, beim Zurückkommen aus dem Speicher
+    if (!ready) {
+      lines = [];
+      return;
+    }
     const lim = limit ?? 'frei';
     engine.multiPv = Math.max(1, Math.min(5, opt.sf_linien || 3));
     besitzer.von = ich;
+    const g0 = limit === null ? sfGrenze() : null;
+    zielJetzt = g0 ? `g${g0.depth ?? ''}/${g0.ms ?? ''}` : lim;
+    const c = sfCache.get(cacheKey(f));
+    lines = c?.lines ?? [];
+    if (on && !pos.isEnd() && c?.fertig === zielJetzt) {
+      engine.stop();
+      return;
+    }
     if (on && !pos.isEnd()) {
       if (limit === null) {
         // Editor und Repertoire-Reiter halten an „Stockfish: begrenzen nach“ (Optionen); nur das Analysebrett rechnet frei
@@ -196,6 +242,7 @@
     <select class="small" title={t('an.linienT')} value={opt.sf_linien || 3} onchange={(e) => saveOptionen({ ...opt, sf_linien: +e.currentTarget.value })}>
       {#each [1, 2, 3, 4, 5] as n}<option value={n}>{t(n === 1 ? 'an.linie1' : 'an.linienN', { n })}</option>{/each}
     </select>
+    <button type="button" class="droh" class:praxis-an={opt.sf_wdl} title={t('an.wdlT')} onclick={() => saveOptionen({ ...opt, sf_wdl: !opt.sf_wdl })}>%</button>
     <button type="button" class="droh" class:praxis-an={praxisAn} title={t('an.praxisT')} onclick={praxisUmschalten}>{t('an.praxis')}</button>
     <button type="button" class="droh" class:akt={anzeige.bedrohungAn} title={t('an.drohT', { k: TB.zeige(TB.belegung('bedrohung'), i18n.lang === 'en') })} onclick={() => (anzeige.bedrohungAn = !anzeige.bedrohungAn)}>{t('an.droh')}</button>
     {#if on && lines[0]}<span class="muted depth">{t('an.depth')} {lines[0].depth}</span>{/if}
@@ -207,6 +254,10 @@
       {#each lines as l (l.multipv)}
         <li>
           <button class="score" onclick={() => onplay?.(parseUci(l.pv[0])!)}>{formatScore(l)}</button>
+          {#if opt.sf_wdl}
+            {@const w = gewinnChance(l)}
+            <span class="wdl-z" title={w.t}>{w.p} %</span>
+          {/if}
           {#if praxisAn && praxis[l.pv[0]]}
             {@const e = praxis[l.pv[0]]}
             <span class="antw" class:einzig={e.gut === 1 && e.legal > 1} title={t(e.gut === 1 && e.legal > 1 ? 'an.praxisEinzig' : 'an.praxisN', { n: praxisText(e) })}>{praxisText(e)}</span>
@@ -282,6 +333,13 @@
     line-height: 18px;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
+  }
+  .wdl-z {
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted, #666);
+    margin-right: 6px;
+    white-space: nowrap;
   }
   .pv {
     color: var(--muted);

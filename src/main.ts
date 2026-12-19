@@ -21,7 +21,7 @@ import { get } from './lib/db';
 import { pruefen, names } from './lib/gamesRun.svelte';
 import { rateGames } from './lib/batch.svelte';
 import { initLog } from './lib/log.svelte';
-import { rueckkehrAuswerten, beimStart as driveStart, imHintergrund } from './lib/drive.svelte';
+import { rueckkehrAuswerten, beimStart as driveStart, imHintergrund, imVordergrund } from './lib/drive.svelte';
 
 initLog();
 
@@ -51,7 +51,7 @@ async function start() {
   if (location.hash.startsWith('#report')) return;
   // Abgleich PC ↔ Handy über Google Drive: beim Start und wenn die App in den Hintergrund geht
   driveStart();
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && imHintergrund());
+  document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? imHintergrund() : imVordergrund()));
   // Sicherungskopien: beim Start und danach stündlich (Optionen › Automatisch sichern)
   loadExtraOrdner();
   const sichern = () => opt.sich_aktiv && sichernAlle(opt).catch(() => {});

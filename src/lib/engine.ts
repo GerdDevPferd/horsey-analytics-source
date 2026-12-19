@@ -39,6 +39,9 @@ export class Engine {
   private currentFen = '';
   private lines: EngineLine[] = [];
   private listener: Listener | null = null;
+  private fertigListener: ((fen: string) => void) | null = null;
+  /** laufende Suche wurde abgebrochen (bestmove danach ist kein fertiges Ergebnis) */
+  private abgebrochen = false;
   private once: { resolve: (r: EvalResult) => void; lines: EngineLine[] } | null = null;
   private onceChain: Promise<unknown> = Promise.resolve();
   readonly info: EngineInfo;
@@ -76,10 +79,18 @@ export class Engine {
     this.listener = fn;
   }
 
+  /** wird gerufen, wenn eine Analyse ihr Ziel (Tiefe/Zeit) ohne Abbruch erreicht hat */
+  onFertig(fn: ((fen: string) => void) | null) {
+    this.fertigListener = fn;
+  }
+
   /** Startet die Analyse einer Stellung; eine laufende wird vorher beendet. */
   analyse(fen: string, depth = 40, movetime?: number) {
     this.pending = { fen, go: movetime ? `movetime ${movetime}` : `depth ${depth}` };
-    if (this.searching) this.send('stop');
+    if (this.searching) {
+      this.abgebrochen = true;
+      this.send('stop');
+    }
     else this.startPending();
   }
 
@@ -117,7 +128,10 @@ export class Engine {
 
   stop() {
     this.pending = null;
-    if (this.searching) this.send('stop');
+    if (this.searching) {
+      this.abgebrochen = true;
+      this.send('stop');
+    }
   }
 
   destroy() {
@@ -154,6 +168,9 @@ export class Engine {
         o.resolve({ cp: top ? toCp(top) : 0, best: best && best !== '(none)' ? best : null, byMove, lines });
         return;
       }
+      const fertig = !this.abgebrochen && !this.pending;
+      this.abgebrochen = false;
+      if (fertig) this.fertigListener?.(this.currentFen);
       this.startPending();
       return;
     }

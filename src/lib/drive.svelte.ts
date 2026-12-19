@@ -177,6 +177,11 @@ export function imHintergrund() {
   if (driveMoeglich && drive.an && drive.auto && token() && !drive.laeuft) abgleichen();
 }
 
+/** Zurück im Vordergrund (Handy wieder aufgenommen): Stand des anderen Geräts holen, höchstens einmal pro Minute */
+export function imVordergrund() {
+  if (driveMoeglich && drive.an && drive.auto && token() && !drive.laeuft && Date.now() - (drive.zuletzt || 0) > 60_000) abgleichen();
+}
+
 export function setAuto(an: boolean) {
   drive.auto = an;
   merken();

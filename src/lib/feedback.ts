@@ -30,14 +30,14 @@ export function protokollSauber(): string {
 
 /** Ganzer Text (zum Kopieren) */
 export function volltext(kopf: string, text: string, info: string, mitLog: boolean): string {
-  return `${kopf}\n\n${text.trim()}\n\n---\n${info}${mitLog ? '\n\n--- Protokoll ---\n' + protokollSauber() : ''}\n`;
+  return `${kopf ? kopf + '\n\n' : ''}${text.trim()}\n\n---\n${info}${mitLog ? '\n\n--- Protokoll ---\n' + protokollSauber() : ''}\n`;
 }
 
 /** mailto-Link; lange Protokolle passen nicht in eine Adresse, dann nur ihr Ende */
 export function mailLink(betreff: string, kopf: string, text: string, info: string, mitLog: boolean, gekuerzt: string): string {
   if (!FEEDBACK_MAIL) return '';
   const MAX = 1800; // Zeichen im Text, damit Mailprogramme den Link noch annehmen
-  let body = `${kopf}\n\n${text.trim()}\n\n---\n${info}`;
+  let body = `${kopf ? kopf + '\n\n' : ''}${text.trim()}\n\n---\n${info}`;
   if (mitLog) {
     const rest = MAX - body.length - 60;
     const log = protokollSauber();

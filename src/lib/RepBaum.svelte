@@ -66,6 +66,53 @@
     zu = b;
   }
 
+  // ---- Ansicht „Gabelungen“ (Leon 19.12.): nur Stellungen, in denen DU mehrere Züge hast; Gegner-Verästelungen
+  // ohne eigene Alternativen werden nicht aufgezählt, sondern stecken im Linientext bis zur nächsten Gabelung.
+  let modus = $state<'gabel' | 'alle'>(localStorage.getItem('rb-modus') === 'alle' ? 'alle' : 'gabel');
+  function modusSetzen(m: 'gabel' | 'alle') {
+    modus = m;
+    localStorage.setItem('rb-modus', m);
+  }
+  const istGabel = (k: BaumKnoten) => k.pos.turn === farbe && k.kids.length > 1;
+  /** nächste Gabelungen unterhalb von k (ohne k selbst), ohne durch eine andere Gabelung zu gehen */
+  function gabelnUnter(k: BaumKnoten): BaumKnoten[] {
+    const aus: BaumKnoten[] = [];
+    const geh = (x: BaumKnoten) => {
+      for (const c of x.kids) {
+        if (istGabel(c)) aus.push(c);
+        else geh(c);
+      }
+    };
+    geh(k);
+    return aus;
+  }
+  const gabelZahl = $derived.by(() => {
+    const m = new Map<string, number>();
+    const z = (k: BaumKnoten): number => {
+      let n = istGabel(k) ? 1 : 0;
+      for (const c of k.kids) n += z(c);
+      m.set(k.key, n);
+      return n;
+    };
+    roots.forEach(z);
+    return m;
+  });
+  /** Züge von „ab“ (ausschließlich) bis „bis“ (einschließlich) mit Zugnummern */
+  function linienText(ab: BaumKnoten | null, bis: BaumKnoten): string {
+    const weg: BaumKnoten[] = [];
+    for (let x: BaumKnoten | null = bis; x && x !== ab; x = x.parent) if (x.san) weg.unshift(x);
+    return weg
+      .map((x, i) => {
+        const vor = x.parent!;
+        const nr = vor.fen.split(' ')[5] ?? '';
+        if (vor.pos.turn === 'white') return `${nr}.${zeigeSan(x.san!)}`;
+        return (i === 0 ? `${nr}…` : '') + zeigeSan(x.san!);
+      })
+      .join(' ');
+  }
+  /** Zugnummer vor einem eigenen Zug in Stellung k */
+  const zugNr = (k: BaumKnoten) => (k.fen.split(' ')[5] ?? '') + (k.pos.turn === 'white' ? '.' : '…');
+
   // ---- Stellungen mit deinem Zug darunter
   const unter = $derived.by(() => {
     const m = new Map<string, number>();
@@ -172,11 +219,63 @@
   </li>
 {/snippet}
 
+{#snippet gabel(g: BaumKnoten, ab: BaumKnoten | null)}
+  {@const weg = linienText(ab, g)}
+  <li class="gabel">
+    <button class="weg" class:akt={g.key === aktiv} onclick={() => onwahl(g)} title={t('rb.gabelT')}>{weg || t('rb.start')}</button>
+    <ul>
+      {#each g.kids as c, i (c.key)}
+        {@const tiefer = gabelnUnter(c)}
+        {@const auf = !zu.has(c.key)}
+        {@const n = eigene.get(c.epd) ?? 0}
+        <li>
+          <div class="z" class:akt={c.key === aktiv}>
+            {#if tiefer.length}
+              <button class="pfeil" aria-label={auf ? t('rb.zu') : t('rb.auf')} onclick={() => umschalten(c)}>{auf ? '▾' : '▸'}</button>
+            {:else}
+              <span class="pfeil"></span>
+            {/if}
+            <span class="nr">{zugNr(g)}</span>
+            <button class="zug eigen" class:neben={i > 0} onclick={() => onwahl(c)} title={i > 0 ? t('rb.nebenT') : t('rb.hauptT')}>
+              {#if i === 0}<span class="stern">★</span>{/if}{zeigeSan(c.san ?? '')}
+            </button>
+            <span class="zahlen">
+              {#if n}<span title={t('rb.eigeneT')}>{n}×</span>{/if}
+              {#if gabelZahl.get(c.key)}<span class="klein" title={t('rb.gabelnT')}>{t('rb.gabeln', { n: gabelZahl.get(c.key)! })}</span>{/if}
+            </span>
+          </div>
+          {#if auf && tiefer.length}
+            <ul>
+              {#each tiefer as h (h.key)}{@render gabel(h, c)}{/each}
+            </ul>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  </li>
+{/snippet}
+
 <div class="baum">
-  <p class="hinweis">{t('rb.hinweis')}</p>
-  <ul class="wurzel">
-    {#each roots as r (r.key)}{@render knoten(r)}{/each}
-  </ul>
+  <div class="modus">
+    <button type="button" class:an={modus === 'gabel'} onclick={() => modusSetzen('gabel')} title={t('rb.gabelModusT')}>{t('rb.gabelModus')}</button>
+    <button type="button" class:an={modus === 'alle'} onclick={() => modusSetzen('alle')}>{t('rb.alleModus')}</button>
+  </div>
+  {#if modus === 'gabel'}
+    {@const oben = roots.flatMap((r) => (istGabel(r) ? [r] : gabelnUnter(r)))}
+    <p class="hinweis">{t('rb.gabelHinweis')}</p>
+    {#if oben.length}
+      <ul class="wurzel">
+        {#each oben as g (g.key)}{@render gabel(g, null)}{/each}
+      </ul>
+    {:else}
+      <p class="hinweis">{t('rb.keineGabel')}</p>
+    {/if}
+  {:else}
+    <p class="hinweis">{t('rb.hinweis')}</p>
+    <ul class="wurzel">
+      {#each roots as r (r.key)}{@render knoten(r)}{/each}
+    </ul>
+  {/if}
 </div>
 
 <style>
@@ -264,5 +363,44 @@
   }
   .klein {
     opacity: 0.8;
+  }
+  .modus {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .modus button {
+    font-size: 12px;
+    padding: 2px 10px;
+  }
+  .modus button.an {
+    background: var(--accent);
+    color: var(--accent-text);
+    border-color: var(--accent);
+  }
+  .gabel {
+    margin-top: 4px;
+  }
+  .weg {
+    border: none;
+    background: none;
+    padding: 1px 4px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    text-align: left;
+    border-radius: 4px;
+  }
+  .weg:hover {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+  }
+  .weg.akt {
+    background: var(--accent-soft);
+  }
+  .nr {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
 </style>

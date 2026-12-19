@@ -19,7 +19,7 @@ export default defineConfig({
     svelte(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/*.svg', 'engine/*'],
+      includeAssets: ['icons/*.svg', 'engine/*.js'],
       manifest: {
         name: 'Horsey Analytics',
         short_name: 'Horsey',
@@ -41,7 +41,15 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
         // ONNX-Runtime für Maia 3 (15 MB) nur bei Bedarf laden, nicht vorab für alle
-        globIgnores: ['**/ort-wasm*.wasm'],
+        // Stockfish gibt es zweimal (mit/ohne Threads), gebraucht wird nur eine: erst beim ersten Start laden und dann behalten
+        globIgnores: ['**/ort-wasm*.wasm', '**/engine/*.wasm'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.origin === self.location.origin && /\/engine\/[^/]+\.wasm$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'stockfish', expiration: { maxEntries: 4 } },
+          },
+        ],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         // eigene Seiten (Google-Branding): nicht auf die App umleiten
         navigateFallbackDenylist: [/^\/(privacy|terms|google[0-9a-f]+)\.html$/],
