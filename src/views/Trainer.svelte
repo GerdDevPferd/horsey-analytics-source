@@ -32,6 +32,9 @@
   import { loadAll, type LoadedRep } from '../lib/repertoires';
   import { openInEditor } from '../lib/nav';
   import * as TR from '../lib/trainer';
+  import { eroeffnungsTabelle } from '../lib/eroeffnungsTabelle';
+  import { kommentarSetzen } from '../lib/trainerKommentar';
+  import { epd } from '../lib/trainer';
   import * as FA from '../lib/traps';
   import * as KR from '../lib/critical';
   import * as B from '../lib/batch.svelte';
@@ -193,6 +196,68 @@
       .join(' ');
   }
   const pfad = $derived(card ? wegText(card) : '');
+  // Leon 19.12.: Linie unter dem Brett – Maus über einem Zug zeigt die Stellung danach auf dem Brett
+  const pfadZuege = $derived.by(() => {
+    if (!card) return [] as { text: string; i: number }[];
+    const sans = sansOf(card);
+    const p = startPos(card);
+    let nr = p.fullmoves;
+    let w = p.turn === 'white';
+    return sans.map((sx, i) => {
+      const text = (w ? nr + '. ' : i === 0 ? nr + '… ' : '') + sx;
+      if (!w) nr++;
+      w = !w;
+      return { text, i };
+    });
+  });
+  let pfadVorschau = $state<{ pos: Position; last: [string, string] } | null>(null);
+  function pfadZeigen(i: number | null) {
+    if (i === null || !card || laeuft) return (pfadVorschau = null);
+    const p = startPos(card);
+    for (let j = 0; j <= i; j++) p.play(parseUci(card.weg[j])!);
+    const u = card.weg[i];
+    pfadVorschau = { pos: p, last: [u.slice(0, 2), u.slice(2, 4)] };
+  }
+  // Kommentar direkt im Trainer bearbeiten (Leon 19.12.) – nach der Lösung per ✎
+  let komEdit = $state<string | null>(null);
+  let komMeldung = $state('');
+  async function komSpeichern() {
+    if (!card || komEdit === null) return;
+    const c = card;
+    const alt = c.kom;
+    const neu = komEdit.trim();
+    try {
+      const n = await kommentarSetzen(c, neu, reps);
+      c.kom = neu;
+      const altHtml = alt ? `<br><i>${esc(alt)}</i>` : '';
+      const neuHtml = neu ? `<br><i>${esc(neu)}</i>` : '';
+      if (altHtml && aufgabe.includes(altHtml)) aufgabe = aufgabe.replace(altHtml, neuHtml);
+      else if (neuHtml) aufgabe = aufgabe.replace(/(<b>[^]*?<\/b>)/, `$1${neuHtml}`);
+      komMeldung = n ? t('tr.komGespeichert', { n }) : t('tr.komNichtGefunden');
+    } catch (e) {
+      komMeldung = String((e as Error).message ?? e);
+    }
+    komEdit = null;
+  }
+  // Eröffnungsname (Optionen › Trainer): tiefste benannte Stellung der Linie; vor der Lösung ohne den Lösungszug
+  let namen = $state.raw<Record<string, string> | null>(null);
+  $effect(() => {
+    if (trSettings.nameMode !== 'nie' && !namen) eroeffnungsTabelle().then((x) => (namen = x)).catch(() => {});
+  });
+  function nameVon(c: TR.Card, mitLoesung: boolean): string {
+    if (!namen || trSettings.nameMode === 'nie') return '';
+    const p = startPos(c);
+    let n = namen[epd(p)] ?? '';
+    for (const u of mitLoesung ? [...c.weg, c.loesung[0]] : c.weg) {
+      p.play(parseUci(u)!);
+      n = namen[epd(p)] ?? n;
+    }
+    return n;
+  }
+  const nameHtml = (c: TR.Card, mitLoesung: boolean) => {
+    const n = nameVon(c, mitLoesung);
+    return n ? `<span class=eroeff>${esc(n)}</span>` : '';
+  };
 
   async function naechste(skip = '') {
     if (laeuft || !data) return;
@@ -203,6 +268,8 @@
     fertig = false;
     offen = false;
     zweiter = false;
+    komEdit = null;
+    komMeldung = '';
     rahmen = '';
     zeich = { h: 0, shapes: [] };
     knoepfe = 'frage';
@@ -237,6 +304,7 @@
         ': ' +
         (p.ok ? esc(t('tr.partieOk')) : esc(t('tr.partieAb')) + (p.zug ? ` (${esc(zz(p.zug))})` : ''));
     }
+    if (trSettings.nameMode === 'vorher' && nameVon(c, false)) inf += (inf ? '<br>' : '') + nameHtml(c, false);
     if (c.kom && trSettings.commentMode === 'vorher') inf += (inf ? '<br>' : '') + `<i>${esc(c.kom)}</i>`;
     info = inf;
     vorspielen(c);
@@ -262,9 +330,9 @@
       zeig(stellungen[stellungen.length - 1]);
       gezeigt = { start: c.start, weg: [...c.weg] };
     };
-    if (stellungen.length <= 1) return los();
+    if (stellungen.length <= 1 || trSettings.vorspielen === 'aus') return los();
     laeuft = true;
-    const ms = stellungen.length > 8 ? 220 : 320;
+    const ms = trSettings.vorspielen === 'schnell' ? 110 : trSettings.vorspielen === 'langsam' ? 650 : stellungen.length > 8 ? 220 : 320;
     let i = 0;
     const schritt = () => {
       if (id !== anim) return;
@@ -324,7 +392,7 @@
       zweiter = true;
       shown = TR.positionOf(c);
       lastMove = c.weg.length ? [c.weg[c.weg.length - 1].slice(0, 2), c.weg[c.weg.length - 1].slice(2, 4)] : undefined;
-      info = `<span class=falsch>${esc(t('tr.falsch'))}</span> ${esc(t('tr.ausKom'))}<i>${esc(c.kom)}</i><br><span class=klein>${esc(t('tr.nochmal'))}</span>`;
+      info = `<span class=falsch>${esc(t('tr.falsch'))}</span> ${esc(t('tr.ausKom'))}<i>${esc(c.kom)}</i>` + (trSettings.nameMode === 'falsch' || trSettings.nameMode === 'vorher' ? (nameVon(c, false) ? '<br>' + nameHtml(c, false) : '') : '') + `<br><span class=klein>${esc(t('tr.nochmal'))}</span>`;
       return;
     }
     fertig = true;
@@ -332,6 +400,7 @@
     let h =
       (richtig ? `<span class=ok>${esc(t('tr.richtig'))}</span>` : `<span class=falsch>${aufgeben ? '' : esc(t('tr.falsch'))}</span>`) +
       ` ${esc(t('tr.loes'))}<b>${loesungText(c)}</b>` +
+      (nameVon(c, true) ? `<br>${nameHtml(c, true)}` : '') +
       (c.kom ? `<br><i>${esc(c.kom)}</i>` : '');
     if (richtig) vorschau = TR.preview(data.karten[c.key]);
     if (richtig && trSettings.rating) {
@@ -505,13 +574,16 @@
     <div class="tr-m">
       <div class="brett" style:--rahmen={rahmen || 'transparent'}>
         {#if shown}
-          <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} {shapes} interactive={!!card && !fertig && !laeuft} toene onmove={tryMove} ontarget={oneClick} />
+          <Board inputZiel={eingabeEl} pos={pfadVorschau?.pos ?? shown} {orientation} lastMove={pfadVorschau?.last ?? lastMove} {shapes} interactive={!!card && !fertig && !laeuft && !pfadVorschau} toene={!pfadVorschau} onmove={tryMove} ontarget={oneClick} />
         {:else}
           <div class="leer-brett"></div>
         {/if}
       </div>
       <div class="unter">
-        <div class="pfad">{zz(pfad)}</div>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="pfad" onmouseleave={() => pfadZeigen(null)}>
+          {#if pfadZuege.length}{#each pfadZuege as z (z.i)}<span class="pz-zug" onmouseenter={() => pfadZeigen(z.i)}>{zz(z.text)}</span>{' '}{/each}{:else}{zz(pfad)}{/if}
+        </div>
         <div class="eingabe" bind:this={eingabeEl}></div>
       </div>
     </div>
@@ -552,6 +624,15 @@
           <option value="falsch">{t('tr.comWrong')}</option>
         </select>
       </label>
+      <label class="schalter m" title={t('op.trNameH')}>{t('op.trName')}
+        <select bind:value={trSettings.nameMode} onchange={() => schalter(false)}>
+          <option value="nie">{t('op.trNie')}</option>
+          <option value="vorher">{t('tr.comBefore')}</option>
+          <option value="nachher">{t('tr.comAfter')}</option>
+          <option value="falsch">{t('tr.comWrong')}</option>
+        </select>
+      </label>
+      <a class="klein" href="#settings" onclick={() => localStorage.setItem('op-gruppe', 'tr')}>{t('tr.mehrOptionen')}</a>
       </Menu>
       <a class="fs-link" href="#games/tab-vol" title={t('tr.zumFortschritt')} aria-label={t('tr.zumFortschritt')}><Icon name="chart" size={17} /></a>
       <div class="kopf-unten">
@@ -611,6 +692,9 @@
                 </span>
               {/if}
               <span style="flex:1"></span>
+              {#if card && fertig && modus === 'wiederholen'}
+                <button class="ikon" title={t('tr.komBearbT')} aria-label={t('tr.komBearbT')} onclick={() => (komEdit = komEdit === null ? card?.kom ?? '' : null)}><Icon name="edit" /></button>
+              {/if}
               {#if card}
                 <button class="ikon" title={t('tr.anT')} aria-label={t('tr.anT')} onclick={zurAnalyse}>
                   <Icon name="brett" />
@@ -620,6 +704,14 @@
                 </button>
               {/if}
             </div>
+            {#if komEdit !== null}
+              <div class="kom-edit">
+                <!-- svelte-ignore a11y_autofocus -->
+                <textarea bind:value={komEdit} rows="3" autofocus placeholder={t('tr.komPh')} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) komSpeichern(); if (e.key === 'Escape') komEdit = null; }}></textarea>
+                <div class="zeile"><button class="primary" onclick={komSpeichern}>{t('tr.komSpeichern')}</button> <button onclick={() => (komEdit = null)}>{t('dlg.cancel')}</button></div>
+              </div>
+            {/if}
+            {#if komMeldung}<div class="klein">{komMeldung}</div>{/if}
           {/if}
         </div>
     </div>
@@ -659,6 +751,12 @@
   .brett { width: var(--fit); min-width: 280px; border-radius: 2px; }
   .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
   .pfad { font-size: 13px; color: var(--muted); flex: 1; min-width: 0; }
+  .pz-zug { cursor: default; border-radius: 3px; }
+  .kom-edit { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .kom-edit textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; }
+  .pz-zug:hover { color: var(--text); background: var(--accent-soft); }
+  .gross :global(.eroeff) { color: var(--accent); font-weight: 600; font-size: 13.5px; }
+  .info :global(.eroeff) { color: var(--accent); font-weight: 600; }
   .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
   .kasten { padding: 2px 0 0; }
   .zahlen { display: flex; gap: 22px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
@@ -668,7 +766,7 @@
   .zf.neu b { color: #1976d2; }
   .zf.gelernt b { color: #2e7d32; }
   .zf.heute b { color: var(--text); }
-  .zf .pz { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .zf .pz { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 6px; }
   :global(.dark) .zf.faellig b { color: #ffb74d; }
   :global(.dark) .zf.faellig.null b, :global(.dark) .zf.gelernt b { color: #81c784; }
   :global(.dark) .zf.neu b { color: #64b5f6; }

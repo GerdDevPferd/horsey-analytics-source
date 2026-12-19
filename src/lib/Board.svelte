@@ -121,6 +121,9 @@
         dests: chessgroundDests(pos) as Map<Key, Key[]>,
         showDests: opt.brett_hinweise,
       },
+      // Leon 19.12.: ziehen, anklicken oder beides (Optionen › Darstellung)
+      draggable: { enabled: opt.brett_ziehen !== 'klicken', showGhost: true },
+      selectable: { enabled: opt.brett_ziehen !== 'ziehen' },
     };
   }
 
@@ -146,7 +149,6 @@
       coordinates: coords,
       animation: { enabled: true, duration: 150 },
       premovable: { enabled: false },
-      draggable: { showGhost: true },
       drawable: { enabled: true, eraseOnMovablePieceClick: !onzeichnung, autoShapes: shapes, brushes: { ...BRUSHES } as never, onChange: (s: DrawShape[]) => onzeichnung?.(s.map((x) => ({ orig: x.orig, dest: x.dest, brush: x.brush }))) },
       movable: { ...config().movable, events: { after: afterMove } },
       events: {
@@ -386,12 +388,13 @@
   .board :global(cg-board) {
     border-radius: 4px;
   }
+  /* Leon 19.12.: bündig am Brett im schmalen Rand davor (main hat 24px Rand), das Brett rückt dafür nicht nach rechts */
   .eval-balken {
     position: absolute;
-    right: calc(100% + 3px);
+    right: calc(100% + 2px);
     top: 0;
     bottom: 0;
-    width: 22px;
+    width: 18px;
     box-sizing: border-box;
     border: 1px solid var(--line);
     background: #403d39;
@@ -412,7 +415,7 @@
     left: 0;
     right: 0;
     bottom: 2px;
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 700;
     text-align: center;
     color: #403d39;
@@ -423,6 +426,21 @@
   }
   .eval-balken .wert.hell {
     color: #f0f0f0;
+  }
+  /* Handy: kein Rand vor dem Brett – schmaler Balken auf dem Brettrand, ohne Zahl */
+  @media (max-width: 700px) {
+    .eval-balken {
+      right: auto;
+      left: 0;
+      width: 7px;
+      z-index: 3;
+      border: none;
+      border-radius: 4px 0 0 4px;
+      opacity: 0.9;
+    }
+    .eval-balken .wert {
+      display: none;
+    }
   }
   .promo-bg {
     position: absolute;

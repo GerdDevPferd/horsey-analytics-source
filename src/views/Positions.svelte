@@ -916,14 +916,15 @@
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else}
-  <nav class="st-kats">
-    {#each KATS as k}
-      <button class:akt={k === kat} title={t(`st.tipp.${k}` as never)} onclick={() => katWahl(k)}>{katName(k)} ({zahl(k)})</button>
-    {/each}
-  </nav>
 
   <div class="ed">
     <div class="links" use:passHoehe>
+    <!-- Leon 19.12.: Unterreiter rechts neben dem Brett, damit das Brett oben steht wie überall -->
+    <nav class="st-kats">
+      {#each KATS as k}
+        <button class:akt={k === kat} title={t(`st.tipp.${k}` as never)} onclick={() => katWahl(k)}>{katName(k)} ({zahl(k)})</button>
+      {/each}
+    </nav>
         <!-- Optionen links statt in einer eigenen Zeile über dem Brett (Leon 13.12.) -->
     <div class="panel kopf">
         {#if kat === 'neu'}
@@ -1106,12 +1107,13 @@
   }
   .st-kats {
     display: flex;
-    gap: 4px;
+    flex-wrap: wrap;
+    gap: 2px 14px;
     border-bottom: 1px solid var(--line);
-    margin: -4px 0 8px;
+    margin: -6px 0 2px;
   }
   .st-kats button {
-    padding: 5px 14px;
+    padding: 5px 0;
     border: none;
     border-radius: 6px 6px 0 0;
     background: none;
@@ -1120,7 +1122,6 @@
   }
   .st-kats button:hover {
     opacity: 1;
-    background: var(--accent-soft);
   }
   .st-kats button.akt {
     font-weight: 600;

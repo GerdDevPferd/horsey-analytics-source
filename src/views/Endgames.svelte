@@ -426,35 +426,35 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="kopf">
-  {@render vorne?.()}
-  {#if kapitel}<span class="kap-chip" title={t('esk.kapFilterT')}>{t('esk.kapFilter', { k: kapName })} <button aria-label="×" onclick={() => onKapitelWeg?.()}>×</button></span>{/if}
-  <button class:primary={B.job.kind !== 'endgames'} title={t('es.suchenT')} disabled={B.job.busy && B.job.kind !== 'endgames'} onclick={suchen}>{B.job.kind === 'endgames' ? t('pg.cancel') : t('es.suchen')}</button>
-  <label class="button" title={t('es.pgnT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
-  <span class="klein">{B.job.error && !B.job.busy ? B.job.error : B.job.kind === 'endgames' ? B.job.text : pgnMeldung || standText}</span>
-  <span style="margin-left:auto"></span>
-  <label title={t('es.steineT')}>{t('es.steine')}
-    <select bind:value={fSteine} onchange={() => LS('steine', String(fSteine))}>
-      <option value={0}>{t('tr.alle')}</option>
-      {#each Array.from({ length: steineMax - 2 }, (_, i) => i + 3) as n}<option value={n}>≤ {n}</option>{/each}
-    </select>
-  </label>
-  <label title={t('es.artT')}>{t('es.art')}
-    <select class="mono" value={artWert} onchange={(e) => { fArt = e.currentTarget.value; LS('art', fArt); }}>
-      <option value="">{t('tr.alle')}</option>
-      {#each artOptionen as o}<option value={o.k}>{o.text}</option>{/each}
-    </select>
-  </label>
-  <label>{t('es.sort')}
-    <select bind:value={fSort} onchange={() => LS('sort', fSort)}>
-      <option value="leicht">{t('es.sortLeicht')}</option>
-      <option value="schwer">{t('es.sortSchwer')}</option>
-      <option value="datum">{t('es.sortDatum')}</option>
-    </select>
-  </label>
-</div>
-
 <div class="ed">
+  <!-- Leon 19.12.: Kopfzeile rechts neben dem Brett, damit das Brett oben steht wie in den anderen Trainer-Reitern -->
+  <div class="kopf">
+    {@render vorne?.()}
+    {#if kapitel}<span class="kap-chip" title={t('esk.kapFilterT')}>{t('esk.kapFilter', { k: kapName })} <button aria-label="×" onclick={() => onKapitelWeg?.()}>×</button></span>{/if}
+    <button class:primary={B.job.kind !== 'endgames'} title={t('es.suchenT')} disabled={B.job.busy && B.job.kind !== 'endgames'} onclick={suchen}>{B.job.kind === 'endgames' ? t('pg.cancel') : t('es.suchen')}</button>
+    <label class="button" title={t('es.pgnT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
+    <span class="klein">{B.job.error && !B.job.busy ? B.job.error : B.job.kind === 'endgames' ? B.job.text : pgnMeldung || standText}</span>
+    <span style="margin-left:auto"></span>
+    <label title={t('es.steineT')}>{t('es.steine')}
+      <select bind:value={fSteine} onchange={() => LS('steine', String(fSteine))}>
+        <option value={0}>{t('tr.alle')}</option>
+        {#each Array.from({ length: steineMax - 2 }, (_, i) => i + 3) as n}<option value={n}>≤ {n}</option>{/each}
+      </select>
+    </label>
+    <label title={t('es.artT')}>{t('es.art')}
+      <select class="mono" value={artWert} onchange={(e) => { fArt = e.currentTarget.value; LS('art', fArt); }}>
+        <option value="">{t('tr.alle')}</option>
+        {#each artOptionen as o}<option value={o.k}>{o.text}</option>{/each}
+      </select>
+    </label>
+    <label>{t('es.sort')}
+      <select bind:value={fSort} onchange={() => LS('sort', fSort)}>
+        <option value="leicht">{t('es.sortLeicht')}</option>
+        <option value="schwer">{t('es.sortSchwer')}</option>
+        <option value="datum">{t('es.sortDatum')}</option>
+      </select>
+    </label>
+  </div>
   <div class="ed-l kasten es-liste">
     {#if !geladen}
       <div class="klein">{t('tr.loading')}</div>
@@ -541,7 +541,11 @@
   .kopf select { font: inherit; font-size: 13px; width: auto; }
   .kopf select.mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: flex; gap: 10px 26px; align-items: flex-start; }
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto 300px minmax(260px, 1fr); grid-template-rows: auto 1fr; gap: 10px 26px; align-items: start; justify-content: start; }
+  .ed > .kopf { grid-column: 2 / 4; grid-row: 1; margin-bottom: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .ed > .ed-m { grid-column: 1; grid-row: 1 / 3; }
+  .ed > .ed-l { grid-column: 2; grid-row: 2; }
+  .ed > .ed-r { grid-column: 3; grid-row: 2; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .ed-r .kasten { overflow-wrap: anywhere; }
   td:first-child, th:first-child { white-space: nowrap; }
@@ -585,7 +589,7 @@
   .sp-zuege .z.letzt { font-weight: 700; }
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
+  @media (max-width: 900px) { .ed { display: flex; flex-direction: column; } .ed > .kopf { order: -1; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
   /* Handy (Leon 15.12.): Liste kurz und scrollbar, Brett bildschirmbreit */
   @media (max-width: 700px) { .ed { gap: 8px; align-items: stretch; } .ed-l { max-height: 32vh; } .ed-m { align-items: center; } .ed-r { min-width: 0; max-height: none; } .brett { width: var(--brett-fit); min-width: 0; } }
 </style>

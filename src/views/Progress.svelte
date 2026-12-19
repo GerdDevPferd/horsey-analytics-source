@@ -178,10 +178,25 @@
         );
       if (liste[0] < seit) hell = i;
     });
+    // Leon 19.12.: Verlauf der Quote richtiger Züge (nur Tage mit Zählung „falsch“, also ab verlauf_seit)
+    const quote: Record<'rep' | 'tk', (number | null)[]> = { rep: [], tk: [] };
+    for (const [, liste] of gruppen) {
+      for (const a of ['rep', 'tk'] as const) {
+        let ges = 0;
+        let fal = 0;
+        for (const tg of liste) {
+          const v = verlauf[tg];
+          if (!v) continue;
+          ges += v[a] || 0;
+          fal += v[`${a}_f`] || 0;
+        }
+        quote[a].push(ges >= 3 ? (100 * (ges - fal)) / ges : null);
+      }
+    }
     const labels = gruppen.map(([s]) => (woechentlich ? t('fs.wocheAb') : '') + kurz(s));
     const seitD = vonKey(seit);
     const seitTxt = en ? seit : `${pad(seitD.getDate())}.${pad(seitD.getMonth() + 1)}.${seitD.getFullYear()}`;
-    return { labels, werte, hell, woechentlich, seitTxt };
+    return { labels, werte, hell, woechentlich, seitTxt, quote };
   });
 
   // --- Fällig in den nächsten 30 Tagen
@@ -283,6 +298,20 @@
         leer={t('fs.keineDaten')}
       />
       {#if verl.hell >= 0}<div class="klein" style="margin-top:4px">{t('fs.blass', { d: verl.seitTxt })}</div>{/if}
+      {#if verl.quote.rep.some((x) => x !== null) || verl.quote.tk.some((x) => x !== null)}
+        <div class="t" style="margin-top:12px"><b>{t('fs.quoteVerlauf')}</b> <span class="klein">{t('fs.quoteVerlaufT')}</span></div>
+        <MiniLines
+          labels={verl.labels}
+          serien={[
+            { name: t('fs.eroeff'), color: '#2f6fd6', werte: verl.quote.rep },
+            { name: t('fs.taktik'), color: '#e0a43a', werte: verl.quote.tk },
+          ]}
+          einheit="%"
+          breite={720}
+          hoehe={150}
+          fmt={(v) => Math.round(v) + ' %'}
+        />
+      {/if}
     {:else}
       <StapelSaeulen labels={[]} serien={[]} leer={t('fs.keineDaten')} />
     {/if}

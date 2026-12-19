@@ -521,7 +521,7 @@
   type Oben = 'zuege' | 'engine' | 'plan';
   type Unten = 'moves' | 'wiki' | 'kom';
   let obenWahl = $state<Oben>(((v) => (['zuege', 'engine', 'plan'].includes(v) ? (v as Oben) : 'zuege'))(localStorage.getItem('an-oben') ?? ''));
-  let zugQuelle = $state<'l' | 'm' | 'maia'>(((v) => (v === 'm' || v === 'maia' ? v : 'l'))(localStorage.getItem('an-zq') ?? ''));
+  let zugQuelle = $state<'l' | 'm' | 'maia' | 'muster'>(((v) => (v === 'm' || v === 'maia' || v === 'muster' ? v : 'l'))(localStorage.getItem('an-zq') ?? ''));
   let planArtWahl = $state<'plan' | 'sicht'>(localStorage.getItem('an-pa') === 'sicht' ? 'sicht' : 'plan');
   let untenWahl = $state<Unten>(((v) => (['moves', 'wiki', 'kom'].includes(v) ? (v as Unten) : 'moves'))(localStorage.getItem('an-unten') ?? ''));
   const planArten = $derived((['plan', 'sicht'] as const).filter((k) => darf(k)));
@@ -549,7 +549,7 @@
     untenWahl = k as Unten;
     localStorage.setItem('an-unten', k);
   }
-  function quelleSetzen(q: 'l' | 'm' | 'maia') {
+  function quelleSetzen(q: 'l' | 'm' | 'maia' | 'muster') {
     zugQuelle = q;
     localStorage.setItem('an-zq', q);
   }
@@ -706,6 +706,7 @@
                   <button class:an={quelle === 'l'} onclick={() => quelleSetzen('l')}>{t('ed.qDb')}</button>
                   <button class:an={quelle === 'm'} onclick={() => quelleSetzen('m')}>{t('ex.meine')}</button>
                   {#if darf('maia')}<button class:an={quelle === 'maia'} onclick={() => quelleSetzen('maia')}>Maia</button>{/if}
+                  <button class:an={quelle === 'muster'} title={t('ex.musterT')} onclick={() => quelleSetzen('muster')}>{t('ex.musterKurz')}</button>
                 </span>
               {:else if obenTab === 'plan' && planArten.length > 1}
                 <span class="seg-ik txt">
@@ -791,42 +792,43 @@
     flex-direction: column;
     gap: 10px;
   }
+  /* Leon 19.12.: Tabs im Look der anderen Reiter (Text, Unterstrich am aktiven, Linie darunter); Brett auf gleicher Höhe */
   .kopf {
     display: flex;
     align-items: flex-end;
     border-bottom: 1px solid var(--line);
-    margin: -8px 0 0;
+    margin: -8px 0 4px;
   }
   .tabs {
     flex: 1;
     min-width: 0;
     display: flex;
     align-items: flex-end;
-    gap: 2px;
+    gap: 20px;
     overflow-x: auto;
     scrollbar-width: none;
   }
   .tab {
     display: flex;
     align-items: center;
-    gap: 6px;
-    max-width: 220px;
-    padding: 5px 8px 5px 12px;
-    border: 1px solid var(--line);
-    border-bottom: none;
-    border-radius: 7px 7px 0 0;
-    background: var(--accent-soft);
+    gap: 4px;
+    max-width: 240px;
+    padding: 6px 0 8px;
+    margin-bottom: -1px;
+    border-bottom: 2px solid transparent;
     cursor: pointer;
-    font-size: 13px;
+    font-size: 14.5px;
+    color: var(--muted);
     white-space: nowrap;
-    opacity: 0.8;
+  }
+  .tab:hover {
+    color: var(--text);
+    border-bottom-color: var(--line);
   }
   .tab.akt {
-    background: var(--panel);
+    color: var(--text);
     font-weight: 600;
-    margin-bottom: -1px;
-    padding-bottom: 6px;
-    opacity: 1;
+    border-bottom-color: var(--text);
   }
   .tab .nm {
     overflow: hidden;
@@ -835,10 +837,15 @@
   .tab .x {
     border: none;
     background: none;
-    padding: 0 3px;
+    padding: 0 2px;
     font-size: 14px;
     line-height: 14px;
     color: var(--muted);
+    opacity: 0;
+  }
+  .tab:hover .x,
+  .tab.akt .x {
+    opacity: 1;
   }
   .tab .x:hover {
     color: #c62828;
@@ -850,7 +857,7 @@
     border: none;
     background: none;
     font-size: 18px;
-    padding: 2px 10px;
+    padding: 2px 4px 6px;
     color: var(--muted);
   }
   .ikon {
@@ -1044,7 +1051,7 @@
     gap: 10px;
     width: var(--fit);
     min-width: 280px;
-    margin-left: 22px; /* Platz für den Bewertungsbalken */
+    /* Leon 19.12.: kein Extra-Platz links – der Bewertungsbalken steht im schmalen Rand vor dem Brett */
   }
   .rechts {
     display: flex;

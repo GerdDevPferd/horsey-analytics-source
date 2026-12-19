@@ -14,6 +14,7 @@
   import { Chess } from 'chessops/chess';
   import Board from '../lib/Board.svelte';
   import Icon from '../lib/Icon.svelte';
+  import Help from '../lib/Help.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
   import * as TB from '../lib/tasten.svelte';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
@@ -320,12 +321,13 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="kopf">
-  {@render vorne?.()}
-  <span class="klein">{t('esk.kopf')}</span>
-</div>
-
 <div class="ed">
+  <!-- Leon 19.12.: Kopfzeile rechts neben dem Brett, damit das Brett oben steht wie in den anderen Trainer-Reitern -->
+  <div class="kopf">
+    {@render vorne?.()}
+    <span style="margin-left:auto"></span>
+    <Help text={t('esk.kopf')} />
+  </div>
   <div class="ed-l kasten liste">
     <div class="wdh">
       {#if wdh}
@@ -429,7 +431,11 @@
 <style>
   .kopf { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; font-size: 13px; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: flex; gap: 10px 26px; align-items: flex-start; }
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto 300px minmax(260px, 1fr); grid-template-rows: auto 1fr; gap: 10px 26px; align-items: start; justify-content: start; }
+  .ed > .kopf { grid-column: 2 / 4; grid-row: 1; margin-bottom: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .ed > .ed-m { grid-column: 1; grid-row: 1 / 3; }
+  .ed > .ed-l { grid-column: 2; grid-row: 2; }
+  .ed > .ed-r { grid-column: 3; grid-row: 2; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .ed-l { width: 300px; flex: none; max-height: calc(var(--vh) - 150px); overflow: auto; padding: 6px; }
   .ed-m { order: -3; flex: none; display: flex; flex-direction: column; gap: 6px; }
@@ -479,7 +485,7 @@
   .sp-zuege .z.letzt { font-weight: 700; }
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
+  @media (max-width: 900px) { .ed { display: flex; flex-direction: column; } .ed > .kopf { order: -1; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
   /* Handy (Leon 15.12.): Lektionsliste kurz und scrollbar, Brett bildschirmbreit, Text darunter */
   @media (max-width: 700px) { .ed { gap: 8px; align-items: stretch; } .ed-l { max-height: 32vh; } .ed-m { align-items: center; } .ed-r { min-width: 0; max-height: none; } .prinzip.kurz { max-height: none; } .brett { width: var(--brett-fit); min-width: 0; } }
 </style>

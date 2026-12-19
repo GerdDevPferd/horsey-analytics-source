@@ -428,6 +428,11 @@
     <!-- Leon 15.12.: Prüfen ist ein Haken-Knopf, alle Einstellungen hinter dem Zahnrad -->
     <button class="primary ik pruefen" onclick={check} disabled={working} title={t('gm.check') + ': ' + t('gm.checkT')} aria-label={t('gm.check')}><Icon name="check" size={18} stroke={2.4} /></button>
     <Menu label={t('gm.options')} icon="settings" bind:open={optOpen}>
+      <!-- Leon 19.12.: Zugfolgen-Filter (Move order) im Optionen-Knopf statt daneben -->
+      <div class="zf-zeile">
+        <input type="search" class="zf" bind:value={zf} placeholder={t('gm.zf')} title={t('gm.zfT')} oninput={() => zf && showTab('partien')} />
+        {#if zfCount !== null}<span class="small muted">{t('gm.count', { n: zfCount })}</span>{/if}
+      </div>
       <div class="opt-raster">
         <div class="opt-sp">
           <b class="small">{t('gm.reps', { x: repLabel })}</b>
@@ -498,8 +503,7 @@
       </div>
     </Menu>
     {#if working}<button class="warn" onclick={abort} title={t('gm.cancelT')}>{t('gm.cancel')}</button>{/if}
-    <input type="search" class="zf" bind:value={zf} placeholder={t('gm.zf')} title={t('gm.zfT')} oninput={() => zf && showTab('partien')} />
-    {#if zfCount !== null}<span class="small muted">{t('gm.count', { n: zfCount })}</span>{/if}
+    {#if zf}<button class="zf-chip small" title={t('gm.zfT')} onclick={() => (zf = '')}>{zf} · {t('gm.count', { n: zfCount ?? 0 })} ✕</button>{/if}
     <!-- Stand des letzten Laufs bzw. Fortschritt rechts in derselben Zeile statt eigener Zeilen (Leon 13.12.) -->
     <span class="stand" title={t('gm.title', { name: user || '–' })}>
       {#if working}
@@ -716,6 +720,21 @@
     padding: 0.6rem 0 1rem;
     margin-bottom: 1rem;
   }
+  .zf-zeile {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .zf-zeile .zf {
+    flex: 1;
+  }
+  .zf-chip {
+    border-radius: 12px;
+    padding: 2px 10px;
+  }
   .opt-raster {
     display: flex;
     gap: 22px;
@@ -808,7 +827,7 @@
     display: flex;
     gap: 18px;
     border-left: 3px solid #bbb;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); /* Leon 19.12.: nur blass */
     padding: 12px 0 12px 14px;
     transition: box-shadow 0.4s;
   }

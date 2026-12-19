@@ -606,7 +606,7 @@
   type Oben = 'zuege' | 'engine' | 'plan';
   type Unten = 'moves' | 'rbaum' | 'wiki' | 'kom';
   let obenTab = $state<Oben>(((v) => (['zuege', 'engine', 'plan'].includes(v) ? (v as Oben) : 'zuege'))(localStorage.getItem('ed-oben') ?? ''));
-  let zugQuelle = $state<'l' | 'm' | 'maia'>(((v) => (v === 'm' || v === 'maia' ? v : 'l'))(localStorage.getItem('ed-zq') ?? ''));
+  let zugQuelle = $state<'l' | 'm' | 'maia' | 'muster'>(((v) => (v === 'm' || v === 'maia' || v === 'muster' ? v : 'l'))(localStorage.getItem('ed-zq') ?? ''));
   let planArt = $state<'plan' | 'sicht'>(localStorage.getItem('ed-pa') === 'sicht' ? 'sicht' : 'plan');
   let untenTab = $state<Unten>(((v) => (['moves', 'rbaum', 'wiki', 'kom'].includes(v) ? (v as Unten) : 'moves'))(localStorage.getItem('ed-unten') ?? ''));
   const planAn = $derived(obenTab === 'plan' && planArt === 'plan');
@@ -938,6 +938,7 @@
                 <button class:an={zugQuelle === 'l'} onclick={() => { zugQuelle = 'l'; localStorage.setItem('ed-zq', 'l'); }}>{t('ed.qDb')}</button>
                 <button class:an={zugQuelle === 'm'} onclick={() => { zugQuelle = 'm'; localStorage.setItem('ed-zq', 'm'); }}>{t('ex.meine')}</button>
                 <button class:an={zugQuelle === 'maia'} onclick={() => { zugQuelle = 'maia'; localStorage.setItem('ed-zq', 'maia'); }}>Maia</button>
+                <button class:an={zugQuelle === 'muster'} title={t('ex.musterT')} onclick={() => { zugQuelle = 'muster'; localStorage.setItem('ed-zq', 'muster'); }}>{t('ex.musterKurz')}</button>
               </span>
             {:else if obenTab === 'plan'}
               <span class="seg">
@@ -1275,7 +1276,7 @@
     gap: 10px;
     width: var(--fit);
     min-width: 280px;
-    margin-left: 22px; /* Platz für den Bewertungsbalken */
+    /* Leon 19.12.: kein Extra-Platz links – der Bewertungsbalken steht im schmalen Rand vor dem Brett */
   }
   textarea {
     width: 100%;

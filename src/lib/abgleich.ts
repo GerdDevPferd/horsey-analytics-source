@@ -114,7 +114,19 @@ export async function weitergeben(f: File): Promise<'geteilt' | 'geladen' | 'abg
 export function trainerZusammen(d: TrainerData, x: TrainerData): number {
   let n = 0;
   d.karten ??= {};
+  // Lernstand zurückgesetzt (Optionen › Trainer): ältere Eröffnungs-Karten gelten nicht mehr – auf keiner Seite
+  const reset = Math.max(+(d.zurueckgesetzt as number) || 0, +(x.zurueckgesetzt as number) || 0);
+  if (reset) {
+    d.zurueckgesetzt = reset;
+    for (const [k, c] of Object.entries(d.karten)) {
+      if (!k.startsWith('taktik|') && (c.zuletzt ?? 0) < reset) {
+        delete d.karten[k];
+        n++;
+      }
+    }
+  }
   for (const [k, c] of Object.entries(x.karten ?? {})) {
+    if (reset && !k.startsWith('taktik|') && (c.zuletzt ?? 0) < reset) continue;
     const m = d.karten[k];
     if (!m || (c.zuletzt ?? 0) > (m.zuletzt ?? 0)) {
       d.karten[k] = c as CardState;

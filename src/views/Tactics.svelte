@@ -365,7 +365,7 @@
   }
   // Import (Leons Liste 22): Lichess-Rätsel (CSV) übernehmen oder fremde Partien (PGN) durchsuchen
   let importMeldung = $state('');
-  let importOffen = $state(false);
+  let optOffen = $state(false);
   async function raetselImport(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
@@ -379,7 +379,7 @@
     const fs = [...((e.target as HTMLInputElement).files ?? [])];
     if (!fs.length) return;
     const partien = (await Promise.all(fs.map((f) => f.text()))).flatMap((x) => FP.lesePgn(x));
-    importOffen = false;
+    optOffen = false;
     importMeldung = t('tk.pgnN', { n: partien.length });
     if (!partien.length) return;
     await B.runTactics((x) => (d = x), partien.map((p) => ({ ...FP.alsEintrag(p, 'white'), gegner: `${p.weiss} – ${p.schwarz}` })));
@@ -403,44 +403,70 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="kopf">
-  <Menu label={t('tk.menu', { x: kurz })}>
-    <div class="auswahl">
-      {#each TK.ARTEN as k}
-        <label title={t(ART_NAME[k][1] as never)}><input type="checkbox" checked={s.arten.includes(k)} onchange={(e) => artUmschalten(k, e.currentTarget.checked)} /> {t(ART_NAME[k][0] as never)} <span class="klein">({anz[k]})</span></label>
-      {/each}
-    </div>
-  </Menu>
-  <select bind:value={s.stufe} onchange={einstellen} title={t('tk.stufeT')}>
-    <option value="streng">{t('tk.streng')}</option>
-    <option value="mittel">{t('tk.mittel')}</option>
-    <option value="locker">{t('tk.locker')}</option>
-  </select>
-  <label class="schalter" title={t('tk.blunderT')}><input type="checkbox" bind:checked={s.blunder} disabled={s.stufe === 'locker'} onchange={einstellen} /> {t('tk.blunder')}</label>
-  <label class="schalter" title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => saveTrSettings()} /> {t('tr.rating')}</label>
-  <Menu label={t('tk.import')} bind:open={importOffen}>
-    <div class="auswahl">
-      <label class="button" title={t('tk.importRT')}>{t('tk.importR')}<input type="file" accept=".csv,text/csv" hidden onchange={raetselImport} /></label>
-      <label class="button" title={t('tk.importPT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
-    </div>
-  </Menu>
-  {#if B.job.kind === 'tactics'}
-    <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein">{B.job.text}</span>
-  {:else}
-    {#if offenePartien || !d.zeit}
-      <button class="primary" title={t('tk.suchenT')} disabled={B.job.busy} onclick={suchen}>{d.zeit ? t('tk.suchenNeu') : t('tk.suchen')}</button>
-    {/if}
-    <span class="klein stand" title={standText}>{standText}</span>
-  {/if}
-  {#if importMeldung}<span class="klein">{importMeldung}</span>{/if}
-  {#if B.job.error && !B.job.busy}<span class="fehler">{B.job.error}</span>{/if}
-</div>
-
+<!-- Leon 19.12.: wie Trainer › Eröffnungen – Brett links an derselben Stelle, rechts Kopfzeile (meiste Optionen hinter ⚙),
+     Zahlen und Aufgabe; Zugeingabe unter dem Brett -->
 <div class="tr">
-  <div class="tr-l">
-    <!-- Zugeingabe links statt unter dem Brett: so passt das Brett ganz ins Bild -->
-    <div class="eingabe" bind:this={eingabeEl}></div>
-    <div class="kasten">
+  <div class="tr-m">
+    <div class="brett" style:--rahmen={rahmen || 'transparent'}>
+      {#if shown}
+        <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} shapes={zeich.shapes} interactive={aktiv} toene onmove={ziehen} />
+      {:else}
+        <div class="leer-brett"></div>
+      {/if}
+    </div>
+    <div class="unter">
+      <span style="flex:1"></span>
+      <div class="eingabe" bind:this={eingabeEl}></div>
+    </div>
+  </div>
+  <div class="tr-r">
+    <div class="kopf">
+      <Menu label={t('tk.menu', { x: kurz })}>
+        <div class="auswahl">
+          {#each TK.ARTEN as k}
+            <label title={t(ART_NAME[k][1] as never)}><input type="checkbox" checked={s.arten.includes(k)} onchange={(e) => artUmschalten(k, e.currentTarget.checked)} /> {t(ART_NAME[k][0] as never)} <span class="klein">({anz[k]})</span></label>
+          {/each}
+        </div>
+      </Menu>
+      <Menu label={t('tr.einstellungen')} icon="settings" rechts bind:open={optOffen}>
+        <div class="auswahl">
+          <label title={t('tk.stufeT')}>{t('tk.stufeL')}
+            <select bind:value={s.stufe} onchange={einstellen}>
+              <option value="streng">{t('tk.streng')}</option>
+              <option value="mittel">{t('tk.mittel')}</option>
+              <option value="locker">{t('tk.locker')}</option>
+            </select>
+          </label>
+          <label title={t('tk.blunderT')}><input type="checkbox" bind:checked={s.blunder} disabled={s.stufe === 'locker'} onchange={einstellen} /> {t('tk.blunder')}</label>
+          <label title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => saveTrSettings()} /> {t('tr.rating')}</label>
+          <b class="klein abst">{t('tk.import')}</b>
+          <label class="button" title={t('tk.importRT')}>{t('tk.importR')}<input type="file" accept=".csv,text/csv" hidden onchange={raetselImport} /></label>
+          <label class="button" title={t('tk.importPT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
+        </div>
+      </Menu>
+      <div class="kopf-unten">
+        {#if B.job.kind === 'tactics'}
+          <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein stand">{B.job.text}</span>
+        {:else}
+          {#if offenePartien || !d.zeit}
+            <button class="primary" title={t('tk.suchenT')} disabled={B.job.busy} onclick={suchen}>{d.zeit ? t('tk.suchenNeu') : t('tk.suchen')}</button>
+          {/if}
+          <span class="klein stand" title={standText}>{standText}</span>
+        {/if}
+        {#if importMeldung}<span class="klein">{importMeldung}</span>{/if}
+        {#if B.job.error && !B.job.busy}<span class="fehler">{B.job.error}</span>{/if}
+      </div>
+    </div>
+    {#if zahlen && tr}
+      {@const erledigt = tr.tag.richtig + tr.tag.falsch}
+      <div class="zahlen">
+        <span class="zf faellig" class:null={!zahlen.faellig}><b>{zahlen.faellig}</b>{t('tr.due')}</span>
+        <span class="zf neu"><b>{zahlen.neu}</b>{t('tk.neu')}</span>
+        <span class="zf gelernt"><b>{zahlen.gelernt} / {zahlen.aufgaben}</b>{t('tr.learned')}</span>
+        <span class="zf heute"><b>{tr.tag.richtig} / {erledigt}{#if erledigt}<small class="pz"> {Math.round((100 * tr.tag.richtig) / erledigt)} %</small>{/if}</b>{t('tr.richtigHeute')}</span>
+      </div>
+    {/if}
+    <div class="kasten aufgabe">
       {#if !geladen}
         <div class="gross klein">{t('tr.loading')}</div>
       {:else}
@@ -471,49 +497,43 @@
       {/if}
     </div>
   </div>
-  <div class="tr-m">
-    <div class="brett" style:--rahmen={rahmen || 'transparent'}>
-      {#if shown}
-        <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} shapes={zeich.shapes} interactive={aktiv} toene onmove={ziehen} />
-      {:else}
-        <div class="leer-brett"></div>
-      {/if}
-    </div>
-  </div>
-  <div class="tr-r">
-    <div class="kasten zahlen">
-      {#if zahlen && tr}
-        <span><b>{zahlen.faellig}</b>{t('tr.due')}</span>
-        <span><b>{zahlen.neu}</b>{t('tk.neu')}</span>
-        <span><b>{zahlen.gelernt} / {zahlen.aufgaben}</b>{t('tr.learned')}</span>
-        <span><b>{tr.tag.richtig} / {tr.tag.richtig + tr.tag.falsch}</b>{t('tr.richtigHeute')}</span>
-      {/if}
-    </div>
-  </div>
 </div>
 
 <style>
-  .kopf { display: flex; gap: 6px 4px; align-items: center; flex-wrap: wrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; max-width: 100%; }
-  /* langer Stand-Text wird gekürzt statt die Kopfzeile aus dem Bild zu schieben (Leon 13.12.) */
-  .stand { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .kopf select { font: inherit; font-size: 13px; width: auto; }
-  .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-left: 10px; }
-  .schalter input { margin: 0; }
-  .auswahl { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 260px; }
-  .auswahl label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
-  .klein { font-size: 12.5px; color: var(--muted); }
-  .fehler { color: #c62828; }
-  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 150px)); display: grid; grid-template-columns: auto 300px minmax(260px, 1fr); gap: 10px 26px; align-items: start; }
-  .tr-l { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  .eingabe { order: 9; }
+  /* Aufbau wie Trainer › Eröffnungen (Leon 19.12.): Brett links an derselben Stelle, rechts Kopf, Zahlen, Aufgabe */
+  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto minmax(320px, 560px); gap: 10px 30px; justify-content: start; align-items: start; }
+  .tr-m { flex: none; display: flex; flex-direction: column; gap: 8px; }
+  .unter { display: flex; gap: 12px; align-items: center; }
+  .eingabe { flex: 0 1 220px; margin-left: auto; }
+  .eingabe:empty { display: none; }
   .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }
-  .tr-m { order: -1; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
   .brett { width: var(--fit); min-width: 280px; border-radius: 2px; }
   .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
-  .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-  .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-  .zahlen { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; min-height: 22px; }
-  .zahlen b { font-size: 18px; display: block; }
+  .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .kopf { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 32px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .kopf :global(.menu:has(.sum.ik)) { margin-left: auto; }
+  .kopf-unten { flex-basis: 100%; display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; min-width: 0; }
+  .kopf-unten:not(:has(*)) { display: none; }
+  /* langer Stand-Text wird gekürzt statt die Kopfzeile aus dem Bild zu schieben (Leon 13.12.) */
+  .stand { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .auswahl { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 240px; }
+  .auswahl label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .auswahl select { font: inherit; font-size: 13px; width: auto; }
+  .auswahl .abst { margin-top: 6px; }
+  .klein { font-size: 12.5px; color: var(--muted); }
+  .fehler { color: #c62828; }
+  .zahlen { display: flex; gap: 22px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .zahlen b { font-size: 22px; display: block; font-weight: 600; line-height: 1.2; }
+  .zf.faellig b { color: #e07b00; }
+  .zf.faellig.null b { color: #2e7d32; }
+  .zf.neu b { color: #1976d2; }
+  .zf.gelernt b { color: #2e7d32; }
+  .zf.heute b { color: var(--text); }
+  .zf .pz { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 6px; }
+  :global(.dark) .zf.faellig b { color: #ffb74d; }
+  :global(.dark) .zf.faellig.null b, :global(.dark) .zf.gelernt b { color: #81c784; }
+  :global(.dark) .zf.neu b { color: #64b5f6; }
+  .aufgabe { padding: 2px 0 0; }
   .gross { font-size: 15px; line-height: 1.5; }
   .gross :global(.ok) { color: #2e7d32; font-weight: 600; }
   .gross :global(.falsch) { color: #c62828; font-weight: 600; }
@@ -528,7 +548,16 @@
   .note4 { border-color: #2e7d32 !important; }
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  @media (max-width: 1100px) { .tr { grid-template-columns: 1fr; } .brett { width: min(var(--brett), 92vw); } }
-  /* Handy (Leon 15.12.): Brett zuerst, bildschirmbreit */
-  @media (max-width: 700px) { .tr { gap: 8px; } .tr-m { order: -1; } .tr-r { min-width: 0; } .brett { width: var(--brett-fit); min-width: 0; } }
+  @media (max-width: 1000px) { .tr { grid-template-columns: 1fr; } .brett { width: min(var(--brett), 92vw); } }
+  /* Handy (Leon 15.12./19.12.): Brett zuerst, bildschirmbreit; Knöpfe gleich darunter */
+  @media (max-width: 700px) {
+    .tr { gap: 8px; }
+    .brett { width: var(--brett-fit); min-width: 0; }
+    .eingabe { display: none; }
+    .tr-r .aufgabe { order: -1; display: flex; flex-direction: column; }
+    .aufgabe .knoepfe { order: -1; margin: 0 0 8px; }
+    .knoepfe button { min-height: 40px; }
+    .zahlen { justify-content: space-between; gap: 8px; font-size: 11px; }
+    .zahlen b { font-size: 17px; }
+  }
 </style>

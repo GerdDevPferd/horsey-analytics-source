@@ -374,54 +374,58 @@
         <p class="klein">{t('st.keinePartien')}</p>
       {/if}
     </section>
+
+    <!-- Leon 19.12.: Rating und Daten übereinander in der vierten Spalte ganz rechts -->
+    <section class="sp rechts">
+    {#if ratings.length || !lichess.token}
+      <div class="block rating">
+        <h2>{t('sx.rating')}</h2>
+        <div class="rt-zeilen">
+          {#each ratings as r (r.pf)}
+            <a class="rt" href={r.url} target="_blank" rel="noopener" title={t('st.ratingT', { p: r.pf === 'chesscom' ? 'Chess.com' : 'Lichess' })}>
+              {#if r.pf === 'chesscom'}<ChesscomLogo size={16} />{:else}<LichessLogo size={16} />{/if}
+              {#each r.reihen as x}
+                <span class="rw"><span class="klein">{tempoName(x.name)}</span> <b>{x.wert}</b>{#if x.diff}<span class="rd" class:plus={x.diff > 0}>{x.diff > 0 ? '+' + x.diff : '−' + -x.diff}</span>{/if}</span>
+              {/each}
+            </a>
+          {/each}
+          {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
+        </div>
+      </div>
+    {/if}
+
+    <div class="block daten">
+      <h2>
+        {t('st.daten')}
+        <button class="ik" title={t('st.alleAkt')} aria-label={t('st.alleAkt')} disabled={!!laeuft} onclick={alleAktualisieren}><Icon name="refresh" /></button>
+      </h2>
+      <table>
+        <tbody>
+          {#each zeilen as r (r.key)}
+            {@const a = alter(r.zeit)}
+            <tr>
+              <td><span class="punkt {farbe(r)}" title={t('st.alterT', { g: tageText(r.gruen), o: tageText(r.orange) })}></span>{r.name}</td>
+              <td class="alter {farbe(r)}" title={r.zeit ? voll(new Date(r.zeit)) : ''}>{laeuft === r.key ? t('st.laeuft') : a.text}</td>
+              <td class="knopf">
+                <button class="ik" title={r.seite ? t('st.oeffnen') : t('st.akt')} aria-label={t('st.akt')} disabled={!!laeuft && !r.seite} onclick={() => aktualisieren(r)}>
+                  <Icon name={r.seite ? 'link' : 'refresh'} />
+                </button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      {#if !opt.sich_aktiv && folder.status === 'ready'}<p class="klein">{t('sx.backupAt', { z: '' })}{t('sx.autoOff')}</p>{/if}
+    </div>
+    </section>
   </div>
 
-  {#if ratings.length || !lichess.token}
-    <section class="unten rating">
-      <h2>{t('sx.rating')}</h2>
-      <div class="rt-zeilen">
-        {#each ratings as r (r.pf)}
-          <a class="rt" href={r.url} target="_blank" rel="noopener" title={t('st.ratingT', { p: r.pf === 'chesscom' ? 'Chess.com' : 'Lichess' })}>
-            {#if r.pf === 'chesscom'}<ChesscomLogo size={16} />{:else}<LichessLogo size={16} />{/if}
-            {#each r.reihen as x}
-              <span class="rw"><span class="klein">{tempoName(x.name)}</span> <b>{x.wert}</b>{#if x.diff}<span class="rd" class:plus={x.diff > 0}>{x.diff > 0 ? '+' + x.diff : '−' + -x.diff}</span>{/if}</span>
-            {/each}
-          </a>
-        {/each}
-        {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
-      </div>
-    </section>
-  {/if}
-
-  <section class="unten daten">
-    <h2>
-      {t('st.daten')}
-      <button class="ik" title={t('st.alleAkt')} aria-label={t('st.alleAkt')} disabled={!!laeuft} onclick={alleAktualisieren}><Icon name="refresh" /></button>
-    </h2>
-    <table>
-      <tbody>
-        {#each zeilen as r (r.key)}
-          {@const a = alter(r.zeit)}
-          <tr>
-            <td><span class="punkt {farbe(r)}" title={t('st.alterT', { g: tageText(r.gruen), o: tageText(r.orange) })}></span>{r.name}</td>
-            <td class="alter {farbe(r)}" title={r.zeit ? voll(new Date(r.zeit)) : ''}>{laeuft === r.key ? t('st.laeuft') : a.text}</td>
-            <td class="knopf">
-              <button class="ik" title={r.seite ? t('st.oeffnen') : t('st.akt')} aria-label={t('st.akt')} disabled={!!laeuft && !r.seite} onclick={() => aktualisieren(r)}>
-                <Icon name={r.seite ? 'link' : 'refresh'} />
-              </button>
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-    {#if !opt.sich_aktiv && folder.status === 'ready'}<p class="klein">{t('sx.backupAt', { z: '' })}{t('sx.autoOff')}</p>{/if}
-  </section>
 </div>
 <p class="rechtliches"><a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a> · <a href="#hilfe/ueber">{t('re.ueber')}</a></p>
 
 <style>
   .sw {
-    max-width: 1080px;
+    max-width: 1440px;
     margin: 0 auto;
     padding: 6vh 8px 0;
   }
@@ -457,7 +461,7 @@
   }
   .spalten {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.15fr);
     gap: 0;
   }
   .sp {
@@ -613,12 +617,10 @@
     opacity: 0.4;
     cursor: default;
   }
-  .unten {
-    margin-top: 5vh;
-    padding-top: 14px;
-    border-top: 1px solid var(--line);
+  .rechts {
+    gap: 26px;
   }
-  .unten h2 {
+  .block h2 {
     font-size: 15px;
     margin: 0 0 10px;
     display: flex;
@@ -634,7 +636,7 @@
   .rt {
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 4px 12px;
     color: inherit;
     text-decoration: none;
     flex-wrap: wrap;
@@ -666,10 +668,10 @@
   .daten table {
     border-collapse: collapse;
     font-size: 13px;
-    min-width: min(460px, 100%);
+    width: 100%;
   }
   .daten td {
-    padding: 3px 14px 3px 0;
+    padding: 3px 8px 3px 0;
     border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
   }
   .daten td.knopf {
@@ -709,6 +711,17 @@
   }
   .rechtliches a {
     color: inherit;
+  }
+  /* mittlere Breite: zwei mal zwei Spalten */
+  @media (max-width: 1250px) and (min-width: 901px) {
+    .spalten {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 24px;
+    }
+    .sp:nth-child(3) {
+      border-left: none;
+      padding-left: 0;
+    }
   }
   @media (max-width: 900px) {
     .spalten {

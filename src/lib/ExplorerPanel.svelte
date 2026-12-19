@@ -32,7 +32,7 @@
     /** Schlüssel, unter dem An/Aus und Quelle gemerkt werden (alt: ed, an, st) */
     ls?: string;
     /** Quelle von außen festgelegt (Umschalter im Tab „Züge“, Leon 15.12.): dann ohne eigene Auswahl */
-    quelleFest?: 'l' | 'm';
+    quelleFest?: 'l' | 'm' | 'muster';
   }
   let { pos, known = [], onplay, onhover, musterAuto = false, onmaster, farbe, ls = 'ed', quelleFest }: Props = $props();
 
@@ -44,12 +44,16 @@
   // svelte-ignore state_referenced_locally
   let quelle = $state(lsGet(ls + '-dbq') === 'm' ? 'm' : 'l');
   const eigen = $derived((quelleFest ?? quelle) === 'm' && !!farbe);
+  // Leon 19.12.: Musterpartien als eigener Tab (Umschalter Datenbank | Meine Partien | Maia | Musterpartien);
+  // mit festem Umschalter stehen sie nicht mehr unter der Datenbank
+  const nurMuster = $derived(quelleFest === 'muster');
+  const musterUnten = $derived(!quelleFest);
 
   // ---- Musterpartien (wie im alten Programm: aufklappbar, Zustand gemerkt, am Linien-Ende von selbst offen)
   let musterOffen = $state((() => { try { return localStorage.getItem('muster-offen') === '1'; } catch { return false; } })());
   let muster = $state<MasterGame[] | null>(null);
   let musterFehler = $state('');
-  const offen = $derived(musterOffen || musterAuto);
+  const offen = $derived(nurMuster || (musterUnten && (musterOffen || musterAuto)));
   $effect(() => {
     const f = fen;
     const p = pos;
@@ -170,7 +174,7 @@
 <section class="panel">
   <header>
     {#if quelleFest}
-      <h2>{quelleFest === 'm' ? t('ex.meine') : t('ex.title')}</h2>
+      <h2>{quelleFest === 'm' ? t('ex.meine') : quelleFest === 'muster' ? t('ex.muster') : t('ex.title')}</h2>
     {:else if farbe}
       <select class="quelle" title={t('ex.quelleT')} bind:value={quelle} onchange={() => lsSet(ls + '-dbq', quelle)}>
         <option value="l">{t('ex.title')}</option>
@@ -180,7 +184,7 @@
       <h2>{t('ex.title')}</h2>
     {/if}
     <input type="checkbox" class="an" title={t('ex.anT')} bind:checked={an} onchange={() => lsSet(ls + '-db', an ? '1' : '0')} />
-    {#if !eigen}<button class="small" onclick={() => (showFilter = !showFilter)}>{t('ex.filter')} ▾</button>{/if}
+    {#if !eigen && !nurMuster}<button class="small" onclick={() => (showFilter = !showFilter)}>{t('ex.filter')} ▾</button>{/if}
     {#if loading}<span class="muted">…</span>{/if}
     <!-- Partienzahl und Studien-Link übereinander (Leon 13.12.), Studien in jeder Datenbank-Ansicht -->
     <span class="kopf-r">
@@ -210,7 +214,30 @@
     </div>
   {/if}
 
-  {#if needsLogin}
+  {#snippet musterTabelle()}
+    {#if musterFehler}<p class="muted">{musterFehler}</p>
+    {:else if !muster}<p class="muted">{t('ex.loading')}</p>
+    {:else if !muster.length}<p class="muted">{t('ex.noMuster')}</p>
+    {:else}
+      <table class="mt">
+        <tbody>
+          {#each muster as g (g.id)}
+            <tr title={t('ex.musterK')} onclick={() => openMaster(g)}>
+              <td class="san">{zeigeSan(g.zug)}</td>
+              <td class="spieler">{g.w}{#if g.we} <span class="muted">{g.we}</span>{/if} – {g.b}{#if g.be} <span class="muted">{g.be}</span>{/if}</td>
+              <td class="num kurz">{g.erg}</td>
+              <td class="num kurz">{g.jahr}</td>
+              <td class="num li"><a href={`https://lichess.org/${g.id}`} target="_blank" rel="noopener" title="Lichess" onclick={(e) => e.stopPropagation()}><LichessLogo size={12} /></a></td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+  {/snippet}
+
+  {#if nurMuster && an}
+    {@render musterTabelle()}
+  {:else if needsLogin}
     <p class="muted">{t('ex.login')}</p>
     <button class="primary" onclick={login}>{t('set.login')}</button>
   {:else if error}
@@ -246,26 +273,9 @@
         </tbody>
       </table>
     {/if}
-    {#if !eigen}<details class="muster" open={offen} ontoggle={toggleMuster}>
+    {#if !eigen && musterUnten}<details class="muster" open={offen} ontoggle={toggleMuster}>
       <summary title={t('ex.musterT')}>{t('ex.muster')}</summary>
-      {#if musterFehler}<p class="muted">{musterFehler}</p>
-      {:else if !muster}<p class="muted">{t('ex.loading')}</p>
-      {:else if !muster.length}<p class="muted">{t('ex.noMuster')}</p>
-      {:else}
-        <table>
-          <tbody>
-            {#each muster as g (g.id)}
-              <tr title={t('ex.musterK')} onclick={() => openMaster(g)}>
-                <td class="san">{zeigeSan(g.zug)}</td>
-                <td>{g.w}{#if g.we} <span class="muted">{g.we}</span>{/if} – {g.b}{#if g.be} <span class="muted">{g.be}</span>{/if}</td>
-                <td class="num">{g.erg}</td>
-                <td class="num">{g.jahr}</td>
-                <td class="num"><a href={`https://lichess.org/${g.id}`} target="_blank" rel="noopener" title="Lichess" onclick={(e) => e.stopPropagation()}><LichessLogo size={12} /></a></td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {/if}
+      {@render musterTabelle()}
     </details>{/if}
     {#if result.opening}<div class="opening"><span title={t('ex.openingT')}>{result.opening.name}</span></div>{/if}
   {/if}
@@ -358,6 +368,45 @@
     border-collapse: collapse;
     font-size: 13px;
     margin-top: 6px;
+  }
+  /* Leon 19.12.: Tabellen passen in die Spalte statt waagerecht zu scrollen */
+  section.panel {
+    container-type: inline-size;
+    min-width: 0;
+  }
+  table.mt {
+    table-layout: fixed;
+  }
+  table.mt .san {
+    width: 52px;
+  }
+  table.mt .kurz {
+    width: 44px;
+  }
+  table.mt .li {
+    width: 22px;
+  }
+  .spieler {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @container (max-width: 360px) {
+    .san {
+      width: 52px;
+    }
+    .num {
+      width: 40px;
+      padding-left: 2px;
+      padding-right: 2px;
+    }
+    .perf,
+    .zul {
+      display: none;
+    }
+    th.num {
+      display: none;
+    }
   }
   tr {
     cursor: pointer;

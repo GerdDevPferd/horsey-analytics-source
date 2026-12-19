@@ -52,6 +52,14 @@
     const n = tabs.length;
     onwahl(tabs[(i + (a === 'reiterVor' ? 1 : -1) + n) % n][0]);
   }
+  // Leon 19.12.: zweiter Klick auf den Reiter links (oder nochmal sein Tastenkürzel) springt zum ersten Tab
+  $effect(() => {
+    const f = () => {
+      if (ansichtAktiv() && tabs.length) onwahl((direkt[0] ?? tabs[0])[0]);
+    };
+    addEventListener('erster-reiter', f);
+    return () => removeEventListener('erster-reiter', f);
+  });
   function aussen(e: PointerEvent) {
     if (offen && el && !el.contains(e.target as Node)) offen = false;
   }

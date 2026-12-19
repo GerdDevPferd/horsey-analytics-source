@@ -85,7 +85,11 @@
 
   function goTo(v: View) {
     if (v === view) {
-      if (v === 'editor' || v === 'games' || v === 'trainer') return; // Unterreiter behalten
+      // Leon 19.12.: nochmal auf denselben Reiter (oder dasselbe Tastenkürzel) → erster Tab des Reiters
+      if (v === 'editor' || v === 'games' || v === 'trainer') {
+        dispatchEvent(new Event('erster-reiter'));
+        return;
+      }
     } else if (location.hash.length > 1 && fromHash() === view) letzteAdresse[view] = location.hash;
     view = v;
     schritt(letzteAdresse[v] ?? `#${v}`);

@@ -27,6 +27,8 @@ export interface Optionen {
   rb_tempo: string;
   brett: 'braun' | 'blau' | 'gruen' | 'grau' | 'lila';
   brett_hinweise: boolean;
+  /** Leon 19.12.: wie man zieht – ziehen, anklicken oder beides */
+  brett_ziehen: 'beides' | 'ziehen' | 'klicken';
   /** Akzentfarbe (Idee aus En Croissant): Knöpfe, Auswahl, Links */
   /** Farbschema für das ganze Layout (Leon 13.12., ersetzt die Akzentfarbe) */
   schema: string;
@@ -59,6 +61,7 @@ export const OPT_STANDARD: Optionen = {
   rb_tempo: 'blitz,rapid,classical',
   brett: 'braun',
   brett_hinweise: true,
+  brett_ziehen: 'beides',
   schema: 'standard',
   ton_satz: 'sfx',
   bewertungsbalken: true,

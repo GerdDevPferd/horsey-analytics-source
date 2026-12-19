@@ -9,6 +9,15 @@ import type { ChildNode, Node, PgnNodeData } from 'chessops/pgn';
 import { get, set } from './db';
 import { type PgnGame, startPos, visibleComment } from './pgntree';
 
+/**
+ * Einstellungen der Wiederholung (Optionen › Trainer, Leon 19.12.); trainerSettings setzt sie nach dem Laden.
+ * fehlerSek: falsch gespielte Stellung kommt nach so vielen Sekunden wieder; faktor: Abstände × faktor
+ * (0,7 = öfter, 1,4 = seltener).
+ */
+export const trEinst = { fehlerSek: 60, faktor: 1 };
+/** Neue Stellungen pro Tag; negativ = ohne Begrenzung */
+const neuRest = (d: TrainerData, newPerDay: number) => (newPerDay < 0 ? Infinity : Math.max(0, newPerDay - d.tag.neu));
+
 export interface CardState {
   intervall?: number;
   ease?: number;
@@ -65,6 +74,26 @@ export async function loadData(): Promise<TrainerData> {
 
 export async function saveData(d: TrainerData) {
   await set('trainer', d);
+}
+
+/**
+ * Lernstand der Eröffnungen zurücksetzen (Leon 19.12.). Taktik-Karten bleiben. Der alte Stand wird unter
+ * „zurückgesetzt|trainer|<Zeit>“ beiseitegelegt; `zurueckgesetzt` sorgt dafür, dass der Abgleich mit dem
+ * anderen Gerät die alten Karten nicht zurückholt.
+ */
+export async function lernstandZuruecksetzen(): Promise<number> {
+  const d = await loadData();
+  await set(`zurückgesetzt|trainer|${Date.now()}`, structuredClone(d));
+  let n = 0;
+  for (const k of Object.keys(d.karten)) {
+    if (k.startsWith('taktik|')) continue;
+    delete d.karten[k];
+    n++;
+  }
+  d.zurueckgesetzt = now();
+  d.tag = { datum: today(), neu: 0, richtig: 0, falsch: 0 };
+  await saveData(d);
+  return n;
 }
 
 /** Karten aus allen Dateien. Reihenfolge wie im alten Programm: Hauptlinie bis zum Ende,
@@ -132,14 +161,16 @@ export function preview(x: CardState | undefined): Record<1 | 2 | 3 | 4, number>
   const gut = iv === 0 ? 1 : iv < 3 ? 3 : Math.round(iv * ease);
   const schwer = iv === 0 ? 1 : gut > 1 ? Math.max(1, Math.min(gut - 1, Math.round(iv * 1.2))) : 1;
   const leicht = iv === 0 ? 3 : Math.max(gut + 1, Math.round(iv * ease * 1.3));
-  return { 1: 0, 2: schwer, 3: gut, 4: leicht };
+  const f = trEinst.faktor || 1;
+  const mal = (n: number) => (f === 1 ? n : Math.max(1, Math.round(n * f)));
+  return { 1: 0, 2: mal(schwer), 3: mal(gut), 4: mal(leicht) };
 }
 
 export function queue(d: TrainerData, cards: Map<string, Card>, newPerDay: number): string[] {
   const t = now();
   const due = [...cards.keys()].filter((k) => d.karten[k] && (d.karten[k].faellig ?? 0) <= t);
-  const restNew = Math.max(0, newPerDay - d.tag.neu);
-  const fresh = [...cards.values()].filter((c) => !d.karten[c.key]).sort((a, b) => a.ordnung - b.ordnung).slice(0, restNew).map((c) => c.key);
+  const restNew = neuRest(d, newPerDay);
+  const fresh = [...cards.values()].filter((c) => !d.karten[c.key]).sort((a, b) => a.ordnung - b.ordnung).slice(0, restNew === Infinity ? undefined : restNew).map((c) => c.key);
   return [...due, ...fresh].sort((a, b) => cards.get(a)!.ordnung - cards.get(b)!.ordnung);
 }
 
@@ -165,7 +196,7 @@ export function counts(d: TrainerData, cards: Map<string, Card>, newPerDay: numb
       if ((x.faellig ?? 0) <= t) due++;
     }
   }
-  return { total: cards.size, due, learned, newToday: Math.min(fresh, Math.max(0, newPerDay - d.tag.neu)) };
+  return { total: cards.size, due, learned, newToday: Math.min(fresh, neuRest(d, newPerDay)) };
 }
 
 /** tr_log: eine Wiederholung im Verlauf zählen (Tag der Wiederholung), dazu Stand von heute. */
@@ -199,7 +230,7 @@ export function answer(d: TrainerData, card: Card, uci: string): boolean {
   } else {
     x.intervall = 0;
     x.ease = Math.max(1.3, (x.ease ?? 2.5) - 0.2);
-    x.faellig = now() + 60;
+    x.faellig = now() + trEinst.fehlerSek;
     x.falsch = (x.falsch ?? 0) + 1;
     d.tag.falsch++;
   }
@@ -240,7 +271,7 @@ export function rate(d: TrainerData, card: Card, note: 1 | 2 | 3 | 4): number {
   x.ease = Math.min(3, Math.max(1.3, (x.ease ?? 2.5) + { 1: -0.2, 2: -0.15, 3: 0, 4: 0.15 }[note]));
   x.intervall = days;
   delete x.kasten;
-  x.faellig = now() + (note === 1 ? 60 : days * 86400);
+  x.faellig = now() + (note === 1 ? trEinst.fehlerSek : days * 86400);
   return days;
 }
 

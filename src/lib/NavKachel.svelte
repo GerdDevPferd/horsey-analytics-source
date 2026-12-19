@@ -33,12 +33,15 @@
 </script>
 
 <section class="nk" class:panel={!eingebettet && !unten} class:unten>
+  <!-- Leon 19.12.: zweizeilig, überall gleich – oben nur Anfang/zurück/vor/Ende (breit), darunter drehen, die Knöpfe des Reiters und die Zugeingabe -->
+  <div class="reihe nav4">
+    <button class="nk-b" disabled={!anfang} title={t('ed.anfangT')} aria-label={t('ed.anfangT')} onclick={() => anfang?.()}><Icon name="first" size={18} /></button>
+    <button class="nk-b" disabled={!zurueck} title={t('ed.zurueckT')} aria-label={t('ed.zurueckT')} onclick={() => zurueck?.()}><Icon name="prev" size={18} /></button>
+    <button class="nk-b" disabled={!vor} title={t('ed.vorT')} aria-label={t('ed.vorT')} onclick={() => vor?.()}><Icon name="next" size={18} /></button>
+    <button class="nk-b" disabled={!ende} title={t('ed.endeT')} aria-label={t('ed.endeT')} onclick={() => ende?.()}><Icon name="last" size={18} /></button>
+  </div>
   <div class="reihe">
     <span class="gruppe">
-      <button class="nk-b" disabled={!anfang} title={t('ed.anfangT')} aria-label={t('ed.anfangT')} onclick={() => anfang?.()}><Icon name="first" size={16} /></button>
-      <button class="nk-b" disabled={!zurueck} title={t('ed.zurueckT')} aria-label={t('ed.zurueckT')} onclick={() => zurueck?.()}><Icon name="prev" size={16} /></button>
-      <button class="nk-b" disabled={!vor} title={t('ed.vorT')} aria-label={t('ed.vorT')} onclick={() => vor?.()}><Icon name="next" size={16} /></button>
-      <button class="nk-b" disabled={!ende} title={t('ed.endeT')} aria-label={t('ed.endeT')} onclick={() => ende?.()}><Icon name="last" size={16} /></button>
       <button class="nk-b" disabled={!drehen} title={t('ed.drehT')} aria-label={t('ed.drehT')} onclick={() => drehen?.()}><Icon name="flip" size={16} /></button>
     </span>
     {#if analyse || editor || lichess || extra}
@@ -78,6 +81,15 @@
     display: inline-flex;
     gap: 4px;
     align-items: center;
+  }
+  .reihe.nav4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .reihe.nav4 .nk-b {
+    height: 34px;
+    width: 100%;
   }
   .gruppe > :global(span:empty) {
     width: 6px;

@@ -342,10 +342,11 @@
           <div class="wahr" title={t('gg.wlT', { name: acc.name })}>{t('gg.wl')}<b>{O.fmtP(ex.wahrsch)}</b></div>
         {/if}
         <div class="klein info">{ex.gesamt ? (ex.seinZug ? t('gg.istAmZug', { name: acc.name }) + ' · ' : '') + ex.gesamt + ' ' + t('rp.games') : t('gg.keine', { name: acc.name })}</div>
-<NavKachel eingebettet bind:eingabe={eingabeEl} {anfang} {zurueck} vor={vorwaerts} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => ex && window.open(lichessUrl(lineKnoten(START, ex.weg)), '_blank', 'noopener')} pfad={zz(pfad)} />
       </div>
       <div class="mitte" bind:this={brettEl}>
         <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} inputZiel={eingabeEl} />
+        <!-- Leon 19.12.: Navigation unter dem Brett wie in den anderen Reitern -->
+        <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} vor={vorwaerts} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => ex && window.open(lichessUrl(lineKnoten(START, ex.weg)), '_blank', 'noopener')} pfad={zz(pfad)} />
       </div>
       <div class="rechts">
       <div class="panel gx-r">
@@ -425,14 +426,16 @@
   table.db th, table.db td.n { white-space: nowrap; }
   .liste-p h3.liste { margin-top: 0; }
   /* Brett links (Leon 15.12.) */
-  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 125px)); display: grid; grid-template-columns: auto 300px minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
-  .gx-l { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .mitte { width: var(--fit); order: -1; }
-  @media (max-width: 1100px) { .gx { grid-template-columns: 1fr; } .mitte { width: min(var(--brett), 92vw); } }
-  .rechts { min-width: 0; max-height: var(--fit); overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+  /* Leon 19.12.: rechts neben dem Brett EINE Spalte, Bereiche waagerecht getrennt (übereinander) – die Tabellen haben die volle Breite */
+  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 125px)); display: grid; grid-template-columns: auto minmax(320px, 1fr); grid-template-rows: auto 1fr; gap: 10px 30px; align-items: start; }
+  .gx-l { grid-column: 2; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .mitte { grid-column: 1; grid-row: 1 / 3; width: var(--fit); display: flex; flex-direction: column; gap: 8px; }
+  .gx > .rechts { grid-column: 2; }
+  @media (max-width: 1000px) { .gx { display: flex; flex-direction: column; } .mitte { order: -1; width: min(var(--brett), 92vw); } }
+  .rechts { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   .gx-r { min-width: 0; }
   .liste-p { min-width: 0; overflow-x: auto; }
-  .gx-tabs { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .gx-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
   .gx-tabs select { width: auto; font: inherit; font-size: 13px; }
   .wahr { margin: 8px 0 2px; }

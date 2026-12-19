@@ -67,7 +67,7 @@
 
 <svelte:window onhashchange={() => { if (location.hash.startsWith('#log') && fromHash() !== reiter) go(fromHash()); }} />
 
-<div class="prot-tabs titelzeile">
+<div class="reiterleiste titelzeile">
   <button class:akt={reiter === 'log'} onclick={() => go('log')}>{t('log.tab')}</button>
   <button class:akt={reiter === 'daten'} onclick={() => go('daten')}>{t('log.daten')}</button>
 </div>
@@ -103,9 +103,6 @@
 {/if}
 
 <style>
-  .prot-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--line); margin: -8px 0 10px; }
-  .prot-tabs button { padding: 5px 12px; border-radius: 7px 7px 0 0; border: none; background: rgba(128, 128, 128, 0.15); font-weight: 600; font-size: 13px; color: inherit; }
-  .prot-tabs button.akt { background: rgba(128, 128, 128, 0.32); }
   .leiste { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
   .klein { font-size: 12.5px; color: var(--muted); }
   pre.log { height: calc(var(--vh) - 130px); margin: 0; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12.5px; white-space: pre-wrap; }

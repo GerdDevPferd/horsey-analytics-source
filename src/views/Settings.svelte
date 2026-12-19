@@ -7,6 +7,7 @@
   import * as AB from '../lib/abgleich';
   import * as GD from '../lib/drive.svelte';
   import { ask } from '../lib/dialog.svelte';
+  import { lernstandZuruecksetzen } from '../lib/trainer';
   import { allesLoeschen } from '../lib/datenLoeschen';
   import { onMount, onDestroy } from 'svelte';
   import Help from '../lib/Help.svelte';
@@ -288,7 +289,14 @@
   let f = $state<Optionen>({ ...$state.snapshot(opt) });
   let autostart = $state(true);
   let startWochen = $state(12);
-  let neuProTag = $state(trSettings.newPerDay);
+  let neuProTag = $state(trSettings.newPerDay < 0 ? 20 : trSettings.newPerDay);
+  let neuOhneGrenze = $state(trSettings.newPerDay < 0);
+  let trF = $state({ fehlerMin: trSettings.fehlerMin ?? 1, faktor: trSettings.faktor ?? 1, vorspielen: trSettings.vorspielen ?? 'normal', nameMode: trSettings.nameMode ?? 'nie', commentMode: trSettings.commentMode, rating: trSettings.rating, oneClick: trSettings.oneClick, nurHaupt: trSettings.nurHaupt });
+  async function lernstandWeg() {
+    if (!(await ask(t('op.trResetFrage'), t('op.trResetJa'), undefined, undefined, true))) return;
+    await lernstandZuruecksetzen();
+    location.reload();
+  }
   let sprache = $state<Lang | 'auto'>(i18n.auto ? 'auto' : i18n.lang);
   let design = $state<Theme>(theme.value);
   let gespeichert = $state(false);
@@ -333,7 +341,8 @@
     await set('lc-autostart', autostart);
     await set('wochen-start', wochenStart);
     await set('start-wochen', Math.max(4, Math.min(104, startWochen || 12)));
-    trSettings.newPerDay = neuProTag;
+    trSettings.newPerDay = neuOhneGrenze ? -1 : Math.max(0, neuProTag || 0);
+    Object.assign(trSettings, $state.snapshot(trF));
     await saveTrSettings();
     await setLang(sprache);
     await setTheme(design);
@@ -355,11 +364,13 @@
     const z = `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
     return t('op.sichStand', { z, n }) + (w ? t('op.sichWeg', { n: w }) : '');
   });
+  // Leon 19.12.: Reihenfolge wie die Reiter links (Trainer, Repertoire, Auswertung, Analyse), dann der Rest
   const GRUPPEN: [string, string][] = [
     ['allg', 'op.g.allg'],
-    ['sf', 'op.g.sf'],
-    ['lc', 'op.g.lc'],
+    ['tr', 'op.g.tr'],
     ['rb', 'op.g.rb'],
+    ['lc', 'op.g.lc'],
+    ['sf', 'op.g.sf'],
     ['dar', 'op.g.dar'],
     ['tasten', 'op.g.tasten'],
     ['sich', 'op.g.sich'],
@@ -542,15 +553,91 @@
   </section>
 
   <!-- Repertoire-Builder -->
+  <!-- Trainer (Leon 19.12.) -->
+  <section class="gruppe" id="g-tr" hidden={gruppe !== 'tr'}>
+    <h2>{t('op.g.tr')}</h2>
+    <div class="zeile">
+      <span class="lab">{t('op.neuProTag')}<Help text={t('op.neuProTagH')} /></span>
+      <span class="feld">
+        <input class="zahl" type="number" min="0" max="500" bind:value={neuProTag} disabled={neuOhneGrenze} />
+        <label><input type="checkbox" bind:checked={neuOhneGrenze} /> {t('op.ohneGrenze')}</label>
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.fehlerWieder')}<Help text={t('op.fehlerWiederH')} /></span>
+      <span class="feld">
+        <select bind:value={trF.fehlerMin}>
+          {#each [1, 5, 10, 30, 60, 240, 1440] as m}<option value={m}>{m < 60 ? t('op.min', { n: m }) : m < 1440 ? t('op.std', { n: m / 60 }) : t('op.morgen')}</option>{/each}
+        </select>
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.trTempo')}<Help text={t('op.trTempoH')} /></span>
+      <span class="feld">
+        <select bind:value={trF.faktor}>
+          <option value={0.5}>{t('op.trTempo05')}</option>
+          <option value={0.75}>{t('op.trTempo075')}</option>
+          <option value={1}>{t('op.trTempo1')}</option>
+          <option value={1.5}>{t('op.trTempo15')}</option>
+          <option value={2}>{t('op.trTempo2')}</option>
+        </select>
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.vorspielen')}<Help text={t('op.vorspielenH')} /></span>
+      <span class="feld">
+        <select bind:value={trF.vorspielen}>
+          <option value="aus">{t('op.vsAus')}</option>
+          <option value="schnell">{t('op.vsSchnell')}</option>
+          <option value="normal">{t('op.vsNormal')}</option>
+          <option value="langsam">{t('op.vsLangsam')}</option>
+        </select>
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.trName')}<Help text={t('op.trNameH')} /></span>
+      <span class="feld">
+        <select bind:value={trF.nameMode}>
+          <option value="nie">{t('op.trNie')}</option>
+          <option value="vorher">{t('tr.comBefore')}</option>
+          <option value="nachher">{t('tr.comAfter')}</option>
+          <option value="falsch">{t('tr.comWrong')}</option>
+        </select>
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('ed.comment')}<Help text={t('tr.komT')} /></span>
+      <span class="feld">
+        <select bind:value={trF.commentMode}>
+          <option value="nachher">{t('tr.comAfter')}</option>
+          <option value="vorher">{t('tr.comBefore')}</option>
+          <option value="falsch">{t('tr.comWrong')}</option>
+        </select>
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('tr.rating')}<Help text={t('tr.notenT')} /></span>
+      <span class="feld"><label><input type="checkbox" bind:checked={trF.rating} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('tr.oneClick')}<Help text={t('tr.einklickT')} /></span>
+      <span class="feld"><label><input type="checkbox" bind:checked={trF.oneClick} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('tr.nurHaupt')}<Help text={t('tr.nurHauptT')} /></span>
+      <span class="feld"><label><input type="checkbox" bind:checked={trF.nurHaupt} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.trReset')}<Help text={t('op.trResetH')} /></span>
+      <span class="feld"><button type="button" class="warn" onclick={lernstandWeg}>{t('op.trResetK')}</button></span>
+    </div>
+  </section>
+
   <section class="gruppe" id="g-rb" hidden={gruppe !== 'rb'}>
     <h2>{t('op.g.rb')}</h2>
     <div class="zeile">
       <span class="lab">{t('op.rbTempo')}<Help text={t('op.rbTempoH')} /></span>
       <span class="feld"><input bind:value={f.rb_tempo} /></span>
-    </div>
-    <div class="zeile">
-      <span class="lab">{t('op.neuProTag')}<Help text={t('op.neuProTagH')} /></span>
-      <span class="feld"><input class="zahl" type="number" min="0" max="500" bind:value={neuProTag} /></span>
     </div>
   </section>
 
@@ -619,6 +706,16 @@
     <div class="zeile">
       <span class="lab">{t('op.hinweise')}<Help text={t('op.hinweiseH')} /></span>
       <span class="feld"><label><input type="checkbox" bind:checked={f.brett_hinweise} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.ziehen')}<Help text={t('op.ziehenH')} /></span>
+      <span class="feld">
+        <select bind:value={f.brett_ziehen}>
+          <option value="beides">{t('op.ziehenBeides')}</option>
+          <option value="ziehen">{t('op.ziehenZiehen')}</option>
+          <option value="klicken">{t('op.ziehenKlicken')}</option>
+        </select>
+      </span>
     </div>
     <div class="zeile">
       <span class="lab">
