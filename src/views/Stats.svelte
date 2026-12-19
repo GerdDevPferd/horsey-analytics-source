@@ -4,7 +4,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import FilterMenu from '../lib/FilterMenu.svelte';
-  import { rbEinst, loadBuilder, filterText as rbFilterText, type RbFilter } from '../lib/builder.svelte';
+  import { rbEinst, rbFarbe, loadBuilder, filterText as rbFilterText, type RbFilter } from '../lib/builder.svelte';
   import { i18n } from '../lib/i18n.svelte';
   import { get, set, del } from '../lib/db';
   import { folder, chooseFolder } from '../lib/files.svelte';
@@ -47,7 +47,9 @@
   async function prepare() {
     loading = true;
     error = '';
-    const reps = await loadAll();
+    await loadBuilder();
+    // Farbe wie unter Stellungen (⇄ von Hand korrigiert geht vor)
+    const reps = (await loadAll()).map((r) => (rbFarbe(r) === r.color ? r : { ...r, color: rbFarbe(r) }));
     bs = S.basis([...reps.filter((r) => r.color === 'white'), ...reps.filter((r) => r.color === 'black')]);
     await refreshStats();
     loading = false;

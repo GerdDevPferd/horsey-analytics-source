@@ -474,7 +474,7 @@
   <div class="tr-m">
     <div class="brett" style:--rahmen={rahmen || 'transparent'}>
       {#if shown}
-        <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} shapes={zeich.shapes} interactive={aktiv} onmove={ziehen} />
+        <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} shapes={zeich.shapes} interactive={aktiv} toene onmove={ziehen} />
       {:else}
         <div class="leer-brett"></div>
       {/if}

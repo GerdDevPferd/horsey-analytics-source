@@ -160,6 +160,49 @@ function mapZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number] {
   return [out, n];
 }
 
+/**
+ * Partien: dieselbe Partie haben oft beide Geräte (jedes lädt sie selbst von Lichess). Dann zählt nicht „wer neuer ist“,
+ * sondern was schon berechnet ist: fehlende Lichess-Bewertungen, Mittelspiel-Grenze und eigene Stockfish-Werte werden
+ * ergänzt (Leon 19.12.: das Handy rechnete nach dem Abgleich alles nach, was der PC schon bewertet hatte).
+ */
+function partienZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number] {
+  const out: Obj = { ...(a ?? {}) };
+  let n = 0;
+  for (const [id, v] of Object.entries(b ?? {})) {
+    const hier = out[id] as Obj | undefined;
+    if (!hier) {
+      out[id] = v;
+      n++;
+      continue;
+    }
+    const fremd = v as Obj;
+    const neu: Obj = { ...hier };
+    let anders = false;
+    for (const f of ['evals', 'mittel', 'tc', 'dauer', 'opening']) {
+      if (neu[f] == null && fremd[f] != null) {
+        neu[f] = fremd[f];
+        anders = true;
+      }
+    }
+    const fl = fremd.evals_lokal as Record<string, number> | undefined;
+    if (fl && Object.keys(fl).length) {
+      const hl = { ...((neu.evals_lokal as Record<string, number>) ?? {}) };
+      for (const [ply, cp] of Object.entries(fl)) {
+        if (!(ply in hl)) {
+          hl[ply] = cp;
+          anders = true;
+        }
+      }
+      neu.evals_lokal = hl;
+    }
+    if (anders) {
+      out[id] = neu;
+      n++;
+    }
+  }
+  return [out, n];
+}
+
 /** einen Eintrag zusammenführen; gibt den neuen Wert und die Zahl der Änderungen zurück (0 = nichts zu tun) */
 export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unknown, number] {
   if (lokal === undefined) return [fremd, 1];
@@ -184,7 +227,7 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
     return [out, n];
   }
   if (k === 'games' && istObj(lokal) && istObj(fremd)) {
-    const [partien, n] = mapZusammen(lokal.partien as Obj, fremd.partien as Obj);
+    const [partien, n] = partienZusammen(lokal.partien as Obj, fremd.partien as Obj);
     const out: Obj = { ...fremd, ...lokal, partien };
     for (const f of ['letzte_partie_ms', 'letzte_cc_ms', 'zuletzt_geladen']) out[f] = Math.max(+(lokal[f] as number) || 0, +(fremd[f] as number) || 0);
     if (fremd.aeltestes_ms && (!lokal.aeltestes_ms || (fremd.aeltestes_ms as number) < (lokal.aeltestes_ms as number))) out.aeltestes_ms = fremd.aeltestes_ms;

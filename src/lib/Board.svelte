@@ -56,6 +56,8 @@
     coords?: boolean;
     /** Klick auf ein Feld, auf dem keine eigene Figur steht und nichts ausgewählt ist („1 Klick“) */
     ontarget?: (square: string) => void;
+    /** Zugtöne auch, wenn das Brett gerade nicht bedienbar ist (Trainer: Vorspielen, eigener Zug; Leon 19.12.) */
+    toene?: boolean;
     /** Feld „Zug eingeben (Z) …“ unter dem Brett (Standard: an, wenn man ziehen kann) */
     keyinput?: boolean;
     /** Zug-Eingabefeld woanders hinsetzen (Leon: Steuerfelder links unter den anderen Elementen) */
@@ -71,7 +73,7 @@
     /** Rückmeldung, wenn Pfeile/Kreise gezeichnet oder gelöscht werden */
     onzeichnung?: (s: DrawShape[]) => void;
   }
-  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false, felder, blass = false, zeichnung, onzeichnung }: Props = $props();
+  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false, felder, blass = false, zeichnung, onzeichnung, toene }: Props = $props();
   // Eingabefeld per „Portal“ ins Ziel verschieben
   function portal(node: HTMLElement, ziel: HTMLElement | null) {
     const setzen = (z: HTMLElement | null) => z && z.appendChild(node);
@@ -152,9 +154,16 @@
           if (!interactive || !ontarget) return;
           const piece = pos.board.get(parseSquare(key)!);
           if (piece?.color === pos.turn) return;
-          // nur wenn vorher nichts ausgewählt war (sonst ist es ein normaler Zug)
+          // „select“ kommt VOR dem Zug: ist eine eigene Figur gewählt, die dorthin darf,
+          // ist es ein normaler Zug. Sonst (nichts gewählt, oder eine Figur, die dort nicht
+          // hinkann) gilt der Klick als 1-Klick-Ziel. Früher wurde nach dem letzten Zug
+          // gefragt – das verschluckte „Bauer schlägt“ auf das Feld, auf das der Gegner
+          // gerade gezogen hatte (Leon 19.12.).
+          const gewaehlt = cg?.state.selected;
+          if (gewaehlt && cg?.state.movable.dests?.get(gewaehlt)?.includes(key)) return;
           queueMicrotask(() => {
-            if (!cg?.state.selected && cg?.state.lastMove?.[1] !== key) ontarget(key);
+            cg?.selectSquare(null);
+            ontarget(key);
           });
         },
       },
@@ -186,7 +195,7 @@
     const lm = lastMove ? lastMove.join('') : '';
     const v = tonVorher;
     tonVorher = { fen, n, lm };
-    if (!v || v.fen === fen || !lm || !interactive) return;
+    if (!v || v.fen === fen || !lm || !(toene ?? interactive)) return;
     ton(pos.isCheck() ? 'Check' : n < v.n ? 'Capture' : 'Move');
   });
   $effect(() => {

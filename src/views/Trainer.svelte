@@ -37,7 +37,7 @@
   import * as B from '../lib/batch.svelte';
   import { rareCuts, type RareResult } from '../lib/rare';
   import { buildIndex, loadGames, checkGame, type RepIndex } from '../lib/games';
-  import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
+  import { trSettings, saveTrSettings, istHandy } from '../lib/trainerSettings.svelte';
 
   type Modus = 'wiederholen' | 'taktik' | 'kritisch' | 'fallen' | 'endspiele' | 'spielen' | 'fortschritt';
   const MODI: Modus[] = ['wiederholen', 'taktik', 'kritisch', 'fallen', 'endspiele', 'spielen', 'fortschritt'];
@@ -372,6 +372,17 @@
     if (!trSettings.oneClick || !askPos || !card || fertig || laeuft) return;
     const to = parseSquare(sq)!;
     const kand: string[] = [];
+    // Rochade: Klick auf g1/c1 (g8/c8) – chessops führt sie als König → Turmfeld (Leon 19.12.)
+    const koenig = askPos.board.kingOf(askPos.turn);
+    if (koenig !== undefined && !askPos.board.get(to)) {
+      const kd = askPos.dests(koenig);
+      const reihe = askPos.turn === 'white' ? '1' : '8';
+      for (const turm of kd) {
+        if (askPos.board.get(turm)?.role !== 'rook' || askPos.board.get(turm)?.color !== askPos.turn) continue;
+        const ziel = (turm > koenig ? 'g' : 'c') + reihe;
+        if (ziel === sq) kand.push(makeUci(normalizeMove(askPos, { from: koenig, to: turm } as NormalMove)));
+      }
+    }
     for (const [from, dests] of askPos.allDests()) {
       if (!dests.has(to)) continue;
       const piece = askPos.board.get(from);
@@ -494,7 +505,7 @@
     <div class="tr-m">
       <div class="brett" style:--rahmen={rahmen || 'transparent'}>
         {#if shown}
-          <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} {shapes} interactive={!!card && !fertig && !laeuft} onmove={tryMove} ontarget={oneClick} />
+          <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} {shapes} interactive={!!card && !fertig && !laeuft} toene onmove={tryMove} ontarget={oneClick} />
         {:else}
           <div class="leer-brett"></div>
         {/if}
@@ -572,7 +583,7 @@
           <span class="zf faellig" class:null={!z.due}><b>{z.due}</b>{t('tr.due')}</span>
           <span class="zf neu"><b>{z.newToday}</b>{t('tr.neuHeute')}</span>
           <span class="zf gelernt"><b>{z.learned} / {z.total}</b>{t('tr.learned')}</span>
-          <span class="zf heute"><b>{data.tag.richtig} / {erledigt}</b>{t('tr.richtigHeute')}</span>
+          <span class="zf heute"><b>{data.tag.richtig} / {erledigt}{#if erledigt}<small class="pz"> {Math.round((100 * data.tag.richtig) / erledigt)} %</small>{/if}</b>{t('tr.richtigHeute')}</span>
         </div>
         <div class="heute-balken" title={t('tr.heuteT', { a: erledigt, b: erledigt + offenHeute })}>
           <div class="hb-spur"><div class="hb-voll" style:width="{erledigt + offenHeute ? (erledigt / (erledigt + offenHeute)) * 100 : 100}%"></div></div>
@@ -591,7 +602,7 @@
                 <button title={t('tr.loesT')} onclick={() => antworten('', true)}>{t('tr.loesZeigen')}</button>
                 <button title={t('tr.skipT')} onclick={() => naechste(card?.key)}>{t('tr.skip')}</button>
               {:else if knoepfe === 'weiter'}
-                <button class="primary" title={t('tr.weiterT')} onclick={() => naechste()}>{t('tr.weiterL')}</button>
+                <button class="primary weiter" title={t('tr.weiterT')} onclick={() => naechste()}>{istHandy ? t('tr.weiterL').replace(/\s*\([^()]*\)$/, '') : t('tr.weiterL')}</button>
               {:else if knoepfe === 'noten'}
                 <span class="noten">
                   {#each [1, 2, 3, 4] as const as n}
@@ -657,6 +668,7 @@
   .zf.neu b { color: #1976d2; }
   .zf.gelernt b { color: #2e7d32; }
   .zf.heute b { color: var(--text); }
+  .zf .pz { font-size: 13px; font-weight: 500; color: var(--muted); }
   :global(.dark) .zf.faellig b { color: #ffb74d; }
   :global(.dark) .zf.faellig.null b, :global(.dark) .zf.gelernt b { color: #81c784; }
   :global(.dark) .zf.neu b { color: #64b5f6; }
@@ -688,9 +700,17 @@
     .tr { gap: 8px; }
     .brett { width: var(--brett-fit); min-width: 0; }
     .pfad { max-width: 100%; }
+    /* Leon 19.12.: Knöpfe direkt unter dem Brett und ÜBER Aufgabe/Kommentar, damit „Weiter“ nicht wandert;
+       Knöpfe teilen sich die Breite statt Lücke in der Mitte */
+    .kasten { display: flex; flex-direction: column; }
+    .kasten .knoepfe { order: -1; margin: 0 0 8px; flex-wrap: nowrap; gap: 5px; }
+    .kasten .knoepfe > span[style] { display: none; }
+    .knoepfe > button:not(.ikon) { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
+    .knoepfe .noten { flex: 1; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .noten button { min-width: 0; padding: 2px; }
     .knoepfe button { min-height: 40px; }
     .knoepfe .ikon { min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
-    .noten button { min-height: 52px; }
+    .noten button { min-height: 48px; }
     .zahlen { justify-content: space-between; gap: 8px; font-size: 11px; }
     .zahlen b { font-size: 17px; }
     /* Handy (Leon 15.12.): Aufgabe gleich unter dem Brett, Zahlen und Kopf danach */

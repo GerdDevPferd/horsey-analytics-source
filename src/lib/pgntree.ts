@@ -132,17 +132,27 @@ export function getComment(g: PgnGame, path: Path): string {
   return visibleComment((n.data.comments ?? []).join(' '));
 }
 
-/** Farbe aus dem Tag „Orientation“, sonst geraten: wo der Baum verzweigt, zieht der Gegner. */
-export function colorOf(games: PgnGame[]): 'white' | 'black' {
+/**
+ * Farbe aus dem Tag „Orientation“, sonst aus dem Dateinamen (Weiß/White/Schwarz/Black), sonst geraten:
+ * wo der Baum verzweigt, zieht meist der Gegner. Gezählt werden die zusätzlichen Antworten je Verzweigung,
+ * denn eigene Seitenvarianten (Haupt-/Nebenzug) sind meist 2 Züge, Gegnerverzweigungen oft 3–6
+ * (Leon 19.12.: ein Weiß-Repertoire mit vielen eigenen Alternativen landete bei Schwarz).
+ */
+export function colorOf(games: PgnGame[], name = ''): 'white' | 'black' {
   const o = games.find((g) => g.headers.has('Orientation'))?.headers.get('Orientation')?.toLowerCase();
   if (o === 'white' || o === 'black') return o;
+  const n = name.toLowerCase();
+  const w = /wei(ß|ss)|white/.test(n);
+  const b = /schwarz|black/.test(n);
+  if (w !== b) return w ? 'white' : 'black';
   let whiteBranches = 0;
   let blackBranches = 0;
   for (const g of games) {
     const stack: [Node<PgnNodeData>, number][] = [[g.moves, 0]];
     while (stack.length) {
       const [n, ply] = stack.pop()!;
-      if (n.children.length > 1) (ply % 2 === 0 ? whiteBranches++ : blackBranches++);
+      const extra = n.children.length - 1;
+      if (extra > 0) (ply % 2 === 0 ? (whiteBranches += extra) : (blackBranches += extra));
       for (const c of n.children) stack.push([c, ply + 1]);
     }
   }

@@ -11,9 +11,14 @@ export const trSettings = $state({
   nurHaupt: false, // Nur Hauptzüge (★, erster eigener Zug) gelten als richtig (Leon 16.12.)
 });
 
+/** Handy (schmal + Touch): ohne Tasten, Hinweise wie „(Leertaste)“ sind dort überflüssig */
+export const istHandy = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 700px) and (pointer: coarse)').matches;
+
 export async function loadTrSettings() {
   const s = await get<typeof trSettings>('trainer-settings');
   if (s) Object.assign(trSettings, s);
+  // Leon 19.12.: auf dem Handy ohne Bewertung 1–4 als Standard (gilt nur, solange nichts gespeichert ist)
+  else if (istHandy) trSettings.rating = false;
 }
 
 export function saveTrSettings() {

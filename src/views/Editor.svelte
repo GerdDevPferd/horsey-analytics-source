@@ -6,6 +6,7 @@
     localStorage.setItem('ed-bereich', b);
   }
   import RepBaum from '../lib/RepBaum.svelte';
+  import { rbEinst, loadBuilder } from '../lib/builder.svelte';
   import { tippt } from '../lib/tippen';
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
@@ -209,7 +210,7 @@
     file = f;
     games = parsed.length ? parsed : T.parseFile('[Event "?"]\n\n*');
     lastModified = lm;
-    colors[f.path] = T.colorOf(games);
+    colors[f.path] = rbEinst.farbe[f.path] ?? T.colorOf(games, f.name);
     dreh = colors[f.path] === 'black';
     version++;
     set('editor-place', { file: f.path });
@@ -763,10 +764,11 @@
   }
 
   async function farbenLesen() {
+    await loadBuilder();
     for (const x of folder.files) {
       if (colors[x.path]) continue;
       try {
-        colors[x.path] = T.colorOf(T.parseFile((await readFile(x)).text));
+        colors[x.path] = rbEinst.farbe[x.path] ?? T.colorOf(T.parseFile((await readFile(x)).text), x.name);
       } catch {
         /* unlesbar: bleibt bei Weiß */
       }

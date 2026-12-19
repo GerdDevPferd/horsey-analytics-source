@@ -11,6 +11,7 @@ import { parseUci } from 'chessops/util';
 import { epd } from './trainer';
 import type { Color, RepIndex } from './games';
 import type { Stat } from './positions';
+import { frischLesen } from './files.svelte';
 
 export const MIN_DATA = 20;
 
@@ -304,7 +305,7 @@ export async function ohneSelteneErstellen(
         zeilen.push({ farbe, datei: stem + '.pgn', ziel: null, entfernt: 0, text: 'nicht gefunden' });
         continue;
       }
-      const games = parseFile(await (await rep.file.handle.getFile()).text());
+      const games = parseFile((await frischLesen(rep.file.handle, (x) => x.text())).wert);
       let entfernt = 0;
       for (const g of games) {
         const stack: [Node<PgnNodeData>, Position][] = [[g.moves, startPos(g)]];

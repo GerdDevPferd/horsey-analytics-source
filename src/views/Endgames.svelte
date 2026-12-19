@@ -484,7 +484,7 @@
   <div class="ed-m">
     <div class="brett">
       {#if st}
-        <Board pos={st.pos} {orientation} {lastMove} shapes={zeich.shapes} interactive={st.dranIch && !denkt} onmove={ziehen} />
+        <Board pos={st.pos} {orientation} {lastMove} shapes={zeich.shapes} interactive={st.dranIch && !denkt} toene onmove={ziehen} />
       {:else}
         <div class="leer-brett"></div>
       {/if}

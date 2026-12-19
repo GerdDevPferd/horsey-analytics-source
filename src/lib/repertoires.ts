@@ -23,7 +23,7 @@ export async function loadAll(): Promise<LoadedRep[]> {
       }
       const { text, lastModified } = await readFile(f);
       const games = parseFile(text);
-      const rep = { file: f, name: f.name, color: colorOf(games), games };
+      const rep = { file: f, name: f.name, color: colorOf(games, f.name), games };
       cache.set(f.path, { lastModified, rep });
       out.push(rep);
     } catch {

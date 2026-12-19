@@ -148,8 +148,8 @@ export async function alleDateien(): Promise<{ pfad: string; daten: Uint8Array; 
       if (h.kind === 'directory') {
         if (n !== BACKUP_DIR) await walk(h as FileSystemDirectoryHandle, `${prefix}${n}/`);
       } else {
-        const f = await (h as FileSystemFileHandle).getFile();
-        out.push({ pfad: prefix + n, daten: new Uint8Array(await f.arrayBuffer()), zeit: f.lastModified });
+        const { wert, file: f } = await frischLesen(h as FileSystemFileHandle, (x) => x.arrayBuffer());
+        out.push({ pfad: prefix + n, daten: new Uint8Array(wert), zeit: f.lastModified });
       }
     }
   }
@@ -253,9 +253,30 @@ export interface Loaded {
   lastModified: number;
 }
 
+/**
+ * Datei lesen, robust gegen gleichzeitiges Schreiben: Chrome wirft „InvalidStateError … state had changed
+ * since it was read from disk“, wenn die Datei zwischen getFile() und dem Lesen geändert wurde (z. B. Editor
+ * speichert, während der Abgleich oder eine Auswertung liest; Leon 19.12.). Dann frisch holen und nochmal.
+ */
+export async function frischLesen<T>(handle: FileSystemFileHandle, lesen: (f: File) => Promise<T>): Promise<{ wert: T; file: File }> {
+  let fehler: unknown;
+  for (let i = 0; i < 4; i++) {
+    const file = await handle.getFile();
+    try {
+      return { wert: await lesen(file), file };
+    } catch (e) {
+      fehler = e;
+      const n = (e as DOMException)?.name;
+      if (n !== 'InvalidStateError' && n !== 'NotReadableError' && n !== 'NotFoundError') throw e;
+      await new Promise((r) => setTimeout(r, 40 * (i + 1)));
+    }
+  }
+  throw fehler;
+}
+
 export async function readFile(f: RepFile): Promise<Loaded> {
-  const file = await f.handle.getFile();
-  let text = await file.text();
+  const { wert, file } = await frischLesen(f.handle, (x) => x.text());
+  let text = wert;
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   return { text, lastModified: file.lastModified };
 }
@@ -276,14 +297,14 @@ export class ChangedOutside extends Error {}
  * Wurde die Datei inzwischen von außen geändert (z. B. im alten Programm), wird nichts geschrieben.
  */
 export async function writeFile(f: RepFile, text: string, expectedModified: number): Promise<number> {
-  const current = await f.handle.getFile();
+  const { wert: alt, file: current } = await frischLesen(f.handle, (x) => x.arrayBuffer());
   if (current.lastModified !== expectedModified) throw new ChangedOutside(f.path);
   const root = !backedUp.has(f.path) ? await backupRoot() : null;
   if (root) {
     const sub = await root.getDirectoryHandle(safeName(f.name), { create: true });
     const bak = await sub.getFileHandle(`${f.name} ${stamp()}.pgn.bak`, { create: true });
     const w = await bak.createWritable();
-    await w.write(await current.arrayBuffer());
+    await w.write(alt);
     await w.close();
     backedUp.add(f.path);
   }
@@ -470,7 +491,7 @@ export async function sichernAlle(a: Aufheben): Promise<{ neu: number; weg: numb
         const t = h.kind === 'file' ? zeitAusName(n) : null;
         if (t && (!letzte || t > letzte[0])) letzte = [t, h as FileSystemFileHandle];
       }
-      const text = await (await f.handle.getFile()).text();
+      const text = (await frischLesen(f.handle, (x) => x.text())).wert;
       if (!letzte || (await (await letzte[1].getFile()).text()) !== text) {
         const p = (n: number) => String(n).padStart(2, '0');
         const kopie = await unter.getFileHandle(
@@ -530,7 +551,7 @@ export async function repertoireLoeschen(f: RepFile): Promise<string | null> {
     const ext = n.slice(n.lastIndexOf('.'));
     const kopie = await ziel.getFileHandle(`${f.name} ${st}${ext}`, { create: true });
     const w = await kopie.createWritable();
-    await w.write(await (await handle.getFile()).arrayBuffer());
+    await w.write((await frischLesen(handle, (x) => x.arrayBuffer())).wert);
     await w.close();
     await f.dirHandle.removeEntry(n);
   }
