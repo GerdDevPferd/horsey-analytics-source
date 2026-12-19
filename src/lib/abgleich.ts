@@ -13,6 +13,7 @@ import { entries, get, set } from './db';
 import { folder, alleDateien, dateiAbgleichen, andereFassungSichern } from './files.svelte';
 import { ersetzer, wiederbeleber, speicherbar, packen, lesen } from './komplettSicherung';
 import type { TrainerData, CardState } from './trainer';
+import { logZusammen, type Log } from './plan.svelte';
 
 const FORMAT = 'horsey-analytics-paket';
 const BASIS = 'sync-basis'; // { [pfad]: prüfsumme beim letzten Abgleich }
@@ -245,6 +246,7 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
     if (fremd.aeltestes_ms && (!lokal.aeltestes_ms || (fremd.aeltestes_ms as number) < (lokal.aeltestes_ms as number))) out.aeltestes_ms = fremd.aeltestes_ms;
     return [out, n];
   }
+  if (k === 'plan-log' && istObj(lokal) && istObj(fremd)) return logZusammen(lokal as Log, fremd as Log);
   if (k === 'analyses' && Array.isArray(lokal) && Array.isArray(fremd)) {
     const m = new Map((lokal as { id: string; zeit?: number }[]).map((x) => [x.id, x]));
     let n = 0;

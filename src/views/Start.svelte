@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PlanHeute from '../lib/PlanHeute.svelte';
   // Startseite (Leon 15.12. abends): leer und ruhig. Gruß mit Profil-Dropdown, drei Spalten Trainer | Repertoire |
   // Auswertung mit großem Symbol, darunter Rating (Link zur Startseite der Plattform) und eine Liste der Datenabfragen,
   // Berechnungen und Sicherungen mit Alter (grün → orange → rot) und Aktualisieren je Zeile oder für alle.
@@ -312,6 +313,7 @@
     <!-- Trainer -->
     <section class="sp">
       <a class="kopf" href="#trainer"><span class="gross-ik"><Icon name="target" size={34} stroke={1.6} /></span><span>{t('nav.trainer')}</span></a>
+      {#if hat('lernen')}<div class="plan-heute"><PlanHeute kompakt /></div>{/if}
       {#if training && training.gesamt}
         <div class="werte">
           <a href="#trainer/wiederholen" class="wert"><b class:faellig={training.faellig > 0}>{training.faellig}</b><span>{t('st.faelligHeute')}</span></a>
@@ -743,5 +745,10 @@
     .sw {
       padding-top: 2vh;
     }
+  }
+  .plan-heute:has(:global(.ph)) {
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
   }
 </style>

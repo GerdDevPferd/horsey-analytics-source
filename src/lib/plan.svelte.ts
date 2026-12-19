@@ -1,0 +1,264 @@
+// Trainingsplan (Leon 19.12.): tägliches oder wöchentliches Übungsvolumen, gemessen in Zeit (oder Partien).
+// Die App misst selbst, wie lange du im Trainer, bei Taktik, Endspielen, im Spielen-Reiter und bei der Analyse warst;
+// Freiaufgaben (Theorie lesen, Buch …) hakst du ab oder trägst Minuten ein. Nicht geschaffte Zeit kann auf den
+// nächsten Tag übertragen werden. Die Startseite zeigt die Aufgaben des Tages.
+import { get, set } from './db';
+
+export type Art = 'eroeffnungen' | 'taktik' | 'endspiele' | 'spielen' | 'analyse' | 'partien' | 'frei';
+export const ARTEN: Art[] = ['eroeffnungen', 'taktik', 'endspiele', 'spielen', 'analyse', 'partien', 'frei'];
+/** Arten, deren Zeit die App selbst misst */
+export const GEMESSEN: Art[] = ['eroeffnungen', 'taktik', 'endspiele', 'spielen', 'analyse'];
+/** Tempo für Aufgaben der Art „partien“ (eigene Partien auf Lichess/Chess.com, gezählt aus der Auswertung) */
+export const TEMPI = ['alle', 'Bullet', 'Blitz', 'Rapid', 'Classical'] as const;
+
+export interface Aufgabe {
+  id: string;
+  art: Art;
+  /** eigener Name (Freiaufgaben; sonst optional) */
+  titel?: string;
+  /** Ziel in Minuten (bei „partien“: Anzahl Partien) */
+  ziel: number;
+  /** je Tag oder je Woche */
+  zeitraum: 'tag' | 'woche';
+  /** nur an diesen Wochentagen (0 = Sonntag … 6 = Samstag); leer = jeden Tag. Nur für zeitraum 'tag'. */
+  tage: number[];
+  /** Art „partien“: Tempo */
+  tempo?: (typeof TEMPI)[number];
+  /** Freiaufgabe: nur abhaken (true) oder Minuten eintragen (false) */
+  haken?: boolean;
+  /** Freiaufgabe zu einem Buch aus der Bücherliste */
+  buch?: string;
+}
+
+export interface Buch {
+  id: string;
+  titel: string;
+  autor?: string;
+  seiten?: number;
+  /** bis zu dieser Seite gelesen */
+  seite?: number;
+  fertig?: boolean;
+}
+
+export interface Plan {
+  an: boolean;
+  aufgaben: Aufgabe[];
+  /** nicht geschaffte Zeit auf die nächsten Tage übertragen */
+  uebertragen: boolean;
+  buecher: Buch[];
+  /** erster Tag des Plans (für die Übertragung) */
+  seit: string;
+  zeit: number;
+}
+
+/** je Tag (JJJJ-MM-TT) und Aufgabe bzw. gemessener Art: Sekunden, abgehakt */
+export type Log = Record<string, Record<string, { sek?: number; fertig?: boolean }>>;
+
+const KEY = 'trainingsplan';
+const LOG = 'plan-log';
+
+export const tagVon = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const heute = () => tagVon(new Date());
+const neueId = () => Math.random().toString(36).slice(2, 10);
+
+export const plan = $state<{ p: Plan; log: Log; geladen: boolean }>({
+  p: { an: false, aufgaben: [], uebertragen: false, buecher: [], seit: heute(), zeit: 0 },
+  log: {},
+  geladen: false,
+});
+
+let laden: Promise<void> | null = null;
+export function planLaden(): Promise<void> {
+  laden ??= (async () => {
+    const [p, l] = await Promise.all([get<Plan>(KEY), get<Log>(LOG)]);
+    if (p) plan.p = { ...plan.p, ...p };
+    if (l) plan.log = l;
+    plan.geladen = true;
+  })();
+  return laden;
+}
+
+export async function planSpeichern() {
+  plan.p.zeit = Date.now();
+  await set(KEY, $state.snapshot(plan.p));
+}
+
+let logTimer: ReturnType<typeof setTimeout> | null = null;
+function logSpeichern(sofort = false) {
+  if (logTimer) clearTimeout(logTimer);
+  // mit dem Gespeicherten zusammenführen: ein Drive-Abgleich kann inzwischen Zeiten vom anderen Gerät eingetragen haben
+  const los = async () => {
+    try {
+      const [m] = logZusammen((await get<Log>(LOG)) ?? {}, $state.snapshot(plan.log) as Log);
+      plan.log = m;
+      await set(LOG, m);
+    } catch {
+      /* egal */
+    }
+  };
+  if (sofort) los();
+  else logTimer = setTimeout(los, 3000);
+}
+
+export function neueAufgabe(art: Art): Aufgabe {
+  return { id: neueId(), art, ziel: art === 'partien' ? 2 : 15, zeitraum: 'tag', tage: [], tempo: art === 'partien' ? 'alle' : undefined, haken: art === 'frei' ? true : undefined };
+}
+export function neuesBuch(titel: string): Buch {
+  return { id: neueId(), titel };
+}
+
+// ---------- Zeit messen ----------
+
+/** Welche gemessene Art gehört zur aktuellen Ansicht? */
+export function artDerAnsicht(hash: string): Art | null {
+  const [v, unter] = hash.replace(/^#/, '').split('/');
+  if (v === 'trainer') {
+    if (unter === 'taktik') return 'taktik';
+    if (unter === 'endspiele') return 'endspiele';
+    if (unter === 'spielen') return 'spielen';
+    if (unter === 'plan' || unter === 'fortschritt') return null;
+    return 'eroeffnungen';
+  }
+  if (v === 'analysis') return 'analyse';
+  return null;
+}
+
+const TAKT = 5; // Sekunden
+const RUHE = 120; // ohne Eingabe länger als das: keine Übungszeit
+let letzteEingabe = Date.now();
+let gestartet = false;
+/** Messung starten (einmal, aus main.ts) */
+export function zeitMessen() {
+  if (gestartet) return;
+  gestartet = true;
+  const merk = () => (letzteEingabe = Date.now());
+  for (const e of ['pointerdown', 'keydown', 'wheel']) addEventListener(e, merk, { passive: true, capture: true });
+  planLaden();
+  setInterval(() => {
+    if (!plan.geladen || !plan.p.an || document.visibilityState !== 'visible') return;
+    if (Date.now() - letzteEingabe > RUHE * 1000) return;
+    const art = artDerAnsicht(location.hash);
+    if (!art) return;
+    const t = heute();
+    const tag = (plan.log[t] ??= {});
+    const e = (tag['@' + art] ??= {});
+    e.sek = (e.sek ?? 0) + TAKT;
+    logSpeichern();
+  }, TAKT * 1000);
+  addEventListener('pagehide', () => logSpeichern(true));
+}
+
+/** Freiaufgabe abhaken / Minuten eintragen */
+export function freiSetzen(a: Aufgabe, tag: string, wert: { fertig?: boolean; minuten?: number }) {
+  const t = (plan.log[tag] ??= {});
+  const e = (t[a.id] ??= {});
+  if (wert.fertig !== undefined) e.fertig = wert.fertig;
+  if (wert.minuten !== undefined) e.sek = Math.max(0, Math.round(wert.minuten * 60));
+  logSpeichern(true);
+}
+
+// ---------- Auswertung ----------
+
+/** Partien je Tag und Tempo (aus der Auswertung), von außen gesetzt, damit dieses Modul die Partien nicht laden muss */
+export type PartienZaehler = (tag: string, tempo: string) => { n: number; sek: number };
+
+export function partienZaehler(ps: { zeit_ms: number; tempo: string; dauer?: number }[]): PartienZaehler {
+  return (tag, tempo) => {
+    let n = 0;
+    let sek = 0;
+    for (const g of ps) {
+      if (tagVon(new Date(g.zeit_ms)) !== tag || (tempo !== 'alle' && g.tempo !== tempo)) continue;
+      n++;
+      sek += g.dauer ?? 0;
+    }
+    return { n, sek };
+  };
+}
+
+export function giltAm(a: Aufgabe, d: Date): boolean {
+  return a.zeitraum === 'woche' || !a.tage.length || a.tage.includes(d.getDay());
+}
+
+/** erledigt an einem Tag: Minuten (bzw. Partien) */
+export function erledigtAm(a: Aufgabe, tag: string, partien?: PartienZaehler): number {
+  const l = plan.log[tag] ?? {};
+  if (a.art === 'partien') return partien ? partien(tag, a.tempo ?? 'alle').n : 0;
+  if (a.art === 'frei') {
+    const e = l[a.id];
+    if (a.haken) return e?.fertig ? a.ziel : 0;
+    return (e?.sek ?? 0) / 60;
+  }
+  return (l['@' + a.art]?.sek ?? 0) / 60;
+}
+
+const tagPlus = (d: Date, n: number) => {
+  const x = new Date(d);
+  x.setDate(x.getDate() + n);
+  return x;
+};
+/** Montag der Woche */
+export function wochenStart(d: Date): Date {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  return tagPlus(x, -((x.getDay() + 6) % 7));
+}
+
+export interface Stand {
+  a: Aufgabe;
+  ziel: number;
+  /** davon aus Vortagen übertragen */
+  uebertrag: number;
+  erledigt: number;
+  fertig: boolean;
+}
+
+/**
+ * Stand einer Aufgabe an einem Tag. Gemessene Zeit derselben Art wird auf alle Aufgaben dieser Art verteilt –
+ * in der Praxis hat man je Art eine Aufgabe. Woche: Ziel und erledigt für die ganze Woche bis zu diesem Tag.
+ */
+export function standAm(a: Aufgabe, d: Date, partien?: PartienZaehler): Stand {
+  if (a.zeitraum === 'woche') {
+    let erledigt = 0;
+    for (let x = wochenStart(d); x <= d; x = tagPlus(x, 1)) erledigt += erledigtAm(a, tagVon(x), partien);
+    return { a, ziel: a.ziel, uebertrag: 0, erledigt, fertig: erledigt >= a.ziel };
+  }
+  let uebertrag = 0;
+  if (plan.p.uebertragen && a.art !== 'frei') {
+    // nicht Geschafftes läuft weiter, höchstens 14 Tage zurück und nicht vor Planbeginn
+    const seit = new Date(plan.p.seit + 'T00:00');
+    let start = tagPlus(d, -14);
+    if (seit > start) start = seit;
+    for (let x = new Date(start.getFullYear(), start.getMonth(), start.getDate()); tagVon(x) < tagVon(d); x = tagPlus(x, 1)) {
+      const z = (giltAm(a, x) ? a.ziel : 0) + uebertrag;
+      uebertrag = Math.max(0, z - erledigtAm(a, tagVon(x), partien));
+    }
+  }
+  const ziel = (giltAm(a, d) ? a.ziel : 0) + uebertrag;
+  const erledigt = erledigtAm(a, tagVon(d), partien);
+  return { a, ziel, uebertrag, erledigt, fertig: ziel > 0 && erledigt >= ziel - 0.01 };
+}
+
+/** Aufgaben, die heute anstehen (mit Ziel > 0) */
+export function heuteAufgaben(partien?: PartienZaehler): Stand[] {
+  const d = new Date();
+  return plan.p.aufgaben.map((a) => standAm(a, d, partien)).filter((s) => s.ziel > 0);
+}
+
+/** Zusammenführen für den Drive-Abgleich: je Tag und Eintrag das Größere, abgehakt bleibt abgehakt */
+export function logZusammen(a: Log, b: Log): [Log, number] {
+  const out: Log = { ...a };
+  let n = 0;
+  for (const [tag, eintraege] of Object.entries(b)) {
+    if (typeof eintraege !== 'object' || !eintraege) continue;
+    const ziel = { ...(out[tag] ?? {}) };
+    for (const [k, v] of Object.entries(eintraege)) {
+      const h = ziel[k] ?? {};
+      const neu = { sek: Math.max(h.sek ?? 0, v.sek ?? 0) || undefined, fertig: h.fertig || v.fertig || undefined };
+      if (neu.sek !== h.sek || neu.fertig !== h.fertig) {
+        ziel[k] = neu;
+        n++;
+      }
+    }
+    out[tag] = ziel;
+  }
+  return [out, n];
+}
