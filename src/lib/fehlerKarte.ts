@@ -1,0 +1,133 @@
+// Fehler-Heatmap (Leon 19.12.): wo auf dem Brett sich Fehler häufen, relativ zur Zahl der Züge dorthin,
+// und welche Züge wie oft Fehler sind, relativ zu ihrer Häufigkeit. Eigene oder Gegnerzüge.
+import { Chess } from 'chessops/chess';
+import { parseSan } from 'chessops/san';
+import { makeSquare } from 'chessops/util';
+import type { Role } from 'chessops/types';
+import type { GameEntry } from './games';
+import { wp } from './blunder';
+
+export type Phase = 'eroeffnung' | 'mittelspiel' | 'endspiel';
+export interface ZugInfo {
+  eigen: boolean;
+  weiss: boolean;
+  figur: Role;
+  von: string;
+  nach: string;
+  /** SAN ohne +/# */
+  san: string;
+  phase: Phase;
+  /** Verlust an Gewinnchance in Prozentpunkten (Sicht des Ziehenden), 0 wenn besser */
+  verlust: number;
+}
+
+/** Schwellen in Prozentpunkten Gewinnchance (wie Lichess: 10/20/30 % auf der Skala −1…1) */
+export const STUFEN = { ungenau: 5, fehler: 10, blunder: 15 } as const;
+export type Stufe = keyof typeof STUFEN;
+
+const WERT: Partial<Record<Role, number>> = { queen: 9, rook: 5, bishop: 3, knight: 3 };
+
+function cpNach(g: GameEntry, ply: number): number | null {
+  if (ply === 0) return 20;
+  const k = g.evals;
+  if (k && ply <= k.length && k[ply - 1] !== null && k[ply - 1] !== undefined) return k[ply - 1]!;
+  return g.evals_lokal?.[ply] ?? null;
+}
+
+/** alle bewerteten Züge aller Partien (einmal je Partienstand berechnen, die Filter danach sind billig) */
+export function zuegeSammeln(partien: GameEntry[]): ZugInfo[] {
+  const out: ZugInfo[] = [];
+  for (const g of partien) {
+    if (!g.evals?.length && !g.evals_lokal) continue;
+    const pos = Chess.default();
+    const sans = g.moves.split(' ').filter(Boolean);
+    const mittel = g.mittel ?? 20;
+    for (let ply = 0; ply < sans.length; ply++) {
+      const m = parseSan(pos, sans[ply]);
+      if (!m || !('from' in m)) break;
+      const a = cpNach(g, ply);
+      const b = cpNach(g, ply + 1);
+      const weiss = pos.turn === 'white';
+      if (a !== null && b !== null) {
+        const vz = weiss ? 1 : -1;
+        let material = 0;
+        for (const sq of pos.board.occupied) {
+          const p = pos.board.get(sq);
+          if (p) material += WERT[p.role] ?? 0;
+        }
+        const phase: Phase = ply < mittel ? 'eroeffnung' : material <= 26 ? 'endspiel' : 'mittelspiel';
+        const figur = pos.board.get(m.from)?.role ?? 'pawn';
+        out.push({
+          eigen: (g.farbe === 'white') === weiss,
+          weiss,
+          figur,
+          von: makeSquare(m.from),
+          nach: makeSquare(m.to),
+          san: sans[ply].replace(/[+#!?]/g, ''),
+          phase,
+          verlust: Math.max(0, wp(vz * a) - wp(vz * b)),
+        });
+      }
+      pos.play(m);
+    }
+  }
+  return out;
+}
+
+export interface Filter {
+  seite: 'eigen' | 'gegner';
+  farbe: '' | 'white' | 'black';
+  figur: '' | Role;
+  phase: '' | Phase;
+  stufe: Stufe;
+  feld: 'nach' | 'von';
+}
+
+export function filtern(z: ZugInfo[], f: Filter): ZugInfo[] {
+  return z.filter(
+    (x) =>
+      x.eigen === (f.seite === 'eigen') &&
+      (!f.farbe || x.weiss === (f.farbe === 'white')) &&
+      (!f.figur || x.figur === f.figur) &&
+      (!f.phase || x.phase === f.phase),
+  );
+}
+
+export interface Zelle {
+  n: number;
+  fehler: number;
+}
+export function felder(z: ZugInfo[], f: Filter): Map<string, Zelle> {
+  const m = new Map<string, Zelle>();
+  const grenze = STUFEN[f.stufe];
+  for (const x of z) {
+    const k = f.feld === 'von' ? x.von : x.nach;
+    const c = m.get(k) ?? { n: 0, fehler: 0 };
+    c.n++;
+    if (x.verlust >= grenze) c.fehler++;
+    m.set(k, c);
+  }
+  return m;
+}
+
+export interface ZugZeile {
+  san: string;
+  n: number;
+  fehler: number;
+  quote: number;
+}
+/** Züge nach Fehlerquote (mindestens minN-mal gespielt) */
+export function zugListe(z: ZugInfo[], f: Filter, minN = 5): ZugZeile[] {
+  const m = new Map<string, { n: number; fehler: number }>();
+  const grenze = STUFEN[f.stufe];
+  for (const x of z) {
+    const c = m.get(x.san) ?? { n: 0, fehler: 0 };
+    c.n++;
+    if (x.verlust >= grenze) c.fehler++;
+    m.set(x.san, c);
+  }
+  return [...m.entries()]
+    .filter(([, c]) => c.n >= minN && c.fehler > 0)
+    .map(([san, c]) => ({ san, ...c, quote: c.fehler / c.n }))
+    .sort((a, b) => b.quote - a.quote || b.n - a.n);
+}

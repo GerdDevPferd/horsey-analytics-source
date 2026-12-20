@@ -29,6 +29,7 @@
   import { run, ensureLoaded, pruefen, saveLc, names, cancel, kontoNamen, kontoFilterSetzen } from '../lib/gamesRun.svelte';
   import { openInEditor } from '../lib/nav';
   import LcBewertung from './LcBewertung.svelte';
+  import LcFehlerKarte from './LcFehlerKarte.svelte';
   import LcEroeffnungen from './LcEroeffnungen.svelte';
   import Prognose from './Prognose.svelte';
   import LcRanks from './LcRanks.svelte';
@@ -43,12 +44,13 @@
 
   // Leon 15.12. („Auswertung“): Partien, Neue Züge, Verlauf & Ausbeute, Bewertung, Stellungen & Eröffnungen,
   // Volumen & Fortschritt (Fortschritt aus dem Trainer), Prognose, dazu Abdeckung und Repertoire-Check aus dem Repertoire
-  type Tab = 'partien' | 'neu' | 'verlauf' | 'bew' | 'stell' | 'vol' | 'prog' | 'stats' | 'check';
+  type Tab = 'partien' | 'neu' | 'verlauf' | 'bew' | 'fehler' | 'stell' | 'vol' | 'prog' | 'stats' | 'check';
   const TABS: [Tab, () => string][] = [
     ['partien', () => t('gm.tabList')],
     ['neu', () => t('gm.tabNov')],
     ['verlauf', () => t('gm.tabVerlauf')],
     ['bew', () => t('gm.tabBew')],
+    ['fehler', () => t('fk.titel')],
     ['stell', () => t('gm.tabStellEr')],
     ['vol', () => t('gm.tabVolFort')],
     ['prog', () => t('gm.tabProg')],
@@ -60,7 +62,9 @@
   // Anwendungsprofile (Leon 14.12.): Basis = nur die Partienliste mit den Abweichungen vom Repertoire;
   // Vorbereiten = Partien + Eröffnungen mit allen Filtern; Eröffnungen = alles
   const voll = $derived(hat('eroeffnungen', 'vorbereiten'));
-  const erlaubt = $derived<string[]>(hat('eroeffnungen') ? TABS.map(([k]) => k) : hat('vorbereiten') ? ['partien', 'stell'] : ['partien']);
+  const erlaubt = $derived<string[]>(
+    hat('eroeffnungen') ? TABS.map(([k]) => k) : [...(hat('vorbereiten') ? ['partien', 'stell'] : ['partien']), ...(hat('lernen', 'vorbereiten') ? ['fehler'] : [])],
+  );
   const tabsSichtbar = $derived(TABS.filter(([k]) => erlaubt.includes(k)));
   $effect(() => {
     if (!erlaubt.includes(tab)) tab = 'partien';
@@ -544,6 +548,8 @@
       <div class="lc-pane"><Check /></div>
     {:else if tab === 'bew'}
       <div class="lc-pane"><LcBewertung /></div>
+    {:else if tab === 'fehler'}
+      <div class="lc-pane"><LcFehlerKarte /></div>
     {:else if tab === 'verlauf'}
       <div class="lc-pane"><LcVerlauf /></div>
     {:else if tab === 'vol'}
