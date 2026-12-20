@@ -6,6 +6,10 @@
     localStorage.setItem('ed-bereich', b);
   }
   import RepBaum from '../lib/RepBaum.svelte';
+  import LabelWahl from '../lib/LabelWahl.svelte';
+  import * as LB from '../lib/labels.svelte';
+  const labels = LB.labels;
+  LB.labelsLaden();
   import { rbEinst, loadBuilder } from '../lib/builder.svelte';
   import { tippt } from '../lib/tippen';
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
@@ -604,11 +608,54 @@
   // Leon 15.12.: rechts oben Tabs Züge (Datenbank/eigene Partien/Maia) · Stockfish · Pläne/Sichtbare Bewertung,
   // darunter Tabs Züge (PGN) · Erklärung · Kommentar
   type Oben = 'zuege' | 'engine' | 'plan';
-  type Unten = 'moves' | 'rbaum' | 'wiki' | 'kom';
+  // ---- eigene Labels (Leon 19.12.): Stellungen mit einem Label in diesem Repertoire durchklicken
+  let lbWahl = $state(localStorage.getItem('ed-label') ?? '');
+  $effect(() => localStorage.setItem('ed-label', lbWahl));
+  const lbZahl = $derived.by(() => {
+    void labels.d;
+    const m = new Map<string, number>();
+    const gesehen = new Set<string>();
+    for (const e of index.geordnet) {
+      if (gesehen.has(e.epd)) continue;
+      gesehen.add(e.epd);
+      for (const n of labels.d.pos[e.epd] ?? []) m.set(n, (m.get(n) ?? 0) + 1);
+    }
+    return m;
+  });
+  const lbTreffer = $derived.by(() => {
+    void labels.d;
+    if (!lbWahl) return [] as E[];
+    const gesehen = new Set<string>();
+    return index.geordnet.filter((e) => {
+      if (gesehen.has(e.epd) || !(labels.d.pos[e.epd] ?? []).includes(lbWahl)) return false;
+      gesehen.add(e.epd);
+      return true;
+    });
+  });
+  const lbPos = $derived(cur ? lbTreffer.findIndex((e) => e.epd === cur.epd) : -1);
+  function lbSpringen(d: number) {
+    if (!lbTreffer.length) return;
+    const i = lbPos < 0 ? (d > 0 ? 0 : lbTreffer.length - 1) : (lbPos + d + lbTreffer.length) % lbTreffer.length;
+    waehle(lbTreffer[i]);
+  }
+  async function lbUmbenennen() {
+    const n = await promptText(t('lb.umbenennenFrage'), lbWahl);
+    if (typeof n === 'string' && n.trim() && n.trim() !== lbWahl) {
+      await LB.umbenennen(lbWahl, n);
+      lbWahl = n.trim();
+    }
+  }
+  async function lbLoeschen() {
+    if (!(await ask(t('lb.loeschenFrage', { n: lbWahl }), t('lb.loeschen')))) return;
+    await LB.loeschen(lbWahl);
+    lbWahl = '';
+  }
+
+  type Unten = 'moves' | 'rbaum' | 'labels' | 'wiki' | 'kom';
   let obenTab = $state<Oben>(((v) => (['zuege', 'engine', 'plan'].includes(v) ? (v as Oben) : 'zuege'))(localStorage.getItem('ed-oben') ?? ''));
   let zugQuelle = $state<'l' | 'm' | 'maia' | 'muster'>(((v) => (v === 'm' || v === 'maia' || v === 'muster' ? v : 'l'))(localStorage.getItem('ed-zq') ?? ''));
   let planArt = $state<'plan' | 'sicht'>(localStorage.getItem('ed-pa') === 'sicht' ? 'sicht' : 'plan');
-  let untenTab = $state<Unten>(((v) => (['moves', 'rbaum', 'wiki', 'kom'].includes(v) ? (v as Unten) : 'moves'))(localStorage.getItem('ed-unten') ?? ''));
+  let untenTab = $state<Unten>(((v) => (['moves', 'rbaum', 'labels', 'wiki', 'kom'].includes(v) ? (v as Unten) : 'moves'))(localStorage.getItem('ed-unten') ?? ''));
   const planAn = $derived(obenTab === 'plan' && planArt === 'plan');
   let planVorschau = $state<PlanVorschau | null>(null);
   function obenWahl(k: string) {
@@ -968,7 +1015,7 @@
       </section>
 
       <section class="unten" class:zu={bereich !== 'unten'}>
-        <Reiter klein tabs={[['moves', t('ed.wikiPgn')], ['rbaum', t('rb.tab'), t('rb.tabT')], ['wiki', t('ed.wiki'), t('ed.wikiT')], ['kom', t('ed.comment')]]} aktiv={untenTab} onwahl={(k) => { untenWahl(k); bereichSetzen('unten'); }}>
+        <Reiter klein tabs={[['moves', t('ed.wikiPgn')], ['rbaum', t('rb.tab'), t('rb.tabT')], ['labels', t('lb.tab'), t('lb.tabT')], ['wiki', t('ed.wiki'), t('ed.wikiT')], ['kom', t('ed.comment')]]} aktiv={untenTab} onwahl={(k) => { untenWahl(k); bereichSetzen('unten'); }}>
           {#snippet rechts()}
             {#if untenTab === 'kom'}
               <button class="ik" title={t('ed.komSp') + ': ' + t('ed.komSpT')} aria-label={t('ed.komSp')} onclick={() => komSichern(true)}><Icon name="save" size={16} /></button>
@@ -993,6 +1040,38 @@
           </div>
         {:else if untenTab === 'rbaum'}
           <div class="baum"><RepBaum roots={index.roots} farbe={meineFarbe} aktiv={cur?.key ?? ''} onwahl={(k) => waehle(index.map.get(k.key))} /></div>
+        {:else if untenTab === 'labels'}
+          <div class="baum">
+            {#if cur}
+              <div class="lb-zeile"><span class="muted">{t('lb.diese')}</span> <LabelWahl epd={cur.epd} /></div>
+            {/if}
+            {#if labels.d.namen.length}
+              <div class="lb-zeile">
+                <select bind:value={lbWahl} aria-label={t('lb.waehlen')}>
+                  <option value="">{t('lb.waehlen')}</option>
+                  {#each labels.d.namen as n (n)}<option value={n}>{n} ({lbZahl.get(n) ?? 0})</option>{/each}
+                </select>
+                {#if lbWahl}
+                  <button type="button" onclick={() => lbSpringen(-1)} disabled={!lbTreffer.length} aria-label={t('lb.zurueck')} title={t('lb.zurueck')}>◀</button>
+                  <button type="button" onclick={() => lbSpringen(1)} disabled={!lbTreffer.length} aria-label={t('lb.vor')} title={t('lb.vor')}>▶</button>
+                  <span class="muted">{lbPos >= 0 ? lbPos + 1 + ' / ' : ''}{lbTreffer.length}</span>
+                  <button type="button" class="link" onclick={lbUmbenennen}>{t('lb.umbenennen')}</button>
+                  <button type="button" class="link" onclick={lbLoeschen}>{t('lb.loeschen')}</button>
+                {/if}
+              </div>
+              {#if lbWahl}
+                <ul class="lb-liste">
+                  {#each lbTreffer as e (e.key)}
+                    <li><button type="button" class="link" class:akt={e.key === cur?.key} onclick={() => waehle(e)}>{e.parent ? wegText(e) : T.chapterName(games[e.ci], e.ci)}</button></li>
+                  {:else}
+                    <li class="muted">{t('lb.keineHier')}</li>
+                  {/each}
+                </ul>
+              {/if}
+            {:else}
+              <p class="muted">{t('lb.leer')}</p>
+            {/if}
+          </div>
         {:else if untenTab === 'wiki'}
           <div class="baum">
             {#if wikiHtml}
@@ -1331,5 +1410,24 @@
     section.zu > :not(:first-child) { display: none !important; }
     section.oben:not(.zu) .tab-inhalt, section.unten:not(.zu) > :not(:first-child) { max-height: max(220px, calc(var(--vh) - var(--brett-fit) - 250px)); overflow: auto; }
     .seg button { font-size: 12px; padding: 3px 7px; white-space: nowrap; }
+  }
+  .lb-zeile {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .lb-liste {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+  }
+  .lb-liste li {
+    padding: 2px 0;
+  }
+  .lb-liste .akt {
+    font-weight: 600;
   }
 </style>

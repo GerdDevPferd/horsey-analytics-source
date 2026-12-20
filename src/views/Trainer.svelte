@@ -6,6 +6,8 @@
   import { escHtml, sichereUrl } from '../lib/sicher';
   import TabLeiste from '../lib/TabLeiste.svelte';
   import TrainingsPlan from './TrainingsPlan.svelte';
+  import LabelWahl from '../lib/LabelWahl.svelte';
+  import { epdVon } from '../lib/labels.svelte';
   import BlunderTraining from './BlunderTraining.svelte';
   import { modus as ansichtModus, hat, type Profil } from '../lib/modus.svelte';
   import { schritt } from '../lib/verlauf.svelte';
@@ -17,7 +19,7 @@
   import { openInAnalysis as openAnalysisTab } from '../lib/analysis';
   import { normalizeMove, Chess, type Position } from 'chessops/chess';
   import { makeSan } from 'chessops/san';
-  import { parseFen } from 'chessops/fen';
+  import { parseFen, makeFen } from 'chessops/fen';
   import { parseUci, makeUci, parseSquare, makeSquare } from 'chessops/util';
   import type { NormalMove, Role } from 'chessops/types';
   import type { DrawShape } from '@lichess-org/chessground/draw';
@@ -710,6 +712,9 @@
                 </button>
               {/if}
             </div>
+            {#if card && askPos && fertig}
+              <div class="tr-labels"><LabelWahl epd={epdVon(makeFen(askPos.toSetup()))} /></div>
+            {/if}
             {#if komEdit !== null}
               <div class="kom-edit">
                 <!-- svelte-ignore a11y_autofocus -->
@@ -758,6 +763,7 @@
   .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
   .pfad { font-size: 13px; color: var(--muted); flex: 1; min-width: 0; }
   .pz-zug { cursor: default; border-radius: 3px; }
+  .tr-labels { margin-top: 8px; }
   .kom-edit { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
   .kom-edit textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; }
   .pz-zug:hover { color: var(--text); background: var(--accent-soft); }
