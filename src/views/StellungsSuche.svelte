@@ -13,6 +13,12 @@
   import { openInAnalysis } from '../lib/analysis';
   import * as S from '../lib/stellungsSuche';
   import * as E from '../lib/eigeneDbs.svelte';
+  import MiniBrett from '../lib/MiniBrett.svelte';
+  import LabelWahl from '../lib/LabelWahl.svelte';
+  import { epdVon } from '../lib/labels.svelte';
+  import { openInEditor } from '../lib/nav';
+  import { Chess } from 'chessops/chess';
+  import { parseFen } from 'chessops/fen';
 
   const START = INITIAL_FEN;
   const ROLLEN = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'] as const;
@@ -99,6 +105,21 @@
   function oeffnen(x: S.Treffer) {
     openInAnalysis(START, x.ucis, x.ply, x.titel, x.dreh);
   }
+  // Vorschau beim Überfahren der Liste (Leon 20.12.)
+  let vorschau = $state<{ x: S.Treffer; top: number; left: number } | null>(null);
+  const vorschauPos = $derived.by(() => {
+    if (!vorschau) return null;
+    const f = parseFen(vorschau.x.fen);
+    if (f.isErr) return null;
+    const p = Chess.fromSetup(f.value);
+    return p.isErr ? null : p.value;
+  });
+  function zeigen(e: MouseEvent, x: S.Treffer) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const B = 220;
+    const left = r.left - B - 12 > 0 ? r.left - B - 12 : Math.min(innerWidth - B - 8, r.right + 12);
+    vorschau = { x, top: Math.max(8, Math.min(innerHeight - B - 8, r.top + r.height / 2 - B / 2)), left };
+  }
   function dbUmschalten(id: string) {
     s.dbs = s.dbs.includes(id) ? s.dbs.filter((x) => x !== id) : [...s.dbs, id];
   }
@@ -167,15 +188,27 @@
       {#if !erg.treffer.length}<p class="muted">{t('ss.keine')}</p>{/if}
       <ul class="liste">
         {#each gezeigt as x, i (i)}
-          <li>
-            <button class="link" title={t('ss.oeffnenT')} onclick={() => oeffnen(x)}>{x.titel}</button>
+          <li onmouseenter={(e) => zeigen(e, x)} onmouseleave={() => (vorschau = null)}>
+            <div class="zeile">
+              <button class="link" title={t('ss.oeffnenT')} onclick={() => oeffnen(x)}>{x.titel}</button>
+              <span class="ziele">
+                <button class="ik" title={t('ss.analyseT')} aria-label={t('ss.analyseT')} onclick={() => oeffnen(x)}><Icon name="brett" size={15} /></button>
+                <button class="ik" title={t('ss.editorT')} aria-label={t('ss.editorT')} onclick={() => openInEditor(x.dreh ? 'black' : 'white', x.sans)}><Icon name="baum" size={15} /></button>
+              </span>
+            </div>
             <span class="muted klein">{t('ss.zug', { n: Math.ceil(x.ply / 2) })} · {x.unter}</span>
+            <LabelWahl epd={epdVon(x.fen)} />
           </li>
         {/each}
       </ul>
     {/if}
   </div>
 </div>
+{#if vorschau && vorschauPos}
+  <div class="vorschau" style:top="{vorschau.top}px" style:left="{vorschau.left}px" aria-hidden="true">
+    <MiniBrett pos={vorschauPos} orientation={vorschau.x.dreh ? 'black' : 'white'} />
+  </div>
+{/if}
 
 <style>
   .ss {
@@ -294,6 +327,34 @@
     flex-direction: column;
     padding: 4px 0;
     border-bottom: 1px solid var(--line);
+  }
+  .liste .zeile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .liste .zeile .link {
+    flex: 1;
+    min-width: 0;
+  }
+  .ziele {
+    display: inline-flex;
+    gap: 2px;
+  }
+  .ziele .ik {
+    padding: 2px 5px;
+    line-height: 0;
+  }
+  .liste li {
+    gap: 2px;
+  }
+  .vorschau {
+    position: fixed;
+    width: 220px;
+    height: 220px;
+    z-index: 80;
+    pointer-events: none;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
   }
   .liste .link {
     text-align: left;

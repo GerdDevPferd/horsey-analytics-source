@@ -3,7 +3,7 @@
 import { Chess } from 'chessops/chess';
 import type { Position } from 'chessops/chess';
 import type { Board } from 'chessops/board';
-import { parseBoardFen } from 'chessops/fen';
+import { makeFen, parseBoardFen } from 'chessops/fen';
 import { parseSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
 import type { ChildNode, Node, PgnNodeData } from 'chessops/pgn';
@@ -19,6 +19,10 @@ export interface Treffer {
   titel: string;
   unter: string;
   ucis: string[];
+  /** Züge in SAN bis zur Trefferstellung (für den Editor) */
+  sans: string[];
+  /** Stellung des Treffers (Vorschau, Labels) */
+  fen: string;
   ply: number;
   dreh: boolean;
 }
@@ -78,11 +82,11 @@ export async function suchen(s: Suche, fortschritt?: (text: string, n: number) =
   const voll = () => treffer.length >= MAX;
 
   // Partien (SAN-Folgen): erste passende Stellung je Partie
-  const partieDurch = (sans: string[]): [string[], number] | null => {
+  const partieDurch = (sans: string[]): [string[], number, string[], string] | null => {
     const p = Chess.default();
     const ucis: string[] = [];
     for (let i = 0; i <= Math.min(sans.length, s.bisPly); i++) {
-      if (i > 0 && passt(p)) return [ucis, i];
+      if (i > 0 && passt(p)) return [ucis, i, sans.slice(0, i), makeFen(p.toSetup())];
       if (i === sans.length) break;
       const m = parseSan(p, sans[i]);
       if (!m) break;
@@ -105,7 +109,7 @@ export async function suchen(s: Suche, fortschritt?: (text: string, n: number) =
             const k = ucis.join(' ');
             if (!gesehen.has(k)) {
               gesehen.add(k);
-              treffer.push({ quelle: 'rep', titel: r.name, unter: zugText(sans), ucis, ply: ucis.length, dreh: r.color === 'black' });
+              treffer.push({ quelle: 'rep', titel: r.name, unter: zugText(sans), ucis, sans, fen: makeFen(pos.toSetup()), ply: ucis.length, dreh: r.color === 'black' });
             }
             continue; // tiefere Stellungen derselben Linie nicht noch einmal
           }
@@ -135,7 +139,7 @@ export async function suchen(s: Suche, fortschritt?: (text: string, n: number) =
       const r = partieDurch(g.moves.split(' ').filter(Boolean));
       if (!r) continue;
       const datum = g.zeit_ms ? new Date(g.zeit_ms).toLocaleDateString() : '';
-      treffer.push({ quelle: 'eigene', titel: `${g.farbe === 'white' ? '♔' : '♚'} – ${g.gegner}`, unter: `${datum} · ${g.ergebnis} · ${g.tempo ?? ''}`, ucis: r[0], ply: r[1], dreh: g.farbe === 'black' });
+      treffer.push({ quelle: 'eigene', titel: `${g.farbe === 'white' ? '♔' : '♚'} – ${g.gegner}`, unter: `${datum} · ${g.ergebnis} · ${g.tempo ?? ''}`, ucis: r[0], ply: r[1], sans: r[2], fen: r[3], dreh: g.farbe === 'black' });
     }
   }
 
@@ -153,7 +157,7 @@ export async function suchen(s: Suche, fortschritt?: (text: string, n: number) =
       const [w, b, we, be, r, d, ev] = ps[i];
       const t = partieDurch(ps[i][7].split(' '));
       if (!t) continue;
-      treffer.push({ quelle: 'edb', titel: `${w}${we ? ' ' + we : ''} – ${b}${be ? ' ' + be : ''}`, unter: [meta?.name, ev, d.slice(0, 4).replace(/\?/g, ''), erg[r]].filter(Boolean).join(' · '), ucis: t[0], ply: t[1], dreh: false });
+      treffer.push({ quelle: 'edb', titel: `${w}${we ? ' ' + we : ''} – ${b}${be ? ' ' + be : ''}`, unter: [meta?.name, ev, d.slice(0, 4).replace(/\?/g, ''), erg[r]].filter(Boolean).join(' · '), ucis: t[0], ply: t[1], sans: t[2], fen: t[3], dreh: false });
     }
   }
   return { treffer, voll: voll() };

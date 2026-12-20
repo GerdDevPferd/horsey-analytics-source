@@ -72,7 +72,16 @@
       }
       const lib = await pdfjs();
       schliessen();
-      const aufgabe = lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) });
+      // Zusatzdateien für gescannte Bücher (JBIG2/JPEG 2000 per WASM), Schriften und CMaps – ohne sie bleiben solche Seiten weiß
+      const pfad = (o: string) => new URL(`pdfjs/${o}/`, document.baseURI).href;
+      const aufgabe = lib.getDocument({
+        data: new Uint8Array(await blob.arrayBuffer()),
+        wasmUrl: pfad('wasm'),
+        standardFontDataUrl: pfad('standard_fonts'),
+        cMapUrl: pfad('cmaps'),
+        cMapPacked: true,
+        iccUrl: pfad('iccs'),
+      });
       ladeAufgabe = aufgabe;
       doc = await aufgabe.promise;
       b.seiten = doc.numPages;
@@ -181,7 +190,7 @@
     const w = Math.round(Math.abs(auswahl.x1 - auswahl.x0));
     const h = Math.round(Math.abs(auswahl.y1 - auswahl.y0));
     const img = canvas.getContext('2d', { willReadFrequently: true })!.getImageData(x, y, w, h);
-    let rahmen = D.brettRahmen(img);
+    const rahmen = D.brettRahmen(img);
     // Doppelklick: ohne gefundenen Rahmen lieber nichts erkennen
     if (eng && rahmen.w === w && rahmen.h === h) {
       auswahl = null;
@@ -189,7 +198,32 @@
       return;
     }
     auswahl = { x0: x + rahmen.x, y0: y + rahmen.y, x1: x + rahmen.x + rahmen.w, y1: y + rahmen.y + rahmen.h };
-    const zellen = D.zellen(img, rahmen);
+    // für die Erkennung das Brett schärfer rendern (etwa 45 Pixel je Feld), sonst verschwimmen Bauern und Läufer
+    let zellen = D.zellen(img, rahmen);
+    const f = Math.min(4, 360 / Math.max(1, Math.min(rahmen.w, rahmen.h)));
+    if (f > 1.15 && doc) {
+      try {
+        const m = Math.round(Math.min(rahmen.w, rahmen.h) * 0.04);
+        const bx = x + rahmen.x - m;
+        const by = y + rahmen.y - m;
+        const bw = rahmen.w + 2 * m;
+        const bh = rahmen.h + 2 * m;
+        const page = await doc.getPage(seite);
+        const vp = page.getViewport({ scale: zoom * (window.devicePixelRatio || 1) * f, offsetX: -bx * f, offsetY: -by * f });
+        const c2 = document.createElement('canvas');
+        c2.width = Math.round(bw * f);
+        c2.height = Math.round(bh * f);
+        const ctx2 = c2.getContext('2d', { willReadFrequently: true })!;
+        ctx2.fillStyle = '#fff';
+        ctx2.fillRect(0, 0, c2.width, c2.height);
+        await page.render({ canvas: c2, canvasContext: ctx2, viewport: vp }).promise;
+        const img2 = ctx2.getImageData(0, 0, c2.width, c2.height);
+        const r2 = D.brettRahmen(img2);
+        if (r2.w < c2.width * 0.98) zellen = D.zellen(img2, r2);
+      } catch {
+        /* dann in Bildschirmauflösung */
+      }
+    }
     const v = (await get<D.Vorlagen>('buch-vorlagen|' + buch.id)) ?? (await get<D.Vorlagen>('buch-vorlagen|_alle')) ?? {};
     const erg = D.erkennen(zellen, v, dreh);
     const rechte = '-';

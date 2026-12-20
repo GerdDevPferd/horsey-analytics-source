@@ -131,3 +131,35 @@ export function zugListe(z: ZugInfo[], f: Filter, minN = 5): ZugZeile[] {
     .map(([san, c]) => ({ san, ...c, quote: c.fehler / c.n }))
     .sort((a, b) => b.quote - a.quote || b.n - a.n);
 }
+
+export interface Pfeil {
+  von: string;
+  nach: string;
+  figur: Role;
+  weiss: boolean;
+  n: number;
+  /** davon Fehler (ab gewählter Schwere) */
+  fehler: number;
+  /** Anteil an allen passenden Zügen (0–1), bestimmt die Pfeilstärke */
+  anteil: number;
+}
+/**
+ * Häufigste Züge (Leon 20.12.: beim Hover über ein Feld oder eine Zeile der Liste),
+ * gruppiert nach Farbe, Figur, von und nach; mit Zahl der Fehler je Zug.
+ */
+export function haeufigsteZuege(z: ZugInfo[], f: Filter, passt: (x: ZugInfo) => boolean, max = 5): Pfeil[] {
+  const grenze = STUFEN[f.stufe];
+  const alle = z.filter(passt);
+  const m = new Map<string, Pfeil>();
+  for (const x of alle) {
+    const k = `${x.weiss ? 'w' : 'b'}${x.figur}${x.von}${x.nach}`;
+    const p = m.get(k) ?? { von: x.von, nach: x.nach, figur: x.figur, weiss: x.weiss, n: 0, fehler: 0, anteil: 0 };
+    p.n++;
+    if (x.verlust >= grenze) p.fehler++;
+    m.set(k, p);
+  }
+  return [...m.values()]
+    .sort((a, b) => b.n - a.n || b.fehler - a.fehler)
+    .slice(0, max)
+    .map((p) => ({ ...p, anteil: p.n / alle.length }));
+}

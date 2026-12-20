@@ -21,7 +21,7 @@ export interface Gewichte {
   selten: number;
   /** Gegner hat danach wenige sinnvolle Antworten (wenig Theorie) */
   wenigTheorie: number;
-  /** −1 geschlossen … +1 offen; 0 = egal */
+  /** wie stark der gewünschte Stil (Einst.stilZiel) zählt */
   stil: number;
   /** führt in eine Stellung, die schon im Repertoire/Baum steht */
   transposition: number;
@@ -46,8 +46,12 @@ export interface Einst {
   sfMs: number;
   /** höchstens so viele eigene Stellungen (Zeit und Lichess-Anfragen begrenzen) */
   maxStellungen: number;
+  /** gewünschter Stellungstyp (Leon 20.12.: offen, halboffen, geschlossen); '' = egal */
+  stilZiel: StilZiel;
   gewichte: Gewichte;
 }
+
+export type StilZiel = '' | 'offen' | 'halboffen' | 'geschlossen';
 
 export const VORGABEN: Record<string, Partial<Gewichte>> = {
   solide: { ausbeute: 1, stockfish: 2, praxis: 1.5, selten: 0, wenigTheorie: 0.5, transposition: 0.5 },
@@ -67,6 +71,7 @@ export const STD: Einst = {
   minPartien: 50,
   sfMs: 300,
   maxStellungen: 40,
+  stilZiel: '',
   gewichte: { ausbeute: 1, stockfish: 2, praxis: 1.5, selten: 0, wenigTheorie: 0.5, stil: 0, transposition: 0.5 },
 };
 
@@ -109,6 +114,42 @@ export function offenheit(p: Position): number {
     if (leer) freieLinien++;
   }
   return Math.min(1, ((16 - bauern) / 16) * 0.5 + (freieLinien / 8) * 0.8);
+}
+
+/** halboffen (0..1): Linien mit Bauern nur einer Farbe (Sizilianisch, Französisch nach Tausch …), aber nicht ganz offen */
+export function halboffenheit(p: Position): number {
+  let halb = 0;
+  for (let f = 0; f < 8; f++) {
+    let w = false;
+    let b = false;
+    for (let r = 0; r < 8; r++) {
+      const sq = r * 8 + f;
+      if (!p.board.pawn.has(sq)) continue;
+      if (p.board.white.has(sq)) w = true;
+      else b = true;
+    }
+    if (w !== b) halb++;
+  }
+  return Math.min(1, halb / 2) * (1 - 0.6 * offenheit(p));
+}
+
+/** wie gut passt die Stellung zum gewünschten Stil (0..1) */
+export function stilWert(p: Position, ziel: StilZiel): number {
+  if (ziel === 'offen') return offenheit(p);
+  if (ziel === 'geschlossen') return 1 - offenheit(p);
+  if (ziel === 'halboffen') return halboffenheit(p);
+  return 0;
+}
+
+/** alte Einstellung (stil −1/0/+1 als Richtung) auf stilZiel + Gewicht umstellen */
+export function einstMigrieren(x: Partial<Einst>): Einst {
+  const e: Einst = { ...STD, ...x, gewichte: { ...STD.gewichte, ...x.gewichte } };
+  if (x.stilZiel === undefined) {
+    const alt = x.gewichte?.stil ?? 0;
+    e.stilZiel = alt > 0 ? 'offen' : alt < 0 ? 'geschlossen' : '';
+    e.gewichte.stil = Math.abs(alt);
+  }
+  return e;
 }
 
 export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnoten; startPos: Position; anfragen: number }> {
@@ -175,7 +216,8 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
     out.sort((a, b) => b.info.ausbeute! + b.info.anteil! - (a.info.ausbeute! + a.info.anteil!));
     // in der Vorausschau nur die vorsortierten Kandidaten, ohne Zusatzanfragen (spart Lichess-Anfragen)
     const engere = out.slice(0, mitSf ? Math.max(e.kandidaten * 2, 4) : e.kandidaten);
-    const sumW = w.ausbeute + w.stockfish + w.praxis + w.selten + w.wenigTheorie + Math.abs(w.stil) + w.transposition || 1;
+    const stilW = e.stilZiel ? w.stil : 0;
+    const sumW = w.ausbeute + w.stockfish + w.praxis + w.selten + w.wenigTheorie + stilW + w.transposition || 1;
     for (const k of engere) {
       const s = mitSf ? await sf(k.nach) : null;
       if (s !== null) k.info.sf = s;
@@ -183,7 +225,7 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
       wert += w.stockfish * (s === null ? norm(k.info.ausbeute!, 0.35, 0.65) : norm(s, 0.3, 0.7));
       wert += w.praxis * Math.min(1, Math.sqrt(k.info.anteil!));
       wert += w.selten * (1 - Math.min(1, Math.sqrt(k.info.anteil!) * 1.5));
-      if (w.stil) wert += Math.abs(w.stil) * (w.stil > 0 ? offenheit(k.nach) : 1 - offenheit(k.nach));
+      if (stilW) wert += stilW * stilWert(k.nach, e.stilZiel);
       if (w.transposition && imBaum.has(epd(k.nach))) {
         wert += w.transposition;
         k.info.trans = true;

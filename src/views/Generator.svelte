@@ -5,7 +5,7 @@
   import { t, i18n } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
   import FilterMenu from '../lib/FilterMenu.svelte';
-  import { get, set } from '../lib/db';
+  import { get, set, del } from '../lib/db';
   import { message, promptText } from '../lib/dialog.svelte';
   import { explore, NeedsLogin, RateLimited, type ExplorerResult } from '../lib/explorer.svelte';
   import { RB_FILTER_STD, type RbFilter } from '../lib/builder.svelte';
@@ -21,13 +21,22 @@
   let filter = $state<RbFilter>({ ...RB_FILTER_STD, ratings: [1600, 1800, 2000], speeds: ['blitz', 'rapid', 'classical'] });
   let vorgabe = $state('solide');
   let mitRep = $state(true);
-  get<{ e: G.Einst; filter: RbFilter; vorgabe: string; mitRep: boolean }>('generator-einst').then((x) => {
-    if (!x) return;
-    e = { ...G.STD, ...x.e, gewichte: { ...G.STD.gewichte, ...x.e.gewichte } };
+  type Gespeichert = { e: G.Einst; filter: RbFilter; vorgabe: string; mitRep: boolean };
+  function uebernehmen(x: Gespeichert) {
+    e = G.einstMigrieren(x.e);
     filter = x.filter;
     vorgabe = x.vorgabe;
     mitRep = x.mitRep;
-  });
+  }
+  get<Gespeichert>('generator-einst').then((x) => x && uebernehmen(x));
+  // unterbrochener Lauf (Leon 20.12.): Einstellungen merken; Lichess-Antworten liegen im Explorer-Cache und
+  // Stockfish-Werte in generator-sf, ein neuer Lauf mit denselben Einstellungen ist bis zur Abbruchstelle schnell
+  const LAUF = 'generator-lauf';
+  let unterbrochen = $state<(Gespeichert & { zeit: number; eigene: number }) | null>(null);
+  get<Gespeichert & { zeit: number; eigene: number }>(LAUF).then((x) => (unterbrochen = x ?? null));
+  function stilWaehlen() {
+    if (e.stilZiel && !e.gewichte.stil) e.gewichte.stil = 1;
+  }
   const speichern = () => set('generator-einst', JSON.parse(JSON.stringify({ e, filter, vorgabe, mitRep })));
 
   function vorgabeWaehlen() {
@@ -41,15 +50,43 @@
   onDestroy(() => {
     stopp = true;
     engine?.destroy();
+    void sfSichern();
   });
+
+  // Stockfish-Werte dauerhaft (für Fortsetzen und weitere Läufe), je Rechenzeit
+  const SF = 'generator-sf';
+  let sfWerte: Record<string, number> | null = null;
+  let sfNeu = 0;
+  async function sfLaden() {
+    sfWerte ??= (await get<Record<string, number>>(SF)) ?? {};
+  }
+  async function sfSichern() {
+    if (!sfWerte || !sfNeu) return;
+    sfNeu = 0;
+    const k = Object.keys(sfWerte);
+    if (k.length > 20000) for (const x of k.slice(0, k.length - 20000)) delete sfWerte[x];
+    await set(SF, sfWerte);
+  }
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  async function fortsetzen() {
+    if (!unterbrochen) return;
+    uebernehmen(unterbrochen);
+    await starten();
+  }
 
   async function starten() {
     speichern();
     erg = null;
     stopp = false;
     laeuft = t('gen.laeuft', { s: 0, a: 0 });
+    let eigene = 0;
+    const lauf = { ...JSON.parse(JSON.stringify({ e, filter, vorgabe, mitRep })), zeit: Date.now(), eigene: 0 };
+    await set(LAUF, lauf);
+    unterbrochen = null;
+    let fertig = false;
     try {
+      await sfLaden();
       let bekannt: Set<string> | undefined;
       if (mitRep && e.gewichte.transposition) {
         const idx = buildIndex((await loadAll()).filter((r) => r.color === e.farbe));
@@ -75,14 +112,21 @@
         },
         sf: engine
           ? async (fen) => {
+              const k = e.sfMs + '|' + fen.split(' ').slice(0, 4).join(' ');
+              if (sfWerte![k] !== undefined) return sfWerte![k];
               const v = await engine!.evalOnce(fen, e.sfMs);
               const cp = Math.max(-1000, Math.min(1000, v.cp));
-              return 1 / (1 + Math.exp(-0.00368208 * cp));
+              const w = 1 / (1 + Math.exp(-0.00368208 * cp));
+              sfWerte![k] = w;
+              if (++sfNeu >= 25) await sfSichern();
+              return w;
             }
           : undefined,
         fortschritt: (txt) => {
           const [s, a] = txt.split(' / ');
           laeuft = t('gen.laeuft', { s, a });
+          eigene = +s;
+          if (eigene % 5 === 0) void set(LAUF, { ...lauf, eigene });
         },
         abbruch: () => stopp,
         bekannt,
@@ -90,12 +134,16 @@
       const z = G.zaehlen(r.wurzel);
       erg = { pgn: G.alsPgn(r.wurzel, en), eigene: z.eigene, linien: z.linien, anfragen: r.anfragen };
       if (!z.eigene) message(t('gen.nichts'));
+      fertig = true;
     } catch (x) {
       if (x instanceof G.Abgebrochen) return;
       if (x instanceof NeedsLogin) message(t('ex.login'));
       else message(String((x as Error).message ?? x));
     } finally {
       laeuft = '';
+      await sfSichern();
+      if (fertig) await del(LAUF);
+      else unterbrochen = { ...lauf, eigene };
     }
   }
 
@@ -111,7 +159,7 @@
     if (erg) await navigator.clipboard.writeText(erg.pgn);
   }
 
-  const KRIT: (keyof G.Gewichte)[] = ['ausbeute', 'stockfish', 'praxis', 'selten', 'wenigTheorie', 'transposition'];
+  const KRIT: (keyof G.Gewichte)[] = ['ausbeute', 'stockfish', 'praxis', 'selten', 'wenigTheorie', 'transposition', 'stil'];
 </script>
 
 <div class="gen">
@@ -139,10 +187,11 @@
         </select>
       </label>
       <label>{t('gen.stil')}
-        <select bind:value={e.gewichte.stil}>
-          <option value={0}>{t('gen.stilEgal')}</option>
-          <option value={1}>{t('gen.stilOffen')}</option>
-          <option value={-1}>{t('gen.stilZu')}</option>
+        <select bind:value={e.stilZiel} onchange={stilWaehlen}>
+          <option value="">{t('gen.stilEgal')}</option>
+          <option value="offen">{t('gen.stilOffen')}</option>
+          <option value="halboffen">{t('gen.stilHalb')}</option>
+          <option value="geschlossen">{t('gen.stilZu')}</option>
         </select>
       </label>
       <span class="db"><FilterMenu {filter} onapply={(f) => (filter = f)} onstd={() => (filter = { ...RB_FILTER_STD })} /></span>
@@ -150,11 +199,13 @@
     <details>
       <summary>{t('gen.kriterien')}</summary>
       {#each KRIT as k (k)}
-        <label class="regler">
-          <span>{t(('gen.k.' + k) as never)}</span>
-          <input type="range" min="0" max="3" step="0.5" bind:value={e.gewichte[k]} oninput={() => (vorgabe = 'eigen')} />
-          <span class="wert">{e.gewichte[k]}</span>
-        </label>
+        {#if k !== 'stil' || e.stilZiel}
+          <div class="regler">
+            <span>{t(('gen.k.' + k) as never)}<Help text={t(('gen.kh.' + k) as never)} /></span>
+            <input type="range" min="0" max="3" step="0.5" aria-label={t(('gen.k.' + k) as never)} bind:value={e.gewichte[k]} oninput={() => (vorgabe = 'eigen')} />
+            <span class="wert">{e.gewichte[k]}</span>
+          </div>
+        {/if}
       {/each}
       {#if e.gewichte.transposition}<label class="h"><input type="checkbox" bind:checked={mitRep} /> {t('gen.mitRep')}</label>{/if}
     </details>
@@ -181,6 +232,13 @@
         <span class="muted klein">{t('gen.dauer')}</span>
       {/if}
     </div>
+    {#if unterbrochen && !laeuft}
+      <div class="zeile fortsetzen">
+        <button onclick={fortsetzen}>{t('gen.fortsetzen')}</button>
+        <span class="muted klein">{t('gen.unterbrochen', { z: new Date(unterbrochen.zeit).toLocaleString(), n: unterbrochen.eigene })}</span>
+        <button class="link" onclick={() => (del(LAUF), (unterbrochen = null))}>{t('gen.verwerfen')}</button>
+      </div>
+    {/if}
   </div>
 
   {#if erg}
@@ -246,6 +304,15 @@
     grid-template-columns: 1fr 140px 28px;
     align-items: center;
     margin: 4px 0;
+  }
+  .regler > span:first-child {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .fortsetzen {
+    flex-wrap: wrap;
+    align-items: center;
   }
   .wert {
     text-align: right;
