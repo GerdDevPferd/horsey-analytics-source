@@ -49,6 +49,12 @@ export default defineConfig({
             handler: 'CacheFirst',
             options: { cacheName: 'stockfish', expiration: { maxEntries: 4 } },
           },
+          {
+            // Woodpecker-Sammlungen: erst bei Bedarf laden, dann offline verfügbar
+            urlPattern: ({ url }) => url.origin === self.location.origin && /\/puzzles\/[^/]+\.json$/.test(url.pathname),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'puzzles', expiration: { maxEntries: 120 } },
+          },
         ],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         // eigene Seiten (Google-Branding): nicht auf die App umleiten

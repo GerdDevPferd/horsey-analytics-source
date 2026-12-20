@@ -113,7 +113,7 @@ export function neuesBuch(titel: string): Buch {
 export function artDerAnsicht(hash: string): Art | null {
   const [v, unter] = hash.replace(/^#/, '').split('/');
   if (v === 'trainer') {
-    if (unter === 'taktik') return 'taktik';
+    if (unter === 'taktik' || unter === 'woodpecker' || unter === 'blunder') return 'taktik';
     if (unter === 'endspiele') return 'endspiele';
     if (unter === 'spielen') return 'spielen';
     if (unter === 'plan' || unter === 'fortschritt') return null;
