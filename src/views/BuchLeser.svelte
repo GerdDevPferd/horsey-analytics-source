@@ -37,7 +37,8 @@
   let amZug = $state<'w' | 'b'>('w');
   let auswahl = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   let ziehen = false;
-  let pruefen = $state<{ fen: string; zellen: D.Zelle[]; erg: D.Ergebnis } | null>(null);
+  let seiteEl = $state<HTMLDivElement>();
+  let pruefen = $state<{ fen: string; zellen: D.Zelle[]; erg: D.Ergebnis; bild?: string } | null>(null);
   let renderTask: RenderTask | null = null;
   let zeichnet = $state(false);
 
@@ -198,6 +199,22 @@
       return;
     }
     auswahl = { x0: x + rahmen.x, y0: y + rahmen.y, x1: x + rahmen.x + rahmen.w, y1: y + rahmen.y + rahmen.h };
+    // Leon 20.12.: das Diagramm auch im Aufbau-Fenster zeigen (das Fenster verdeckt die Buchseite)
+    let bild: string | undefined;
+    try {
+      const rand = Math.round(Math.min(rahmen.w, rahmen.h) * 0.06);
+      const bx = Math.max(0, x + rahmen.x - rand);
+      const by = Math.max(0, y + rahmen.y - rand);
+      const bw = Math.min(canvas.width - bx, rahmen.w + 2 * rand);
+      const bh = Math.min(canvas.height - by, rahmen.h + 2 * rand);
+      const c3 = document.createElement('canvas');
+      c3.width = bw;
+      c3.height = bh;
+      c3.getContext('2d')!.drawImage(canvas, bx, by, bw, bh, 0, 0, bw, bh);
+      bild = c3.toDataURL('image/png');
+    } catch {
+      /* ohne Vorlage */
+    }
     // für die Erkennung das Brett schärfer rendern (etwa 45 Pixel je Feld), sonst verschwimmen Bauern und Läufer
     let zellen = D.zellen(img, rahmen);
     const f = Math.min(4, 360 / Math.max(1, Math.min(rahmen.w, rahmen.h)));
@@ -227,7 +244,7 @@
     const v = (await get<D.Vorlagen>('buch-vorlagen|' + buch.id)) ?? (await get<D.Vorlagen>('buch-vorlagen|_alle')) ?? {};
     const erg = D.erkennen(zellen, v, dreh);
     const rechte = '-';
-    pruefen = { fen: `${erg.boardFen} ${amZug} ${rechte} - 0 1`, zellen, erg };
+    pruefen = { fen: `${erg.boardFen} ${amZug} ${rechte} - 0 1`, zellen, erg, bild };
   }
 
   async function uebernehmen(fen: string) {
@@ -252,7 +269,11 @@
     if (!buch || pruefen || (e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') blaettern(1);
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') blaettern(-1);
-    else return;
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && seiteEl) {
+      // Leon 20.12.: Pfeil hoch/runter scrollen die Seite
+      const ziel = seiteEl.scrollHeight > seiteEl.clientHeight + 2 ? seiteEl : (document.scrollingElement as HTMLElement);
+      ziel.scrollBy({ top: (e.key === 'ArrowDown' ? 1 : -1) * 80 });
+    } else return;
     e.preventDefault();
   }
 </script>
@@ -299,7 +320,7 @@
       <p class="muted klein">{t('bu.lokal')}</p>
     </div>
   {:else}
-    <div class="seite">
+    <div class="seite" bind:this={seiteEl}>
       <div class="blatt">
         <canvas bind:this={canvas} onpointerdown={runter} onpointermove={bewegen} onpointerup={hoch} ondblclick={doppelt}></canvas>
         {#if zeichnet}<div class="zeichnet muted">{t('bu.laedt')}</div>{/if}
@@ -310,7 +331,7 @@
 </div>
 
 {#if pruefen}
-  <StellungAufbauen fen={pruefen.fen} onok={uebernehmen} onzu={() => { pruefen = null; auswahl = null; }} />
+  <StellungAufbauen fen={pruefen.fen} bild={pruefen.bild} onok={uebernehmen} onzu={() => { pruefen = null; auswahl = null; }} />
   <div class="erk-info">
     {#if pruefen.erg.sicher > 0.9}{t('bu.erkannt')}{:else if pruefen.erg.sicher > 0}{t('bu.teils', { p: Math.round(pruefen.erg.sicher * 100) })}{:else}{t('bu.ersteMal')}{/if}
   </div>

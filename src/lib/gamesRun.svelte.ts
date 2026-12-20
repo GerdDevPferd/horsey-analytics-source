@@ -1,6 +1,7 @@
 // Gemeinsamer Zustand des Partien-Checks (Reiter Partien, Startseite).
 // „Prüfen“ läuft wie im alten Programm: neue Partien laden (Lichess, Chess.com, ggf. ältere für den Zeitraum),
 // mit dem Repertoire abgleichen, Lichess-Analysen nachholen, dann Stockfish für Partien ohne Lichess-Analyse.
+import { einreihen } from './prozesse.svelte';
 import { eroeffnungenErgaenzen } from './eroeffnungsTabelle';
 import { get, set } from './db';
 import { lichess } from './lichess.svelte';
@@ -128,8 +129,14 @@ export function cancel() {
 
 /** „Prüfen“: voller Lauf. mode „repertoires“ prüft nur die gespeicherten Partien neu (Repertoires ▾ › Übernehmen). */
 export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?: () => Promise<unknown>) {
+  // Leon 20.12.: in die Warteschlange; der Nachlauf (Stockfish, Taktik) reiht sich danach selbst ein
+  const nach = await einreihen(t('pr.partien'), () => pruefenInnen(mode));
+  if (nach && afterwards) await afterwards();
+}
+
+async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<boolean> {
   const data = await ensureLoaded();
-  if (run.busy) return;
+  if (run.busy) return false;
   run.busy = true;
   run.error = '';
   run.abort = new AbortController();
@@ -244,7 +251,7 @@ export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?
     run.version++;
   }
   // danach Stockfish für Partien ohne Lichess-Analyse (der Bericht ist schon fertig, Abbrechen schadet nicht)
-  if (mode === 'voll' && !opt.ohneStockfish && optionen.lc_lokale_analyse && (!run.error || run.error === ccFehler) && afterwards) await afterwards();
+  return mode === 'voll' && !opt.ohneStockfish && optionen.lc_lokale_analyse && (!run.error || run.error === ccFehler);
 }
 
 /** Für die Startseite (Autostart): wie „Prüfen“. */

@@ -1011,7 +1011,7 @@
           {#if B.job.kind === 'weak'}
             <button onclick={B.cancel}>{t('pg.cancel')}</button><span class="klein">{B.job.text}</span>
           {:else}
-            <button class="primary" title={t('st.wkStartT')} onclick={startWeak} disabled={B.job.busy}>{t('st.wkStart')}</button>
+            <button class="primary" title={t('st.wkStartT')} onclick={startWeak}>{t('st.wkStart')}</button>
             <span class="klein">{weak.zeit ? t('st.stand', { z: zeit(weak.zeit) }) : t('st.nochNichtGeprueft')}</span>
           {/if}
           {#if B.job.error && B.job.kind === 'weak'}<span class="fehler">{B.job.error}</span>{/if}
@@ -1034,7 +1034,7 @@
           {:else if !lichess.token}
             <span class="klein">{t('fa.needLogin')}</span>
           {:else}
-            <button class="primary" title={t('st.faStartT')} onclick={startTraps} disabled={B.job.busy}>{t('st.faStart')}</button>
+            <button class="primary" title={t('st.faStartT')} onclick={startTraps}>{t('st.faStart')}</button>
             <span class="klein">{traps.zeit ? t('st.stand', { z: zeit(traps.zeit) }) : t('st.nochNichtGesucht')}</span>
           {/if}
           {#if B.job.error && B.job.kind === 'traps'}<span class="fehler">{B.job.error}</span>{/if}

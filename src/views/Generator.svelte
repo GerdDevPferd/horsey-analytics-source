@@ -1,3 +1,14 @@
+<script lang="ts" module>
+  import type { Engine as EngineT } from '../lib/engine';
+  // Lauf-Zustand auf Modulebene: bleibt erhalten, wenn das Werkzeug gewechselt wird (Leon 20.12.)
+  let laeuft = $state('');
+  let stopp = false;
+  let erg = $state.raw<{ pgn: string; eigene: number; linien: number; anfragen: number } | null>(null);
+  let engine: EngineT | null = null;
+  let sfWerte: Record<string, number> | null = null;
+  let sfNeu = 0;
+</script>
+
 <script lang="ts">
   // Repertoire › Werkzeuge › Generator (Leon 19.12., Punkt 4): Vorgaben, Kriterien als Gewichte, Rating/Tempo,
   // Stil offen/geschlossen, Transpositionen, Vorausschau. Ergebnis als PGN, als neues Repertoire speicherbar.
@@ -10,6 +21,7 @@
   import { explore, NeedsLogin, RateLimited, type ExplorerResult } from '../lib/explorer.svelte';
   import { RB_FILTER_STD, type RbFilter } from '../lib/builder.svelte';
   import { Engine } from '../lib/engine';
+  import { starte, einreihen } from '../lib/prozesse.svelte';
   import { loadAll } from '../lib/repertoires';
   import { buildIndex } from '../lib/games';
   import { neuesRepertoire, folder } from '../lib/files.svelte';
@@ -43,20 +55,11 @@
     if (vorgabe !== 'eigen') e.gewichte = { ...e.gewichte, ...G.VORGABEN[vorgabe] };
   }
 
-  let laeuft = $state('');
-  let stopp = false;
-  let erg = $state.raw<{ pgn: string; eigene: number; linien: number; anfragen: number } | null>(null);
-  let engine: Engine | null = null;
-  onDestroy(() => {
-    stopp = true;
-    engine?.destroy();
-    void sfSichern();
-  });
+  // Leon 20.12.: Beim Wechsel des Werkzeugs läuft der Generator weiter (Stand liegt im Modul, s. oben)
+  onDestroy(() => void sfSichern());
 
   // Stockfish-Werte dauerhaft (für Fortsetzen und weitere Läufe), je Rechenzeit
   const SF = 'generator-sf';
-  let sfWerte: Record<string, number> | null = null;
-  let sfNeu = 0;
   async function sfLaden() {
     sfWerte ??= (await get<Record<string, number>>(SF)) ?? {};
   }
@@ -76,10 +79,19 @@
   }
 
   async function starten() {
+    if (laeuft) return;
     speichern();
     erg = null;
     stopp = false;
+    laeuft = t('pr.wartet');
+    // Leon 20.12.: eigener Eintrag im Prozess-Fenster, reiht sich in die Warteschlange ein
+    const ok = await einreihen(t('pr.generator'), startenInnen);
+    if (ok === undefined && laeuft === t('pr.wartet')) laeuft = '';
+  }
+  async function startenInnen(): Promise<true> {
+    const pr = starte(t('pr.generator'), () => (stopp = true));
     laeuft = t('gen.laeuft', { s: 0, a: 0 });
+    pr.status(laeuft);
     let eigene = 0;
     const lauf = { ...JSON.parse(JSON.stringify({ e, filter, vorgabe, mitRep })), zeit: Date.now(), eigene: 0 };
     await set(LAUF, lauf);
@@ -125,6 +137,7 @@
         fortschritt: (txt) => {
           const [s, a] = txt.split(' / ');
           laeuft = t('gen.laeuft', { s, a });
+          pr.status(laeuft);
           eigene = +s;
           if (eigene % 5 === 0) void set(LAUF, { ...lauf, eigene });
         },
@@ -135,8 +148,13 @@
       erg = { pgn: G.alsPgn(r.wurzel, en), eigene: z.eigene, linien: z.linien, anfragen: r.anfragen };
       if (!z.eigene) message(t('gen.nichts'));
       fertig = true;
+      pr.fertig(t('gen.ergebnis', { e: z.eigene, l: z.linien }));
     } catch (x) {
-      if (x instanceof G.Abgebrochen) return;
+      if (x instanceof G.Abgebrochen) {
+        pr.fertig(t('pr.abgebrochen'));
+        return true;
+      }
+      pr.fehler(x);
       if (x instanceof NeedsLogin) message(t('ex.login'));
       else message(String((x as Error).message ?? x));
     } finally {
@@ -145,6 +163,7 @@
       if (fertig) await del(LAUF);
       else unterbrochen = { ...lauf, eigene };
     }
+    return true;
   }
 
   async function alsRepertoire() {

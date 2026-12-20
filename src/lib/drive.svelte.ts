@@ -131,7 +131,7 @@ async function abgleichenInnen(): Promise<Bericht | null> {
     if (id) {
       const blob = await (await api(`${API}/${id}?alt=media`)).blob();
       bericht = await paketAnwenden(await paketLesen(new File([blob], DATEI)));
-      const geaendert = bericht.karten + bericht.eintraege + bericht.dateienNeu + bericht.dateienAktualisiert + bericht.konflikte.length;
+      const geaendert = bericht.karten + bericht.eintraege + bericht.dateienNeu + bericht.dateienAktualisiert + bericht.dateienGeloescht + bericht.konflikte.length;
       if (geaendert) {
         drive.neuLaden = true;
         drive.letzterBericht = bericht;
@@ -149,7 +149,7 @@ async function abgleichenInnen(): Promise<Bericht | null> {
     await api(`${UPLOAD}/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/gzip' }, body: f });
     drive.zuletzt = Date.now();
     merken();
-    return bericht ?? { karten: 0, eintraege: 0, dateienNeu: 0, dateienAktualisiert: 0, konflikte: [] };
+    return bericht ?? { karten: 0, eintraege: 0, dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] };
   } catch (e) {
     const m = (e as Error).message;
     drive.fehler = m === 'anmelden' ? '' : m;

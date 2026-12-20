@@ -10,7 +10,7 @@
 // - Geräte-Einstellungen (Ordner, Brettgröße, Tasten, Design, Lichess-Anmeldung) und Zwischenspeicher nie;
 //   übrige Einträge nur, wenn sie hier fehlen oder (mit Zeitstempel) neuer sind.
 import { entries, get, set } from './db';
-import { folder, alleDateien, dateiAbgleichen, andereFassungSichern } from './files.svelte';
+import { folder, alleDateien, dateiAbgleichen, andereFassungSichern, repertoireLoeschen } from './files.svelte';
 import { ersetzer, wiederbeleber, speicherbar, packen, lesen } from './komplettSicherung';
 import type { TrainerData, CardState } from './trainer';
 import { logZusammen, type Log } from './plan.svelte';
@@ -18,6 +18,10 @@ import { labelsZusammen, type LabelDaten } from './labels.svelte';
 
 const FORMAT = 'horsey-analytics-paket';
 const BASIS = 'sync-basis'; // { [pfad]: prüfsumme beim letzten Abgleich }
+// Leon 20.12.: gelöschte Repertoires kamen über Drive immer wieder zurück. Darum merkt sich jedes Gerät, welche
+// abgeglichenen Dateien hier verschwunden sind (Grabsteine), und gibt die Liste im Paket weiter.
+const GRAB = 'sync-geloescht'; // { [pfad]: { h: prüfsumme beim Löschen, z: zeit } }
+type Grab = Record<string, { h: string; z: number }>;
 
 const NIE = new Set([
   'lichess-token', 'repertoire-dir', 'repertoire-intern', 'haupt-ordner', 'sich-ordner', 'brett-px', 'tasten', 'theme', 'lang',
@@ -33,6 +37,7 @@ export interface Paket {
   geraet: string;
   db: [string, unknown][];
   dateien: { pfad: string; text: string; hash: string }[];
+  geloescht?: { pfad: string; hash: string }[];
 }
 
 export interface Bericht {
@@ -40,6 +45,7 @@ export interface Bericht {
   eintraege: number; // übrige übernommene Einträge
   dateienNeu: number;
   dateienAktualisiert: number;
+  dateienGeloescht: number;
   konflikte: string[];
 }
 
@@ -66,6 +72,17 @@ async function lokaleDateien(): Promise<Map<string, { text: string; hash: string
   return out;
 }
 
+/** Abgeglichene Dateien, die hier inzwischen fehlen, als gelöscht vormerken (nur wenn der Ordner erreichbar ist). */
+function grabsteineSetzen(basis: Record<string, string>, grab: Grab, lokal: Map<string, unknown>) {
+  if (folder.status !== 'ready') return;
+  for (const pfad of Object.keys(basis))
+    if (!lokal.has(pfad)) {
+      grab[pfad] = { h: basis[pfad], z: Date.now() };
+      delete basis[pfad];
+    }
+  for (const pfad of Object.keys(grab)) if (lokal.has(pfad)) delete grab[pfad]; // wieder angelegt
+}
+
 export async function paketBauen(): Promise<Paket> {
   const db: [string, unknown][] = [];
   for (const [k, v] of await entries()) if (mitnehmen(k, v)) db.push([k, v]);
@@ -73,9 +90,13 @@ export async function paketBauen(): Promise<Paket> {
   const dateien = [...lokal].map(([pfad, x]) => ({ pfad, ...x }));
   // was das andere Gerät gleich bekommt, ist der neue gemeinsame Stand
   const basis = ((await get<Record<string, string>>(BASIS)) ?? {}) as Record<string, string>;
+  const grab = ((await get<Grab>(GRAB)) ?? {}) as Grab;
+  grabsteineSetzen(basis, grab, lokal);
   for (const d of dateien) basis[d.pfad] = d.hash;
   await set(BASIS, basis);
-  return { format: FORMAT, version: 1, zeit: Date.now(), geraet: geraetName(), db, dateien };
+  await set(GRAB, grab);
+  const geloescht = Object.entries(grab).map(([pfad, g]) => ({ pfad, hash: g.h }));
+  return { format: FORMAT, version: 1, zeit: Date.now(), geraet: geraetName(), db, dateien, geloescht };
 }
 
 export async function paketAlsDatei(p: Paket): Promise<File> {
@@ -267,7 +288,7 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
 }
 
 export async function paketAnwenden(p: Paket): Promise<Bericht> {
-  const bericht: Bericht = { karten: 0, eintraege: 0, dateienNeu: 0, dateienAktualisiert: 0, konflikte: [] };
+  const bericht: Bericht = { karten: 0, eintraege: 0, dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] };
   for (const [k, fremd] of p.db) {
     if (!mitnehmen(k, fremd)) continue;
     const lokal = await get<unknown>(k);
@@ -286,9 +307,33 @@ export async function paketAnwenden(p: Paket): Promise<Bericht> {
   }
   // Dateien: Drei-Wege-Vergleich mit dem Stand des letzten Abgleichs
   const basis = ((await get<Record<string, string>>(BASIS)) ?? {}) as Record<string, string>;
+  const grab = ((await get<Grab>(GRAB)) ?? {}) as Grab;
   const lokal = await lokaleDateien();
+  grabsteineSetzen(basis, grab, lokal);
+  // drüben gelöscht: hier auch löschen (in „Deleted repertoires“), wenn die Datei hier seitdem nicht geändert wurde
+  if (folder.status === 'ready')
+    for (const g of p.geloescht ?? []) {
+      const hier = lokal.get(g.pfad);
+      if (!hier) {
+        delete basis[g.pfad];
+        continue;
+      }
+      if (hier.hash !== g.hash && hier.hash !== basis[g.pfad]) continue; // hier geändert: eigene Fassung bleibt
+      if (/\.pgn$/i.test(g.pfad)) {
+        const rf = folder.files.find((x) => x.path === g.pfad);
+        if (!rf || (await repertoireLoeschen(rf))) continue;
+        bericht.dateienGeloescht++;
+        lokal.delete(g.pfad);
+        lokal.delete(g.pfad.replace(/\.pgn$/i, '.info'));
+      }
+      delete basis[g.pfad];
+      grab[g.pfad] = { h: g.hash, z: Date.now() };
+    }
   for (const f of p.dateien) {
     const hier = lokal.get(f.pfad);
+    // hier gelöscht und drüben unverändert: nicht wiederherstellen
+    if (!hier && grab[f.pfad] && grab[f.pfad].h === f.hash) continue;
+    if (!hier && grab[f.pfad]) delete grab[f.pfad]; // drüben nach dem Löschen geändert: kommt zurück
     if (hier && hier.hash === f.hash) {
       basis[f.pfad] = f.hash;
       continue;
@@ -310,6 +355,7 @@ export async function paketAnwenden(p: Paket): Promise<Bericht> {
     basis[f.pfad] = f.hash;
   }
   await set(BASIS, basis);
+  await set(GRAB, grab);
   await set('sync-zuletzt', Date.now());
   return bericht;
 }

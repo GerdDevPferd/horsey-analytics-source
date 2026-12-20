@@ -50,7 +50,9 @@
   let offen = $state(false);
   const sichtbar = $derived(prozesse.liste.filter((p) => !weg.includes(p.id) && (p.laeuft || p.fehler || jetzt - p.ende < (offen ? 600000 : 4000))));
   const fehler = $derived(sichtbar.some((p) => p.fehler));
-  const laeuft = $derived(sichtbar.some((p) => p.laeuft));
+  const wartend = $derived(prozesse.wartend);
+  // Leon 20.12.: solange etwas läuft oder wartet, lässt sich das Fenster nicht wegklicken
+  const laeuft = $derived(sichtbar.some((p) => p.laeuft) || wartend.length > 0);
   let pre = $state<HTMLPreElement>();
   $effect(() => {
     void sichtbar.map((p) => p.zeilen.length);
@@ -58,18 +60,42 @@
   });
 </script>
 
-{#if sichtbar.length}
+{#if sichtbar.length || wartend.length}
   <details class="schwebend" class:mitfehler={fehler && !laeuft} bind:open={offen}>
     <summary>
       {#if laeuft}<span class="dreh"></span>{/if}
       <span class="st">
         {#each sichtbar as p, i (p.id)}{i ? ' · ' : ''}<b>{p.name}</b>{p.fehler ? ': ' + p.fehler : p.status ? ': ' + p.status : p.laeuft ? ' …' : ' ✓'}{/each}
       </span>
-      {#each sichtbar.filter((p) => p.laeuft && p.abbrechen) as p (p.id)}
-        <button type="button" class="ab" title={t('pr.abbrechenT', { n: p.name })} onclick={(e) => { e.preventDefault(); p.abbrechen?.(); }}>{t('rv.stop')}</button>
-      {/each}
-      <span class="zu" role="button" tabindex="0" title={t('pr.ausblenden')} onclick={(e) => { e.preventDefault(); e.stopPropagation(); weg = [...weg, ...sichtbar.map((p) => p.id)]; offen = false; }} onkeydown={() => {}}>✕</span>
+      {#if wartend.length}<span class="anz" title={t('pr.schlange')}>+{wartend.length} {t('pr.wartet')}</span>{/if}
+      {#if !offen}
+        {#each sichtbar.filter((p) => p.laeuft && p.abbrechen) as p (p.id)}
+          <button type="button" class="ab" title={t('pr.abbrechenT', { n: p.name })} onclick={(e) => { e.preventDefault(); p.abbrechen?.(); }}>{t('rv.stop')}</button>
+        {/each}
+      {/if}
+      {#if !laeuft}
+        <span class="zu" role="button" tabindex="0" title={t('pr.ausblenden')} onclick={(e) => { e.preventDefault(); e.stopPropagation(); weg = [...weg, ...sichtbar.map((p) => p.id)]; offen = false; }} onkeydown={() => {}}>✕</span>
+      {/if}
     </summary>
+    <!-- Leon 20.12.: aufgeklappt jeder Prozess mit Stand und Abbrechen, dann die Warteschlange -->
+    <ul class="liste">
+      {#each sichtbar as p (p.id)}
+        <li>
+          <span class="zst">{p.laeuft ? '▶' : p.fehler ? '✗' : '✓'}</span>
+          <b>{p.name}</b>
+          <span class="txt">{p.fehler || p.status || (p.laeuft ? '…' : '')}</span>
+          {#if p.laeuft && p.abbrechen}<button type="button" class="ab" onclick={() => p.abbrechen?.()}>{t('rv.stop')}</button>{/if}
+        </li>
+      {/each}
+      {#each wartend as w, i (w.id)}
+        <li class="w">
+          <span class="zst">{i + 1}.</span>
+          <b>{w.name}</b>
+          <span class="txt">{t('pr.wartet')}</span>
+          <button type="button" class="ab" onclick={() => w.abbrechen()}>{t('rv.stop')}</button>
+        </li>
+      {/each}
+    </ul>
     <pre bind:this={pre}>{#each sichtbar as p (p.id)}{p.name}
 {p.zeilen.map((z) => '  ' + z).join('\n')}{p.laeuft && p.status && p.zeilen[p.zeilen.length - 1] !== p.status ? '\n  ' + p.status : ''}
 {/each}</pre>
@@ -122,6 +148,49 @@
   }
   .zu:hover {
     opacity: 1;
+  }
+  .anz {
+    flex: none;
+    opacity: 0.8;
+  }
+  .liste {
+    list-style: none;
+    margin: 0;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    border-bottom: 1px solid #3a3a3a;
+  }
+  .liste li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 3px 0;
+  }
+  .liste li.w b {
+    font-weight: 500;
+  }
+  .liste .ab {
+    background: #444;
+    color: #eee;
+    border: 1px solid #555;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .liste .ab:hover {
+    background: #7a2323;
+  }
+  .liste .zst {
+    width: 16px;
+    flex: none;
+    text-align: right;
+  }
+  .liste .txt {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #aaa;
   }
   .ab {
     font-size: 11.5px;

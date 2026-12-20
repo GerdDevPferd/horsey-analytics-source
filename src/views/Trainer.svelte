@@ -684,7 +684,7 @@
         {#if B.job.kind === 'critical'}
           <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein">{B.job.text}</span>
         {:else}
-          <button class:primary={true} onclick={searchCritical} disabled={B.job.busy} title={t('kr.searchTip')}>{crit.zeit ? t('kr.again') : t('kr.search')}</button>
+          <button class:primary={true} onclick={searchCritical} title={t('kr.searchTip')}>{crit.zeit ? t('kr.again') : t('kr.search')}</button>
           <select bind:value={stufe} onchange={() => { set('kr-stufe', stufe); rebuild(); }} title={t('kr.stufeTip')}>
             <option value="streng" title={t('kr.strengT')}>{t('kr.streng')}</option>
             <option value="mittel" title={t('kr.mittelT')}>{t('kr.mittel')}</option>

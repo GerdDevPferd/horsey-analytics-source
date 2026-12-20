@@ -448,7 +448,7 @@
           <label title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => saveTrSettings()} /> {t('tr.rating')}</label>
           <b class="klein abst">{t('tk.import')}</b>
           <label class="button" title={t('tk.importRT')}>{t('tk.importR')}<input type="file" accept=".csv,text/csv" hidden onchange={raetselImport} /></label>
-          <label class="button" title={t('tk.importPT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
+          <label class="button" title={t('tk.importPT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} /></label>
         </div>
       </Menu>
       <div class="kopf-unten">
@@ -456,7 +456,7 @@
           <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein stand">{B.job.text}</span>
         {:else}
           {#if offenePartien || !d.zeit}
-            <button class="primary" title={t('tk.suchenT')} disabled={B.job.busy} onclick={suchen}>{d.zeit ? t('tk.suchenNeu') : t('tk.suchen')}</button>
+            <button class="primary" title={t('tk.suchenT')} onclick={suchen}>{d.zeit ? t('tk.suchenNeu') : t('tk.suchen')}</button>
           {/if}
           <span class="klein stand" title={standText}>{standText}</span>
         {/if}

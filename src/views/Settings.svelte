@@ -124,6 +124,7 @@
       hpLaeuft = true;
       const b = await AB.paketAnwenden(p);
       let text = t('hp.bericht', { k: b.karten, e: b.eintraege, n: b.dateienNeu, a: b.dateienAktualisiert });
+      if (b.dateienGeloescht) text += ' ' + t('hp.geloescht', { n: b.dateienGeloescht });
       if (b.konflikte.length) text += '\n\n' + t('hp.konflikte', { liste: b.konflikte.join(', ') });
       await ask(text, t('hp.neuLaden'));
       location.reload();
@@ -140,6 +141,7 @@
     if (b === null && !GD.angemeldet()) return GD.anmelden();
     if (b && GD.drive.neuLaden) {
       let text = t('hp.bericht', { k: b.karten, e: b.eintraege, n: b.dateienNeu, a: b.dateienAktualisiert });
+      if (b.dateienGeloescht) text += ' ' + t('hp.geloescht', { n: b.dateienGeloescht });
       if (b.konflikte.length) text += '\n\n' + t('hp.konflikte', { liste: b.konflikte.join(', ') });
       await ask(text, t('hp.neuLaden'));
       location.reload();
@@ -304,7 +306,7 @@
   let fT = $state<Record<string, string>>({ ...TB.tasten.eigene });
   let erfasse = $state('');
   const tKonflikte = $derived(TB.konflikte(fT));
-  const BEREICHE: TB.Bereich[] = ['global', 'brett', 'trainer', 'endspiel', 'merger'];
+  const BEREICHE: TB.Bereich[] = ['global', 'start', 'brett', 'trainer', 'endspiel', 'merger'];
   function erfassen(e: KeyboardEvent) {
     if (!erfasse) return;
     e.preventDefault();

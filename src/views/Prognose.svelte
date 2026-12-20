@@ -251,7 +251,7 @@
     {#if B.job.kind === 'prog'}
       <button onclick={B.cancel}>{t('pq.cancel')}</button> <span class="klein">{B.job.text}</span>
     {:else}
-      <button class="primary" onclick={start} disabled={B.job.busy || !run.index}>{data?.spiele ? t('pq.recompute') : t('pq.compute')}</button>
+      <button class="primary" onclick={start} disabled={!run.index}>{data?.spiele ? t('pq.recompute') : t('pq.compute')}</button>
     {/if}
     <details class="prog-db" bind:open={dbOpen}>
       <summary>{t('pq.dbMenu')} <span class="klein">{B.filterText(filter, en)}</span></summary>

@@ -5,6 +5,8 @@
   // Auswertung mit großem Symbol, darunter Rating (Link zur Startseite der Plattform) und eine Liste der Datenabfragen,
   // Berechnungen und Sicherungen mit Alter (grün → orange → rot) und Aktualisieren je Zeile oder für alle.
   import { untrack } from 'svelte';
+  import * as TB from '../lib/tasten.svelte';
+  import { tippt } from '../lib/tippen';
   import { hat, willkommen } from '../lib/modus.svelte';
   import * as KS from '../lib/komplettSicherung';
   import * as GD from '../lib/drive.svelte';
@@ -196,9 +198,13 @@
   const ord = (x: string) => (REIHE.includes(x) ? REIHE.indexOf(x) : 99);
   const tempoName = (x: string) => (x.toLowerCase() === 'ultrabullet' ? 'UltraBullet' : x.slice(0, 1).toUpperCase() + x.slice(1).toLowerCase());
   function ratingVon(pf: 'lichess' | 'chesscom') {
+    // Wert = letzter Stand; Veränderung über 12 Wochen. Formate zählen, wenn im letzten Jahr gespielt (Leon 20.12.:
+    // Lichess-Rating fehlte, weil in den letzten 12 Wochen keine Lichess-Partie dabei war)
     const seit = Date.now() - 84 * TAG;
-    const imFenster = partien.filter((g) => (g.plattform === 'chesscom') === (pf === 'chesscom') && (g.zeit_ms || 0) >= seit);
+    const jahr = Date.now() - 365 * TAG;
+    const imFenster = partien.filter((g) => (g.plattform === 'chesscom') === (pf === 'chesscom') && (g.zeit_ms || 0) >= jahr);
     const gespielt = new Set(imFenster.map((g) => LC.tempoVon(g).toLowerCase()));
+    if (pf === 'lichess' && !gespielt.size) for (const perf of ratingVerlauf) if (perf.points?.length) gespielt.add((perf.name ?? '').toLowerCase());
     const reihen: { name: string; wert: number; diff: number | null }[] = [];
     if (pf === 'lichess')
       for (const perf of ratingVerlauf) {
@@ -214,9 +220,12 @@
       for (const tempo of gespielt) {
         const r = imFenster
           .filter((g) => LC.tempoVon(g).toLowerCase() === tempo && g.eigeneElo)
-          .sort((a, b) => (a.zeit_ms || 0) - (b.zeit_ms || 0))
-          .map((g) => g.eigeneElo!);
-        if (r.length) reihen.push({ name: tempo, wert: r[r.length - 1], diff: r[r.length - 1] - r[0] });
+          .sort((a, b) => (a.zeit_ms || 0) - (b.zeit_ms || 0));
+        if (!r.length) continue;
+        const vor = r.filter((g) => (g.zeit_ms || 0) < seit);
+        const start = (vor.length ? vor[vor.length - 1] : r[0]).eigeneElo!;
+        const letzt = r[r.length - 1].eigeneElo!;
+        reihen.push({ name: tempo, wert: letzt, diff: letzt - start });
       }
     return reihen.sort((a, b) => ord(a.name.toLowerCase()) - ord(b.name.toLowerCase()));
   }
@@ -312,6 +321,25 @@
       await zeitenLesen();
     }
   }
+  // Leon 20.12.: Tastenkürzel auch auf der Startseite (in den Optionen änderbar, Bereich „Startseite“)
+  function onKey(e: KeyboardEvent) {
+    if (e.defaultPrevented || tippt(e.target) || document.querySelector('.dlg, dialog[open], [role="dialog"]')) return;
+    const n = !e.ctrlKey && !e.altKey && !e.metaKey && /^[1-9]$/.test(e.key) ? +e.key : 0;
+    const a = n ? '' : TB.welche(e, ['stTrain', 'stRep', 'stNeu', 'stAusw', 'stAnalyse', 'stAkt']);
+    if (n) {
+      if (!letzte[n - 1]) return;
+      analyse(letzte[n - 1]);
+    } else if (a === 'stTrain') location.hash = '#trainer/wiederholen';
+    else if (a === 'stRep') location.hash = '#editor';
+    else if (a === 'stNeu') location.hash = '#positions';
+    else if (a === 'stAusw') location.hash = '#games';
+    else if (a === 'stAnalyse') {
+      if (!letzte[0]) return;
+      analyse(letzte[0]);
+    } else if (a === 'stAkt') alleAktualisieren();
+    else return;
+    e.preventDefault();
+  }
   async function alleAktualisieren() {
     if (laeuft) return;
     // Leon 20.12.: erst die roten, dann die orangen, zuletzt die grünen
@@ -331,9 +359,11 @@
   }
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <div class="seite">
 <div class="sw">
-  <h1 class="titelzeile gruss">
+  <h1 class="gruss">
     {gruss},
     <span class="profil"><ProfilMenu schlicht anzeige={anzeigeName} stand={profilStand} onumbenannt={(id, n) => id === PF.aktivesProfil().id && (profilName = n)} /></span>
   </h1>
@@ -392,14 +422,14 @@
       >
       {#if letzte.length}
         <ul class="partien">
-          {#each letzte as g (g.id)}
+          {#each letzte as g, i (g.id)}
             {@const s = SYM[g.check?.status ?? ''] ?? ['–', 'na']}
             <li>
               <span class="s {s[1]}">{s[0]}</span>
               <span class="klein">{datum(g.zeit_ms)}</span>
               <a class="pg" href="#games/partie-{g.id}"><Paarung farbe={g.farbe} gegner={g.gegner} ergebnis={g.ergebnis} ich={ichVon(g)} /></a>
               <span class="klein">{g.ergebnis}</span>
-              <button class="ik" title={t('st.analyse')} aria-label={t('st.analyse')} onclick={() => analyse(g)}><Icon name="brett" /></button>
+              <button class="ik" title={i < 9 ? `${t('st.analyse')} (${i + 1})` : t('st.analyse')} aria-label={t('st.analyse')} onclick={() => analyse(g)}><Icon name="brett" /></button>
             </li>
           {/each}
         </ul>
@@ -408,7 +438,7 @@
       {/if}
     </section>
 
-    <!-- Leon 20.12.: Rating als Tabelle je Format (Lichess | Chess.com | FIDE), Daten unten über die ganze Breite -->
+    <!-- Leon 20.12.: Rating als Tabelle je Format (Lichess | Chess.com | FIDE), darunter (unten in der Spalte) Daten und Sicherungen -->
     <section class="sp rechts">
     {#if ratings.length || !lichess.token}
       <div class="block rating">
@@ -444,9 +474,6 @@
         {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
       </div>
     {/if}
-    </section>
-  </div>
-
     <div class="block daten">
       <h2>
         {t('st.daten')}
@@ -470,6 +497,9 @@
       </table>
       {#if !opt.sich_aktiv && folder.status === 'ready'}<p class="klein">{t('sx.backupAt', { z: '' })}{t('sx.autoOff')}</p>{/if}
     </div>
+    </section>
+  </div>
+
 </div>
 <p class="rechtliches"><a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a> · <a href="#hilfe/ueber">{t('re.ueber')}</a></p>
 </div>
@@ -488,13 +518,10 @@
     margin: 0 auto;
     padding: max(56px, 9vh) 8px 0;
   }
+  /* Leon 20.12. abends: Daten bleiben in der vierten Spalte, aber unten (wenn Platz ist) */
   .daten {
-    margin-top: 5vh;
+    margin-top: auto;
     padding-top: 16px;
-    border-top: 1px solid var(--line);
-  }
-  .daten table {
-    max-width: 720px;
   }
   .zlink {
     color: inherit;

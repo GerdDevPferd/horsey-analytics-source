@@ -290,38 +290,46 @@
 
 <svelte:window onkeydown={keys} />
 
-<form class="kopf" onsubmit={auswerten}>
-  <select bind:value={plattform} title={t('ab.plattformT')}><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option><option value="pgn">{t('gg.pgn')}</option></select>
-  {#if plattform === 'pgn'}
-    <label class="button" title={t('gg.pgnT')}>{pgnDatei || t('gg.pgnDatei')}<input type="file" accept=".pgn,text/plain" hidden onchange={pgnLaden} /></label>
-    {#if pgnSpieler.length}
-      {t('gg.pgnSpieler')}
-      <select bind:value={name} class="name">
-        {#each pgnSpieler.slice(0, 200) as [sp, k] (sp)}<option value={sp}>{sp} ({k})</option>{/each}
-      </select>
-    {/if}
-  {:else}
-    {t('ab.name')} <input bind:value={name} class="name" required />
-    {t('ab.letzte')} <input type="number" bind:value={anzahl} min={O.OPP_MIN} max={O.OPP_MAX} step="10" class="anz" /> {t('rp.games')}
-  {/if}
-  <button class="primary" disabled={loading}>{t('gg.auswerten')}</button>
-  {#if chips.length}
-    <span class="trenn"></span>
-    <span class="klein">{t('ab.gespeichert')}</span>
-      {#each chips as [k, a]}
-        <span class="gchip" class:akt={k === s.sel}>
-          <button type="button" class="link" title={`${t('ab.stand')} ${datum(a.zeit)}`} onclick={() => waehle(k)}>{a.name}{a.plattform === 'chesscom' ? ' (Chess.com)' : a.plattform === 'pgn' ? ' (PGN)' : ''}</button>
-          <button type="button" class="x" title={t('gg.loeschenT')} onclick={() => remove(k)}>×</button>
-        </span>
-      {/each}
-  {/if}
-  {#if loading}<span class="klein">{stand}</span>{/if}
-  {#if error}<span class="fehler">{error}</span>{/if}
-</form>
-
 <div class="gegner">
-  {#if acc && ex}
-    <div class="gx">
+  <div class="gx">
+    {#if acc && ex}
+      <div class="mitte" bind:this={brettEl}>
+        <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} inputZiel={eingabeEl} />
+        <!-- Leon 19.12.: Navigation unter dem Brett wie in den anderen Reitern -->
+        <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} vor={vorwaerts} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => ex && window.open(lichessUrl(lineKnoten(START, ex.weg)), '_blank', 'noopener')} pfad={zz(pfad)} />
+      </div>
+    {/if}
+    <!-- Leon 20.12.: Kopfzeile rechts neben dem Brett, damit das Brett wie in den anderen Reitern oben steht -->
+    <div class="spalte">
+    <form class="kopf" onsubmit={auswerten}>
+      <select bind:value={plattform} title={t('ab.plattformT')}><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option><option value="pgn">{t('gg.pgn')}</option></select>
+      {#if plattform === 'pgn'}
+        <label class="button" title={t('gg.pgnT')}>{pgnDatei || t('gg.pgnDatei')}<input type="file" accept=".pgn,text/plain" hidden onchange={pgnLaden} /></label>
+        {#if pgnSpieler.length}
+          {t('gg.pgnSpieler')}
+          <select bind:value={name} class="name">
+            {#each pgnSpieler.slice(0, 200) as [sp, k] (sp)}<option value={sp}>{sp} ({k})</option>{/each}
+          </select>
+        {/if}
+      {:else}
+        {t('ab.name')} <input bind:value={name} class="name" required />
+        {t('ab.letzte')} <input type="number" bind:value={anzahl} min={O.OPP_MIN} max={O.OPP_MAX} step="10" class="anz" /> {t('rp.games')}
+      {/if}
+      <button class="primary" disabled={loading}>{t('gg.auswerten')}</button>
+      {#if chips.length}
+        <span class="trenn"></span>
+        <span class="klein">{t('ab.gespeichert')}</span>
+          {#each chips as [k, a]}
+            <span class="gchip" class:akt={k === s.sel}>
+              <button type="button" class="link" title={`${t('ab.stand')} ${datum(a.zeit)}`} onclick={() => waehle(k)}>{a.name}{a.plattform === 'chesscom' ? ' (Chess.com)' : a.plattform === 'pgn' ? ' (PGN)' : ''}</button>
+              <button type="button" class="x" title={t('gg.loeschenT')} onclick={() => remove(k)}>×</button>
+            </span>
+          {/each}
+      {/if}
+      {#if loading}<span class="klein">{stand}</span>{/if}
+      {#if error}<span class="fehler">{error}</span>{/if}
+    </form>
+    {#if acc && ex}
       <div class="panel gx-l">
         <h3>{acc.name} <span class="klein">· {t('ab.stand')} {datum(acc.zeit)}</span></h3>
         {#if folder.status !== 'ready'}
@@ -342,11 +350,6 @@
           <div class="wahr" title={t('gg.wlT', { name: acc.name })}>{t('gg.wl')}<b>{O.fmtP(ex.wahrsch)}</b></div>
         {/if}
         <div class="klein info">{ex.gesamt ? (ex.seinZug ? t('gg.istAmZug', { name: acc.name }) + ' · ' : '') + ex.gesamt + ' ' + t('rp.games') : t('gg.keine', { name: acc.name })}</div>
-      </div>
-      <div class="mitte" bind:this={brettEl}>
-        <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} inputZiel={eingabeEl} />
-        <!-- Leon 19.12.: Navigation unter dem Brett wie in den anderen Reitern -->
-        <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} vor={vorwaerts} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => ex && window.open(lichessUrl(lineKnoten(START, ex.weg)), '_blank', 'noopener')} pfad={zz(pfad)} />
       </div>
       <div class="rechts">
       <div class="panel gx-r">
@@ -402,8 +405,9 @@
       </div>
     {/if}
       </div>
+    {/if}
     </div>
-  {/if}
+  </div>
 </div>
 
 <style>
@@ -427,20 +431,22 @@
   .liste-p h3.liste { margin-top: 0; }
   /* Brett links (Leon 15.12.) */
   /* Leon 19.12.: rechts neben dem Brett EINE Spalte, Bereiche waagerecht getrennt (übereinander) – die Tabellen haben die volle Breite */
-  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 125px)); display: grid; grid-template-columns: auto minmax(320px, 1fr); grid-template-rows: auto 1fr; gap: 10px 30px; align-items: start; }
-  .gx-l { grid-column: 2; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-  .mitte { grid-column: 1; grid-row: 1 / 3; width: var(--fit); display: flex; flex-direction: column; gap: 8px; }
-  .gx > .rechts { grid-column: 2; }
+  /* Brett links wie in den anderen Reitern; rechts EINE Spalte: Kopfzeile, Spieler, Zugtabelle, Liste (Leon 19./20.12.) */
+  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 110px)); display: grid; grid-template-columns: auto minmax(320px, 1fr); gap: 10px 30px; align-items: start; }
+  .mitte { grid-column: 1; width: var(--fit); display: flex; flex-direction: column; gap: 8px; }
+  .spalte { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .spalte .kopf { margin-bottom: 0; }
+  .gx-l { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
   @media (max-width: 1000px) { .gx { display: flex; flex-direction: column; } .mitte { order: -1; width: min(var(--brett), 92vw); } }
   .rechts { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   .gx-r { min-width: 0; }
   .liste-p { min-width: 0; overflow-x: auto; }
-  /* Leon 20.12.: nur die Liste scrollt, nicht die ganze Seite */
+  /* Leon 20.12.: nur die Tabellen scrollen, nicht die ganze Seite */
   @media (min-width: 1001px) {
-    .gx { height: calc(var(--vh) - 70px); grid-template-rows: auto minmax(0, 1fr); }
-    .gx > .rechts { min-height: 0; overflow: hidden; }
-    .gx-r { flex: none; max-height: 55%; overflow: auto; }
-    .liste-p { flex: 1 1 auto; min-height: 0; overflow: auto; }
+    .spalte { height: calc(var(--vh) - 80px); }
+    .spalte > .rechts { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+    .gx-r { flex: 0 1 auto; max-height: 50%; min-height: 0; overflow: auto; }
+    .liste-p { flex: 1 1 0; min-height: 120px; overflow: auto; }
   }
   .gx-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }

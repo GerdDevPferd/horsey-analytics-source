@@ -4,7 +4,7 @@ import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { get, set } from './db';
 import { t } from './i18n.svelte';
-import { starte } from './prozesse.svelte';
+import { starte, einreihen } from './prozesse.svelte';
 import { explore, peek, NeedsLogin, RateLimited, type ExplorerResult } from './explorer.svelte';
 import { rbEinst, rbFarbe, loadBuilder, type RbFilter } from './builder.svelte';
 import { loadAll } from './repertoires';
@@ -20,7 +20,11 @@ export const holen = $state({ laeuft: false, text: '', gen: 0, fehler: '' });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Holt die Zahlen der Stellungen nacheinander; jede liegt sofort im Zwischenspeicher, Abbrechen verliert nichts. */
-export async function zahlenHolen(todo: string[], f: RbFilter, zwischendurch?: () => void): Promise<void> {
+export function zahlenHolen(todo: string[], f: RbFilter, zwischendurch?: () => void): Promise<void> {
+  // Leon 20.12.: in die Warteschlange statt gar nicht zu starten, wenn schon etwas läuft
+  return einreihen(t('pr.zahlen'), () => zahlenHolenInnen(todo, f, zwischendurch)).then(() => undefined);
+}
+async function zahlenHolenInnen(todo: string[], f: RbFilter, zwischendurch?: () => void): Promise<void> {
   if (holen.laeuft) return;
   const my = ++holen.gen;
   holen.laeuft = true;
@@ -103,7 +107,10 @@ export async function abdeckungLaufen(): Promise<void> {
 }
 
 /** Repertoire-Check wie unter Auswertung › Repertoire-Check (gleiche Auswahl), nur Zeit und Verlauf merken. */
-export async function repCheckLaufen(): Promise<void> {
+export function repCheckLaufen(): Promise<void> {
+  return einreihen(t('pr.pruefen'), repCheckInnen).then(() => undefined);
+}
+async function repCheckInnen(): Promise<void> {
   const pr = starte(t('pr.pruefen'));
   try {
     const auswahl = (await get<string[]>('rc-repertoires')) ?? [];

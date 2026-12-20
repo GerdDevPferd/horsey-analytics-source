@@ -3,7 +3,7 @@
 // (Buchstaben klein, Leertaste = „Space“). Bei einzelnen Zeichen zählt Umschalt nicht (V = Umschalt+V, „+“ auf jeder Tastatur).
 import { get, set } from './db';
 
-export type Bereich = 'global' | 'brett' | 'trainer' | 'endspiel' | 'merger';
+export type Bereich = 'global' | 'start' | 'brett' | 'trainer' | 'endspiel' | 'merger';
 export interface Aktion {
   id: string;
   b: Bereich;
@@ -25,6 +25,14 @@ export const AKTIONEN: Aktion[] = [
   { id: 'reiterZurueck', b: 'global', std: 'Alt+PageUp', de: 'Voriger Unterreiter bzw. Analyse-Tab', en: 'Previous sub-tab or analysis tab' },
   { id: 'verlaufZurueck', b: 'global', std: 'Alt+ArrowLeft', de: 'Zurück zur vorigen Ansicht', en: 'Back to the previous view' },
   { id: 'verlaufVor', b: 'global', std: 'Alt+ArrowRight', de: 'Vor zur nächsten Ansicht', en: 'Forward to the next view' },
+
+  // Startseite (Leon 20.12.)
+  { id: 'stTrain', b: 'start', std: 't', de: 'Startseite: Trainieren', en: 'Home: train' },
+  { id: 'stRep', b: 'start', std: 'r', de: 'Startseite: Repertoire öffnen', en: 'Home: open repertoire' },
+  { id: 'stNeu', b: 'start', std: 'n', de: 'Startseite: neue Stellungen', en: 'Home: new positions' },
+  { id: 'stAusw', b: 'start', std: 'p', de: 'Startseite: Auswertung (Partien)', en: 'Home: games' },
+  { id: 'stAnalyse', b: 'start', std: 'a', de: 'Startseite: letzte Partie analysieren (1–9: n-te Partie)', en: 'Home: analyse the latest game (1–9: n-th game)' },
+  { id: 'stAkt', b: 'start', std: 'u', de: 'Startseite: alles aktualisieren', en: 'Home: update everything' },
 
   { id: 'zurueck', b: 'brett', std: 'ArrowLeft', de: 'Zug zurück', en: 'Move back' },
   { id: 'vor', b: 'brett', std: 'ArrowRight', de: 'Zug vor', en: 'Move forward' },
@@ -131,6 +139,7 @@ const MERGER_BRETT = new Set(['zurueck', 'vor', 'varHoch', 'varRunter', 'drehen'
 const TRAINER_BRETT = new Set(['zurueck', 'vor', 'anfang', 'ende', 'drehen', 'analyse', 'loeschen', 'zugEingabe', 'rueckgaengig']);
 function zusammen(a: Aktion, b: Aktion): boolean {
   if (a.b === 'global' || b.b === 'global') return true;
+  if (a.b === 'start' || b.b === 'start') return a.b === b.b;
   const mg = (x: Aktion) => x.b === 'merger';
   if (mg(a) && mg(b)) return true;
   if (mg(a) || mg(b)) {

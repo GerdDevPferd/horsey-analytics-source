@@ -19,6 +19,7 @@ import * as TK from './tactics';
 import type { Card } from './trainer';
 import { explore, peek, RateLimited, NeedsLogin, type ExplorerResult } from './explorer.svelte';
 import { parseUci } from 'chessops/util';
+import { gereiht } from './prozesse.svelte';
 
 export const RATE_MS = 1000; // wie lc_analyse_zeit im alten Programm (1 s je Stellung)
 const rateMs = () => Math.max(100, (opt.lc_analyse_zeit || RATE_MS / 1000) * 1000); // Optionen: Partien-Check: Sekunden pro Stellung
@@ -61,7 +62,7 @@ export function unrated(games: G.GameEntry[]): G.GameEntry[] {
 }
 
 /** Stockfish bewertet die offenen Stellungen, neue Partien zuerst, dann die neuesten. Abbrechen schadet nicht. */
-export async function rateGames() {
+async function rateGames_() {
   if (job.busy || !run.data) return;
   const todo = unrated(Object.values(run.data.partien)).sort((a, b) => Number(!!b.neu) - Number(!!a.neu) || b.zeit_ms - a.zeit_ms);
   if (!todo.length) return;
@@ -181,7 +182,7 @@ async function fetchStat(fen: string, f: ProgFilter): Promise<P.Stat | null> {
   }
 }
 
-export async function runPrognosis(filter: ProgFilter, quelle: 'db' | 'sf' = 'db', en = false): Promise<P.ProgData | null> {
+async function runPrognosis_(filter: ProgFilter, quelle: 'db' | 'sf' = 'db', en = false): Promise<P.ProgData | null> {
   if (job.busy || !run.data || !run.index) return null;
   if (!lichess.token) {
     job.error = t('pg.needLogin');
@@ -224,7 +225,7 @@ export async function runPrognosis(filter: ProgFilter, quelle: 'db' | 'sf' = 'db
 import * as WK from './weak';
 import type { LoadedRep } from './repertoires';
 
-export async function runWeak(reps: LoadedRep[], onSaved: (d: WK.WeakData) => void) {
+async function runWeak_(reps: LoadedRep[], onSaved: (d: WK.WeakData) => void) {
   if (job.busy) return;
   Object.assign(job, { busy: true, kind: 'weak', error: '', abort: false });
   const d = await WK.loadWeak();
@@ -271,7 +272,7 @@ export async function runWeak(reps: LoadedRep[], onSaved: (d: WK.WeakData) => vo
 // ------------------------------------------------------------------ Fallen
 
 /** Datenbank-Züge des Gegners in jeder Gegner-Stellung holen, häufige mit Stockfish prüfen (wie fa_suchen). */
-export async function runTraps(reps: LoadedRep[], filterSig: string, onSaved: (d: FA.TrapData) => void) {
+async function runTraps_(reps: LoadedRep[], filterSig: string, onSaved: (d: FA.TrapData) => void) {
   if (job.busy) return;
   if (!lichess.token) {
     job.error = t('fa.needLogin');
@@ -352,7 +353,7 @@ export async function runTraps(reps: LoadedRep[], filterSig: string, onSaved: (d
 
 // ------------------------------------------------------------------ Kritische Stellungen
 
-export async function runCritical(cards: Card[], onSaved: (d: KR.CriticalData) => void) {
+async function runCritical_(cards: Card[], onSaved: (d: KR.CriticalData) => void) {
   if (job.busy) return;
   Object.assign(job, { busy: true, kind: 'critical', error: '', abort: false });
   const d = await KR.loadCritical();
@@ -401,7 +402,7 @@ export async function runCritical(cards: Card[], onSaved: (d: KR.CriticalData) =
 
 /** Taktik-Aufgaben aus deinen Partien (neueste zuerst; Geprüftes wird übersprungen). */
 /** fremde: Partien aus einer PGN-Datei (Leons Liste 22) statt der eigenen */
-export async function runTactics(onSaved: (d: TK.TacticsData) => void, fremde?: G.GameEntry[], nur?: G.GameEntry[]) {
+async function runTactics_(onSaved: (d: TK.TacticsData) => void, fremde?: G.GameEntry[], nur?: G.GameEntry[]) {
   if (job.busy) return;
   Object.assign(job, { busy: true, kind: 'tactics', text: t('tk.vorb'), error: '', abort: false });
   const d = await TK.loadTactics();
@@ -433,7 +434,7 @@ export async function runTactics(onSaved: (d: TK.TacticsData) => void, fremde?: 
 // ---------------------------------------------------------------- Endspiele (endspiele_suchen)
 import * as ES from './endgames';
 
-export async function runEndgames(onSaved: (d: ES.EsData) => void, fremde?: G.GameEntry[]) {
+async function runEndgames_(onSaved: (d: ES.EsData) => void, fremde?: G.GameEntry[]) {
   if (job.busy) return;
   Object.assign(job, { busy: true, kind: 'endgames', text: t('es.vorb'), error: '', abort: false });
   const d = await ES.loadEndgames();
@@ -475,7 +476,7 @@ export async function runEndgames(onSaved: (d: ES.EsData) => void, fremde?: G.Ga
 import * as BL from './blunder';
 
 /** Nach dem Partien-Check: für die neuesten Fehler den besten Zug und die Bewertungen schon einmal rechnen. */
-export async function runBlunderVor(max = 30) {
+async function runBlunderVor_(max = 30) {
   if (job.busy) return;
   const partien = Object.values((await G.loadGames()).partien);
   const faelle = BL.faelleSuchen(partien, 10);
@@ -502,3 +503,13 @@ export async function nachPartienCheck(mitTaktik: boolean) {
   if (neue.length) await runTactics(() => {}, undefined, neue);
   await runBlunderVor();
 }
+
+// Leon 20.12.: alle Läufe reihen sich in die gemeinsame Warteschlange ein (lib/prozesse.svelte.ts)
+export const rateGames = gereiht(() => t('pr.rate'), rateGames_);
+export const runPrognosis = gereiht(() => t('pr.prog'), runPrognosis_);
+export const runWeak = gereiht(() => t('pr.weak'), runWeak_);
+export const runTraps = gereiht(() => t('pr.traps'), runTraps_);
+export const runCritical = gereiht(() => t('pr.critical'), runCritical_);
+export const runTactics = gereiht(() => t('pr.tactics'), runTactics_);
+export const runEndgames = gereiht(() => t('pr.endgames'), runEndgames_);
+export const runBlunderVor = gereiht(() => t('pr.blunder'), runBlunderVor_);

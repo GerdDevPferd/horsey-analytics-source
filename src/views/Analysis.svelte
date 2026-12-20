@@ -5,6 +5,14 @@
     bereich = b;
     localStorage.setItem('an-bereich', b);
   }
+  // Leon 20.12. (Handy): Tippen auf den offenen Tab bzw. die gewählte Zugquelle schließt den oberen Bereich wieder
+  const handy = () => matchMedia('(max-width: 700px)').matches;
+  function segKlick(e: MouseEvent) {
+    const b = (e.target as HTMLElement).closest('button');
+    if (handy() && bereich === 'oben' && b?.classList.contains('an')) bereichSetzen('unten');
+    else bereichSetzen('oben');
+  }
+
   import { tippt } from '../lib/tippen';
   import { analyseJetzt } from '../lib/plan.svelte';
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
@@ -37,7 +45,7 @@
   import EigeneDbPanel from '../lib/EigeneDbPanel.svelte';
   import ReviewPanel from '../lib/ReviewPanel.svelte';
   import * as RV from '../lib/review';
-  import { t, zeigeSan, zeigeZuege as zz } from '../lib/i18n.svelte';
+  import { t, i18n, zeigeSan, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { ask, promptText } from '../lib/dialog.svelte';
   import { sfArrows, hoverArrow } from '../lib/arrows';
   import * as A from '../lib/analysis';
@@ -111,7 +119,7 @@
   });
   const shapes = $derived.by((): DrawShape[] => {
     if (planVorschau && planAn) return planShapes(planVorschau);
-    const basis = hover ? hoverArrow(hover) : engineOn ? sfArrows(lines, pos.turn) : [];
+    const basis = hover ? hoverArrow(hover) : engineOn ? sfArrows(lines, pos.turn) : obenTab === 'engine' ? erklPfeile : [];
     return [...sichtKreise, ...basis, ...labelPlakette];
   });
 
@@ -595,6 +603,9 @@
       }
     return m;
   });
+  // Klartext zum aktuellen Zug + Pfeile (besserer Zug grün, starke Antwort rot) – Leon 20.12.
+  const rvErkl = $derived(tab.review ? RV.erklaeren(N, rvErg, tab.review, akt, labels.get(akt), i18n.lang === 'en') : null);
+  const erklPfeile = $derived.by((): DrawShape[] => (rvErkl ? rvErkl.pfeile.map(([o, d, b]) => ({ orig: o as Key, dest: d as Key, brush: b })) : []));
   const labelPlakette = $derived.by((): DrawShape[] => {
     const l = labels.get(akt);
     if (!l || !node.u) return [];
@@ -705,11 +716,11 @@
       </div>
       {#if ready}
         <section class="oben" class:zu={bereich !== 'oben'}>
-          <Reiter tabs={obenTabs} aktiv={obenTab} onwahl={(k) => { obenSetzen(k); bereichSetzen('oben'); }}>
+          <Reiter tabs={obenTabs} aktiv={obenTab} onwahl={(k) => { if (handy() && bereich === 'oben' && k === obenTab) return bereichSetzen('unten'); obenSetzen(k); bereichSetzen('oben'); }}>
             {#snippet rechts()}
               {#if obenTab === 'zuege'}
                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<span class="seg-ik txt" onclick={() => bereichSetzen('oben')}>
+<span class="seg-ik txt" onclickcapture={segKlick}>
                   <button class:an={quelle === 'l'} onclick={() => quelleSetzen('l')}>{t('ed.qDb')}</button>
                   <button class:an={quelle === 'm'} onclick={() => quelleSetzen('m')}>{t('ex.meine')}</button>
                   {#if darf('maia')}<button class:an={quelle === 'maia'} onclick={() => quelleSetzen('maia')}>Maia</button>{/if}
@@ -718,7 +729,7 @@
                 </span>
               {:else if obenTab === 'plan' && planArten.length > 1}
                 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<span class="seg-ik txt" onclick={() => bereichSetzen('oben')}>
+<span class="seg-ik txt" onclickcapture={segKlick}>
                   <button class:an={planArt === 'plan'} onclick={() => planArtSetzen('plan')}>{t('ed.plaene')}</button>
                   <button class:an={planArt === 'sicht'} onclick={() => planArtSetzen('sicht')}>{t('vs.titel')}</button>
                 </span>
@@ -730,7 +741,7 @@
             <div hidden={obenTab !== 'engine'}>
               <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
               {#if darf('review')}
-                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
+                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} erkl={rvErkl} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
               {/if}
             </div>
             {#if obenTab === 'zuege'}

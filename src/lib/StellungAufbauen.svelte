@@ -15,8 +15,10 @@
     fen: string;
     onok: (fen: string) => void;
     onzu: () => void;
+    /** Vorlage zum Abgleichen, z. B. das Diagramm aus dem Buch (Bild-URL) */
+    bild?: string;
   }
-  let { fen, onok, onzu }: Props = $props();
+  let { fen, onok, onzu, bild }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const start = ((r) => (r.isOk ? r.value : parseFen(INITIAL_FEN).unwrap()))(parseFen(fen));
@@ -124,6 +126,7 @@
         <div class="brett" style:order="1"><div class="cg" bind:this={el}></div></div>
       </div>
       <div class="seite">
+        {#if bild}<img class="vorlage" src={bild} alt={t('sa.vorlage')} title={t('sa.vorlage')} />{/if}
         <label>{t('sa.amZug')}
           <select bind:value={zug}>
             <option value="w">{t('ed.white')}</option>
@@ -157,6 +160,7 @@
 </div>
 
 <style>
+  .vorlage { display: block; width: 100%; max-width: 280px; height: auto; border: 1px solid var(--line); margin-bottom: 6px; image-rendering: auto; }
   .bg {
     position: fixed;
     inset: 0;

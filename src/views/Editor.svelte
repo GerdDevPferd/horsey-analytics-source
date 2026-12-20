@@ -5,6 +5,14 @@
     bereich = b;
     localStorage.setItem('ed-bereich', b);
   }
+  // Leon 20.12. (Handy): Tippen auf den offenen Tab bzw. die gewählte Zugquelle schließt den oberen Bereich wieder
+  const handy = () => matchMedia('(max-width: 700px)').matches;
+  function segKlick(e: MouseEvent) {
+    const b = (e.target as HTMLElement).closest('button');
+    if (handy() && bereich === 'oben' && b?.classList.contains('an')) bereichSetzen('unten');
+    else bereichSetzen('oben');
+  }
+
   import RepBaum from '../lib/RepBaum.svelte';
   import LabelWahl from '../lib/LabelWahl.svelte';
   import * as LB from '../lib/labels.svelte';
@@ -979,11 +987,11 @@
       </div>
 
       <section class="oben" class:eingeklappt={bereich !== 'oben'}>
-        <Reiter tabs={[['zuege', t('ed.tZuege')], ['engine', t('an.engine')], ['plan', t('ed.tPlan')]]} aktiv={obenTab} onwahl={(k) => { obenWahl(k); bereichSetzen('oben'); }}>
+        <Reiter tabs={[['zuege', t('ed.tZuege')], ['engine', t('an.engine')], ['plan', t('ed.tPlan')]]} aktiv={obenTab} onwahl={(k) => { if (handy() && bereich === 'oben' && k === obenTab) return bereichSetzen('unten'); obenWahl(k); bereichSetzen('oben'); }}>
           {#snippet rechts()}
             {#if obenTab === 'zuege'}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<span class="seg" onclick={() => bereichSetzen('oben')}>
+<span class="seg" onclickcapture={segKlick}>
                 <button class:an={zugQuelle === 'l'} onclick={() => { zugQuelle = 'l'; localStorage.setItem('ed-zq', 'l'); }}>{t('ed.qDb')}</button>
                 <button class:an={zugQuelle === 'm'} onclick={() => { zugQuelle = 'm'; localStorage.setItem('ed-zq', 'm'); }}>{t('ex.meine')}</button>
                 <button class:an={zugQuelle === 'maia'} onclick={() => { zugQuelle = 'maia'; localStorage.setItem('ed-zq', 'maia'); }}>Maia</button>
@@ -992,7 +1000,7 @@
               </span>
             {:else if obenTab === 'plan'}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<span class="seg" onclick={() => bereichSetzen('oben')}>
+<span class="seg" onclickcapture={segKlick}>
                 <button class:an={planArt === 'plan'} onclick={() => { planArt = 'plan'; localStorage.setItem('ed-pa', 'plan'); }}>{t('ed.plaene')}</button>
                 <button class:an={planArt === 'sicht'} onclick={() => { planArt = 'sicht'; planVorschau = null; localStorage.setItem('ed-pa', 'sicht'); }}>{t('vs.titel')}</button>
               </span>

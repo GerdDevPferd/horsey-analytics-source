@@ -15,7 +15,13 @@ export interface Prozess {
   abbrechen?: () => void;
 }
 
-export const prozesse = $state({ liste: [] as Prozess[] });
+export interface Wartend {
+  id: number;
+  name: string;
+  seit: number;
+  abbrechen: () => void;
+}
+export const prozesse = $state({ liste: [] as Prozess[], wartend: [] as Wartend[] });
 let naechste = 1;
 const LOG_ABSTAND = 15000; // Zwischenstände höchstens alle 15 s ins Protokoll
 
@@ -99,4 +105,48 @@ export async function mitProzess<T>(name: string, f: (g: Griff) => Promise<T>, a
     else g.fehler(e);
     throw e;
   }
+}
+
+// ------------------------------------------------------------------ Warteschlange (Leon 20.12.)
+// Längere Läufe (Partien-Check, Bewerten, Taktik, Kritische, Prognose, Zahlen holen, Generator …) laufen nacheinander:
+// Ein neuer Lauf bricht den laufenden nicht ab, sondern reiht sich ein. Wartende stehen im Prozess-Fenster und lassen
+// sich dort abbrechen. Ein eingereihter Lauf darf keinen anderen eingereihten Lauf aufrufen und auf ihn warten.
+let kette: Promise<unknown> = Promise.resolve();
+let belegt = 0;
+
+/** f erst ausführen, wenn alle vorher eingereihten Läufe fertig sind. Abgebrochen, solange es wartet: undefined. */
+export function einreihen<T>(name: string, f: () => Promise<T>): Promise<T | undefined> {
+  const id = naechste++;
+  let abgebrochen = false;
+  if (belegt > 0)
+    prozesse.wartend = [
+      ...prozesse.wartend,
+      {
+        id,
+        name,
+        seit: Date.now(),
+        abbrechen: () => {
+          abgebrochen = true;
+          prozesse.wartend = prozesse.wartend.filter((w) => w.id !== id);
+          log(`✗ ${name}: ${t('pr.abgebrochen')}`);
+        },
+      },
+    ];
+  belegt++;
+  const p = kette.then(async () => {
+    prozesse.wartend = prozesse.wartend.filter((w) => w.id !== id);
+    if (abgebrochen) return undefined;
+    return await f();
+  });
+  const frei = p.then(
+    () => void belegt--,
+    () => void belegt--,
+  );
+  kette = frei;
+  return p;
+}
+
+/** Wie einreihen, aber für Funktionen mit Argumenten (die exportierten Läufe in batch.svelte.ts). */
+export function gereiht<A extends unknown[], R>(name: () => string, f: (...a: A) => Promise<R>): (...a: A) => Promise<R | undefined> {
+  return (...a: A) => einreihen(name(), () => f(...a));
 }

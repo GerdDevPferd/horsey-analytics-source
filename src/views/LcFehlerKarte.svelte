@@ -4,12 +4,15 @@
   import Help from '../lib/Help.svelte';
   import { run, ensureLoaded } from '../lib/gamesRun.svelte';
   import * as FK from '../lib/fehlerKarte';
+  import * as LC from '../lib/lc';
   import type { Role } from 'chessops/types';
 
   ensureLoaded().catch(() => {});
   const alle = $derived.by(() => {
     void run.version;
-    return FK.zuegeSammeln(Object.values(run.data?.partien ?? {}));
+    // Leon 20.12.: Filter der Auswertung (Zeitraum, Konten, Gegner-Rating) gelten auch hier
+    void run.lc.konten?.length, run.lc.ratingVon, run.lc.ratingBis;
+    return FK.zuegeSammeln(Object.values(run.data?.partien ?? {}).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis)));
   });
 
   const gespeichert = (() => {

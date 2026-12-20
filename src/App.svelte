@@ -57,6 +57,9 @@
   }
 
   let view = $state<View>(fromHash());
+  // Einmal-Werkzeug (Leon 20.12.), nur über die Adresse erreichbar und nicht im App-Speicher (vite.config.ts globIgnores)
+  const EINMALIG = '#kommentare-bereinigen';
+  let einmalig = $state(location.hash === EINMALIG);
 
   // Leon 13.12.: Reiter merken ihren Unterreiter und ihre Inhalte bis zum Neustart.
   // Die Kern-Reiter bleiben nach dem ersten Besuch im Speicher (versteckt), die übrigen bauen sich neu auf;
@@ -113,6 +116,7 @@
     if (alt.length > 1) letzteAdresse[view] = alt;
   }
   view = neu;
+  einmalig = location.hash === EINMALIG;
 }} />
 
 {#if druck}
@@ -170,7 +174,9 @@
     {#if besucht.editor || view === 'editor'}<Ansicht aktiv={view === 'editor'}><Repertoire /></Ansicht>{/if}
     {#if besucht.games || view === 'games'}<Ansicht aktiv={view === 'games'}><Games /></Ansicht>{/if}
     {#if besucht.analysis || view === 'analysis'}<Ansicht aktiv={view === 'analysis'}><Analysis /></Ansicht>{/if}
-    {#if BLEIBEN.includes(view)}
+    {#if einmalig}
+      {#await import('./views/EinmaligKommentare.svelte') then M}<M.default />{/await}
+    {:else if BLEIBEN.includes(view)}
       <!-- oben im Speicher -->
     {:else if view === 'start'}
       <Start />

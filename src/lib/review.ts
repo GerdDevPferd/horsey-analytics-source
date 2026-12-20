@@ -2,12 +2,20 @@
 // Genauigkeit je Zug und je Seite sowie Ungenauigkeiten/Fehler/Patzer – nach den Formeln von Lichess
 // (lila AccuracyPercent / WinPercent, Advice-Schwellen 5/10/15 Prozentpunkte Gewinnchance).
 import type { Knoten } from './analysis';
+import { Chess, type Position } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
+import { parseUci, opposite } from 'chessops/util';
+import { makeSan } from 'chessops/san';
+import type { Role } from 'chessops/types';
 
 export interface ReviewDaten {
   /** Sekunden je Stellung */
   sek: number;
   /** Bewertung aus Sicht von Weiß je Knoten-id: Centipawns (Matt = ±(10000 − n)) */
   cp: Record<number, number>;
+  /** bester Zug je Knoten-id (UCI) und Bewertung der zweitbesten Fortsetzung (Sicht Weiß) – ab 20.12. */
+  best?: Record<number, string>;
+  zweit?: Record<number, number>;
 }
 
 /** Knoten der Hauptlinie ab der Startstellung (immer das erste Kind) */
@@ -51,7 +59,12 @@ export interface ZugReview {
   nachher: number;
   genauigkeit: number;
   urteil: Urteil;
+  /** Brillant (Opfer, das hält) bzw. Großartig (einziger guter Zug) – nur mit Daten ab 20.12. */
+  extra?: 'brillant' | 'grossartig';
+  phase: Phase;
 }
+export type Phase = 'eroeffnung' | 'mittelspiel' | 'endspiel';
+type ProSeite = { weiss: number | null; schwarz: number | null };
 export interface ReviewErgebnis {
   ids: number[];
   /** Gewinnchance Weiß je Stellung der Hauptlinie (null = noch nicht bewertet) */
@@ -59,7 +72,62 @@ export interface ReviewErgebnis {
   zuege: ZugReview[];
   genauigkeit: { weiss: number | null; schwarz: number | null };
   zaehl: { weiss: Record<Exclude<Urteil, null>, number>; schwarz: Record<Exclude<Urteil, null>, number> };
+  /** Genauigkeit je Partiephase und Seite (Leon 20.12.) */
+  phasen: Record<Phase, ProSeite>;
   vollstaendig: boolean;
+}
+
+const WERT: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
+const posVon = (fen: string): Position | null => {
+  const r = parseFen(fen);
+  if (!r.isOk) return null;
+  const p = Chess.fromSetup(r.value);
+  return p.isOk ? p.value : null;
+};
+
+/** Partiephase einer Stellung (eigene Faustregel nach der Zahl der Figuren ohne Bauern/Könige):
+ *  Endspiel ab höchstens 6 Figuren, Mittelspiel ab Halbzug 25, höchstens 10 Figuren oder gelichteter Grundreihe. */
+export function phaseVon(fen: string, ply: number): Phase {
+  const brett = fen.split(' ')[0];
+  const figuren = (brett.match(/[nbrqNBRQ]/g) ?? []).length;
+  if (figuren <= 6) return 'endspiel';
+  const reihen = brett.split('/');
+  const grund = (r: string, re: RegExp) => (r.match(re) ?? []).length;
+  const gelichtet = grund(reihen[7] ?? '', /[NBRQK]/g) < 4 || grund(reihen[0] ?? '', /[nbrqk]/g) < 4;
+  if (ply > 24 || figuren <= 10 || gelichtet) return 'mittelspiel';
+  return 'eroeffnung';
+}
+
+/** Wie viel Material der Gegner sofort gewinnen kann: größter Gewinn über alle eigenen Figuren ohne Bauern/König
+ *  (ungedeckt = voller Wert, sonst Wert minus billigster Angreifer). */
+function haengend(pos: Position, ich: 'white' | 'black'): number {
+  let max = 0;
+  const gegner = opposite(ich);
+  for (const q of pos.board[ich]) {
+    const st = pos.board.get(q)!;
+    if (st.role === 'pawn' || st.role === 'king') continue;
+    const angreifer = pos.kingAttackers(q, gegner, pos.board.occupied);
+    if (angreifer.isEmpty()) continue;
+    let billigster = 99;
+    for (const a of angreifer) billigster = Math.min(billigster, WERT[pos.board.get(a)!.role] || 99);
+    const gedeckt = !pos.kingAttackers(q, ich, pos.board.occupied).isEmpty();
+    max = Math.max(max, gedeckt ? WERT[st.role] - billigster : WERT[st.role]);
+  }
+  return max;
+}
+
+/** Opfer: Nach dem Zug kann der Gegner mindestens 2 Bauerneinheiten mehr gewinnen als vorher (abzüglich des Geschlagenen). */
+export function istOpfer(fen: string, uci: string): boolean {
+  const pos = posVon(fen);
+  const m = uci ? parseUci(uci) : undefined;
+  if (!pos || !m || !('from' in m)) return false;
+  const ich = pos.turn;
+  const geschlagen = pos.board.get(m.to);
+  const vorher = haengend(pos, ich);
+  const nach = pos.clone();
+  nach.play(m);
+  if (nach.isCheckmate()) return false;
+  return haengend(nach, ich) - vorher - (geschlagen ? WERT[geschlagen.role] : 0) >= 2;
 }
 
 /** Auswertung (lila AccuracyPercent.gameAccuracy: Mittel aus gewichtetem und harmonischem Mittel, Gewicht = Schwankung im Fenster) */
@@ -76,7 +144,21 @@ export function auswerten(N: (Knoten | null)[], r: ReviewDaten | undefined): Rev
     const nachher = weiss ? b : 100 - b;
     const verlust = vorher - nachher;
     const urteil: Urteil = verlust >= 15 ? 'patzer' : verlust >= 10 ? 'fehler' : verlust >= 5 ? 'ungenau' : null;
-    zuege.push({ id: ids[j], weiss, vorher, nachher, genauigkeit: zugGenauigkeit(vorher, nachher), urteil });
+    const vorId = ids[j - 1];
+    const kn = N[ids[j]]!;
+    let extra: ZugReview['extra'];
+    if (!urteil && verlust <= 2 && r?.best?.[vorId] !== undefined) {
+      // Brillant: ein echtes Opfer, nach dem man nicht schlechter steht und das Spiel nicht schon entschieden war
+      if (nachher >= 45 && vorher <= 97 && kn.u && istOpfer(N[vorId]!.f, kn.u)) extra = 'brillant';
+      // Großartig: der beste Zug, und schon die zweitbeste Fortsetzung hätte mindestens 20 Prozentpunkte gekostet
+      else if (r.zweit?.[vorId] !== undefined && kn.u === r.best[vorId]) {
+        const zw = winPct(r.zweit[vorId]);
+        const zweitSicht = weiss ? zw : 100 - zw;
+        if (vorher - zweitSicht >= 20 && nachher >= 25) extra = 'grossartig';
+      }
+    }
+    const phase = phaseVon(N[vorId]!.f, j - 1);
+    zuege.push({ id: ids[j], weiss, vorher, nachher, genauigkeit: zugGenauigkeit(vorher, nachher), urteil, extra, phase });
   }
   const vollstaendig = kurve.every((x) => x !== null);
   // Gewichte nur, wenn die Kurve lückenlos ist (sonst einfache Mittel)
@@ -96,21 +178,38 @@ export function auswerten(N: (Knoten | null)[], r: ReviewDaten | undefined): Rev
   const leer = () => ({ ungenau: 0, fehler: 0, patzer: 0 });
   const zaehl = { weiss: leer(), schwarz: leer() };
   for (const z of zuege) if (z.urteil) zaehl[z.weiss ? 'weiss' : 'schwarz'][z.urteil]++;
-  return { ids, kurve, zuege, genauigkeit: { weiss: seite(true), schwarz: seite(false) }, zaehl, vollstaendig };
+  // Phasen: einmal Mittelspiel, nie wieder Eröffnung
+  let stufe = 0;
+  const RANG: Phase[] = ['eroeffnung', 'mittelspiel', 'endspiel'];
+  for (const z of zuege) {
+    stufe = Math.max(stufe, RANG.indexOf(z.phase));
+    z.phase = RANG[stufe];
+  }
+  const schnitt = (liste: number[]) => (liste.length ? (mittel(liste) + liste.length / liste.reduce((a, x) => a + 1 / Math.max(x, 0.01), 0)) / 2 : null);
+  const phasen = {} as Record<Phase, ProSeite>;
+  for (const ph of RANG)
+    phasen[ph] = {
+      weiss: schnitt(zuege.filter((z) => z.phase === ph && z.weiss).map((z) => z.genauigkeit)),
+      schwarz: schnitt(zuege.filter((z) => z.phase === ph && !z.weiss).map((z) => z.genauigkeit)),
+    };
+  return { ids, kurve, zuege, genauigkeit: { weiss: seite(true), schwarz: seite(false) }, zaehl, phasen, vollstaendig };
 }
 
 export const URTEIL_ZEICHEN: Record<Exclude<Urteil, null>, string> = { ungenau: '?!', fehler: '?', patzer: '??' };
 
 // ---- Zug-Labels wie Tempo/chess.com (Leon 15.12.): auf dem Brett und in der Zugliste
-export type Label = 'buch' | 'bester' | 'exzellent' | 'gut' | 'ungenau' | 'fehler' | 'patzer';
+export type Label = 'buch' | 'brillant' | 'grossartig' | 'bester' | 'exzellent' | 'gut' | 'ungenau' | 'fehler' | 'patzer';
 /** Label aus dem Verlust an Gewinnchance (Prozentpunkte); Buch setzt die Analyse selbst */
 export function labelVon(z: ZugReview): Label {
   if (z.urteil) return z.urteil;
+  if (z.extra) return z.extra;
   const verlust = z.vorher - z.nachher;
   return verlust <= 1 ? 'bester' : verlust <= 2.5 ? 'exzellent' : 'gut';
 }
 export const LABEL_FARBE: Record<Label, string> = {
   buch: '#a8865f',
+  brillant: '#1baca6',
+  grossartig: '#5b8bb4',
   bester: '#2f9e5b',
   exzellent: '#26a69a',
   gut: '#7cb342',
@@ -118,7 +217,7 @@ export const LABEL_FARBE: Record<Label, string> = {
   fehler: '#ef8a2b',
   patzer: '#d9443b',
 };
-export const LABEL_ZEICHEN: Record<Label, string> = { buch: '', bester: '★', exzellent: '!', gut: '✓', ungenau: '?!', fehler: '?', patzer: '??' };
+export const LABEL_ZEICHEN: Record<Label, string> = { buch: '', brillant: '!!', grossartig: '!', bester: '★', exzellent: '+', gut: '✓', ungenau: '?!', fehler: '?', patzer: '??' };
 /** kleines aufgeschlagenes Buch (Tabler „book“) im 24er-Raster */
 const BUCH_PFAD = 'M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6v13M12 6v13M21 6v13';
 /** SVG-Plakette für Chessground (customSvg, Feld = 100 × 100), oben rechts im Zielfeld */
@@ -129,4 +228,73 @@ export function plakette(l: Label): string {
       ? `<g transform="translate(71 11) scale(0.75)"><path d="${BUCH_PFAD}" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>`
       : `<text x="80" y="${l === 'bester' ? 28 : 27.5}" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="700" font-size="${LABEL_ZEICHEN[l].length > 1 ? 15 : 19}" fill="#fff">${LABEL_ZEICHEN[l]}</text>`;
   return `<g><circle cx="80" cy="20" r="17" fill="${f}" stroke="#fff" stroke-width="2.5"/>${innen}</g>`;
+}
+
+// ---- Klartext-Erklärung des aktuellen Zugs mit Pfeilen (Leon 20.12., eigene Umsetzung)
+export interface Erklaerung {
+  label: Label;
+  text: string;
+  /** Pfeile: [von, nach, Farbe] (Farbe als Chessground-Pinsel) */
+  pfeile: [string, string, 'green' | 'red' | 'blue'][];
+}
+const sanVon = (fen: string, uci: string | undefined): string | null => {
+  const pos = posVon(fen);
+  const m = uci ? parseUci(uci) : undefined;
+  return pos && m ? makeSan(pos, m) : null;
+};
+const istMatt = (cp: number) => Math.abs(cp) >= 9000;
+
+export function erklaeren(N: (Knoten | null)[], erg: ReviewErgebnis, r: ReviewDaten | undefined, id: number, label: Label | undefined, en: boolean): Erklaerung | null {
+  const z = erg.zuege.find((x) => x.id === id);
+  const j = erg.ids.indexOf(id);
+  if (!z || j < 1 || !label || !r) return null;
+  const vorId = erg.ids[j - 1];
+  const vor = N[vorId]!;
+  const kn = N[id]!;
+  const pz = (x: number) => Math.round(x) + ' %';
+  const ich = (de: string, e: string) => (en ? e : de);
+  const gespielt = sanVon(vor.f, kn.u) ?? kn.s ?? '';
+  const besterU = r.best?.[vorId];
+  const bester = besterU && besterU !== kn.u ? sanVon(vor.f, besterU) : null;
+  const antwortU = r.best?.[id];
+  const antwort = sanVon(kn.f, antwortU);
+  const pfeile: Erklaerung['pfeile'] = [];
+  const teile: string[] = [];
+  if (label === 'buch') teile.push(ich(`${gespielt} ist ein bekannter Eröffnungszug.`, `${gespielt} is a known opening move.`));
+  else if (label === 'brillant') teile.push(ich(`${gespielt} opfert Material, und die Stellung bleibt trotzdem gut (${pz(z.nachher)}). Ein starkes Opfer.`, `${gespielt} gives up material, yet the position stays good (${pz(z.nachher)}). A strong sacrifice.`));
+  else if (label === 'grossartig') {
+    const zw = r.zweit?.[vorId];
+    const zweit = zw === undefined ? null : z.weiss ? winPct(zw) : 100 - winPct(zw);
+    teile.push(ich(`${gespielt} war der einzige gute Zug${zweit !== null ? `: schon die zweitbeste Fortsetzung hätte nur ${pz(zweit)} gehalten` : ''}.`, `${gespielt} was the only good move${zweit !== null ? `: even the second-best continuation would have kept only ${pz(zweit)}` : ''}.`));
+  } else if (label === 'bester') teile.push(ich(`${gespielt} ist der beste Zug laut Stockfish.`, `${gespielt} is Stockfish’s best move.`));
+  else if (label === 'exzellent' || label === 'gut') {
+    teile.push(ich(`${gespielt} ist gut (Gewinnchance ${pz(z.vorher)} → ${pz(z.nachher)}).`, `${gespielt} is good (winning chance ${pz(z.vorher)} → ${pz(z.nachher)}).`));
+    if (bester) teile.push(ich(`Am genauesten war ${bester}.`, `Most precise was ${bester}.`));
+  } else {
+    // Fehler: was ist passiert, was wäre besser gewesen?
+    teile.push(ich(`Mit ${gespielt} fällt die Gewinnchance von ${pz(z.vorher)} auf ${pz(z.nachher)}.`, `After ${gespielt} the winning chance drops from ${pz(z.vorher)} to ${pz(z.nachher)}.`));
+    const cpNach = r.cp[id];
+    const nachPos = posVon(kn.f);
+    const am = antwortU ? parseUci(antwortU) : undefined;
+    const schlaegt = !!(nachPos && am && 'to' in am && nachPos.board.get(am.to));
+    if (cpNach !== undefined && istMatt(cpNach) && (cpNach > 0) !== z.weiss) {
+      teile.push(ich(`Danach kann der Gegner mattsetzen${antwort ? `, beginnend mit ${antwort}` : ''}.`, `The opponent can now force mate${antwort ? `, starting with ${antwort}` : ''}.`));
+    } else if (schlaegt && antwort && am && 'to' in am) {
+      const ziel = kn.u?.slice(2, 4) === antwortU!.slice(2, 4);
+      teile.push(
+        ziel
+          ? ich(`Die gezogene Figur kann mit ${antwort} geschlagen werden.`, `The piece you moved can be taken with ${antwort}.`)
+          : ich(`Der Gegner gewinnt Material mit ${antwort}.`, `The opponent wins material with ${antwort}.`),
+      );
+    } else if (antwort) teile.push(ich(`Die stärkste Antwort ist ${antwort}.`, `The strongest reply is ${antwort}.`));
+    if (antwortU) pfeile.push([antwortU.slice(0, 2), antwortU.slice(2, 4), 'red']);
+    if (bester) {
+      const bm = parseUci(besterU!);
+      const vorPos = posVon(vor.f);
+      const nimmt = !!(vorPos && bm && 'to' in bm && vorPos.board.get(bm.to));
+      teile.push(nimmt ? ich(`Besser war ${bester} (gewinnt Material).`, `Better was ${bester} (wins material).`) : ich(`Besser war ${bester}.`, `Better was ${bester}.`));
+    }
+  }
+  if (bester && besterU) pfeile.push([besterU.slice(0, 2), besterU.slice(2, 4), 'green']);
+  return { label, text: teile.join(' '), pfeile };
 }
