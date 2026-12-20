@@ -16,6 +16,7 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
+  import { einKlickZug } from '../lib/einKlick';
   import Menu from '../lib/Menu.svelte';
   import Icon from '../lib/Icon.svelte';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
@@ -155,6 +156,12 @@
     return p;
   }
 
+  // 1-Klick wie im Trainer (Leon 20.12.)
+  function einKlick(sq: string) {
+    if (!trSettings.oneClick || !A || !aktiv) return;
+    const u = einKlickZug(aktPos(), sq, [A.loesung[schritt]]);
+    if (u) ziehen(u.slice(0, 2), u.slice(2, 4), u[4] === 'q' ? 'queen' : undefined);
+  }
   function ziehen(orig: string, dest: string, promotion?: Role) {
     if (!A || fertig || laeuft || !tr) return;
     const b = aktPos();
@@ -409,7 +416,7 @@
   <div class="tr-m">
     <div class="brett" style:--rahmen={rahmen || 'transparent'}>
       {#if shown}
-        <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} shapes={zeich.shapes} interactive={aktiv} toene onmove={ziehen} />
+        <Board inputZiel={eingabeEl} pos={shown} {orientation} {lastMove} shapes={zeich.shapes} interactive={aktiv} toene onmove={ziehen} ontarget={einKlick} />
       {:else}
         <div class="leer-brett"></div>
       {/if}

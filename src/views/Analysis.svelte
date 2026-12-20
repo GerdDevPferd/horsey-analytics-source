@@ -6,6 +6,7 @@
     localStorage.setItem('an-bereich', b);
   }
   import { tippt } from '../lib/tippen';
+  import { analyseJetzt } from '../lib/plan.svelte';
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -65,6 +66,10 @@
   let meldung = $state('');
 
   const tab = $derived(tabs[ti]);
+  // Trainingsplan: welche eigene Partie gerade analysiert wird (Leon 20.12.: Partien statt Minuten)
+  $effect(() => {
+    analyseJetzt.partie = tab?.partie ?? '';
+  });
   const rvErg = $derived(RV.auswerten(tab.knoten, tab.review));
   const rvUrteil = $derived(new Map(rvErg.zuege.filter((z) => z.urteil).map((z) => [z.id, z.urteil!])));
   const N = $derived(tab.knoten);

@@ -49,22 +49,30 @@
   import { buildIndex, loadGames, checkGame, type RepIndex } from '../lib/games';
   import { trSettings, saveTrSettings, istHandy } from '../lib/trainerSettings.svelte';
 
-  type Modus = 'wiederholen' | 'taktik' | 'kritisch' | 'fallen' | 'blunder' | 'woodpecker' | 'buch' | 'endspiele' | 'spielen' | 'plan' | 'fortschritt';
-  const MODI: Modus[] = ['wiederholen', 'taktik', 'kritisch', 'fallen', 'blunder', 'woodpecker', 'buch', 'endspiele', 'spielen', 'plan', 'fortschritt'];
-  const NAMEN: Record<Modus, string> = { wiederholen: 'tr.openings', taktik: 'tr.tactics', kritisch: 'tr.critical', fallen: 'tr.traps', endspiele: 'tr.endgames', spielen: 'tr.play', blunder: 'tr.blunder', woodpecker: 'tr.woodpecker', buch: 'tr.buch', plan: 'tr.plan', fortschritt: 'tr.progress' };
+  type Modus = 'wiederholen' | 'taktik' | 'kritisch' | 'fallen' | 'blunder' | 'besser' | 'woodpecker' | 'buch' | 'endspiele' | 'spielen' | 'plan' | 'fortschritt';
+  const MODI: Modus[] = ['wiederholen', 'taktik', 'kritisch', 'fallen', 'blunder', 'besser', 'woodpecker', 'buch', 'endspiele', 'spielen', 'plan', 'fortschritt'];
+  const NAMEN: Record<Modus, string> = { wiederholen: 'tr.openings', taktik: 'tr.tactics', kritisch: 'tr.critical', fallen: 'tr.traps', endspiele: 'tr.endgames', spielen: 'tr.play', blunder: 'bl.finden', besser: 'bl.besserTab', woodpecker: 'tr.woodpecker', buch: 'tr.buch', plan: 'tr.plan', fortschritt: 'tr.progress' };
+  // Leon 20.12.: Blunder finden, Besserer Zug und Woodpecker sind Tabs unter „Taktiken“ (wie die Werkzeuge im Editor)
+  const TAKTIK: Modus[] = ['taktik', 'blunder', 'besser', 'woodpecker'];
+  const TAKTIK_NAMEN: Partial<Record<Modus, string>> = { taktik: 'tr.ausPartien' };
   const fromHash = (): Modus => {
     const m = location.hash.slice(1).split('/')[1] as Modus;
     return MODI.includes(m) ? m : 'wiederholen';
   };
   let modus = $state<Modus>(fromHash());
   // Anwendungsprofile (Leon 14.12.): Basis = Eröffnungen trainieren, Endspiele, Spielen; der Rest je Profil
-  const PROFIL_VON: Partial<Record<Modus, Profil[]>> = { kritisch: ['eroeffnungen', 'vorbereiten'], fallen: ['eroeffnungen'], fortschritt: ['eroeffnungen', 'lernen'], taktik: ['lernen', 'vorbereiten'], endspiele: ['lernen', 'vorbereiten'], plan: ['lernen'], blunder: ['lernen', 'vorbereiten'], woodpecker: ['lernen'], buch: ['lernen'] };
+  const PROFIL_VON: Partial<Record<Modus, Profil[]>> = { kritisch: ['eroeffnungen', 'vorbereiten'], fallen: ['eroeffnungen'], fortschritt: ['eroeffnungen', 'lernen'], taktik: ['lernen', 'vorbereiten'], endspiele: ['lernen', 'vorbereiten'], plan: ['lernen'], blunder: ['lernen', 'vorbereiten'], besser: ['lernen', 'vorbereiten'], woodpecker: ['lernen'], buch: ['lernen'] };
   const modi = $derived(MODI.filter((m) => !PROFIL_VON[m] || hat(...PROFIL_VON[m]!)));
   // Leon 15.12.: Fortschritt steht in der Auswertung; Kritisch und Fallen sind eine Auswahl im Tab „Eröffnungen“
   const ARTEN: Modus[] = ['wiederholen', 'fallen', 'kritisch'];
   const arten = $derived(ARTEN.filter((m) => modi.includes(m)));
-  const tabModi = $derived(modi.filter((m) => m !== 'kritisch' && m !== 'fallen' && m !== 'fortschritt'));
-  const tabAktiv = $derived(ARTEN.includes(modus) ? 'wiederholen' : modus);
+  const taktikModi = $derived(TAKTIK.filter((m) => modi.includes(m)));
+  const tabModi = $derived(
+    modi
+      .filter((m) => m !== 'kritisch' && m !== 'fallen' && m !== 'fortschritt' && (!TAKTIK.includes(m) || m === taktikModi[0]))
+      .map((m) => (TAKTIK.includes(m) ? 'taktik' : m)) as Modus[],
+  );
+  const tabAktiv = $derived(ARTEN.includes(modus) ? 'wiederholen' : TAKTIK.includes(modus) ? 'taktik' : modus);
   const tabSchluessel = $derived(hat('alles') ? 'tr-tabs' : 'tr-tabs-' + (ansichtModus.profile.join('-') || 'einfach'));
   $effect(() => {
     if (!modi.includes(modus)) go('wiederholen');
@@ -110,10 +118,15 @@
   const selected = $derived(reps.filter((r) => !trSettings.files.length || trSettings.files.includes(r.file.path)));
   const kurz = $derived(selected.length === reps.length ? t('tr.alle') : t('tr.nVon', { n: selected.length, m: reps.length }));
 
+  function taktikZuletzt(): Modus {
+    const m = sessionStorage.getItem('tr-taktik') as Modus;
+    return taktikModi.includes(m) ? m : (taktikModi[0] ?? 'taktik');
+  }
   function go(m: Modus) {
+    if (TAKTIK.includes(m)) sessionStorage.setItem('tr-taktik', m);
     modus = m;
     schritt(`#trainer/${m}`);
-    if (m !== 'fortschritt' && m !== 'taktik' && m !== 'endspiele' && m !== 'spielen' && m !== 'plan' && m !== 'blunder' && m !== 'woodpecker' && m !== 'buch') rebuild();
+    if (m !== 'fortschritt' && m !== 'taktik' && m !== 'endspiele' && m !== 'spielen' && m !== 'plan' && m !== 'blunder' && m !== 'besser' && m !== 'woodpecker' && m !== 'buch') rebuild();
   }
 
   const esc = (x: string) => escHtml(x);
@@ -123,7 +136,7 @@
   let gebautBei = -1;
   beiWechsel(() => {
     if (folder.status !== 'ready' || gebautBei === dateiStand.n) return;
-    if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen' && modus !== 'plan' && modus !== 'blunder' && modus !== 'woodpecker' && modus !== 'buch') rebuild();
+    if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen' && modus !== 'plan' && modus !== 'blunder' && modus !== 'besser' && modus !== 'woodpecker' && modus !== 'buch') rebuild();
     else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData()), (gebautBei = dateiStand.n)));
   });
 
@@ -548,7 +561,7 @@
   $effect(() => {
     if (folder.status === 'ready' && !started) {
       started = true;
-      if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen' && modus !== 'plan' && modus !== 'blunder' && modus !== 'woodpecker' && modus !== 'buch') rebuild();
+      if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen' && modus !== 'plan' && modus !== 'blunder' && modus !== 'besser' && modus !== 'woodpecker' && modus !== 'buch') rebuild();
       else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData())));
     }
   });
@@ -568,10 +581,16 @@
 
 <div class="tabs titelzeile reiterleiste">
   {#key tabSchluessel}
-  <TabLeiste tabs={tabModi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={tabAktiv} onwahl={(k) => go(k === 'wiederholen' ? ((sessionStorage.getItem('tr-art') as Modus) || 'wiederholen') : (k as Modus))} speicher={tabSchluessel + '-2'} standard={tabModi}>
+  <TabLeiste tabs={tabModi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={tabAktiv} onwahl={(k) => go(k === 'wiederholen' ? ((sessionStorage.getItem('tr-art') as Modus) || 'wiederholen') : k === 'taktik' ? taktikZuletzt() : (k as Modus))} speicher={tabSchluessel + '-2'} standard={tabModi}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
   {/key}
+  {#if TAKTIK.includes(modus) && taktikModi.length > 1}
+    <!-- Leon 20.12.: Unter-Tabs der Taktiken in derselben Zeile, damit das Brett an seiner Stelle bleibt -->
+    <span class="unterreiter" role="tablist">
+      {#each taktikModi as m (m)}<button role="tab" class:active={modus === m} aria-selected={modus === m} onclick={() => go(m)}>{t((TAKTIK_NAMEN[m] ?? NAMEN[m]) as never)}</button>{/each}
+    </span>
+  {/if}
   <span class="rechts"><Help text={t('tr.hilfe')} /></span>
 </div>
 
@@ -581,8 +600,8 @@
   <Spielen />
 {:else if modus === 'plan'}
   <TrainingsPlan />
-{:else if modus === 'blunder'}
-  <BlunderTraining />
+{:else if modus === 'blunder' || modus === 'besser'}
+  {#key modus}<BlunderTraining art={modus === 'blunder' ? 'finden' : 'besser'} />{/key}
 {:else if modus === 'woodpecker'}
   <Woodpecker />
 {:else if modus === 'buch'}
@@ -768,6 +787,11 @@
   .auswahl label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
   .zeile { margin-top: 6px; }
   .klein { font-size: 12.5px; color: var(--muted); }
+  .unterreiter { display: inline-flex; gap: 2px; margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line); align-self: center; }
+  .unterreiter button { border: none; background: none; padding: 3px 8px; font-size: 13px; color: var(--muted); border-radius: 5px; cursor: pointer; }
+  .unterreiter button:hover { color: var(--text); }
+  .unterreiter button.active { color: var(--text); background: var(--accent-soft); font-weight: 600; }
+  @media (max-width: 700px) { .unterreiter { margin-left: 0; padding-left: 0; border-left: none; overflow-x: auto; max-width: 100%; } }
   .fehler { color: #c62828; }
   /* Leon 15.12.: Brett links, darunter Linie und Zugeingabe; rechts Optionen, Zahlen und Aufgabe */
   .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto minmax(320px, 560px); gap: 10px 30px; justify-content: start; align-items: start; }

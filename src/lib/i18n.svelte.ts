@@ -5,6 +5,21 @@ import { get, set } from './db';
 export type Lang = 'de' | 'en';
 
 const de = {
+  "pl.partienKurz": "Partien",
+  "pl.abhakenT": "Von Hand als erledigt markieren (z. B. außerhalb der App gemacht)",
+  "pl.einheit": "Einheit",
+  "pl.eigenePartien": "eigene Partien",
+  "pl.analyseGezaehlt": "Zählt jede eigene Partie, die du im Analysebrett mindestens {n} Minuten analysierst (geöffnet aus der Auswertung, der Startseite oder Blunder finden).",
+  "bl.besserTab": "Besserer Zug",
+  "tr.ausPartien": "Aus deinen Partien",
+  "bl.reiheT": "In welcher Reihenfolge die Übungen kommen",
+  "bl.reiheSr": "Wiederholung (Abstände wachsen)",
+  "bl.reiheNeu": "Neueste zuerst / auswählen",
+  "bl.reiheZufall": "Zufall",
+  "bl.wahlT": "Übung auswählen (neueste Partie oben; ✓ zuletzt richtig, ✗ zuletzt falsch)",
+  "bl.faellig": "fällig",
+  "bl.analyseT": "Partie im Analysebrett öffnen (an dieser Stelle)",
+  "bl.vorN": "Blunder-Übungen vorrechnen: {i} / {n}",
   "an.limL": "Rechenzeit",
   "an.sfEinst": "Stockfish-Einstellungen",
   "an.linienL": "Linien",
@@ -2868,6 +2883,21 @@ const de = {
 export type Key = keyof typeof de;
 
 const en: Record<Key, string> = {
+  "pl.partienKurz": "games",
+  "pl.abhakenT": "Mark as done by hand (e.g. done outside the app)",
+  "pl.einheit": "Unit",
+  "pl.eigenePartien": "own games",
+  "pl.analyseGezaehlt": "Counts each of your games that you analyse in the analysis board for at least {n} minutes (opened from Insights, the start page or Find the blunder).",
+  "bl.besserTab": "Better move",
+  "tr.ausPartien": "From your games",
+  "bl.reiheT": "Order of the exercises",
+  "bl.reiheSr": "Spaced repetition",
+  "bl.reiheNeu": "Newest first / pick",
+  "bl.reiheZufall": "Random",
+  "bl.wahlT": "Pick an exercise (newest game first; ✓ last time right, ✗ wrong)",
+  "bl.faellig": "due",
+  "bl.analyseT": "Open the game in the analysis board (at this move)",
+  "bl.vorN": "Preparing blunder exercises: {i} / {n}",
   "an.limL": "Thinking time",
   "an.sfEinst": "Stockfish settings",
   "an.linienL": "Lines",

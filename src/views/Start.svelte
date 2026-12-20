@@ -188,7 +188,7 @@
     const [w, s] = g.farbe === 'white' ? [ich, g.gegner] : [g.gegner, ich];
     const u = ucis(g);
     const bis = Math.min(u.length, (g.check?.halbzuege ?? 0) + (g.check?.status === 'neuerung' ? 1 : 0)) || u.length;
-    await openInAnalysis('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', u, bis, `${w} – ${s}, ${datum(g.zeit_ms)}`, g.farbe === 'black');
+    await openInAnalysis('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', u, bis, `${w} – ${s}, ${datum(g.zeit_ms)}`, g.farbe === 'black', {}, g.id);
   }
 
   // ------------------------------------------------------------ Rating je Plattform und Tempo (letzte 12 Wochen)

@@ -11,23 +11,29 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import Board from '../lib/Board.svelte';
   import Help from '../lib/Help.svelte';
-  import Menu from '../lib/Menu.svelte';
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import { tippt } from '../lib/tippen';
   import { istAktiv } from '../lib/ansicht.svelte';
   import { run, ensureLoaded } from '../lib/gamesRun.svelte';
   import { Engine } from '../lib/engine';
   import * as BL from '../lib/blunder';
+  import Icon from '../lib/Icon.svelte';
+  import LichessLogo from '../lib/LichessLogo.svelte';
+  import ChesscomLogo from '../lib/ChesscomLogo.svelte';
+  import { openInAnalysis } from '../lib/analysis';
+  import { linkAt } from '../lib/games';
+  import { einKlickZug } from '../lib/einKlick';
+  import { trSettings } from '../lib/trainerSettings.svelte';
 
+  // Leon 20.12.: „Blunder finden“ und „Besserer Zug“ sind eigene Tabs unter Trainer › Taktiken
+  let { art }: { art: BL.Art } = $props();
   const ansichtAktiv = istAktiv();
-  type Modus = 'finden' | 'besser';
-  let modus = $state<Modus>(localStorage.getItem('bl-modus') === 'besser' ? 'besser' : 'finden');
-  let menuOffen = $state(false);
-  function modusSetzen(m: Modus) {
-    modus = m;
-    localStorage.setItem('bl-modus', m);
-    menuOffen = false;
-    fall = null;
+  const modus = $derived(art);
+  // Reihenfolge: Wiederholung (Spaced Repetition), neueste zuerst, Zufall (Leon 20.12.)
+  let reihe = $state<BL.Reihe>((localStorage.getItem('bl-reihe') as BL.Reihe) || 'sr');
+  function reiheSetzen(r: BL.Reihe) {
+    reihe = r;
+    localStorage.setItem('bl-reihe', r);
     naechste();
   }
 
@@ -45,11 +51,52 @@
     naechste();
   })();
   const zahl = $derived(BL.zaehlen(st, modus));
+  // „Neueste zuerst“: Auswahlliste aller Übungen, neueste Partie oben
+  const liste = $derived(reihe === 'neueste' ? BL.offeneFaelle(faelle, st, modus).sort((a, b) => b.partie.zeit_ms - a.partie.zeit_ms || a.ply - b.ply).slice(0, 300) : []);
+  const listenText = (f: BL.Fall) => {
+    const e = st[modus + '|' + f.id];
+    return `${new Date(f.partie.zeit_ms).toLocaleDateString()} · ${f.partie.gegner} · ${zugNr(f.ply)} ${zeigeSan(f.san[f.ply])}${e ? (e.ok ? ' ✓' : ' ✗') : ''}`;
+  };
 
   // eigener Stockfish für die Prüfungen (der App-Stockfish gehört dem Analysebrett)
   let engine: Engine | null = null;
   const sf = () => (engine ??= new Engine());
-  onDestroy(() => engine?.destroy());
+  // im Hintergrund die nächsten Übungen vorrechnen (zweiter Stockfish), damit die Pfeile gleich da sind
+  let vorEngine: Engine | null = null;
+  let vorAus = false;
+  let vorLaeuft = false;
+  async function vorrechnen() {
+    if (vorLaeuft || vorAus || !geladen) return;
+    vorLaeuft = true;
+    try {
+      vorEngine ??= new Engine();
+      await vorEngine.whenReady();
+      const offen = BL.offeneFaelle(faelle, st, 'besser');
+      const naechste: BL.Fall[] = [];
+      const tmp = { ...st };
+      let aus = fall?.id;
+      for (let i = 0; i < 6; i++) {
+        const f = BL.naechster(offen.filter((x) => !naechste.includes(x)), tmp, 'besser', aus, reihe === 'zufall' ? 'sr' : reihe);
+        if (!f) break;
+        naechste.push(f);
+        aus = f.id;
+      }
+      for (const f of naechste) {
+        if (vorAus) break;
+        await BL.vorbereiten(f, (...a) => vorEngine!.evalOnce(...a));
+      }
+    } finally {
+      vorLaeuft = false;
+    }
+  }
+  $effect(() => {
+    if (modus === 'besser' && geladen && fall) vorrechnen();
+  });
+  onDestroy(() => {
+    vorAus = true;
+    engine?.destroy();
+    vorEngine?.destroy();
+  });
 
   // ---------- gemeinsamer Zustand
   let fall = $state.raw<BL.Fall | null>(null);
@@ -97,6 +144,10 @@
   });
 
   function naechste() {
+    zeigen(BL.naechster(faelle, st, modus, fall?.id, reihe));
+  }
+  /** eine bestimmte Übung (Auswahl in der Liste) */
+  function zeigen(f: BL.Fall | null) {
     lauf++;
     meldung = '';
     meldungOk = null;
@@ -107,7 +158,7 @@
     gewaehlt = null;
     kandidaten = [];
     rechnet = false;
-    const f = BL.naechster(faelle, st, modus, fall?.id);
+    widerlegung = null;
     fall = f;
     if (!f) return;
     if (modus === 'finden') {
@@ -150,9 +201,10 @@
   async function besterHolen(f: BL.Fall) {
     const meinLauf = lauf;
     rechnet = true;
-    const r = await sf().evalOnce(f.fens[f.ply], 1200, undefined, 1);
+    const v = await BL.vorbereitet(f.id);
+    const best = v?.best ?? (await sf().evalOnce(f.fens[f.ply], 1200, undefined, 1)).best;
     if (meinLauf !== lauf) return;
-    besterZug = r.best;
+    besterZug = best;
     rechnet = false;
   }
   function zug(orig: string, dest: string, promotion?: Role) {
@@ -194,11 +246,11 @@
   async function vergleichVorbereiten(f: BL.Fall) {
     const meinLauf = lauf;
     rechnet = true;
-    const fen = f.fens[f.ply];
     const gespielt = f.uci[f.ply];
-    const r1 = await sf().evalOnce(fen, 1500, undefined, 1);
+    // vorgerechnet (Partien-Check oder Hintergrund) → sofort; sonst jetzt rechnen und für später merken
+    const v = await BL.vorbereiten(f, (...a) => sf().evalOnce(...a));
     if (meinLauf !== lauf) return;
-    const best = r1.best;
+    const best = v.best;
     if (!best || best === gespielt) {
       // Stockfish hält den Partiezug doch für den besten: überspringen
       await BL.weglegen(st, 'besser', f.id);
@@ -206,9 +258,7 @@
       naechste();
       return;
     }
-    const r2 = await sf().evalOnce(fen, 1500, [gespielt, best]);
-    if (meinLauf !== lauf) return;
-    werte = r2.byMove;
+    werte = v.werte;
     besterZug = best;
     eigenerZug = gespielt;
     kandidaten = Math.random() < 0.5 ? [gespielt, best] : [best, gespielt];
@@ -246,6 +296,22 @@
     });
     phase = 'fertig';
   }
+  // Nach der Auflösung durch die ganze Partie blättern (Leon 20.12.)
+  function blaettern(d: number) {
+    if (!fall || phase !== 'fertig') return;
+    zeigePly = Math.max(0, Math.min(fall.uci.length, d === Infinity ? fall.uci.length : d === -Infinity ? 0 : zeigePly + d));
+  }
+  function einKlick(sq: string) {
+    if (!trSettings.oneClick || !fall || phase !== 'spielen' || rechnet) return;
+    const u = einKlickZug(posVor(fall, fall.ply), sq);
+    if (u) pruefen(u);
+  }
+  async function imAnalysebrett() {
+    if (!fall) return;
+    const g = fall.partie;
+    const name = `${g.farbe === 'white' ? t('gm.you') : g.gegner} – ${g.farbe === 'white' ? g.gegner : t('gm.you')}, ${new Date(g.zeit_ms).toLocaleDateString()}`;
+    await openInAnalysis('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', fall.uci, fall.ply, name, g.farbe === 'black', {}, g.id);
+  }
   function partieZugZeigen() {
     if (!fall) return;
     zeigePly = zeigePly === fall.ply ? fall.ply + 1 : fall.ply;
@@ -276,6 +342,9 @@
     } else if (phase === 'fertig' && (e.key === ' ' || e.key === 'Enter')) {
       e.preventDefault();
       naechste();
+    } else if (phase === 'fertig' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End')) {
+      e.preventDefault();
+      blaettern(e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : e.key === 'Home' ? -Infinity : Infinity);
     }
   }
 
@@ -285,29 +354,47 @@
   const zugNr = (ply: number) => Math.floor(ply / 2) + 1 + (ply % 2 ? '…' : '.');
   /** gezeigte Züge als Text (bis zum aktuellen) */
   const verlauf = $derived.by(() => {
-    if (!fall || modus !== 'finden') return [] as { ply: number; text: string }[];
-    const bis = phase === 'suchen' ? start + idx : ende;
+    if (!fall || (modus !== 'finden' && phase !== 'fertig')) return [] as { ply: number; text: string }[];
+    const bis = phase === 'suchen' ? start + idx : phase === 'fertig' ? fall.uci.length : ende;
     const out: { ply: number; text: string }[] = [];
-    for (let i = start; i < bis; i++) out.push({ ply: i, text: (i % 2 === 0 || i === start ? zugNr(i) + ' ' : '') + zeigeSan(fall.san[i]) });
+    const ab = phase === 'fertig' ? 0 : start;
+    for (let i = ab; i < bis; i++) out.push({ ply: i, text: (i % 2 === 0 || i === ab ? zugNr(i) + ' ' : '') + zeigeSan(fall.san[i]) });
     return out;
   });
 </script>
+
+{#snippet zugSpan(v: { ply: number; text: string })}
+  {@const fertigBlaettern = phase === 'fertig'}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <span
+    class="vz"
+    class:klickbar={fertigBlaettern}
+    class:markiert={phase !== 'suchen' && v.ply === fall?.ply}
+    class:aktuell={phase === 'suchen' ? v.ply === start + idx - 1 : fertigBlaettern && v.ply === zeigePly - 1}
+    onclick={() => fertigBlaettern && (zeigePly = v.ply + 1)}>{v.text}{phase !== 'suchen' && v.ply === fall?.ply ? '??' : ''}</span>
+{/snippet}
 
 <svelte:window onkeydown={taste} />
 
 <div class="tr">
   <div class="tr-m">
     <div class="brett">
-      <Board {pos} {orientation} {lastMove} {shapes} interactive={modus === 'finden' && phase === 'spielen' && !rechnet} onmove={zug} keyinput={false} toene />
+      <Board {pos} {orientation} {lastMove} {shapes} interactive={modus === 'finden' && phase === 'spielen' && !rechnet} onmove={zug} ontarget={einKlick} keyinput={false} toene />
     </div>
   </div>
   <div class="tr-r">
     <div class="kopf">
-      <Menu bind:open={menuOffen} label={t(modus === 'finden' ? 'bl.finden' : 'bl.besser')}>
-        <button type="button" class:an={modus === 'finden'} onclick={() => modusSetzen('finden')}>{t('bl.finden')}</button>
-        <button type="button" class:an={modus === 'besser'} onclick={() => modusSetzen('besser')}>{t('bl.besser')}</button>
-      </Menu>
-      <span class="zahlen"><b>{faelle.filter((f) => !st[modus + '|' + f.id]?.weg).length}</b> {t('bl.aufgaben')}{#if zahl.n}{' · '}<b>{Math.round((100 * zahl.richtig) / zahl.n)} %</b> {t('bl.richtigQuote', { n: zahl.n })}{/if}</span>
+      <select class="reihe" value={reihe} title={t('bl.reiheT')} onchange={(e) => reiheSetzen(e.currentTarget.value as BL.Reihe)}>
+        <option value="sr">{t('bl.reiheSr')}</option>
+        <option value="neueste">{t('bl.reiheNeu')}</option>
+        <option value="zufall">{t('bl.reiheZufall')}</option>
+      </select>
+      {#if reihe === 'neueste' && liste.length}
+        <select class="wahl" value={fall?.id ?? ''} title={t('bl.wahlT')} onchange={(e) => zeigen(liste.find((f) => f.id === e.currentTarget.value) ?? null)}>
+          {#each liste as f (f.id)}<option value={f.id}>{listenText(f)}</option>{/each}
+        </select>
+      {/if}
+      <span class="zahlen"><b>{BL.offeneFaelle(faelle, st, modus).length}</b> {t('bl.aufgaben')}{#if reihe === 'sr'}{' · '}<b>{BL.anzahlFaellig(faelle, st, modus)}</b> {t('bl.faellig')}{/if}{#if zahl.n}{' · '}<b>{Math.round((100 * zahl.richtig) / zahl.n)} %</b> {t('bl.richtigQuote', { n: zahl.n })}{/if}</span>
       <span class="rechts"><Help text={t('bl.hilfe')} /></span>
     </div>
 
@@ -317,7 +404,11 @@
       <p class="muted">{t('bl.leer')}</p>
     {:else}
       <div class="kasten">
-        <p class="quelle">{t('bl.quelle', { g: gegner, d: datum, f: t(fall.partie.farbe === 'white' ? 'ed.white' : 'ed.black') })} <a href={fall.partie.link} target="_blank" rel="noopener">↗</a></p>
+        <p class="quelle">
+          {t('bl.quelle', { g: gegner, d: datum, f: t(fall.partie.farbe === 'white' ? 'ed.white' : 'ed.black') })}
+          <button type="button" class="ik" title={t('bl.analyseT')} aria-label={t('bl.analyseT')} onclick={imAnalysebrett}><Icon name="brett" size={15} /></button>
+          <a class="ik" href={linkAt(fall.partie, fall.ply + 1)} target="_blank" rel="noopener" title={fall.partie.plattform === 'chesscom' ? 'Chess.com' : 'Lichess'}>{#if fall.partie.plattform === 'chesscom'}<ChesscomLogo size={14} />{:else}<LichessLogo size={14} />{/if}</a>
+        </p>
 
         {#if modus === 'finden'}
           {#if phase === 'suchen'}
@@ -326,7 +417,7 @@
             <p class="aufgabe">{t('bl.spielenAufgabe')}</p>
           {/if}
           <p class="verlauf">
-            {#each verlauf as v (v.ply)}<span class="vz" class:markiert={phase !== 'suchen' && v.ply === fall.ply} class:aktuell={phase === 'suchen' && v.ply === start + idx - 1}>{v.text}{phase !== 'suchen' && v.ply === fall.ply ? '??' : ''}</span>{/each}
+            {#each verlauf as v (v.ply)}{@render zugSpan(v)}{/each}
           </p>
           {#if phase === 'suchen'}
             <div class="knoepfe">
@@ -353,9 +444,18 @@
         {#if rechnet && phase !== 'rechnen'}<p class="muted">{t('bl.rechnet')}</p>{/if}
         {#if erklaerung}<p class="erkl">{erklaerung}</p>{/if}
         {#if phase === 'fertig'}
+          {#if modus === 'besser'}
+            <p class="verlauf">{#each verlauf as v (v.ply)}{@render zugSpan(v)}{/each}</p>
+          {/if}
           <div class="knoepfe">
             <button type="button" class="primary" onclick={naechste}>{t('bl.weiter')}</button>
             <button type="button" onclick={partieZugZeigen}>{zeigePly === fall.ply ? t('bl.nachZug') : t('bl.vorZug')}</button>
+            <span class="nav">
+              <button type="button" onclick={() => blaettern(-Infinity)} aria-label="|◀">|◀</button>
+              <button type="button" onclick={() => blaettern(-1)} aria-label="◀">◀</button>
+              <button type="button" onclick={() => blaettern(1)} aria-label="▶">▶</button>
+              <button type="button" onclick={() => blaettern(Infinity)} aria-label="▶|">▶|</button>
+            </span>
           </div>
         {/if}
       </div>
@@ -423,6 +523,34 @@
     font-size: 14px;
     line-height: 1.7;
     margin: 0 0 8px;
+  }
+  .verlauf .klickbar {
+    cursor: pointer;
+  }
+  .verlauf .klickbar:hover {
+    color: var(--accent);
+  }
+  .quelle .ik {
+    display: inline-flex;
+    vertical-align: middle;
+    border: none;
+    background: none;
+    padding: 0 3px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .quelle .ik:hover {
+    color: var(--accent);
+  }
+  .nav {
+    display: inline-flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+  .reihe,
+  .wahl {
+    font-size: 13px;
+    max-width: 260px;
   }
   .verlauf .vz {
     margin-right: 0.45em;

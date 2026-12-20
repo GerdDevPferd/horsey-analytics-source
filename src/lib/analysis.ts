@@ -95,6 +95,8 @@ export interface Tab {
   /** Partie-Review: Bewertungen der Hauptlinie */
   review?: import('./review').ReviewDaten;
   meta?: Meta;
+  /** eigene Partie (ID aus der Auswertung): zählt für den Trainingsplan „Partien analysieren“ */
+  partie?: string;
 }
 
 export interface Saved {
@@ -370,10 +372,10 @@ export function lichessUrl(N: (Knoten | null)[]): string {
  * Aus anderen Reitern (Trainer, Partien …): öffnet die Linie in einem neuen Tab des Analysebretts.
  * Ist eine gespeicherte Analyse schon offen, wird nur ihr Tab aktiv.
  */
-export async function openInAnalysis(startFen: string, ucis: string[], cursor = ucis.length, name = '', dreh = false, neben: Record<number, string[]> = {}) {
+export async function openInAnalysis(startFen: string, ucis: string[], cursor = ucis.length, name = '', dreh = false, neben: Record<number, string[]> = {}, partie?: string) {
   const { tabs } = await loadTabs();
   const kn = lineKnoten(startFen, ucis, neben);
-  const t: Tab = { ...newTab(startFen), name, knoten: kn, akt: Math.min(cursor, kn.length - 1), dreh };
+  const t: Tab = { ...newTab(startFen), name, knoten: kn, akt: Math.min(cursor, kn.length - 1), dreh, partie };
   const neu = [...tabs, t];
   await saveTabs(neu, neu.length - 1);
   location.hash = '#analysis';

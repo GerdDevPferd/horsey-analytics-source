@@ -5,7 +5,7 @@
   import PlanHeute from '../lib/PlanHeute.svelte';
   import {
     plan, planLaden, planSpeichern, neueAufgabe, neuesBuch, standAm, erledigtAm, wochenStart, heute, tagVon, partienZaehler,
-    ARTEN, TEMPI, GEMESSEN, type Art, type Aufgabe,
+    ARTEN, TEMPI, GEMESSEN, ANALYSE_MIN_SEK, zaehltPartien, type Art, type Aufgabe,
   } from '../lib/plan.svelte';
   import { run, ensureLoaded } from '../lib/gamesRun.svelte';
 
@@ -35,7 +35,7 @@
       a('taktik', 20),
       a('endspiele', 10, { tage: [2, 4, 6] }),
       a('partien', 2, { tempo: 'Rapid' }),
-      a('analyse', 15),
+      a('analyse', 1),
       a('frei', 60, { titel: t('pl.beispielTheorie'), zeitraum: 'woche', haken: false }),
     ];
     plan.p.seit = heute();
@@ -174,8 +174,15 @@
                 </div>
                 <div class="zeile2">
                   {#if !(a.art === 'frei' && a.haken)}
-                    <input class="zahl" type="number" min="1" step={a.art === 'partien' ? 1 : 5} bind:value={a.ziel} onchange={geaendert} aria-label={t('pl.ziel')} />
-                    <span>{a.art === 'partien' ? t('pl.partien') : t('pl.min')}</span>
+                    <input class="zahl" type="number" min="1" step={zaehltPartien(a) ? 1 : 5} bind:value={a.ziel} onchange={geaendert} aria-label={t('pl.ziel')} />
+                    {#if a.art === 'analyse'}
+                      <select bind:value={a.einheit} onchange={geaendert} aria-label={t('pl.einheit')}>
+                        <option value="partien">{t('pl.eigenePartien')}</option>
+                        <option value="min">{t('pl.min')}</option>
+                      </select>
+                    {:else}
+                      <span>{a.art === 'partien' ? t('pl.partien') : t('pl.min')}</span>
+                    {/if}
                   {/if}
                   <select bind:value={a.zeitraum} onchange={geaendert} aria-label={t('pl.zeitraum')}>
                     <option value="tag">{t('pl.jeTag')}</option>
@@ -199,6 +206,8 @@
                       </select>
                     {/if}
                   </div>
+                {:else if a.art === 'analyse' && a.einheit !== 'min'}
+                  <div class="klein muted">{t('pl.analyseGezaehlt', { n: ANALYSE_MIN_SEK / 60 })}</div>
                 {:else if GEMESSEN.includes(a.art)}
                   <div class="klein muted">{t('pl.gemessen')}</div>
                 {:else}

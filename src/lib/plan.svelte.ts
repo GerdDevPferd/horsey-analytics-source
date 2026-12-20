@@ -28,6 +28,8 @@ export interface Aufgabe {
   haken?: boolean;
   /** Freiaufgabe zu einem Buch aus der Bücherliste */
   buch?: string;
+  /** Art „analyse“: gezählt in eigenen Partien (Standard, Leon 20.12.) oder in Minuten */
+  einheit?: 'partien' | 'min';
 }
 
 export interface Buch {
@@ -72,6 +74,12 @@ export function planLaden(): Promise<void> {
   laden ??= (async () => {
     const [p, l] = await Promise.all([get<Plan>(KEY), get<Log>(LOG)]);
     if (p) plan.p = { ...plan.p, ...p };
+    // Leon 20.12.: „Partien analysieren“ zählt Partien statt Minuten – alte Aufgaben einmal umstellen
+    for (const a of plan.p.aufgaben)
+      if (a.art === 'analyse' && !a.einheit) {
+        a.einheit = 'partien';
+        a.ziel = Math.max(1, Math.round(a.ziel / 20));
+      }
     if (l) plan.log = l;
     plan.geladen = true;
   })();
@@ -101,8 +109,24 @@ function logSpeichern(sofort = false) {
 }
 
 export function neueAufgabe(art: Art): Aufgabe {
-  return { id: neueId(), art, ziel: art === 'partien' ? 2 : 15, zeitraum: 'tag', tage: [], tempo: art === 'partien' ? 'alle' : undefined, haken: art === 'frei' ? true : undefined };
+  return {
+    id: neueId(),
+    art,
+    ziel: art === 'partien' ? 2 : art === 'analyse' ? 1 : 15,
+    zeitraum: 'tag',
+    tage: [],
+    tempo: art === 'partien' ? 'alle' : undefined,
+    haken: art === 'frei' ? true : undefined,
+    einheit: art === 'analyse' ? 'partien' : undefined,
+  };
 }
+/** wird in Partien gezählt (eigene Partien gespielt bzw. analysiert) */
+export const zaehltPartien = (a: Aufgabe) => a.art === 'partien' || (a.art === 'analyse' && a.einheit !== 'min');
+
+/** Welche eigene Partie gerade im Analysebrett offen ist (setzt Analysis.svelte) */
+export const analyseJetzt = { partie: '' };
+/** so lange muss eine eigene Partie analysiert werden, damit sie zählt */
+export const ANALYSE_MIN_SEK = 180;
 export function neuesBuch(titel: string): Buch {
   return { id: neueId(), titel };
 }
@@ -144,9 +168,22 @@ export function zeitMessen() {
     const tag = (plan.log[t] ??= {});
     const e = (tag['@' + art] ??= {});
     e.sek = (e.sek ?? 0) + TAKT;
+    // eigene Partie im Analysebrett: Zeit je Partie (zählt ab ANALYSE_MIN_SEK als analysiert)
+    if (art === 'analyse' && analyseJetzt.partie) {
+      const p = (tag['@an|' + analyseJetzt.partie] ??= {});
+      p.sek = (p.sek ?? 0) + TAKT;
+    }
     logSpeichern();
   }, TAKT * 1000);
   addEventListener('pagehide', () => logSpeichern(true));
+}
+
+/** Aufgabe von Hand als erledigt markieren (oder wieder öffnen) */
+export function abhaken(a: Aufgabe, tag: string, fertig: boolean) {
+  const t = (plan.log[tag] ??= {});
+  const e = (t[a.id] ??= {});
+  e.fertig = fertig || undefined;
+  logSpeichern(true);
 }
 
 /** Freiaufgabe abhaken / Minuten eintragen */
@@ -183,6 +220,10 @@ export function giltAm(a: Aufgabe, d: Date): boolean {
 /** erledigt an einem Tag: Minuten (bzw. Partien) */
 export function erledigtAm(a: Aufgabe, tag: string, partien?: PartienZaehler): number {
   const l = plan.log[tag] ?? {};
+  // Leon 20.12.: jede Aufgabe lässt sich abhaken (z. B. außerhalb der App erledigt)
+  if (a.art !== 'frei' && l[a.id]?.fertig) return a.ziel;
+  if (a.art === 'analyse' && a.einheit !== 'min')
+    return Object.entries(l).filter(([k, v]) => k.startsWith('@an|') && (v.sek ?? 0) >= ANALYSE_MIN_SEK).length;
   if (a.art === 'partien') return partien ? partien(tag, a.tempo ?? 'alle').n : 0;
   if (a.art === 'frei') {
     const e = l[a.id];

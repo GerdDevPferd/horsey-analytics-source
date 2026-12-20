@@ -199,7 +199,8 @@
     run.lc.von || run.lc.bis ? `: ${LC.monatText(run.lc.von, navigator.language) || t('gm.start')} – ${LC.monatText(run.lc.bis, navigator.language) || t('gm.today')}` : '',
   );
 
-  const afterRun = () => B.rateGames();
+  // Leon 20.12.: Taktik-Aufgaben und Blunder-Übungen der neuesten Partien gleich mitrechnen
+  const afterRun = () => B.nachPartienCheck(hat('lernen', 'vorbereiten'));
   async function check() {
     optOpen = false;
     await pruefen('voll', afterRun);
@@ -390,7 +391,7 @@
     const ich = (g.plattform === 'chesscom' ? ccUser : user) || t('gm.you');
     const [w, s] = g.farbe === 'white' ? [ich, g.gegner] : [g.gegner, ich];
     const d = g.zeit_ms ? new Date(g.zeit_ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
-    await openAnalysisTab('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ucis(g), bis(g), `${w} – ${s}${d ? ', ' + d : ''}`, g.farbe === 'black');
+    await openAnalysisTab('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ucis(g), bis(g), `${w} – ${s}${d ? ', ' + d : ''}`, g.farbe === 'black', {}, g.id);
   }
   function toEditor(g: G.GameEntry) {
     openInEditor(g.farbe, g.moves.split(' ').filter(Boolean).slice(0, bis(g)));

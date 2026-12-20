@@ -25,7 +25,7 @@ const rateMs = () => Math.max(100, (opt.lc_analyse_zeit || RATE_MS / 1000) * 100
 
 class Job {
   busy = $state(false);
-  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps' | 'critical' | 'tactics' | 'endgames'>('');
+  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps' | 'critical' | 'tactics' | 'endgames' | 'blunder'>('');
   text = $state('');
   error = $state('');
   abort = false;
@@ -401,13 +401,13 @@ export async function runCritical(cards: Card[], onSaved: (d: KR.CriticalData) =
 
 /** Taktik-Aufgaben aus deinen Partien (neueste zuerst; Geprüftes wird übersprungen). */
 /** fremde: Partien aus einer PGN-Datei (Leons Liste 22) statt der eigenen */
-export async function runTactics(onSaved: (d: TK.TacticsData) => void, fremde?: G.GameEntry[]) {
+export async function runTactics(onSaved: (d: TK.TacticsData) => void, fremde?: G.GameEntry[], nur?: G.GameEntry[]) {
   if (job.busy) return;
   Object.assign(job, { busy: true, kind: 'tactics', text: t('tk.vorb'), error: '', abort: false });
   const d = await TK.loadTactics();
   const e = eng();
   try {
-    const partien = fremde ?? Object.values((await G.loadGames()).partien);
+    const partien = fremde ?? nur ?? Object.values((await G.loadGames()).partien);
     if (!partien.length) throw new Error(t('tk.keinePartien'));
     await e.whenReady();
     await TK.search(partien, d, {
@@ -469,4 +469,36 @@ export async function runEndgames(onSaved: (d: ES.EsData) => void, fremde?: G.Ga
     await sichern(d, true);
     Object.assign(job, { busy: false, kind: '', text: '' });
   }
+}
+
+// ---------------------------------------------------------------- Blunder/Besserer Zug vorrechnen (Leon 20.12.)
+import * as BL from './blunder';
+
+/** Nach dem Partien-Check: für die neuesten Fehler den besten Zug und die Bewertungen schon einmal rechnen. */
+export async function runBlunderVor(max = 30) {
+  if (job.busy) return;
+  const partien = Object.values((await G.loadGames()).partien);
+  const faelle = BL.faelleSuchen(partien, 10);
+  if (!faelle.length) return;
+  Object.assign(job, { busy: true, kind: 'blunder', text: '', error: '', abort: false });
+  const e = eng();
+  try {
+    await e.whenReady();
+    await BL.neuesteVorbereiten(faelle, (...a) => e.evalOnce(...a), max, () => job.abort, (i, n) => (job.text = t('bl.vorN', { i, n })));
+  } catch (err) {
+    job.error = String((err as Error).message ?? err);
+  } finally {
+    Object.assign(job, { busy: false, kind: '', text: '' });
+  }
+}
+
+/** Nach dem Partien-Check (Leon 20.12.): Bewertungen, Taktik-Aufgaben aus neuen Partien, Blunder vorrechnen. */
+export async function nachPartienCheck(mitTaktik: boolean) {
+  await rateGames();
+  if (!mitTaktik) return;
+  // nur die neuesten Partien (60 Tage), damit der Check nicht stundenlang nachläuft
+  const seit = Date.now() - 60 * 86400000;
+  const neue = Object.values((await G.loadGames()).partien).filter((g) => (g.zeit_ms || 0) >= seit);
+  if (neue.length) await runTactics(() => {}, undefined, neue);
+  await runBlunderVor();
 }

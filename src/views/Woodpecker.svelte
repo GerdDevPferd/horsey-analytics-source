@@ -8,6 +8,8 @@
   import type { NormalMove, Role } from 'chessops/types';
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import Board from '../lib/Board.svelte';
+  import { einKlickZug } from '../lib/einKlick';
+  import { trSettings } from '../lib/trainerSettings.svelte';
   import Help from '../lib/Help.svelte';
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import { tippt } from '../lib/tippen';
@@ -121,6 +123,11 @@
     }, 450);
   }
 
+  function einKlick(sq: string) {
+    if (!trSettings.oneClick || status !== 'du' || !pz) return;
+    const u = einKlickZug(pos, sq, [norm(pos, zuege[schritt])]);
+    if (u) zug(u.slice(0, 2), u.slice(2, 4), u[4] === 'q' ? 'queen' : undefined);
+  }
   function zug(orig: string, dest: string, promotion?: Role) {
     if (status !== 'du' || !pz) return;
     const m = parseUci(orig + dest) as NormalMove;
@@ -240,7 +247,7 @@
 <div class="tr">
   <div class="tr-m">
     <div class="brett" class:ok={status === 'richtig'} class:nein={status === 'falsch'}>
-      <Board {pos} {orientation} {lastMove} {shapes} interactive={status === 'du'} onmove={zug} keyinput={false} />
+      <Board {pos} {orientation} {lastMove} {shapes} interactive={status === 'du'} onmove={zug} ontarget={einKlick} keyinput={false} />
     </div>
   </div>
   <div class="tr-r">

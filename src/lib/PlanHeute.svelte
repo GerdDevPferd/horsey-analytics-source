@@ -1,7 +1,7 @@
 <script lang="ts">
   // Aufgaben des Trainingsplans für heute (Trainer › Plan und Startseite)
   import { t } from './i18n.svelte';
-  import { plan, planLaden, heuteAufgaben, freiSetzen, erledigtAm, heute, partienZaehler, type Stand, type Art, type PartienZaehler } from './plan.svelte';
+  import { plan, planLaden, heuteAufgaben, freiSetzen, erledigtAm, heute, partienZaehler, abhaken, zaehltPartien, type Stand, type Art, type PartienZaehler } from './plan.svelte';
   import { run, ensureLoaded } from './gamesRun.svelte';
 
   let { kompakt = false }: { kompakt?: boolean } = $props();
@@ -36,7 +36,8 @@
     partien: '#games',
   };
   const name = (s: Stand) => s.a.titel?.trim() || (s.a.art === 'partien' ? t('pl.partienT', { tempo: s.a.tempo && s.a.tempo !== 'alle' ? s.a.tempo : '' }).trim() : t(('pl.art.' + s.a.art) as never));
-  const einheit = (s: Stand) => (s.a.art === 'partien' ? '' : ' ' + t('pl.min'));
+  const einheit = (s: Stand) => (s.a.art === 'partien' ? '' : zaehltPartien(s.a) ? ' ' + t('pl.partienKurz') : ' ' + t('pl.min'));
+  const vonHand = (s: Stand) => !!plan.log[heute()]?.[s.a.id]?.fertig;
   const zahl = (v: number) => (v >= 10 ? Math.floor(v) : Math.floor(v * 10) / 10).toLocaleString();
   const buchName = (id?: string) => plan.p.buecher.find((b) => b.id === id)?.titel;
 </script>
@@ -48,7 +49,12 @@
       {#each liste as s (s.a.id)}
         {@const ziel = ZIEL[s.a.art]}
         <li class:fertig={s.fertig}>
-          <span class="haken" aria-hidden="true">{s.fertig ? '✓' : ''}</span>
+          {#if s.a.art === 'frei' && s.a.haken}
+            <span class="haken" aria-hidden="true">{s.fertig ? '✓' : ''}</span>
+          {:else}
+            <!-- Leon 20.12.: jede Aufgabe abhakbar (z. B. außerhalb der App erledigt) -->
+            <input class="hk" type="checkbox" checked={s.fertig} disabled={s.fertig && !vonHand(s)} title={t('pl.abhakenT')} aria-label={t('pl.abhaken')} onchange={(e) => abhaken(s.a, heute(), e.currentTarget.checked)} />
+          {/if}
           <span class="name">
             {name(s)}{#if s.a.buch && buchName(s.a.buch)}<span class="muted"> · {buchName(s.a.buch)}</span>{/if}
             {#if s.a.zeitraum === 'woche'}<span class="muted klein"> · {t('pl.dieseWoche')}</span>{/if}
@@ -108,6 +114,9 @@
   }
   .kompakt .balken {
     display: none;
+  }
+  .hk {
+    margin: 0;
   }
   .haken {
     color: #2e7d32;
