@@ -244,3 +244,8 @@ export function ucisVon(sans: string[]): string[] {
   }
   return out;
 }
+
+/** alle Partien einer Datenbank (für die Stellungssuche) */
+export async function partienVon(id: string): Promise<Partie[]> {
+  return (await get<Partie[]>(DATEN(id))) ?? [];
+}
