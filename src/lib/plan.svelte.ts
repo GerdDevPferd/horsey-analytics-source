@@ -117,6 +117,7 @@ export function artDerAnsicht(hash: string): Art | null {
     if (unter === 'endspiele') return 'endspiele';
     if (unter === 'spielen') return 'spielen';
     if (unter === 'plan' || unter === 'fortschritt') return null;
+    if (unter === 'buch') return 'analyse';
     return 'eroeffnungen';
   }
   if (v === 'analysis') return 'analyse';
