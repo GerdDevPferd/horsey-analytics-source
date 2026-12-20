@@ -7,6 +7,7 @@
   import Derive from './Derive.svelte';
   import Opponent from './Opponent.svelte';
   import StellungsSuche from './StellungsSuche.svelte';
+  import Generator from './Generator.svelte';
   import { t } from '../lib/i18n.svelte';
   import TabLeiste from '../lib/TabLeiste.svelte';
   import { hat, type Profil } from '../lib/modus.svelte';
@@ -15,7 +16,7 @@
   // Leon 15.12.: Reihenfolge Editor, Werkzeuge, Gegner; Prüfen und Statistik stehen jetzt in der Auswertung
   const TABS = ['editor', 'werkzeuge', 'opponent'] as const;
   type Tab = (typeof TABS)[number];
-  const WERKZEUGE = ['positions', 'suche', 'merger', 'derive'] as const;
+  const WERKZEUGE = ['positions', 'generator', 'suche', 'merger', 'derive'] as const;
   type Wz = (typeof WERKZEUGE)[number];
   const ADRESSEN: readonly string[] = [...TABS.filter((k) => k !== 'werkzeuge'), ...WERKZEUGE];
   const TAB_NAMEN: [string, () => string][] = TABS.map((k) => [k, () => t(('rep.' + k) as never)]);
@@ -76,6 +77,8 @@
   <Opponent />
 {:else if wz === 'positions'}
   <Positions />
+{:else if wz === 'generator'}
+  <Generator />
 {:else if wz === 'suche'}
   <StellungsSuche />
 {:else if wz === 'merger'}

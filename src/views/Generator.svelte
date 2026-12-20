@@ -1,0 +1,282 @@
+<script lang="ts">
+  // Repertoire › Werkzeuge › Generator (Leon 19.12., Punkt 4): Vorgaben, Kriterien als Gewichte, Rating/Tempo,
+  // Stil offen/geschlossen, Transpositionen, Vorausschau. Ergebnis als PGN, als neues Repertoire speicherbar.
+  import { onDestroy } from 'svelte';
+  import { t, i18n } from '../lib/i18n.svelte';
+  import Help from '../lib/Help.svelte';
+  import FilterMenu from '../lib/FilterMenu.svelte';
+  import { get, set } from '../lib/db';
+  import { message, promptText } from '../lib/dialog.svelte';
+  import { explore, NeedsLogin, RateLimited, type ExplorerResult } from '../lib/explorer.svelte';
+  import { RB_FILTER_STD, type RbFilter } from '../lib/builder.svelte';
+  import { Engine } from '../lib/engine';
+  import { loadAll } from '../lib/repertoires';
+  import { buildIndex } from '../lib/games';
+  import { neuesRepertoire, folder } from '../lib/files.svelte';
+  import { lichess, login } from '../lib/lichess.svelte';
+  import * as G from '../lib/generator';
+
+  const en = $derived(i18n.lang === 'en');
+  let e = $state<G.Einst>(JSON.parse(JSON.stringify(G.STD)));
+  let filter = $state<RbFilter>({ ...RB_FILTER_STD, ratings: [1600, 1800, 2000], speeds: ['blitz', 'rapid', 'classical'] });
+  let vorgabe = $state('solide');
+  let mitRep = $state(true);
+  get<{ e: G.Einst; filter: RbFilter; vorgabe: string; mitRep: boolean }>('generator-einst').then((x) => {
+    if (!x) return;
+    e = { ...G.STD, ...x.e, gewichte: { ...G.STD.gewichte, ...x.e.gewichte } };
+    filter = x.filter;
+    vorgabe = x.vorgabe;
+    mitRep = x.mitRep;
+  });
+  const speichern = () => set('generator-einst', JSON.parse(JSON.stringify({ e, filter, vorgabe, mitRep })));
+
+  function vorgabeWaehlen() {
+    if (vorgabe !== 'eigen') e.gewichte = { ...e.gewichte, ...G.VORGABEN[vorgabe] };
+  }
+
+  let laeuft = $state('');
+  let stopp = false;
+  let erg = $state.raw<{ pgn: string; eigene: number; linien: number; anfragen: number } | null>(null);
+  let engine: Engine | null = null;
+  onDestroy(() => {
+    stopp = true;
+    engine?.destroy();
+  });
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  async function starten() {
+    speichern();
+    erg = null;
+    stopp = false;
+    laeuft = t('gen.laeuft', { s: 0, a: 0 });
+    try {
+      let bekannt: Set<string> | undefined;
+      if (mitRep && e.gewichte.transposition) {
+        const idx = buildIndex((await loadAll()).filter((r) => r.color === e.farbe));
+        bekannt = new Set(idx[e.farbe].keys());
+      }
+      if (e.sfMs && e.gewichte.stockfish) engine ??= new Engine();
+      const f = $state.snapshot(filter) as RbFilter;
+      const r = await G.erzeugen($state.snapshot(e) as G.Einst, {
+        explore: async (fen): Promise<ExplorerResult | null> => {
+          for (;;) {
+            try {
+              return await explore(fen, f);
+            } catch (x) {
+              if (x instanceof RateLimited) {
+                laeuft = t('pg.wait');
+                for (let s = 0; s < 61 && !stopp; s++) await sleep(1000);
+                if (stopp) throw new G.Abgebrochen();
+                continue;
+              }
+              throw x;
+            }
+          }
+        },
+        sf: engine
+          ? async (fen) => {
+              const v = await engine!.evalOnce(fen, e.sfMs);
+              const cp = Math.max(-1000, Math.min(1000, v.cp));
+              return 1 / (1 + Math.exp(-0.00368208 * cp));
+            }
+          : undefined,
+        fortschritt: (txt) => {
+          const [s, a] = txt.split(' / ');
+          laeuft = t('gen.laeuft', { s, a });
+        },
+        abbruch: () => stopp,
+        bekannt,
+      });
+      const z = G.zaehlen(r.wurzel);
+      erg = { pgn: G.alsPgn(r.wurzel, en), eigene: z.eigene, linien: z.linien, anfragen: r.anfragen };
+      if (!z.eigene) message(t('gen.nichts'));
+    } catch (x) {
+      if (x instanceof G.Abgebrochen) return;
+      if (x instanceof NeedsLogin) message(t('ex.login'));
+      else message(String((x as Error).message ?? x));
+    } finally {
+      laeuft = '';
+    }
+  }
+
+  async function alsRepertoire() {
+    if (!erg) return;
+    const name = await promptText(t('gen.nameF'), `${t('gen.name')} ${e.farbe === 'white' ? t('ed.white') : t('ed.black')} ${e.start}`.trim());
+    if (!name || typeof name !== 'string') return;
+    const r = await neuesRepertoire(name, e.farbe, erg.pgn);
+    if (r.fehler) message(r.fehler.startsWith('exists:') ? t('gen.gibtEs') : r.fehler === 'name' ? t('gen.nameFalsch') : r.fehler);
+    else message(t('gen.gespeichert', { name: r.pfad! }));
+  }
+  async function kopieren() {
+    if (erg) await navigator.clipboard.writeText(erg.pgn);
+  }
+
+  const KRIT: (keyof G.Gewichte)[] = ['ausbeute', 'stockfish', 'praxis', 'selten', 'wenigTheorie', 'transposition'];
+</script>
+
+<div class="gen">
+  <div class="einst">
+    <h3>{t('gen.titel')}<Help text={t('gen.hilfe')} /></h3>
+    <div class="zeile">
+      <label>{t('gen.farbe')}
+        <select bind:value={e.farbe}>
+          <option value="white">{t('ed.white')}</option>
+          <option value="black">{t('ed.black')}</option>
+        </select>
+      </label>
+      <label class="breit">{t('gen.start')}
+        <input bind:value={e.start} placeholder={e.farbe === 'white' ? '1. e4' : '1. e4 c5'} spellcheck="false" />
+      </label>
+    </div>
+    <div class="zeile">
+      <label>{t('gen.vorgabe')}
+        <select bind:value={vorgabe} onchange={vorgabeWaehlen}>
+          <option value="solide">{t('gen.v.solide')}</option>
+          <option value="praktisch">{t('gen.v.praktisch')}</option>
+          <option value="ueberraschung">{t('gen.v.ueberraschung')}</option>
+          <option value="wenigTheorie">{t('gen.v.wenigTheorie')}</option>
+          <option value="eigen">{t('gen.v.eigen')}</option>
+        </select>
+      </label>
+      <label>{t('gen.stil')}
+        <select bind:value={e.gewichte.stil}>
+          <option value={0}>{t('gen.stilEgal')}</option>
+          <option value={1}>{t('gen.stilOffen')}</option>
+          <option value={-1}>{t('gen.stilZu')}</option>
+        </select>
+      </label>
+      <span class="db"><FilterMenu {filter} onapply={(f) => (filter = f)} onstd={() => (filter = { ...RB_FILTER_STD })} /></span>
+    </div>
+    <details>
+      <summary>{t('gen.kriterien')}</summary>
+      {#each KRIT as k (k)}
+        <label class="regler">
+          <span>{t(('gen.k.' + k) as never)}</span>
+          <input type="range" min="0" max="3" step="0.5" bind:value={e.gewichte[k]} oninput={() => (vorgabe = 'eigen')} />
+          <span class="wert">{e.gewichte[k]}</span>
+        </label>
+      {/each}
+      {#if e.gewichte.transposition}<label class="h"><input type="checkbox" bind:checked={mitRep} /> {t('gen.mitRep')}</label>{/if}
+    </details>
+    <details>
+      <summary>{t('gen.umfang')}</summary>
+      <div class="raster">
+        <label>{t('gen.tiefe')} <input type="number" min="1" max="20" bind:value={e.tiefe} /></label>
+        <label>{t('gen.minAnteil')} <input type="number" min="1" max="50" bind:value={e.minAnteil} /></label>
+        <label>{t('gen.maxAntworten')} <input type="number" min="1" max="10" bind:value={e.maxAntworten} /></label>
+        <label>{t('gen.kandidaten')} <input type="number" min="1" max="6" bind:value={e.kandidaten} /></label>
+        <label>{t('gen.vorausschau')} <input type="number" min="1" max="3" bind:value={e.vorausschau} /></label>
+        <label>{t('gen.minPartien')} <input type="number" min="1" max="10000" bind:value={e.minPartien} /></label>
+        <label>{t('gen.maxStellungen')} <input type="number" min="5" max="500" bind:value={e.maxStellungen} /></label>
+        <label>{t('gen.sfMs')} <input type="number" min="0" max="5000" step="100" bind:value={e.sfMs} /></label>
+      </div>
+    </details>
+    <div class="zeile">
+      {#if laeuft}
+        <button onclick={() => (stopp = true)}>{t('pq.cancel')}</button> <span class="muted">{laeuft}</span>
+      {:else if !lichess.token}
+        <button class="primary" onclick={() => login()}>{t('set.login')}</button> <span class="muted">{t('gen.login')}</span>
+      {:else}
+        <button class="primary" onclick={starten}>{t('gen.start2')}</button>
+        <span class="muted klein">{t('gen.dauer')}</span>
+      {/if}
+    </div>
+  </div>
+
+  {#if erg}
+    <div class="erg">
+      <p><b>{t('gen.ergebnis', { e: erg.eigene, l: erg.linien })}</b> <span class="muted klein">{t('gen.anfragen', { n: erg.anfragen })}</span></p>
+      <div class="zeile">
+        <button class="primary" disabled={folder.status !== 'ready'} onclick={alsRepertoire}>{t('gen.speichern')}</button>
+        <button onclick={kopieren}>{t('gen.kopieren')}</button>
+      </div>
+      <pre class="pgn">{erg.pgn}</pre>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .gen {
+    display: grid;
+    grid-template-columns: minmax(320px, 460px) minmax(300px, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+  .einst,
+  .erg {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+    min-width: 0;
+  }
+  h3 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .zeile {
+    display: flex;
+    gap: 10px;
+    align-items: end;
+    flex-wrap: wrap;
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  label.h {
+    flex-direction: row;
+    gap: 6px;
+    align-items: center;
+  }
+  .breit {
+    flex: 1;
+  }
+  details {
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+  }
+  summary {
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .regler {
+    display: grid;
+    grid-template-columns: 1fr 140px 28px;
+    align-items: center;
+    margin: 4px 0;
+  }
+  .wert {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .raster {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 14px;
+    margin-top: 6px;
+  }
+  .raster input {
+    width: 80px;
+  }
+  .pgn {
+    white-space: pre-wrap;
+    font-size: 12.5px;
+    line-height: 1.5;
+    background: var(--panel, transparent);
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+    margin: 0;
+    max-height: 70vh;
+    overflow: auto;
+  }
+  .klein {
+    font-size: 12px;
+  }
+  @media (max-width: 900px) {
+    .gen {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

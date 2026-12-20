@@ -1,0 +1,333 @@
+// Repertoire-Generator (Leon 19.12., Punkt 4): baut aus der Lichess-Datenbank (und auf Wunsch Stockfish) ein
+// Repertoire bis zu einer Tiefe. Eigene Züge werden nicht gierig Zug für Zug gewählt: Jeder Kandidat bekommt
+// einen Wert aus eigenen Merkmalen PLUS dem erwarteten Wert der besten Fortsetzung nach den häufigsten
+// Gegenantworten (Vorausschau, Rückwärtsbewertung). So kann ein Zug gewinnen, der erst später Vorteile bringt.
+import { Chess, normalizeMove, type Position } from 'chessops/chess';
+import { makeFen } from 'chessops/fen';
+import { parseSan, makeSan } from 'chessops/san';
+import { makeUci, parseUci } from 'chessops/util';
+import type { ExplorerResult } from './explorer.svelte';
+
+export type Farbe = 'white' | 'black';
+
+export interface Gewichte {
+  /** Ausbeute in der Datenbank */
+  ausbeute: number;
+  /** Stockfish-Bewertung */
+  stockfish: number;
+  /** wie oft der Zug gespielt wird (bewährt) */
+  praxis: number;
+  /** selten gespielt, aber gut (Überraschung) */
+  selten: number;
+  /** Gegner hat danach wenige sinnvolle Antworten (wenig Theorie) */
+  wenigTheorie: number;
+  /** −1 geschlossen … +1 offen; 0 = egal */
+  stil: number;
+  /** führt in eine Stellung, die schon im Repertoire/Baum steht */
+  transposition: number;
+}
+
+export interface Einst {
+  farbe: Farbe;
+  /** Startzüge in SAN (z. B. „e4“ oder „d4 Nf6 c4“) */
+  start: string;
+  /** so viele eigene Züge ab der Startstellung */
+  tiefe: number;
+  /** Gegnerzüge ab diesem Anteil (%) abdecken */
+  minAnteil: number;
+  maxAntworten: number;
+  /** Kandidaten je eigener Stellung */
+  kandidaten: number;
+  /** 1 = nur eigene Merkmale, 2–3 = mit Vorausschau */
+  vorausschau: number;
+  /** Mindestzahl Partien für einen eigenen Kandidaten */
+  minPartien: number;
+  /** ms Stockfish je Kandidat (0 = aus) */
+  sfMs: number;
+  /** höchstens so viele eigene Stellungen (Zeit und Lichess-Anfragen begrenzen) */
+  maxStellungen: number;
+  gewichte: Gewichte;
+}
+
+export const VORGABEN: Record<string, Partial<Gewichte>> = {
+  solide: { ausbeute: 1, stockfish: 2, praxis: 1.5, selten: 0, wenigTheorie: 0.5, transposition: 0.5 },
+  praktisch: { ausbeute: 2.5, stockfish: 1, praxis: 0.5, selten: 0, wenigTheorie: 0.5, transposition: 0.5 },
+  ueberraschung: { ausbeute: 1.5, stockfish: 1, praxis: 0, selten: 2, wenigTheorie: 0, transposition: 0 },
+  wenigTheorie: { ausbeute: 1, stockfish: 1, praxis: 0.5, selten: 0, wenigTheorie: 2.5, transposition: 1.5 },
+};
+
+export const STD: Einst = {
+  farbe: 'white',
+  start: '',
+  tiefe: 6,
+  minAnteil: 10,
+  maxAntworten: 4,
+  kandidaten: 3,
+  vorausschau: 2,
+  minPartien: 50,
+  sfMs: 300,
+  maxStellungen: 40,
+  gewichte: { ausbeute: 1, stockfish: 2, praxis: 1.5, selten: 0, wenigTheorie: 0.5, stil: 0, transposition: 0.5 },
+};
+
+export interface GKnoten {
+  san: string;
+  uci: string;
+  eigen: boolean;
+  kinder: GKnoten[];
+  /** eigener Zug: Begründung; Gegnerzug: Anteil in % */
+  info?: { ausbeute?: number; sf?: number; anteil?: number; n?: number; wert?: number; trans?: boolean };
+}
+
+export interface Abhaengig {
+  explore: (fen: string) => Promise<ExplorerResult | null>;
+  /** Gewinnchance (0..1) aus Sicht von Weiß für die Stellung nach dem Zug, oder null */
+  sf?: (fen: string) => Promise<number | null>;
+  fortschritt?: (text: string) => void;
+  abbruch?: () => boolean;
+  /** Stellungen (EPD), die schon im Repertoire dieser Farbe stehen */
+  bekannt?: Set<string>;
+}
+
+export class Abgebrochen extends Error {}
+
+const epd = (p: Position) => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
+const fenVon = (p: Position) => makeFen(p.toSetup());
+const summe = (r: { white: number; draws: number; black: number }) => r.white + r.draws + r.black;
+const punkte = (r: { white: number; draws: number; black: number }, f: Farbe) => {
+  const n = summe(r);
+  return n ? ((f === 'white' ? r.white : r.black) + r.draws / 2) / n : 0.5;
+};
+
+/** grob: wie offen ist die Stellung (0..1) – fehlende Bauern und Linien ohne Bauern */
+export function offenheit(p: Position): number {
+  const bauern = p.board.pawn.size();
+  let freieLinien = 0;
+  for (let f = 0; f < 8; f++) {
+    let leer = true;
+    for (let r = 0; r < 8; r++) if (p.board.pawn.has(r * 8 + f)) leer = false;
+    if (leer) freieLinien++;
+  }
+  return Math.min(1, ((16 - bauern) / 16) * 0.5 + (freieLinien / 8) * 0.8);
+}
+
+export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnoten; startPos: Position; anfragen: number }> {
+  const w = { ...STD.gewichte, ...e.gewichte };
+  let anfragen = 0;
+  const exCache = new Map<string, ExplorerResult | null>();
+  const ex = async (p: Position) => {
+    if (d.abbruch?.()) throw new Abgebrochen();
+    const k = epd(p);
+    if (!exCache.has(k)) {
+      exCache.set(k, await d.explore(fenVon(p)));
+      anfragen++;
+    }
+    return exCache.get(k)!;
+  };
+  const sfCache = new Map<string, number | null>();
+  const sf = async (p: Position) => {
+    if (!d.sf || !e.sfMs || !w.stockfish) return null;
+    const k = epd(p);
+    if (!sfCache.has(k)) sfCache.set(k, await d.sf(fenVon(p)));
+    const v = sfCache.get(k)!;
+    return v === null ? null : e.farbe === 'white' ? v : 1 - v;
+  };
+  const imBaum = new Set<string>(d.bekannt ?? []);
+
+  // Startstellung
+  const startPos = Chess.default();
+  const wurzel: GKnoten = { san: '', uci: '', eigen: false, kinder: [] };
+  let an = wurzel;
+  for (const s of e.start.replace(/\d+\.(\.\.)?/g, ' ').split(/\s+/).filter(Boolean)) {
+    const m = parseSan(startPos, s);
+    if (!m) throw new Error(`Startzug „${s}“ passt nicht`);
+    const k: GKnoten = { san: makeSan(startPos, m), uci: makeUci(normalizeMove(startPos, m)), eigen: startPos.turn === e.farbe, kinder: [] };
+    an.kinder.push(k);
+    an = k;
+    startPos.play(m);
+  }
+
+  interface Kandidat {
+    uci: string;
+    san: string;
+    nach: Position;
+    lokal: number;
+    info: NonNullable<GKnoten['info']>;
+  }
+
+  /** eigene Kandidaten an einer Stellung mit lokalem Wert (0..~1 je Gewicht, gewichtet gemittelt) */
+  async function kandidaten(p: Position, mitSf: boolean): Promise<Kandidat[]> {
+    const r = await ex(p);
+    if (!r) return [];
+    const n = summe(r);
+    const moves = r.moves.filter((m) => summe(m) >= e.minPartien);
+    const out: Kandidat[] = [];
+    for (const m of moves) {
+      const mv = parseUci(m.uci);
+      if (!mv) continue;
+      const nm = normalizeMove(p, mv);
+      if (!p.isLegal(nm)) continue;
+      const nach = p.clone();
+      nach.play(nm);
+      out.push({ uci: makeUci(nm), san: makeSan(p, nm), nach, lokal: 0, info: { ausbeute: punkte(m, e.farbe), anteil: n ? summe(m) / n : 0, n: summe(m) } });
+    }
+    // vorsortieren nach Ausbeute + Anteil, damit Stockfish nur die besten rechnet
+    out.sort((a, b) => b.info.ausbeute! + b.info.anteil! - (a.info.ausbeute! + a.info.anteil!));
+    // in der Vorausschau nur die vorsortierten Kandidaten, ohne Zusatzanfragen (spart Lichess-Anfragen)
+    const engere = out.slice(0, mitSf ? Math.max(e.kandidaten * 2, 4) : e.kandidaten);
+    const sumW = w.ausbeute + w.stockfish + w.praxis + w.selten + w.wenigTheorie + Math.abs(w.stil) + w.transposition || 1;
+    for (const k of engere) {
+      const s = mitSf ? await sf(k.nach) : null;
+      if (s !== null) k.info.sf = s;
+      let wert = w.ausbeute * norm(k.info.ausbeute!, 0.35, 0.65);
+      wert += w.stockfish * (s === null ? norm(k.info.ausbeute!, 0.35, 0.65) : norm(s, 0.3, 0.7));
+      wert += w.praxis * Math.min(1, Math.sqrt(k.info.anteil!));
+      wert += w.selten * (1 - Math.min(1, Math.sqrt(k.info.anteil!) * 1.5));
+      if (w.stil) wert += Math.abs(w.stil) * (w.stil > 0 ? offenheit(k.nach) : 1 - offenheit(k.nach));
+      if (w.transposition && imBaum.has(epd(k.nach))) {
+        wert += w.transposition;
+        k.info.trans = true;
+      }
+      if (w.wenigTheorie && !mitSf) wert += w.wenigTheorie * 0.5;
+      else if (w.wenigTheorie) {
+        const g = await ex(k.nach);
+        const top = g && g.moves.length ? summe(g.moves[0]) / Math.max(1, summe(g)) : 0.5;
+        wert += w.wenigTheorie * top;
+      }
+      k.lokal = wert / sumW;
+    }
+    return engere.sort((a, b) => b.lokal - a.lokal).slice(0, e.kandidaten);
+  }
+
+  /** Gegnerzüge an einer Stellung: Anteil ≥ minAnteil, höchstens maxAntworten */
+  async function antworten(p: Position, max = e.maxAntworten): Promise<{ uci: string; san: string; nach: Position; anteil: number }[]> {
+    const r = await ex(p);
+    if (!r) return [];
+    const n = summe(r);
+    const out = [];
+    for (const m of r.moves) {
+      const anteil = n ? summe(m) / n : 0;
+      if (anteil * 100 < e.minAnteil || out.length >= max) break;
+      const mv = parseUci(m.uci);
+      if (!mv) continue;
+      const nm = normalizeMove(p, mv);
+      if (!p.isLegal(nm)) continue;
+      const nach = p.clone();
+      nach.play(nm);
+      out.push({ uci: makeUci(nm), san: makeSan(p, nm), nach, anteil });
+    }
+    return out;
+  }
+
+  /** Wert einer eigenen Stellung mit Vorausschau v (Rückwärtsbewertung) */
+  async function wertEigen(p: Position, v: number, oben = true): Promise<{ wert: number; beste: Kandidat | null; alle: Kandidat[] }> {
+    // Stockfish nur für die Entscheidung selbst, in der Vorausschau zählt die Datenbank
+    const ks = await kandidaten(p, oben);
+    if (!ks.length) return { wert: 0, beste: null, alle: [] };
+    let beste: Kandidat | null = null;
+    let bw = -Infinity;
+    for (const k of ks) {
+      let wert = k.lokal;
+      if (v > 1) {
+        // erwarteter Wert nach den zwei häufigsten Gegenantworten
+        const as = await antworten(k.nach, 2);
+        let s = 0;
+        let sw = 0;
+        for (const a of as) {
+          const unten = await wertEigen(a.nach, v - 1, false);
+          if (!unten.beste) continue;
+          s += a.anteil * unten.wert;
+          sw += a.anteil;
+        }
+        if (sw > 0) wert = 0.5 * k.lokal + 0.5 * (s / sw);
+      }
+      k.info.wert = wert;
+      if (wert > bw) {
+        bw = wert;
+        beste = k;
+      }
+    }
+    return { wert: bw, beste, alle: ks };
+  }
+
+  // Breite zuerst: bei der Obergrenze an Stellungen ist der Baum überall gleich tief statt einseitig
+  let eigeneKnoten = 0;
+  const schlange: { knoten: GKnoten; p: Position; rest: number }[] = [{ knoten: an, p: startPos, rest: e.tiefe }];
+  while (schlange.length) {
+    const { knoten, p, rest } = schlange.shift()!;
+    if (rest <= 0) continue;
+    if (d.abbruch?.()) throw new Abgebrochen();
+    if (p.turn === e.farbe) {
+      if (eigeneKnoten >= e.maxStellungen) continue;
+      d.fortschritt?.(`${eigeneKnoten} / ${anfragen}`);
+      const { beste } = await wertEigen(p, Math.min(e.vorausschau, rest));
+      if (!beste) continue;
+      eigeneKnoten++;
+      imBaum.add(epd(beste.nach));
+      const k: GKnoten = { san: beste.san, uci: beste.uci, eigen: true, kinder: [], info: beste.info };
+      knoten.kinder.push(k);
+      schlange.push({ knoten: k, p: beste.nach, rest: rest - 1 });
+    } else {
+      for (const a of await antworten(p)) {
+        const k: GKnoten = { san: a.san, uci: a.uci, eigen: false, kinder: [], info: { anteil: a.anteil } };
+        knoten.kinder.push(k);
+        schlange.push({ knoten: k, p: a.nach, rest });
+      }
+    }
+  }
+  return { wurzel, startPos, anfragen };
+}
+
+function norm(x: number, lo: number, hi: number) {
+  return Math.max(0, Math.min(1, (x - lo) / (hi - lo)));
+}
+
+/** Baum als PGN-Zugtext mit Varianten und kurzen Kommentaren */
+export function alsPgn(wurzel: GKnoten, en = false, mitKommentar = true): string {
+  const out: string[] = [];
+  const pos = Chess.default();
+  const kommentar = (k: GKnoten) => {
+    if (!mitKommentar || !k.info) return '';
+    const i = k.info;
+    const teile: string[] = [];
+    if (k.eigen) {
+      if (i.ausbeute !== undefined) teile.push(`${en ? 'score' : 'Ausbeute'} ${Math.round(i.ausbeute * 100)}%`);
+      if (i.sf !== undefined) teile.push(`SF ${Math.round(i.sf * 100)}%`);
+      if (i.anteil !== undefined) teile.push(`${en ? 'played' : 'gespielt'} ${Math.round(i.anteil * 100)}%`);
+      if (i.trans) teile.push(en ? 'transposes' : 'Zugumstellung');
+    } else if (i.anteil !== undefined) teile.push(`${Math.round(i.anteil * 100)}%`);
+    return teile.length ? ` { ${teile.join(', ')} }` : '';
+  };
+  const zugNr = (p: Position, erzwingen: boolean) => (p.turn === 'white' ? `${p.fullmoves}. ` : erzwingen ? `${p.fullmoves}... ` : '');
+  function linie(k: GKnoten, p: Position, erzwingen: boolean) {
+    // k: Knoten, dessen Kinder gespielt werden; erstes Kind = Hauptlinie, weitere als Varianten
+    if (!k.kinder.length) return;
+    const [haupt, ...neben] = k.kinder;
+    const m = parseUci(haupt.uci)!;
+    out.push(zugNr(p, erzwingen) + haupt.san + kommentar(haupt));
+    for (const n of neben) {
+      const np = p.clone();
+      const nm = parseUci(n.uci)!;
+      out.push('(' + zugNr(p, true) + n.san + kommentar(n));
+      np.play(nm);
+      linie(n, np, false);
+      out.push(')');
+    }
+    const hp = p.clone();
+    hp.play(m);
+    linie(haupt, hp, neben.length > 0);
+  }
+  linie(wurzel, pos, false);
+  return out.join(' ').replace(/\( /g, '(').replace(/ \)/g, ')') + ' *';
+}
+
+export function zaehlen(k: GKnoten): { eigene: number; linien: number } {
+  let eigene = k.eigen && k.info ? 1 : 0;
+  let linien = k.kinder.length ? 0 : 1;
+  for (const c of k.kinder) {
+    const z = zaehlen(c);
+    eigene += z.eigene;
+    linien += z.linien;
+  }
+  return { eigene, linien };
+}
