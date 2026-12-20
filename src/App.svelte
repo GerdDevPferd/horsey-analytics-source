@@ -432,8 +432,21 @@
       height: 3px;
     }
     main {
-      padding: 10px 10px calc(70px + env(safe-area-inset-bottom, 0px));
+      padding: calc(10px + env(safe-area-inset-top, 0px)) 10px calc(70px + env(safe-area-inset-bottom, 0px));
       overflow-x: clip;
+    }
+    /* Leon 20.12. (iOS): unter der Statusleiste lag ein unscharfer Schleier über dem Brett. Der Streifen deckt
+       den Bereich mit der Hintergrundfarbe ab, gescrollte Inhalte verschwinden darunter statt durchzuscheinen. */
+    .shell::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: env(safe-area-inset-top, 0px);
+      background: var(--bg);
+      z-index: 70;
+      pointer-events: none;
     }
     .profil-pop {
       left: 8px;

@@ -262,6 +262,14 @@
     }
     return n;
   }
+  /** Nach der Lösung: „nachher“ immer, „nach Fehler“ nur bei falsch, „vorher“ nur, wenn der Lösungszug einen neuen
+   *  Namen bringt – sonst stand derselbe Name doppelt da (Leon 20.12.). */
+  function nameNachher(c: TR.Card, richtig: boolean): boolean {
+    const n = nameVon(c, true);
+    if (!n) return false;
+    const m = trSettings.nameMode;
+    return m === 'nachher' || (m === 'falsch' && !richtig) || (m === 'vorher' && n !== nameVon(c, false));
+  }
   const nameHtml = (c: TR.Card, mitLoesung: boolean) => {
     const n = nameVon(c, mitLoesung);
     return n ? `<span class=eroeff>${esc(n)}</span>` : '';
@@ -408,8 +416,8 @@
     let h =
       (richtig ? `<span class=ok>${esc(t('tr.richtig'))}</span>` : `<span class=falsch>${aufgeben ? '' : esc(t('tr.falsch'))}</span>`) +
       ` ${esc(t('tr.loes'))}<b>${loesungText(c)}</b>` +
-      (nameVon(c, true) ? `<br>${nameHtml(c, true)}` : '') +
-      (c.kom ? `<br><i>${esc(c.kom)}</i>` : '');
+      (nameNachher(c, richtig) ? `<br>${nameHtml(c, true)}` : '') +
+      (c.kom && trSettings.commentMode !== 'nie' ? `<br><i>${esc(c.kom)}</i>` : '');
     if (richtig) vorschau = TR.preview(data.karten[c.key]);
     if (richtig && trSettings.rating) {
       offen = true;
@@ -635,6 +643,7 @@
       <label class="schalter m" title={t('tr.einklickT')}><input type="checkbox" bind:checked={trSettings.oneClick} onchange={() => schalter(false)} /> {t('tr.oneClick')}</label>
       <label class="schalter m" title={t('tr.komT')}>{t('ed.comment')}
         <select bind:value={trSettings.commentMode} onchange={() => schalter(false)}>
+          <option value="nie">{t('op.trNie')}</option>
           <option value="nachher">{t('tr.comAfter')}</option>
           <option value="vorher">{t('tr.comBefore')}</option>
           <option value="falsch">{t('tr.comWrong')}</option>
@@ -768,7 +777,8 @@
   .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }
   .tr-m { flex: none; display: flex; flex-direction: column; gap: 8px; }
   .brett { width: var(--fit); min-width: 280px; border-radius: 2px; }
-  .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
+  /* am Chessground-Brett selbst (es ist auf ganze 8 px abgerundet und etwas kleiner als der Rahmen drumherum) */
+  .brett :global(cg-board) { box-shadow: 0 0 0 4px var(--rahmen); }
   .pfad { font-size: 13px; color: var(--muted); flex: 1; min-width: 0; }
   .pz-zug { cursor: default; border-radius: 3px; }
   .tr-labels { margin-top: 8px; }

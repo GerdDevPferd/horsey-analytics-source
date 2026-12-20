@@ -397,7 +397,7 @@
       akt = c;
     }
     try {
-      history.replaceState(null, '', `#positions/${kat}`);
+      history.replaceState(history.state, '', `#positions/${kat}`);
     } catch {
       /* egal */
     }
@@ -1024,7 +1024,7 @@
               <select bind:value={wkS.endCp} onchange={saveWeak}>{#each [0, -50, -100, -150, -200, -300] as v}<option value={v}>{v === 0 ? (en ? '+0.00' : '+0,00') : fmtCp(v)}</option>{/each}</select></label>
           {:else}
             <label title={t('st.schlechterT')}>{t('st.schlechterUm')}
-              <select bind:value={wkS.loss} onchange={saveWeak}>{#each [5, 10, 15, 20] as v}<option value={v}>{v} {t('st.pp')}</option>{/each}</select></label>
+              <select bind:value={wkS.loss} onchange={saveWeak}>{#each [5, 10, 15, 20] as v}<option value={v}>−{v} {t('st.pp')}</option>{/each}</select></label>
             <label title={t('st.endeT')}>{t('st.endeBis')}
               <select bind:value={wkS.end} onchange={saveWeak}>{#each [30, 35, 40, 45] as v}<option value={v}>{v} %</option>{/each}</select></label>
           {/if}
@@ -1041,7 +1041,7 @@
           <label title={t('st.faAnteilT')}>{t('st.faAnteil')}
             <select bind:value={faS.share} onchange={saveTraps}>{#each [5, 10, 15, 20, 30] as v}<option value={v}>{v} %</option>{/each}</select></label>
           <label title={t('st.faVerlustT')}>{t('st.faVerlust')}
-            <select bind:value={faS.loss} onchange={saveTraps}>{#each [10, 15, 20, 30] as v}<option value={v}>{v} {t('st.pp')}</option>{/each}</select></label>
+            <select bind:value={faS.loss} onchange={saveTraps}>{#each [10, 15, 20, 30] as v}<option value={v}>−{v} {t('st.pp')}</option>{/each}</select></label>
         {/if}
       </div>
       <div class="panel st-liste">
@@ -1291,6 +1291,7 @@
     flex: 1 1 auto;
     min-height: 90px;
     overflow-y: auto;
+    overflow-x: hidden;
   }
   .st-info {
     flex: none;

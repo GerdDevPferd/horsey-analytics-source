@@ -62,7 +62,7 @@ async function initLichessInnen() {
   const saved = sessionStorage.getItem('lichess-oauth');
   if ((code || params.get('error')) && saved) {
     sessionStorage.removeItem('lichess-oauth');
-    history.replaceState(null, '', redirectUri() + location.hash);
+    history.replaceState({ hv: 0 }, '', redirectUri() + location.hash);
     const { verifier, state } = JSON.parse(saved);
     if (code && params.get('state') === state) {
       try {

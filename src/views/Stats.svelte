@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { starte } from '../lib/prozesse.svelte';
   // Repertoire › Auswertung (wie seite_repstat im alten Programm).
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount } from 'svelte';
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import FilterMenu from '../lib/FilterMenu.svelte';
   import { rbEinst, rbFarbe, loadBuilder, filterText as rbFilterText, type RbFilter } from '../lib/builder.svelte';
@@ -10,7 +9,8 @@
   import { folder, chooseFolder } from '../lib/files.svelte';
   import { loadAll } from '../lib/repertoires';
   import { lichess, login } from '../lib/lichess.svelte';
-  import { explore, peek, NeedsLogin, RateLimited, type ExplorerResult } from '../lib/explorer.svelte';
+  import { peek, NeedsLogin, type ExplorerResult } from '../lib/explorer.svelte';
+  import { holen, zahlenHolen, zahlenAbbrechen } from '../lib/abdeckungLauf.svelte';
   import { openInEditor } from '../lib/nav';
   import { moveText } from '../lib/check';
   import * as S from '../lib/stats';
@@ -32,11 +32,10 @@
   let stats = $state.raw(new Map<string, ExplorerResult>());
   let missing = $state.raw<string[]>([]);
   let loading = $state(true);
-  let fetching = $state(false);
-  let fetchText = $state('');
+  const fetching = $derived(holen.laeuft);
+  const fetchText = $derived(holen.text);
   let error = $state('');
   let fileSel = $state('');
-  let gen = 0;
   // eigener Filter der Auswertung (EINST rs_db_filter); ohne eigene Wahl wie unter „Neue Stellungen“
   let rsFilter = $state<RbFilter | null>(null);
   const filt = (): RbFilter => $state.snapshot(rsFilter ?? rbEinst.filter) as RbFilter;
@@ -104,54 +103,20 @@
     else await del('rs-filter');
     await refreshStats();
   }
-  onDestroy(() => gen++);
+  let offen = true;
+  onMount(() => () => (offen = false));
 
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   async function fetchMissing() {
-    const my = ++gen;
-    fetching = true;
     error = '';
-    const todo = [...missing];
-    const m = new Map(stats);
-    const pr = starte(t('pr.zahlen'), cancel);
     try {
-      for (let i = 0; i < todo.length && my === gen; i++) {
-        fetchText = t('rs.fetching', { i: i + 1, n: todo.length });
-        pr.status(fetchText);
-        for (;;) {
-          try {
-            m.set(todo[i], await explore(todo[i], filt()));
-            break;
-          } catch (e) {
-            if (!(e instanceof RateLimited)) throw e;
-            fetchText = t('pg.wait');
-            for (let k = 0; k < 60 && my === gen; k++) await sleep(1000);
-            if (my !== gen) break;
-          }
-        }
-        if (i % 20 === 19) {
-          stats = new Map(m);
-          missing = todo.slice(i + 1);
-        }
-      }
-      pr.fertig(my === gen ? t('rs.fetching', { i: todo.length, n: todo.length }) : t('pr.abgebrochen'));
+      await zahlenHolen([...missing], filt(), () => offen && refreshStats());
     } catch (e) {
       error = e instanceof NeedsLogin ? t('rs.needLogin') : String((e as Error).message ?? e);
-      pr.fehler(error);
-    } finally {
-      if (my === gen) {
-        stats = m;
-        missing = todo.filter((f) => !m.has(f));
-        fetching = false;
-        fetchText = '';
-      }
     }
   }
   function cancel() {
-    gen++;
-    fetching = false;
-    fetchText = '';
-    missing = missing.filter((f) => !stats.has(f));
+    zahlenAbbrechen();
+    refreshStats();
   }
 
   const statOf: S.StatOf = (fen) => stats.get(fen) ?? null;
@@ -162,8 +127,8 @@
   let abdGemerkt = '';
   $effect(() => {
     if (!res || fetching || missing.length) return;
-    const w = res.colorCov.find((c) => c.color === 'white')?.cov.value ?? null;
-    const b = res.colorCov.find((c) => c.color === 'black')?.cov.value ?? null;
+    const w = res.colorCov.find((c) => c.color === 'white')?.cov.value ?? res.files.find((f) => f.b.color === 'white')?.cov.value ?? null;
+    const b = res.colorCov.find((c) => c.color === 'black')?.cov.value ?? res.files.find((f) => f.b.color === 'black')?.cov.value ?? null;
     if (w === null && b === null) return;
     const sig = JSON.stringify([w, b, st.ziel, st.zielZug]);
     if (sig === abdGemerkt) return;
@@ -174,6 +139,13 @@
     const r = stats.get('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
     return r ? r.white + r.draws + r.black : 0;
   });
+  // Abdeckung: je Farbe erst die Summe (ab 2 Dateien), dann die Dateien dieser Farbe (Leon 20.12.: Weiß stand unter „Alle Schwarz-Dateien“)
+  const covZeilen = $derived(
+    (['white', 'black'] as Color[]).flatMap((c) => [
+      ...(res?.colorCov ?? []).filter((x) => x.color === c).map((x) => ({ name: t(c === 'white' ? 'rs.allWhite' : 'rs.allBlack'), color: c, cov: x.cov, all: true })),
+      ...files.filter((f) => f.b.color === c).map((f) => ({ name: f.b.name, color: c, cov: f.cov, all: false })),
+    ]).map((z, i, a) => ({ ...z, neu: i > 0 && a[i - 1].color !== z.color })),
+  );
   const gaps = $derived(files.flatMap((f) => f.cov.gaps.map((g) => ({ g, f }))).sort((a, b) => b.g.mass - a.g.mass).slice(0, 60));
 
   // Tabellen sortieren
@@ -322,11 +294,11 @@
         <tr><th>{t('rs.rep')}</th><th class="num" title={t(st.covQuelle === 'eigene' ? 'rs.coverTipE' : 'rs.coverTip', { n: st.zielZug })}>{t('rs.coverTo', { n: st.zielZug })}</th><th class="num">{t('rs.target')}</th><th class="bar-h"></th><th>{t('rs.biggest')}</th></tr>
       </thead>
       <tbody>
-        {#each [...(res?.colorCov ?? []).map((c) => ({ name: t(c.color === 'white' ? 'rs.allWhite' : 'rs.allBlack'), color: c.color, cov: c.cov, all: true })), ...files.map((f) => ({ name: f.b.name, color: f.b.color, cov: f.cov, all: false }))] as z}
+        {#each covZeilen as z}
           {#if z.cov.value !== null}
             {@const ok = z.cov.value * 100 >= st.ziel}
             {@const g0 = z.cov.gaps[0]}
-            <tr>
+            <tr class:farbwechsel={z.neu}>
               <td>{icon(z.color)} {#if z.all}<b>{z.name}</b>{:else}{z.name}{/if}
                 {#if z.cov.entry.length}<span class="muted small" title={t('rs.entryTip')}>{t('rs.from')} {deText(z.cov.entry)}</span>{/if}</td>
               <td class="num"><b>{pz(z.cov.value)}</b>{#if z.cov.noDb}<span class="muted small" title={t('rs.noDbTip')}>{' '}({t('rs.noDb', { n: z.cov.noDb })})</span>{/if}</td>
@@ -497,6 +469,7 @@
   input.n { width: 56px; }
   .wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  tr.farbwechsel td { border-top: 2px solid var(--line); }
   th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 4px 6px; white-space: nowrap; }
   th.click { cursor: pointer; user-select: none; }
   td { padding: 3px 6px; border-bottom: 1px solid var(--line); }

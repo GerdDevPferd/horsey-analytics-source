@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { markerEindeutig } from './markerEindeutig';
   // Stellung aufbauen (Leon 15.12.): Figuren frei ziehen, aus der Leiste setzen oder vom Brett ziehen zum Entfernen,
   // dazu Zugrecht, Rochaderechte und FEN. „Übernehmen“ öffnet die Stellung als neuen Analyse-Tab.
   import { onMount } from 'svelte';
@@ -61,7 +62,11 @@
         },
       },
     });
-    return () => cg?.destroy();
+    const mAus = markerEindeutig(el);
+    return () => {
+      mAus();
+      cg?.destroy();
+    };
   });
   function setze(f: string) {
     brettFen = f;

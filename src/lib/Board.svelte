@@ -23,6 +23,7 @@
 </script>
 
 <script lang="ts">
+  import { markerEindeutig } from './markerEindeutig';
   import { opt } from './options.svelte';
   import { ton } from './toene';
   import { anzeige, gewinnchance } from './analyseAnzeige.svelte';
@@ -170,7 +171,11 @@
         },
       },
     });
-    return () => cg?.destroy();
+    const mAus = markerEindeutig(el);
+    return () => {
+      mAus();
+      cg?.destroy();
+    };
   });
 
   // Bewertungsbalken und Bedrohungspfeil (Ideen aus Ruru), nur auf Brettern mit Stockfish-Kasten

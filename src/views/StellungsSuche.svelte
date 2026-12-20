@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { markerEindeutig } from '../lib/markerEindeutig';
   // Repertoire › Werkzeuge › Stellungssuche (Leon 19.12., Punkt 26): Muster aufbauen, in Repertoire,
   // eigenen Partien und eigenen Datenbanken suchen, Treffer im Analysebrett öffnen.
   import { onMount } from 'svelte';
@@ -63,7 +64,11 @@
         },
       },
     });
-    return () => cg?.destroy();
+    const mAus = markerEindeutig(el);
+    return () => {
+      mAus();
+      cg?.destroy();
+    };
   });
   function setze(f: string) {
     s.boardFen = f;

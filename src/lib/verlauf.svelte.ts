@@ -19,6 +19,16 @@ if (typeof window !== 'undefined') {
   if (stelle() === 0 && history.state?.hv === undefined) history.replaceState({ ...(history.state ?? {}), hv: 0 }, '');
   lies();
   window.addEventListener('popstate', lies);
+  // Leon 20.12.: Alt+← ging nicht immer zurück. Wechsel über location.hash = … (Links, Startseite) legen einen
+  // Eintrag OHNE Stelle an – dann stimmte die Zählung nicht mehr. Solche Einträge bekommen hier ihre Stelle.
+  window.addEventListener('hashchange', () => {
+    if (typeof (history.state as { hv?: number } | null)?.hv === 'number') return lies();
+    const hv = verlauf.pos + 1;
+    history.replaceState({ ...((history.state as object | null) ?? {}), hv }, '');
+    sessionStorage.setItem(KEY, String(hv));
+    verlauf.pos = hv;
+    verlauf.max = hv;
+  });
 }
 
 /** Neuer Verlaufseintrag für einen Reiterwechsel (nichts, wenn der Hash schon stimmt). */

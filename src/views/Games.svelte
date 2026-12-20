@@ -860,19 +860,19 @@
     box-shadow: 0 0 0 3px #f0b400;
   }
   .partie.abweichung {
-    border-color: #c62828;
+    border-left-color: #c62828;
   }
   .partie.abweichung .sym {
     color: #c62828;
   }
   .partie.neuerung {
-    border-color: #2e7d32;
+    border-left-color: #2e7d32;
   }
   .partie.neuerung .sym {
     color: #2e7d32;
   }
   .partie.ende {
-    border-color: #1565c0;
+    border-left-color: #1565c0;
   }
   .partie.ende .sym {
     color: #1565c0;

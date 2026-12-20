@@ -81,7 +81,7 @@ export function rueckkehrAuswerten() {
   sessionStorage.removeItem(SS);
   const { state, hash, still } = JSON.parse(gespeichert) as { state: string; hash: string; still: boolean };
   const p = new URLSearchParams(location.hash.slice(1));
-  history.replaceState(null, '', ruecksprung() + (hash || ''));
+  history.replaceState({ hv: 0 }, '', ruecksprung() + (hash || ''));
   if (p.get('state') !== state) return;
   const t = p.get('access_token');
   if (t) {

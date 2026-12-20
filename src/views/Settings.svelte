@@ -609,6 +609,7 @@
       <span class="lab">{t('ed.comment')}<Help text={t('tr.komT')} /></span>
       <span class="feld">
         <select bind:value={trF.commentMode}>
+          <option value="nie">{t('op.trNie')}</option>
           <option value="nachher">{t('tr.comAfter')}</option>
           <option value="vorher">{t('tr.comBefore')}</option>
           <option value="falsch">{t('tr.comWrong')}</option>

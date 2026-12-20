@@ -508,7 +508,7 @@
   .eingabe:empty { display: none; }
   .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }
   .brett { width: var(--fit); min-width: 280px; border-radius: 2px; }
-  .brett :global(.board) { box-shadow: 0 0 0 4px var(--rahmen); }
+  .brett :global(cg-board) { box-shadow: 0 0 0 4px var(--rahmen); }
   .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
   .kopf { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 32px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
   .kopf :global(.menu:has(.sum.ik)) { margin-left: auto; }

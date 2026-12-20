@@ -703,7 +703,8 @@
           <Reiter tabs={obenTabs} aktiv={obenTab} onwahl={(k) => { obenSetzen(k); bereichSetzen('oben'); }}>
             {#snippet rechts()}
               {#if obenTab === 'zuege'}
-                <span class="seg-ik txt">
+                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<span class="seg-ik txt" onclick={() => bereichSetzen('oben')}>
                   <button class:an={quelle === 'l'} onclick={() => quelleSetzen('l')}>{t('ed.qDb')}</button>
                   <button class:an={quelle === 'm'} onclick={() => quelleSetzen('m')}>{t('ex.meine')}</button>
                   {#if darf('maia')}<button class:an={quelle === 'maia'} onclick={() => quelleSetzen('maia')}>Maia</button>{/if}
@@ -711,7 +712,8 @@
                   <button class:an={quelle === 'edb'} title={t('edb.titelT')} onclick={() => quelleSetzen('edb')}>{t('edb.kurz')}</button>
                 </span>
               {:else if obenTab === 'plan' && planArten.length > 1}
-                <span class="seg-ik txt">
+                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<span class="seg-ik txt" onclick={() => bereichSetzen('oben')}>
                   <button class:an={planArt === 'plan'} onclick={() => planArtSetzen('plan')}>{t('ed.plaene')}</button>
                   <button class:an={planArt === 'sicht'} onclick={() => planArtSetzen('sicht')}>{t('vs.titel')}</button>
                 </span>

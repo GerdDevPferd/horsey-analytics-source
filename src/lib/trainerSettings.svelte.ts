@@ -5,7 +5,7 @@ export const trSettings = $state({
   newPerDay: 20,
   rating: true, // Bewertung 1–4
   oneClick: false,
-  commentMode: 'nachher' as 'nachher' | 'vorher' | 'falsch',
+  commentMode: 'nachher' as 'nie' | 'nachher' | 'vorher' | 'falsch',
   files: [] as string[], // leer = alle
   fromGames: true, // Partien zählen als Wiederholung
   ohneSelten: false, // Ohne seltene Stellungen (tr_ohne_selten)

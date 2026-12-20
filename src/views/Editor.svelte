@@ -978,11 +978,12 @@
         </Menu>
       </div>
 
-      <section class="oben" class:zu={bereich !== 'oben'}>
+      <section class="oben" class:eingeklappt={bereich !== 'oben'}>
         <Reiter tabs={[['zuege', t('ed.tZuege')], ['engine', t('an.engine')], ['plan', t('ed.tPlan')]]} aktiv={obenTab} onwahl={(k) => { obenWahl(k); bereichSetzen('oben'); }}>
           {#snippet rechts()}
             {#if obenTab === 'zuege'}
-              <span class="seg">
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<span class="seg" onclick={() => bereichSetzen('oben')}>
                 <button class:an={zugQuelle === 'l'} onclick={() => { zugQuelle = 'l'; localStorage.setItem('ed-zq', 'l'); }}>{t('ed.qDb')}</button>
                 <button class:an={zugQuelle === 'm'} onclick={() => { zugQuelle = 'm'; localStorage.setItem('ed-zq', 'm'); }}>{t('ex.meine')}</button>
                 <button class:an={zugQuelle === 'maia'} onclick={() => { zugQuelle = 'maia'; localStorage.setItem('ed-zq', 'maia'); }}>Maia</button>
@@ -990,7 +991,8 @@
                 <button class:an={zugQuelle === 'edb'} title={t('edb.titelT')} onclick={() => { zugQuelle = 'edb'; localStorage.setItem('ed-zq', 'edb'); }}>{t('edb.kurz')}</button>
               </span>
             {:else if obenTab === 'plan'}
-              <span class="seg">
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<span class="seg" onclick={() => bereichSetzen('oben')}>
                 <button class:an={planArt === 'plan'} onclick={() => { planArt = 'plan'; localStorage.setItem('ed-pa', 'plan'); }}>{t('ed.plaene')}</button>
                 <button class:an={planArt === 'sicht'} onclick={() => { planArt = 'sicht'; planVorschau = null; localStorage.setItem('ed-pa', 'sicht'); }}>{t('vs.titel')}</button>
               </span>
@@ -1018,7 +1020,7 @@
         </div>
       </section>
 
-      <section class="unten" class:zu={bereich !== 'unten'}>
+      <section class="unten" class:eingeklappt={bereich !== 'unten'}>
         <Reiter klein tabs={[['moves', t('ed.wikiPgn')], ['rbaum', t('rb.tab'), t('rb.tabT')], ['labels', t('lb.tab'), t('lb.tabT')], ['wiki', t('ed.wiki'), t('ed.wikiT')], ['kom', t('ed.comment')]]} aktiv={untenTab} onwahl={(k) => { untenWahl(k); bereichSetzen('unten'); }}>
           {#snippet rechts()}
             {#if untenTab === 'kom'}
@@ -1411,8 +1413,8 @@
     .tab-inhalt, .baum { max-height: 32vh; }
     /* Handy (Leon 15.12.): kein langes Scrollen – beide Tab-Bereiche scrollen selbst, Umschalter kleiner */
     /* Handy (Leon 15.12.): nur ein Bereich offen – der andere zeigt nur seine Tableiste; Tippen auf einen Tab öffnet ihn */
-    section.zu > :not(:first-child) { display: none !important; }
-    section.oben:not(.zu) .tab-inhalt, section.unten:not(.zu) > :not(:first-child) { max-height: max(220px, calc(var(--vh) - var(--brett-fit) - 250px)); overflow: auto; }
+    section.eingeklappt > :not(:first-child) { display: none !important; }
+    section.oben:not(.eingeklappt) .tab-inhalt, section.unten:not(.eingeklappt) > :not(:first-child) { max-height: max(220px, calc(var(--vh) - var(--brett-fit) - 250px)); overflow: auto; }
     .seg button { font-size: 12px; padding: 3px 7px; white-space: nowrap; }
   }
   .lb-zeile {

@@ -8,10 +8,12 @@
     sfCache.set(key, e);
     if (sfCache.size > 400) sfCache.delete(sfCache.keys().next().value!);
   }
+  let einstOffen = $state(false);
 </script>
 
 <script lang="ts">
   import { tippt } from './tippen';
+  import Menu from './Menu.svelte';
   import { istAktiv, beiWechsel } from './ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -234,18 +236,29 @@
   <header>
     <h2>{t('an.engine')}</h2>
     <label title={t('an.sfToggle')}><input type="checkbox" bind:checked={on} /></label>
-    {#if limit !== null}
-      <select class="small" bind:value={limit} title={t('an.limTitle')}>
-        {#each LIMITS as [v, k]}<option value={v}>{limLabel(v, k)}</option>{/each}
-      </select>
-    {/if}
-    <select class="small" title={t('an.linienT')} value={opt.sf_linien || 3} onchange={(e) => saveOptionen({ ...opt, sf_linien: +e.currentTarget.value })}>
-      {#each [1, 2, 3, 4, 5] as n}<option value={n}>{t(n === 1 ? 'an.linie1' : 'an.linienN', { n })}</option>{/each}
-    </select>
-    <button type="button" class="droh" class:praxis-an={opt.sf_wdl} title={t('an.wdlT')} onclick={() => saveOptionen({ ...opt, sf_wdl: !opt.sf_wdl })}>%</button>
-    <button type="button" class="droh" class:praxis-an={praxisAn} title={t('an.praxisT')} onclick={praxisUmschalten}>{t('an.praxis')}</button>
-    <button type="button" class="droh" class:akt={anzeige.bedrohungAn} title={t('an.drohT', { k: TB.zeige(TB.belegung('bedrohung'), i18n.lang === 'en') })} onclick={() => (anzeige.bedrohungAn = !anzeige.bedrohungAn)}>{t('an.droh')}</button>
     {#if on && lines[0]}<span class="muted depth">{t('an.depth')} {lines[0].depth}</span>{/if}
+    <!-- Leon 20.12.: die kleinen Einstellungen hinter einem Zahnrad -->
+    <span class="sf-menu">
+      <Menu label={t('an.sfEinst')} icon="settings" rechts bind:open={einstOffen}>
+        <div class="sf-einst">
+          {#if limit !== null}
+            <label title={t('an.limTitle')}>{t('an.limL')}
+              <select class="small" bind:value={limit}>
+                {#each LIMITS as [v, k]}<option value={v}>{limLabel(v, k)}</option>{/each}
+              </select>
+            </label>
+          {/if}
+          <label title={t('an.linienT')}>{t('an.linienL')}
+            <select class="small" value={opt.sf_linien || 3} onchange={(e) => saveOptionen({ ...opt, sf_linien: +e.currentTarget.value })}>
+              {#each [1, 2, 3, 4, 5] as n}<option value={n}>{t(n === 1 ? 'an.linie1' : 'an.linienN', { n })}</option>{/each}
+            </select>
+          </label>
+          <label title={t('an.wdlT')}><input type="checkbox" checked={!!opt.sf_wdl} onchange={() => saveOptionen({ ...opt, sf_wdl: !opt.sf_wdl })} /> {t('an.wdlL')}</label>
+          <label title={t('an.praxisT')}><input type="checkbox" checked={praxisAn} onchange={praxisUmschalten} /> {t('an.praxis')}</label>
+          <label title={t('an.drohT', { k: TB.zeige(TB.belegung('bedrohung'), i18n.lang === 'en') })}><input type="checkbox" bind:checked={anzeige.bedrohungAn} /> {t('an.droh')}</label>
+        </div>
+      </Menu>
+    </span>
   </header>
   {#if !ready}
     <p class="muted">{t('an.loading')}</p>
@@ -293,10 +306,29 @@
 <svelte:window onkeydown={tasteDroh} />
 
 <style>
+  .sf-menu {
+    margin-left: auto;
+  }
+  .sf-einst {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13px;
+    min-width: 220px;
+  }
+  .sf-einst label {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sf-einst label:has(input[type='checkbox']) {
+    justify-content: flex-start;
+  }
   header {
     display: flex;
     gap: 6px 10px;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
     min-width: 0;
   }

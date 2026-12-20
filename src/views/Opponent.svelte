@@ -435,6 +435,13 @@
   .rechts { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   .gx-r { min-width: 0; }
   .liste-p { min-width: 0; overflow-x: auto; }
+  /* Leon 20.12.: nur die Liste scrollt, nicht die ganze Seite */
+  @media (min-width: 1001px) {
+    .gx { height: calc(var(--vh) - 70px); grid-template-rows: auto minmax(0, 1fr); }
+    .gx > .rechts { min-height: 0; overflow: hidden; }
+    .gx-r { flex: none; max-height: 55%; overflow: auto; }
+    .liste-p { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  }
   .gx-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
   .gx-tabs select { width: auto; font: inherit; font-size: 13px; }

@@ -46,7 +46,7 @@ export class NeedsLogin extends Error {}
 export class RateLimited extends Error {}
 
 // Antworten bleiben auch über einen Neustart (Vorausschau und Prognose fragen sonst Tausende Stellungen neu ab).
-const STORE_DAYS = 30;
+const STORE_DAYS = 180; // Leon 20.12.: Zahlen sollen nicht nach einem Monat wieder fehlen
 
 export type Filter = { db?: 'lichess' | 'masters'; speeds: string[]; ratings: number[]; von?: string; bis?: string };
 
@@ -76,15 +76,48 @@ export async function peek(fen: string, filter?: Filter): Promise<ExplorerResult
   return null;
 }
 
+// Leon 20.12.: „Lichess bremst immer noch oft“. Alle Datenbank-Abfragen laufen darum nacheinander durch EINE
+// Schlange mit Mindestabstand; nach einer Bremse (429) pausieren alle eine Minute und fragen danach
+// 10 Minuten lang langsamer (Lichess: bei 429 eine volle Minute warten).
+let kette: Promise<unknown> = Promise.resolve();
+let letzte = 0;
+let pauseBis = 0;
+let langsamBis = 0;
+const ABSTAND_MS = 150;
+const ABSTAND_LANGSAM_MS = 1000;
+const warte = (ms: number) => new Promise((r) => setTimeout(r, ms));
+function inSchlange<T>(f: () => Promise<T>): Promise<T> {
+  const p = kette.then(async () => {
+    const jetzt = Date.now();
+    const abstand = jetzt < langsamBis ? ABSTAND_LANGSAM_MS : ABSTAND_MS;
+    const frei = Math.max(pauseBis, letzte + abstand);
+    if (frei > jetzt) await warte(frei - jetzt);
+    letzte = Date.now();
+    return f();
+  });
+  kette = p.catch(() => {});
+  return p;
+}
+/** Lichess hat gebremst: alle Abfragen warten. */
+function gebremst() {
+  pauseBis = Date.now() + 60000;
+  langsamBis = Date.now() + 10 * 60000;
+}
+
 export async function explore(fen: string, filter?: Filter): Promise<ExplorerResult> {
   const url = urlOf(fen, filter);
   const known = await peek(fen, filter);
   if (known) return known;
   if (!lichess.token) await Promise.race([lichessBereit, new Promise((r) => setTimeout(r, 5000))]);
   if (!lichess.token) throw new NeedsLogin();
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${lichess.token}` } });
+  // in der Schlange noch einmal nachsehen: eine andere Stelle kann dieselbe Stellung inzwischen geholt haben
+  const res = await inSchlange(async () => ((await peek(fen, filter)) ? null : fetch(url, { headers: { Authorization: `Bearer ${lichess.token}` } })));
+  if (!res) return (await peek(fen, filter))!;
   if (res.status === 401) throw new NeedsLogin();
-  if (res.status === 429) throw new RateLimited('Lichess: zu viele Anfragen, bitte kurz warten');
+  if (res.status === 429) {
+    gebremst();
+    throw new RateLimited('Lichess: zu viele Anfragen, bitte kurz warten');
+  }
   if (!res.ok) throw new Error(`Lichess: ${res.status}`);
   const data = (await res.json()) as ExplorerResult;
   cache.set(url, data);

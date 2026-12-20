@@ -114,7 +114,9 @@
   });
   const total = (r: { white: number; draws: number; black: number }) => r.white + r.draws + r.black;
   const pct = (a: number, n: number) => (n ? Math.round((a * 100) / n) : 0);
-  const fmt = (n: number) => n.toLocaleString(navigator.language);
+  // Leon 20.12.: Milliarden-Zahlen machten die Liste breiter als die Spalte → ab 10 Mio. kurz (1,6 Mrd.)
+  const fmt = (n: number) =>
+    n >= 1e7 ? new Intl.NumberFormat(navigator.language, { notation: 'compact', maximumFractionDigits: n >= 1e9 ? 2 : 1 }).format(n) : n.toLocaleString(navigator.language);
 
   $effect(() => {
     const f = fen;
@@ -188,7 +190,7 @@
     {#if loading}<span class="muted">…</span>{/if}
     <!-- Partienzahl und Studien-Link übereinander (Leon 13.12.), Studien in jeder Datenbank-Ansicht -->
     <span class="kopf-r">
-      {#if result && !needsLogin && !error}<span class="muted total" title={eigen ? t(farbe === 'white' ? 'ex.meineW' : 'ex.meineS', { n: EIGENE_MAX_PLY / 2 }) : ''}>{fmt(total(result))} {t('ex.games')}</span>{/if}
+      {#if result && !needsLogin && !error}<span class="muted total" title={eigen ? t(farbe === 'white' ? 'ex.meineW' : 'ex.meineS', { n: EIGENE_MAX_PLY / 2 }) : ''}><span>{fmt(total(result))}</span> <span class="einheit">{t('ex.games')}</span></span>{/if}
       {#if eroeffnung}<a class="studien" href={`https://lichess.org/study/search?q=${encodeURIComponent(eroeffnung)}`} target="_blank" rel="noopener" title={t('ex.studienT')}><LichessLogo size={11} /> {t('ex.studien')}</a>{/if}
     </span>
   </header>
@@ -256,7 +258,7 @@
             <tr class:known={known.includes(strip(m.san))} onclick={() => { onhover?.(null); onplay?.(parseUci(m.uci)!); }} onmouseenter={() => onhover?.(m.uci)} onmouseleave={() => onhover?.(null)}>
               <td class="san">{zeigeSan(m.san)}</td>
               <td class="num">{pct(n, total(result))}%</td>
-              <td class="num">{fmt(n)}</td>
+              <td class="num" title={n.toLocaleString(navigator.language)}>{fmt(n)}</td>
               {#if eigen}
                 <td class="num perf" title={m.perf ? t('ex.perfT', { p: m.perf, g: m.gegnerSchnitt ?? '–' }) : ''}>{m.perf ?? '–'}</td>
                 <td class="num zul" title={t('ex.zuletztT')}>{m.zuletzt ? kurzDatum(m.zuletzt) : ''}</td>
@@ -390,6 +392,12 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  @container (max-width: 480px) {
+    .total .einheit {
+      display: block;
+      text-align: right;
+    }
   }
   @container (max-width: 360px) {
     .san {

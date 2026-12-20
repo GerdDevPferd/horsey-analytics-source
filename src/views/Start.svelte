@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as AL from '../lib/abdeckungLauf.svelte';
   import PlanHeute from '../lib/PlanHeute.svelte';
   // Startseite (Leon 15.12. abends): leer und ruhig. Gruß mit Profil-Dropdown, drei Spalten Trainer | Repertoire |
   // Auswertung mit großem Symbol, darunter Rating (Link zur Startseite der Plattform) und eine Liste der Datenabfragen,
@@ -228,6 +229,22 @@
   });
   // Leon 19.12. (46): FIDE nur geschätzt (ChessGoals-Tabellen), kein FIDE-Konto
   const fide = $derived(FIDE.gesamt(ratings.flatMap((r) => r.reihen.map((x) => ({ pf: r.pf, tempo: x.name, wert: x.wert })))));
+  // Zeilen = Formate, Spalten = Lichess | Chess.com | FIDE (je Format geschätzt, Mittel der Plattformen)
+  const ratingTabelle = $derived.by(() => {
+    const tempi = [...new Set(ratings.flatMap((r) => r.reihen.map((x) => x.name.toLowerCase())))].sort((a, b) => ord(a) - ord(b));
+    return tempi.map((tempo) => {
+      const von = (pf: 'lichess' | 'chesscom') => ratings.find((r) => r.pf === pf)?.reihen.find((x) => x.name.toLowerCase() === tempo) ?? null;
+      const es = fide.einzeln.filter((e) => e.tempo.toLowerCase() === tempo);
+      const mit = es.filter((e) => e.s.wert !== null);
+      return {
+        tempo,
+        lichess: von('lichess'),
+        chesscom: von('chesscom'),
+        fide: mit.length ? Math.round(mit.reduce((a, e) => a + e.s.wert!, 0) / mit.length / 5) * 5 : null,
+        fideTief: !mit.length && es.some((e) => e.s.zuNiedrig),
+      };
+    });
+  });
   const fideTitel = $derived(
     fide.einzeln
       .map((e) => `${e.pf === 'chesscom' ? 'Chess.com' : 'Lichess'} ${tempoName(e.tempo)} ${e.wert} → ${e.s.wert ?? (e.s.zuNiedrig ? t('st.fideTief') : '–')}`)
@@ -235,15 +252,16 @@
   );
 
   // ------------------------------------------------------------ Daten und Sicherungen
-  type Zeile = { key: string; name: string; zeit: number; gruen: number; orange: number; tun?: () => Promise<unknown>; seite?: string; inAlle: boolean };
+  type Zeile = { key: string; name: string; zeit: number; gruen: number; orange: number; tun?: () => Promise<unknown>; seite?: string; link?: string; inAlle: boolean };
   let laeuft = $state('');
   const zeilen = $derived.by((): Zeile[] => {
     const l: Zeile[] = [];
     if (GD.driveMoeglich && GD.drive.an) l.push({ key: 'drive', name: t('st.dDrive'), zeit: GD.drive.zuletzt ?? 0, gruen: 1, orange: 7, tun: () => GD.abgleichen(), inAlle: true });
     l.push({ key: 'partien', name: t('st.dPartien'), zeit: run.data?.lauf?.zeit ?? run.data?.zuletzt_geladen ?? 0, gruen: 1, orange: 7, tun: () => fetchNew(), inAlle: true });
     if (hat('eroeffnungen', 'vorbereiten')) {
-      l.push({ key: 'rc', name: t('st.dCheck'), zeit: z.rc, gruen: 7, orange: 30, seite: '#check', inAlle: false });
-      l.push({ key: 'abd', name: t('st.dAbdeckung'), zeit: z.abd, gruen: 7, orange: 30, seite: '#stats', inAlle: false });
+      // Leon 20.12.: direkt hier prüfbar (Link zur Seite steht am Namen)
+      l.push({ key: 'rc', name: t('st.dCheck'), zeit: z.rc, gruen: 7, orange: 30, tun: () => AL.repCheckLaufen(), link: '#check', inAlle: true });
+      l.push({ key: 'abd', name: t('st.dAbdeckung'), zeit: z.abd, gruen: 7, orange: 30, tun: () => AL.abdeckungLaufen(), link: '#stats', inAlle: true });
     }
     if (hat('eroeffnungen', 'lernen') && trDaten)
       l.push({
@@ -296,7 +314,11 @@
   }
   async function alleAktualisieren() {
     if (laeuft) return;
-    for (const r of zeilen.filter((x) => x.inAlle && x.tun)) {
+    // Leon 20.12.: erst die roten, dann die orangen, zuletzt die grünen
+    const rang = { rot: 0, orange: 1, gruen: 2 } as const;
+    const liste = zeilen.filter((x) => x.inAlle && x.tun).map((r, i) => ({ r, i, k: rang[farbe(r) as keyof typeof rang] }));
+    liste.sort((a, b) => a.k - b.k || a.i - b.i);
+    for (const { r } of liste) {
       laeuft = r.key;
       try {
         await r.tun!();
@@ -309,6 +331,7 @@
   }
 </script>
 
+<div class="seite">
 <div class="sw">
   <h1 class="titelzeile gruss">
     {gruss},
@@ -385,31 +408,44 @@
       {/if}
     </section>
 
-    <!-- Leon 19.12.: Rating und Daten übereinander in der vierten Spalte ganz rechts -->
+    <!-- Leon 20.12.: Rating als Tabelle je Format (Lichess | Chess.com | FIDE), Daten unten über die ganze Breite -->
     <section class="sp rechts">
     {#if ratings.length || !lichess.token}
       <div class="block rating">
         <h2>{t('sx.rating')}</h2>
-        <div class="rt-zeilen">
-          {#each ratings as r (r.pf)}
-            <a class="rt" href={r.url} target="_blank" rel="noopener" title={t('st.ratingT', { p: r.pf === 'chesscom' ? 'Chess.com' : 'Lichess' })}>
-              {#if r.pf === 'chesscom'}<ChesscomLogo size={16} />{:else}<LichessLogo size={16} />{/if}
-              {#each r.reihen as x}
-                <span class="rw"><span class="klein">{tempoName(x.name)}</span> <b>{x.wert}</b>{#if x.diff}<span class="rd" class:plus={x.diff > 0}>{x.diff > 0 ? '+' + x.diff : '−' + -x.diff}</span>{/if}</span>
+        {#if ratingTabelle.length}
+          <table class="rt-tab">
+            <thead>
+              <tr>
+                <th></th>
+                <th>{#if lichessName}<a href="https://lichess.org/" target="_blank" rel="noopener" title={t('st.ratingT', { p: 'Lichess' })}><LichessLogo size={15} /> Lichess</a>{:else}<LichessLogo size={15} /> Lichess{/if}</th>
+                <th>{#if ccName}<a href="https://www.chess.com/home" target="_blank" rel="noopener" title={t('st.ratingT', { p: 'Chess.com' })}><ChesscomLogo size={15} /> Chess.com</a>{:else}<ChesscomLogo size={15} /> Chess.com{/if}</th>
+                <th title={fideTitel + '\n\n' + t('st.fideT', { s: FIDE.STREUUNG })}>{t('st.fideKurz')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each ratingTabelle as z (z.tempo)}
+                <tr>
+                  <td class="klein">{tempoName(z.tempo)}</td>
+                  {#each [z.lichess, z.chesscom] as x}
+                    <td>{#if x}<b>{x.wert}</b>{#if x.diff}<span class="rd" class:plus={x.diff > 0}>{x.diff > 0 ? '+' + x.diff : '−' + -x.diff}</span>{/if}{/if}</td>
+                  {/each}
+                  <td title={fideTitel}>{#if z.fide !== null}<span class="fide-w">≈ {z.fide}</span>{:else if z.fideTief}<span class="klein" title={t('st.fideTief')}>&lt; 1550</span>{/if}</td>
+                </tr>
               {/each}
-            </a>
-          {/each}
-          {#if fide.wert !== null || fide.zuNiedrig}
-            <div class="fide" title={fideTitel + '\n\n' + t('st.fideT', { s: FIDE.STREUUNG })}>
-              <span class="klein">{t('st.fide')}</span>
-              {#if fide.wert !== null}<b>≈ {fide.wert}</b> <span class="klein">±{FIDE.STREUUNG}</span>{:else}<span class="klein">{t('st.fideTief')}</span>{/if}
-              <a class="klein quelle" href={FIDE.QUELLE} target="_blank" rel="noopener">ChessGoals</a>
+            </tbody>
+          </table>
+          {#if fide.wert !== null}
+            <div class="fide klein" title={fideTitel + '\n\n' + t('st.fideT', { s: FIDE.STREUUNG })}>
+              {t('st.fide')} <b>≈ {fide.wert}</b> ±{FIDE.STREUUNG} · <a class="quelle" href={FIDE.QUELLE} target="_blank" rel="noopener">ChessGoals</a>
             </div>
           {/if}
-          {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
-        </div>
+        {/if}
+        {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
       </div>
     {/if}
+    </section>
+  </div>
 
     <div class="block daten">
       <h2>
@@ -421,7 +457,7 @@
           {#each zeilen as r (r.key)}
             {@const a = alter(r.zeit)}
             <tr>
-              <td><span class="punkt {farbe(r)}" title={t('st.alterT', { g: tageText(r.gruen), o: tageText(r.orange) })}></span>{r.name}</td>
+              <td><span class="punkt {farbe(r)}" title={t('st.alterT', { g: tageText(r.gruen), o: tageText(r.orange) })}></span>{#if r.link}<a class="zlink" href={r.link}>{r.name}</a>{:else}{r.name}{/if}</td>
               <td class="alter {farbe(r)}" title={r.zeit ? voll(new Date(r.zeit)) : ''}>{laeuft === r.key ? t('st.laeuft') : a.text}</td>
               <td class="knopf">
                 <button class="ik" title={r.seite ? t('st.oeffnen') : t('st.akt')} aria-label={t('st.akt')} disabled={!!laeuft && !r.seite} onclick={() => aktualisieren(r)}>
@@ -434,17 +470,71 @@
       </table>
       {#if !opt.sich_aktiv && folder.status === 'ready'}<p class="klein">{t('sx.backupAt', { z: '' })}{t('sx.autoOff')}</p>{/if}
     </div>
-    </section>
-  </div>
-
 </div>
 <p class="rechtliches"><a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a> · <a href="#hilfe/ueber">{t('re.ueber')}</a></p>
+</div>
 
 <style>
+  /* Leon 20.12.: Datenschutz/Bedingungen/Über bleiben ganz unten, Gruß mit mehr Luft nach oben */
+  .seite {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(var(--vh) - 48px);
+  }
   .sw {
     max-width: 1440px;
+    width: 100%;
+    box-sizing: border-box;
     margin: 0 auto;
-    padding: 6vh 8px 0;
+    padding: max(56px, 9vh) 8px 0;
+  }
+  .daten {
+    margin-top: 5vh;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .daten table {
+    max-width: 720px;
+  }
+  .zlink {
+    color: inherit;
+    text-decoration: none;
+  }
+  .zlink:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .rt-tab {
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  .rt-tab th {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    text-align: left;
+    padding: 0 14px 6px 0;
+    white-space: nowrap;
+  }
+  .rt-tab th a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .rt-tab th a:hover {
+    color: var(--accent);
+  }
+  .rt-tab td {
+    padding: 3px 14px 3px 0;
+    white-space: nowrap;
+  }
+  .rt-tab td b {
+    font-size: 16px;
+  }
+  .fide-w {
+    font-weight: 600;
+  }
+  .rating .fide {
+    margin-top: 8px;
   }
   .gruss {
     font-size: 30px;
@@ -653,26 +743,6 @@
     color: inherit;
     opacity: 0.6;
   }
-  .rt-zeilen {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    align-items: flex-start;
-  }
-  .rt {
-    display: flex;
-    align-items: center;
-    gap: 4px 12px;
-    color: inherit;
-    text-decoration: none;
-    flex-wrap: wrap;
-  }
-  .rt:hover .rw b {
-    color: var(--accent);
-  }
-  .rw b {
-    font-size: 16px;
-  }
   .rd {
     font-size: 12px;
     margin-left: 4px;
@@ -730,7 +800,8 @@
     color: #c62828;
   }
   .rechtliches {
-    margin: 12vh 0 24px;
+    margin: auto 0 0;
+    padding-top: 8vh;
     font-size: 12px;
     color: var(--muted);
     text-align: center;
@@ -767,7 +838,7 @@
       margin-bottom: 3vh;
     }
     .sw {
-      padding-top: 2vh;
+      padding-top: 24px;
     }
   }
   .plan-heute:has(:global(.ph)) {
