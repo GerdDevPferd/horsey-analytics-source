@@ -33,6 +33,7 @@
   import type { EngineLine } from '../lib/engine';
   import EnginePanel from '../lib/EnginePanel.svelte';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
+  import EigeneDbPanel from '../lib/EigeneDbPanel.svelte';
   import ReviewPanel from '../lib/ReviewPanel.svelte';
   import * as RV from '../lib/review';
   import { t, zeigeSan, zeigeZuege as zz } from '../lib/i18n.svelte';
@@ -521,7 +522,7 @@
   type Oben = 'zuege' | 'engine' | 'plan';
   type Unten = 'moves' | 'wiki' | 'kom';
   let obenWahl = $state<Oben>(((v) => (['zuege', 'engine', 'plan'].includes(v) ? (v as Oben) : 'zuege'))(localStorage.getItem('an-oben') ?? ''));
-  let zugQuelle = $state<'l' | 'm' | 'maia' | 'muster'>(((v) => (v === 'm' || v === 'maia' || v === 'muster' ? v : 'l'))(localStorage.getItem('an-zq') ?? ''));
+  let zugQuelle = $state<'l' | 'm' | 'maia' | 'muster' | 'edb'>(((v) => (v === 'm' || v === 'maia' || v === 'muster' || v === 'edb' ? v : 'l'))(localStorage.getItem('an-zq') ?? ''));
   let planArtWahl = $state<'plan' | 'sicht'>(localStorage.getItem('an-pa') === 'sicht' ? 'sicht' : 'plan');
   let untenWahl = $state<Unten>(((v) => (['moves', 'wiki', 'kom'].includes(v) ? (v as Unten) : 'moves'))(localStorage.getItem('an-unten') ?? ''));
   const planArten = $derived((['plan', 'sicht'] as const).filter((k) => darf(k)));
@@ -549,7 +550,7 @@
     untenWahl = k as Unten;
     localStorage.setItem('an-unten', k);
   }
-  function quelleSetzen(q: 'l' | 'm' | 'maia' | 'muster') {
+  function quelleSetzen(q: 'l' | 'm' | 'maia' | 'muster' | 'edb') {
     zugQuelle = q;
     localStorage.setItem('an-zq', q);
   }
@@ -707,6 +708,7 @@
                   <button class:an={quelle === 'm'} onclick={() => quelleSetzen('m')}>{t('ex.meine')}</button>
                   {#if darf('maia')}<button class:an={quelle === 'maia'} onclick={() => quelleSetzen('maia')}>Maia</button>{/if}
                   <button class:an={quelle === 'muster'} title={t('ex.musterT')} onclick={() => quelleSetzen('muster')}>{t('ex.musterKurz')}</button>
+                  <button class:an={quelle === 'edb'} title={t('edb.titelT')} onclick={() => quelleSetzen('edb')}>{t('edb.kurz')}</button>
                 </span>
               {:else if obenTab === 'plan' && planArten.length > 1}
                 <span class="seg-ik txt">
@@ -727,6 +729,8 @@
             {#if obenTab === 'zuege'}
               {#if quelle === 'maia'}
                 <MaiaPanel {pos} onplay={playMove} onhover={(u) => (hover = u)} />
+              {:else if quelle === 'edb'}
+                <EigeneDbPanel {pos} ls="an" onplay={playMove} onhover={(u) => (hover = u)} onpartie={masterTab} />
               {:else}
                 <ExplorerPanel {pos} ls="an" farbe={orientation} quelleFest={quelle} onplay={playMove} onhover={(u) => (hover = u)} onmaster={masterTab} />
               {/if}

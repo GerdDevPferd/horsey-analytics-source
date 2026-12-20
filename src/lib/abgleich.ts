@@ -23,7 +23,7 @@ const NIE = new Set([
   'lichess-token', 'repertoire-dir', 'repertoire-intern', 'haupt-ordner', 'sich-ordner', 'brett-px', 'tasten', 'theme', 'lang',
   'optionen', 'notation-en', 'state', 'editor-goto', 'editor-place', 'an-tabs', 'es-spiel', BASIS, 'sync-zuletzt',
 ]);
-const NIE_PREFIX = ['ex|', 'wiki|', 'wiki-de|', 'zurückgesetzt|', 'sync-'];
+const NIE_PREFIX = ['edb', 'ex|', 'wiki|', 'wiki-de|', 'zurückgesetzt|', 'sync-'];
 const mitnehmen = (k: string, v: unknown) => !NIE.has(k) && !NIE_PREFIX.some((p) => k.startsWith(p)) && speicherbar(v);
 
 export interface Paket {

@@ -34,6 +34,7 @@
   import Icon from '../lib/Icon.svelte';
   import EnginePanel from '../lib/EnginePanel.svelte';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
+  import EigeneDbPanel from '../lib/EigeneDbPanel.svelte';
   import { sfArrows, hoverArrow, repArrows } from '../lib/arrows';
   import type { EngineLine } from '../lib/engine';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
@@ -653,7 +654,7 @@
 
   type Unten = 'moves' | 'rbaum' | 'labels' | 'wiki' | 'kom';
   let obenTab = $state<Oben>(((v) => (['zuege', 'engine', 'plan'].includes(v) ? (v as Oben) : 'zuege'))(localStorage.getItem('ed-oben') ?? ''));
-  let zugQuelle = $state<'l' | 'm' | 'maia' | 'muster'>(((v) => (v === 'm' || v === 'maia' || v === 'muster' ? v : 'l'))(localStorage.getItem('ed-zq') ?? ''));
+  let zugQuelle = $state<'l' | 'm' | 'maia' | 'muster' | 'edb'>(((v) => (v === 'm' || v === 'maia' || v === 'muster' || v === 'edb' ? v : 'l'))(localStorage.getItem('ed-zq') ?? ''));
   let planArt = $state<'plan' | 'sicht'>(localStorage.getItem('ed-pa') === 'sicht' ? 'sicht' : 'plan');
   let untenTab = $state<Unten>(((v) => (['moves', 'rbaum', 'labels', 'wiki', 'kom'].includes(v) ? (v as Unten) : 'moves'))(localStorage.getItem('ed-unten') ?? ''));
   const planAn = $derived(obenTab === 'plan' && planArt === 'plan');
@@ -986,6 +987,7 @@
                 <button class:an={zugQuelle === 'm'} onclick={() => { zugQuelle = 'm'; localStorage.setItem('ed-zq', 'm'); }}>{t('ex.meine')}</button>
                 <button class:an={zugQuelle === 'maia'} onclick={() => { zugQuelle = 'maia'; localStorage.setItem('ed-zq', 'maia'); }}>Maia</button>
                 <button class:an={zugQuelle === 'muster'} title={t('ex.musterT')} onclick={() => { zugQuelle = 'muster'; localStorage.setItem('ed-zq', 'muster'); }}>{t('ex.musterKurz')}</button>
+                <button class:an={zugQuelle === 'edb'} title={t('edb.titelT')} onclick={() => { zugQuelle = 'edb'; localStorage.setItem('ed-zq', 'edb'); }}>{t('edb.kurz')}</button>
               </span>
             {:else if obenTab === 'plan'}
               <span class="seg">
@@ -1001,6 +1003,8 @@
           {#if cur && obenTab === 'zuege'}
             {#if zugQuelle === 'maia'}
               <MaiaPanel pos={cur.pos} onplay={spielen} onhover={(u) => (hover = u)} />
+            {:else if zugQuelle === 'edb'}
+              <EigeneDbPanel pos={cur.pos} {known} ls="ed" onplay={spielen} onhover={(u) => (hover = u)} />
             {:else}
               <ExplorerPanel pos={cur.pos} {known} ls="ed" farbe={meineFarbe} quelleFest={zugQuelle} onplay={spielen} onhover={(u) => (hover = u)} musterAuto={known.length === 0} />
             {/if}
