@@ -7,6 +7,7 @@ import { parseSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import type { ChildNode, Node, PgnNodeData } from 'chessops/pgn';
 import { get, set } from './db';
+import { ausSchnell } from './varianten.svelte';
 import { type PgnGame, startPos, visibleComment } from './pgntree';
 
 /**
@@ -104,6 +105,7 @@ export function buildCards(
 ): Map<string, Card> {
   const cards = new Map<string, Card>();
   let ordnung = 0;
+  const aus = ausSchnell();
   for (const f of files) {
     for (const g of f.games) {
       let start: Position;
@@ -124,6 +126,12 @@ export function buildCards(
           const np = pos.clone();
           np.play(m);
           kids.push([c, makeUci(normalizeMove(pos, m)), np]);
+        }
+        // abgewählte Seitenvarianten (eigene Züge) weglassen, samt allem dahinter
+        if (pos.turn === f.color && kids.length > 1) {
+          const e = epd(pos);
+          const an = kids.filter(([, u]) => !aus(e, u));
+          if (an.length < kids.length) kids.splice(0, kids.length, ...an);
         }
         if (pos.turn === f.color && kids.length) {
           const key = `${f.color}|${epd(pos)}`;

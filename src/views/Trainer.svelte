@@ -8,6 +8,7 @@
   import TrainingsPlan from './TrainingsPlan.svelte';
   import LabelWahl from '../lib/LabelWahl.svelte';
   import { epdVon } from '../lib/labels.svelte';
+  import { variantenLaden } from '../lib/varianten.svelte';
   import BlunderTraining from './BlunderTraining.svelte';
   import { modus as ansichtModus, hat, type Profil } from '../lib/modus.svelte';
   import { schritt } from '../lib/verlauf.svelte';
@@ -127,6 +128,7 @@
   async function rebuild() {
     gebautBei = dateiStand.n;
     geladen = false;
+    await variantenLaden();
     reps = await loadAll();
     idxAlle = null;
     rare = (await get<RareResult>('rare')) ?? null;

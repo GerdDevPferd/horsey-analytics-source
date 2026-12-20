@@ -21,7 +21,17 @@
   import { run, ensureLoaded } from './gamesRun.svelte';
   import { parseSan } from 'chessops/san';
   import { Chess } from 'chessops/chess';
-  import { makeFen } from 'chessops/fen';
+  import { makeFen, parseFen } from 'chessops/fen';
+  import { makeUci } from 'chessops/util';
+  import { normalizeMove } from 'chessops/chess';
+  import * as VA from './varianten.svelte';
+  VA.variantenLaden();
+  /** UCI eines Zuges (SAN) in Stellung k, wie im Trainer (normalisiert) */
+  function uciVon(k: BaumKnoten, san: string): string {
+    const p = Chess.fromSetup(parseFen(k.fen).unwrap()).unwrap();
+    const m = parseSan(p, san);
+    return m ? makeUci(normalizeMove(p, m)) : '';
+  }
 
   let { roots, farbe, aktiv = '', onwahl }: { roots: BaumKnoten[]; farbe: 'white' | 'black'; aktiv?: string; onwahl: (k: BaumKnoten) => void } = $props();
 
@@ -235,8 +245,12 @@
             {:else}
               <span class="pfeil"></span>
             {/if}
+            {#if c.san}
+              {@const u = uciVon(g, c.san)}
+              <input type="checkbox" class="an" checked={!VA.istAus(g.epd, u)} onchange={(e) => VA.setzen(g.epd, u, e.currentTarget.checked)} title={t('rb.anT')} aria-label={t('rb.anT')} />
+            {/if}
             <span class="nr">{zugNr(g)}</span>
-            <button class="zug eigen" class:neben={i > 0} onclick={() => onwahl(c)} title={i > 0 ? t('rb.nebenT') : t('rb.hauptT')}>
+            <button class="zug eigen" class:neben={i > 0} class:aus={c.san && VA.istAus(g.epd, uciVon(g, c.san))} onclick={() => onwahl(c)} title={i > 0 ? t('rb.nebenT') : t('rb.hauptT')}>
               {#if i === 0}<span class="stern">★</span>{/if}{zeigeSan(c.san ?? '')}
             </button>
             <span class="zahlen">
@@ -397,6 +411,13 @@
   }
   .weg.akt {
     background: var(--accent-soft);
+  }
+  .an {
+    margin: 0 2px 0 0;
+  }
+  .zug.aus {
+    text-decoration: line-through;
+    opacity: 0.55;
   }
   .nr {
     font-size: 12px;
