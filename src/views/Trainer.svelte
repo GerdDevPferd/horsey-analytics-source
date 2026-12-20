@@ -6,6 +6,7 @@
   import { escHtml, sichereUrl } from '../lib/sicher';
   import TabLeiste from '../lib/TabLeiste.svelte';
   import TrainingsPlan from './TrainingsPlan.svelte';
+  import BlunderTraining from './BlunderTraining.svelte';
   import { modus as ansichtModus, hat, type Profil } from '../lib/modus.svelte';
   import { schritt } from '../lib/verlauf.svelte';
   import * as TB from '../lib/tasten.svelte';
@@ -43,16 +44,16 @@
   import { buildIndex, loadGames, checkGame, type RepIndex } from '../lib/games';
   import { trSettings, saveTrSettings, istHandy } from '../lib/trainerSettings.svelte';
 
-  type Modus = 'wiederholen' | 'taktik' | 'kritisch' | 'fallen' | 'endspiele' | 'spielen' | 'plan' | 'fortschritt';
-  const MODI: Modus[] = ['wiederholen', 'taktik', 'kritisch', 'fallen', 'endspiele', 'spielen', 'plan', 'fortschritt'];
-  const NAMEN: Record<Modus, string> = { wiederholen: 'tr.openings', taktik: 'tr.tactics', kritisch: 'tr.critical', fallen: 'tr.traps', endspiele: 'tr.endgames', spielen: 'tr.play', plan: 'tr.plan', fortschritt: 'tr.progress' };
+  type Modus = 'wiederholen' | 'taktik' | 'kritisch' | 'fallen' | 'blunder' | 'endspiele' | 'spielen' | 'plan' | 'fortschritt';
+  const MODI: Modus[] = ['wiederholen', 'taktik', 'kritisch', 'fallen', 'blunder', 'endspiele', 'spielen', 'plan', 'fortschritt'];
+  const NAMEN: Record<Modus, string> = { wiederholen: 'tr.openings', taktik: 'tr.tactics', kritisch: 'tr.critical', fallen: 'tr.traps', endspiele: 'tr.endgames', spielen: 'tr.play', blunder: 'tr.blunder', plan: 'tr.plan', fortschritt: 'tr.progress' };
   const fromHash = (): Modus => {
     const m = location.hash.slice(1).split('/')[1] as Modus;
     return MODI.includes(m) ? m : 'wiederholen';
   };
   let modus = $state<Modus>(fromHash());
   // Anwendungsprofile (Leon 14.12.): Basis = Eröffnungen trainieren, Endspiele, Spielen; der Rest je Profil
-  const PROFIL_VON: Partial<Record<Modus, Profil[]>> = { kritisch: ['eroeffnungen', 'vorbereiten'], fallen: ['eroeffnungen'], fortschritt: ['eroeffnungen', 'lernen'], taktik: ['lernen', 'vorbereiten'], endspiele: ['lernen', 'vorbereiten'], plan: ['lernen'] };
+  const PROFIL_VON: Partial<Record<Modus, Profil[]>> = { kritisch: ['eroeffnungen', 'vorbereiten'], fallen: ['eroeffnungen'], fortschritt: ['eroeffnungen', 'lernen'], taktik: ['lernen', 'vorbereiten'], endspiele: ['lernen', 'vorbereiten'], plan: ['lernen'], blunder: ['lernen', 'vorbereiten'] };
   const modi = $derived(MODI.filter((m) => !PROFIL_VON[m] || hat(...PROFIL_VON[m]!)));
   // Leon 15.12.: Fortschritt steht in der Auswertung; Kritisch und Fallen sind eine Auswahl im Tab „Eröffnungen“
   const ARTEN: Modus[] = ['wiederholen', 'fallen', 'kritisch'];
@@ -107,7 +108,7 @@
   function go(m: Modus) {
     modus = m;
     schritt(`#trainer/${m}`);
-    if (m !== 'fortschritt' && m !== 'taktik' && m !== 'endspiele' && m !== 'spielen' && m !== 'plan') rebuild();
+    if (m !== 'fortschritt' && m !== 'taktik' && m !== 'endspiele' && m !== 'spielen' && m !== 'plan' && m !== 'blunder') rebuild();
   }
 
   const esc = (x: string) => escHtml(x);
@@ -117,7 +118,7 @@
   let gebautBei = -1;
   beiWechsel(() => {
     if (folder.status !== 'ready' || gebautBei === dateiStand.n) return;
-    if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen' && modus !== 'plan') rebuild();
+    if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen' && modus !== 'plan' && modus !== 'blunder') rebuild();
     else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData()), (gebautBei = dateiStand.n)));
   });
 
@@ -494,7 +495,7 @@
 
   function onKey(e: KeyboardEvent) {
     if (!ansichtAktiv()) return;
-    if (modus === 'fortschritt' || modus === 'taktik' || modus === 'endspiele' || modus === 'spielen' || modus === 'plan' || (e.target as HTMLElement)?.closest?.('input,textarea,select') ) return;
+    if (modus === 'fortschritt' || modus === 'taktik' || modus === 'endspiele' || modus === 'spielen' || modus === 'plan' || modus === 'blunder' || (e.target as HTMLElement)?.closest?.('input,textarea,select') ) return;
     const a = TB.welche(e, ['loesung', 'ueberspringen', 'hinweis', 'analyse', 'drehen', 'nochmal', 'schwer', 'gut', 'leicht', 'weiter']);
     const weiter = a === 'weiter' || (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey);
     const note = ({ nochmal: 1, schwer: 2, gut: 3, leicht: 4 } as Record<string, 1 | 2 | 3 | 4>)[a ?? ''];
@@ -533,7 +534,7 @@
   $effect(() => {
     if (folder.status === 'ready' && !started) {
       started = true;
-      if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen' && modus !== 'plan') rebuild();
+      if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen' && modus !== 'plan' && modus !== 'blunder') rebuild();
       else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData())));
     }
   });
@@ -566,6 +567,8 @@
   <Spielen />
 {:else if modus === 'plan'}
   <TrainingsPlan />
+{:else if modus === 'blunder'}
+  <BlunderTraining />
 {:else if folder.status === 'none'}
   <KeinOrdner />
 {:else if folder.status === 'needs-permission'}
