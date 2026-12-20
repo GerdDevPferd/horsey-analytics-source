@@ -35,6 +35,7 @@
   import { opt } from '../lib/options.svelte';
   import { trSettings, loadTrSettings } from '../lib/trainerSettings.svelte';
   import { openInAnalysis } from '../lib/analysis';
+  import * as FIDE from '../lib/fideSchaetzung';
 
   const en = $derived(i18n.lang === 'en');
   const zwei = (n: number) => String(n).padStart(2, '0');
@@ -225,6 +226,13 @@
     if (ccName) out.push({ pf: 'chesscom', url: 'https://www.chess.com/home', reihen: ratingVon('chesscom') });
     return out.filter((r) => r.reihen.length);
   });
+  // Leon 19.12. (46): FIDE nur geschätzt (ChessGoals-Tabellen), kein FIDE-Konto
+  const fide = $derived(FIDE.gesamt(ratings.flatMap((r) => r.reihen.map((x) => ({ pf: r.pf, tempo: x.name, wert: x.wert })))));
+  const fideTitel = $derived(
+    fide.einzeln
+      .map((e) => `${e.pf === 'chesscom' ? 'Chess.com' : 'Lichess'} ${tempoName(e.tempo)} ${e.wert} → ${e.s.wert ?? (e.s.zuNiedrig ? t('st.fideTief') : '–')}`)
+      .join('\n'),
+  );
 
   // ------------------------------------------------------------ Daten und Sicherungen
   type Zeile = { key: string; name: string; zeit: number; gruen: number; orange: number; tun?: () => Promise<unknown>; seite?: string; inAlle: boolean };
@@ -391,6 +399,13 @@
               {/each}
             </a>
           {/each}
+          {#if fide.wert !== null || fide.zuNiedrig}
+            <div class="fide" title={fideTitel + '\n\n' + t('st.fideT', { s: FIDE.STREUUNG })}>
+              <span class="klein">{t('st.fide')}</span>
+              {#if fide.wert !== null}<b>≈ {fide.wert}</b> <span class="klein">±{FIDE.STREUUNG}</span>{:else}<span class="klein">{t('st.fideTief')}</span>{/if}
+              <a class="klein quelle" href={FIDE.QUELLE} target="_blank" rel="noopener">ChessGoals</a>
+            </div>
+          {/if}
           {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
         </div>
       </div>
@@ -628,6 +643,15 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  .fide {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+  }
+  .fide .quelle {
+    color: inherit;
+    opacity: 0.6;
   }
   .rt-zeilen {
     display: flex;

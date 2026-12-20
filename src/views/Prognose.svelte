@@ -25,6 +25,11 @@
     return run.data ? Object.values(run.data.partien).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis)) : [];
   });
   const p1 = $derived(P.part1(games, data?.ende ?? {}));
+  const nb = $derived(P.nutzenBisher(p1));
+  const nbName = (k: string) => {
+    const [tp, f] = k.split('|');
+    return f ? `${tp} · ${t(f === 'white' ? 'pq.white' : 'pq.black')}` : label(k);
+  };
   const p2 = $derived(data?.spiele && data.version === P.VERSION ? P.part2(p1, data, quelle) : null);
   const rapid = $derived(B.rapidRating(games));
 
@@ -104,6 +109,38 @@
   {#if run.lc.von || run.lc.bis}
     <p class="klein"><b>{t('pq.zr', { von: mt(run.lc.von) || t('pq.zrFrom'), bis: mt(run.lc.bis) || t('pq.zrTo') })}</b> ({p1.all.length})</p>
   {/if}
+  <h3>{t('pq.nbT')}<Help text={t('pq.nbH', { cp: LC.fx(P.START_CP / 100, 1) })} /></h3>
+  <p class="klein">{t('pq.nbQ')}</p>
+  {#if !nb.rows.length}
+    <p class="klein">{t('pq.noEval')}</p>
+  {:else}
+    <table class="nutzen">
+      <thead>
+        <tr>
+          <th></th>
+          <th>{t('pq.games')}</th>
+          <th title={t('pq.wT')}>{@html t('pq.w')}</th>
+          <th>{@html t('pq.nbW0')}</th>
+          <th>{@html t('pq.nbPkt')}</th>
+          <th>{@html t('pq.nbElo')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each nb.rows as r}
+          <tr class:unter={r.key.includes('|')}>
+            <td>{nbName(r.key)}</td>
+            <td>{r.n}</td>
+            <td>{f1(r.w * 100)} %</td>
+            <td>{f1(r.w0 * 100)} %</td>
+            <td>{s1(r.pkt)}</td>
+            <td><b style="color:{r.elo >= 0 ? '#00897b' : '#e65100'}">{s0(r.elo)}</b></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    <p class="klein">{nb.kGeschaetzt ? t('pq.nbK1') : t('pq.nbK', { k: f1(nb.k * 10) })}</p>
+  {/if}
+
   <h3>{t('pq.t1')}<Help text={t('pq.h1')} /></h3>
   <p class="klein">{t('pq.q1')}</p>
   {#if !p1.werte.length}
@@ -376,5 +413,9 @@
   }
   th {
     white-space: nowrap;
+  }
+  .nutzen tr.unter td:first-child {
+    padding-left: 1.2em;
+    opacity: 0.8;
   }
 </style>

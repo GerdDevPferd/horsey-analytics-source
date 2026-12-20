@@ -164,6 +164,53 @@ export function part1(games: GameEntry[], ende: Record<string, number> = {}) {
   return { all, werte, rows, k, kDb, byDepth, groups, curve, curveDb, mitDb };
 }
 
+// ------------------------------------------------------------------ Nutzen bisher
+
+/** Stockfish-Bewertung der Grundstellung (etwa +0,2) – Vergleichsmaßstab „Eröffnung ausgeglichen gespielt“. */
+export const START_CP = 20;
+
+export interface Nutzen {
+  key: string;
+  n: number;
+  /** Ø Gewinnchance am Repertoire-Ende und in der Grundstellung (0..1) */
+  w: number;
+  w0: number;
+  /** Vorsprung in Prozentpunkten Gewinnchance, umgerechnet in Punkte (Steigung) und Elo */
+  vorsprung: number;
+  pkt: number;
+  elo: number;
+  p: number;
+}
+
+/** Was das Repertoire bisher bringt: Gewinnchance am Repertoire-Ende gegenüber der Grundstellung,
+ *  über die Steigung aus Teil 1 in Punkte und dann in Elo umgerechnet (je Farbe und Zeitformat). */
+export function nutzenBisher(p1: ReturnType<typeof part1>): { rows: Nutzen[]; k: number; kGeschaetzt: boolean } {
+  const kGeschaetzt = p1.k === null || p1.k <= 0;
+  const k = kGeschaetzt ? 1 : Math.min(1.5, p1.k!);
+  const row = (key: string, l: Werte[]): Nutzen | null => {
+    if (l.length < 5) return null;
+    const n = l.length;
+    const w = l.reduce((a, x) => a + x.w, 0) / n;
+    const w0 = l.reduce((a, x) => a + winChance(START_CP, x.g.farbe === 'white') / 100, 0) / n;
+    const p = l.reduce((a, x) => a + x.p, 0) / n;
+    const pkt = k * (w - w0);
+    const ohne = Math.min(0.99, Math.max(0.01, p - pkt));
+    return { key, n, w, w0, vorsprung: (w - w0) * 100, pkt: pkt * 100, elo: eloFrom(p) - eloFrom(ohne), p };
+  };
+  const v = p1.werte;
+  const rows = [
+    row('pg.all', v),
+    row('ed.white', v.filter((x) => x.g.farbe === 'white')),
+    row('ed.black', v.filter((x) => x.g.farbe === 'black')),
+    ...TEMPOS.map((tp) => row(tp, v.filter((x) => x.g.tempo === tp))),
+    ...TEMPOS.flatMap((tp) => [
+      row(tp + '|white', v.filter((x) => x.g.tempo === tp && x.g.farbe === 'white')),
+      row(tp + '|black', v.filter((x) => x.g.tempo === tp && x.g.farbe === 'black')),
+    ]),
+  ].filter((r): r is Nutzen => r !== null);
+  return { rows, k, kGeschaetzt };
+}
+
 // ------------------------------------------------------------------ Teil 2: Berechnung
 
 export interface Stat {
