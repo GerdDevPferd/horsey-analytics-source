@@ -603,6 +603,54 @@
       }
     return m;
   });
+  // Leon 21.12.: in Zugliste und Kurve nur der letzte Buchzug, keine guten/exzellenten/besten Züge (Brett zeigt alle)
+  const letzterBuch = $derived.by(() => {
+    let b = -1;
+    for (const id of rvErg.ids) if (labels.get(id) === 'buch') b = id;
+    return b;
+  });
+  const listenLabel = (id: number): RV.Label | undefined => {
+    const l = labels.get(id);
+    if (!l || !RV.IN_LISTE[l] || (l === 'buch' && id !== letzterBuch)) return undefined;
+    return l;
+  };
+  // Zugliste in Spalten wie auf Lichess (Leon 21.12.): Hauptlinie Zeile für Zeile, Kommentare und Varianten dazwischen
+  type SpZeile = { art: 'z'; nr: number; w: number | null; b: number | null } | { art: 'e'; nach: number; vars: number[]; kom: string };
+  const spalten = $derived.by((): SpZeile[] => {
+    const out: SpZeile[] = [];
+    let offen: { art: 'z'; nr: number; w: number | null; b: number | null } | null = null;
+    let cur = 0;
+    for (let schutz = 0; N[cur]?.k.length && schutz < 2000; schutz++) {
+      const [main, ...alts] = N[cur]!.k;
+      const teile = N[cur]!.f.split(' ');
+      const weiss = teile[1] === 'w';
+      const nr = Number(teile[5]) || 1;
+      if (weiss || !offen) {
+        offen = { art: 'z', nr, w: weiss ? main : null, b: weiss ? null : main };
+        out.push(offen);
+      } else offen.b = main;
+      if (!weiss) offen = null;
+      const kom = N[main]?.c ?? '';
+      if (alts.length || kom) {
+        out.push({ art: 'e', nach: main, vars: alts, kom });
+        offen = null;
+      }
+      cur = main;
+    }
+    return out;
+  });
+  // Punkte auf der Verlaufskurve: außer dem letzten Buchzug nur eigene Züge (eigene Seite = Brett unten)
+  const kurvenPunkte = $derived(
+    rvErg.zuege.flatMap((z) => {
+      const l = listenLabel(z.id);
+      return l && (z.id === letzterBuch || z.weiss === (orientation === 'white')) ? [{ id: z.id, label: l }] : [];
+    }),
+  );
+  let spaltenAn = $state(localStorage.getItem('an-spalten') !== '0');
+  const spaltenSetzen = (v: boolean) => {
+    spaltenAn = v;
+    localStorage.setItem('an-spalten', v ? '1' : '0');
+  };
   // Klartext zum aktuellen Zug + Pfeile (besserer Zug grün, starke Antwort rot) – Leon 20.12.
   const rvErkl = $derived(tab.review ? RV.erklaeren(N, rvErg, tab.review, akt, labels.get(akt), i18n.lang === 'en') : null);
   const erklPfeile = $derived.by((): DrawShape[] => (rvErkl ? rvErkl.pfeile.map(([o, d, b]) => ({ orig: o as Key, dest: d as Key, brush: b })) : []));
@@ -644,7 +692,18 @@
   {@const n = N[id]!}
   {@const p = N[n.p!]!}
   {@const w = p.f.split(' ')[1] === 'w'}
-  <button class="z" class:akt={id === akt} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}{#if labels.get(id)}{@const l = labels.get(id)!}<span class="lb" style:background={RV.LABEL_FARBE[l]} title={t(('rv.l.' + l) as never)}>{#if l === 'buch'}<Icon name="buch" size={10} stroke={2.4} />{:else}{RV.LABEL_ZEICHEN[l]}{/if}</span>{/if}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>{' '}{#if n.c}<span class="kom">{n.c}</span>{' '}{/if}
+  {@const l = listenLabel(id)}
+  <button class="z" class:akt={id === akt} style:color={l && l !== 'buch' && id !== akt ? RV.LABEL_FARBE[l] : null} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}{@render glyphe(l)}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>{' '}{#if n.c}<span class="kom">{n.c}</span>{' '}{/if}
+{/snippet}
+
+{#snippet glyphe(l: RV.Label | undefined)}{#if l === 'buch'}<span class="gl buch" title={t('rv.l.buch')}><Icon name="buch" size={11} stroke={2.2} /></span>{:else if l}<span class="gl" title={t(('rv.l.' + l) as never)}>{RV.LABEL_ZEICHEN[l]}</span>{/if}{/snippet}
+
+{#snippet zelle(id: number | null)}
+  {#if id === null}<span class="sz leer">…</span>{:else}
+    {@const n = N[id]!}
+    {@const l = listenLabel(id)}
+    <button class="sz" class:akt={id === akt} style:color={l && l !== 'buch' && id !== akt ? RV.LABEL_FARBE[l] : null} onclick={() => waehle(id)}>{zeigeSan(n.s ?? '')}{@render glyphe(l)}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>
+  {/if}
 {/snippet}
 
 {#snippet linie(id: number, erste: boolean)}
@@ -741,7 +800,7 @@
             <div hidden={obenTab !== 'engine'}>
               <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
               {#if darf('review')}
-                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} erkl={rvErkl} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
+                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} punkte={kurvenPunkte} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
               {/if}
             </div>
             {#if obenTab === 'zuege'}
@@ -766,6 +825,7 @@
       <section class="unten" class:zu={bereich !== 'unten'}>
         <Reiter klein tabs={untenTabs} aktiv={untenTab} onwahl={(k) => { untenSetzen(k); bereichSetzen('unten'); }}>
           {#snippet rechts()}
+            <button class="ik" class:an={spaltenAn} onclick={() => spaltenSetzen(!spaltenAn)} title={t('an.spaltenT')} aria-label={t('an.spaltenT')}><Icon name="table" size={16} /></button>
             <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" size={16} /></button>
             <button class="ik" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" size={16} /></button>
             <button class="ik" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')}><Icon name="del" size={16} /></button>
@@ -775,7 +835,22 @@
           <div class="baum">
             {#if !N[0]!.k.length}<span class="muted small">{N[0]!.f === A.START ? t('an.start') : 'FEN: ' + N[0]!.f}</span>{/if}
             {#if N[0]!.c}<span class="kom">{N[0]!.c}</span>{' '}{/if}
-            {@render linie(0, true)}
+            {#if spaltenAn}
+              <div class="spalten">
+                {#each spalten as z, i (i)}
+                  {#if z.art === 'z'}
+                    <span class="snr">{z.nr}</span>{@render zelle(z.w)}{#if z.b !== null || z.w === null}{@render zelle(z.b)}{:else if spalten[i + 1]?.art === 'e'}{@render zelle(null)}{:else}<span class="sz leer"></span>{/if}
+                  {:else}
+                    <div class="einschub">
+                      {#if z.kom}<span class="kom">{z.kom}</span>{/if}
+                      {#each z.vars as v (v)}<span class="var">{@render zug(v, true)}{@render linie(v, false)}</span>{/each}
+                    </div>
+                  {/if}
+                {/each}
+              </div>
+            {:else}
+              {@render linie(0, true)}
+            {/if}
           </div>
         {:else if untenTab === 'wiki'}
           <div class="baum wiki">
@@ -940,6 +1015,9 @@
     padding: 3px 6px;
     line-height: 0;
   }
+  .ik.an {
+    color: var(--accent);
+  }
   .leiste {
     display: flex;
     align-items: center;
@@ -996,20 +1074,68 @@
     font-size: 12px;
     padding: 2px 9px;
   }
-  .lb {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 15px;
-    height: 15px;
-    padding: 0 3px;
-    margin-left: 3px;
-    border-radius: 8px;
-    color: #fff;
-    font-size: 9.5px;
+  .gl {
+    margin-left: 1px;
     font-weight: 700;
-    vertical-align: 1px;
-    line-height: 1;
+  }
+  .gl.buch {
+    display: inline-block;
+    color: #a8865f;
+    margin-left: 4px;
+    line-height: 0;
+    vertical-align: -1px;
+  }
+  .z.akt .gl.buch,
+  .sz.akt .gl.buch {
+    color: inherit;
+  }
+  /* Lichess-Spalten: Nummer | Weiß | Schwarz, Kommentare/Varianten über die ganze Breite */
+  .spalten {
+    display: grid;
+    grid-template-columns: 44px 1fr 1fr;
+    line-height: 1.5;
+  }
+  .snr {
+    background: var(--panel-2, rgba(127, 127, 127, 0.08));
+    color: var(--muted);
+    font-size: 12.5px;
+    text-align: center;
+    padding: 3px 0;
+    border-right: 1px solid var(--line);
+  }
+  .sz {
+    border: none;
+    background: none;
+    text-align: left;
+    padding: 3px 10px;
+    border-radius: 0;
+    font-weight: 500;
+    font-size: 14.5px;
+    min-height: 0;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .sz:hover:not(.leer) {
+    background: rgba(127, 127, 127, 0.14);
+  }
+  .sz.akt {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+  .sz.leer {
+    color: var(--muted);
+    cursor: default;
+  }
+  .einschub {
+    grid-column: 1 / -1;
+    padding: 4px 10px 6px;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    background: rgba(127, 127, 127, 0.04);
+  }
+  .einschub .kom {
+    display: block;
   }
   .wiki {
     font-size: 13px;

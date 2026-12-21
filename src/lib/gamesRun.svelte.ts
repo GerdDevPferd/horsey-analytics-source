@@ -130,7 +130,7 @@ export function cancel() {
 /** „Prüfen“: voller Lauf. mode „repertoires“ prüft nur die gespeicherten Partien neu (Repertoires ▾ › Übernehmen). */
 export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?: () => Promise<unknown>) {
   // Leon 20.12.: in die Warteschlange; der Nachlauf (Stockfish, Taktik) reiht sich danach selbst ein
-  const nach = await einreihen(t('pr.partien'), () => pruefenInnen(mode));
+  const nach = await einreihen(t('pr.partien'), () => pruefenInnen(mode), { key: 'partien', args: [mode] });
   if (nach && afterwards) await afterwards();
 }
 

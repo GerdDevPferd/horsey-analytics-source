@@ -149,7 +149,8 @@ export interface Pfeil {
  */
 export function haeufigsteZuege(z: ZugInfo[], f: Filter, passt: (x: ZugInfo) => boolean, max = 5): Pfeil[] {
   const grenze = STUFEN[f.stufe];
-  const alle = z.filter(passt);
+  // Leon 21.12.: nur die Fehlerzüge (ab gewählter Schwere), nicht die korrekten
+  const alle = z.filter((x) => passt(x) && x.verlust >= grenze);
   const m = new Map<string, Pfeil>();
   for (const x of alle) {
     const k = `${x.weiss ? 'w' : 'b'}${x.figur}${x.von}${x.nach}`;

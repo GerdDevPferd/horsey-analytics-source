@@ -16,10 +16,10 @@
     erg: R.ReviewErgebnis;
     onwaehle: (id: number) => void;
     onaendern: (r: R.ReviewDaten | undefined) => void;
-    /** Klartext zum aktuellen Zug (Leon 20.12.) */
-    erkl?: R.Erklaerung | null;
+    /** Punkte auf der Kurve (Leon 21.12.: letzter Buchzug und eigene Züge mit Bewertung) */
+    punkte?: { id: number; label: R.Label }[];
   }
-  let { N, akt, review, erg, onwaehle, onaendern, erkl = null }: Props = $props();
+  let { N, akt, review, erg, onwaehle, onaendern, punkte = [] }: Props = $props();
 
   let sek = $state(Number(localStorage.getItem('rv-sek') ?? 1) || 1);
   let laeuft = $state(false);
@@ -86,7 +86,7 @@
   });
   const flaeche = $derived(pfad.length ? `0,${H} ${pfad.join(' ')} ${pfad[pfad.length - 1].split(',')[0]},${H}` : '');
   const aktIdx = $derived(erg.ids.indexOf(akt));
-  const FARBE: Record<string, string> = { ungenau: '#56b4e9', fehler: '#e69f00', patzer: '#df5353', brillant: R.LABEL_FARBE.brillant, grossartig: R.LABEL_FARBE.grossartig };
+  const FARBE: Record<string, string> = R.LABEL_FARBE;
   const LNAME = (l: string) => t(('rv.l.' + l) as never);
   const PHASEN = ['eroeffnung', 'mittelspiel', 'endspiel'] as const;
   function klick(e: MouseEvent) {
@@ -123,9 +123,10 @@
     </svg>
     <!-- Leon 20.12.: Punkte auf der Kurve an Fehlern, Brillanten und großartigen Zügen; Klick springt hin -->
     <div class="punkte">
-      {#each erg.zuege as z (z.id)}
-        {@const art = z.urteil ?? z.extra}
-        {#if art}
+      {#each punkte as pkt (pkt.id)}
+        {@const z = erg.zuege.find((x) => x.id === pkt.id)!}
+        {@const art = pkt.label}
+        {#if z}
           {@const i = erg.ids.indexOf(z.id)}
           <button
             type="button"
@@ -162,9 +163,6 @@
         </tbody>
       </table>
     {/if}
-    {#if erkl}
-      <p class="erkl"><span class="pkt" style:background={R.LABEL_FARBE[erkl.label]}></span><b>{LNAME(erkl.label)}</b> {erkl.text}</p>
-    {/if}
     {#if !erg.vollstaendig && !laeuft}<p class="muted small">{t('rv.unvollst')}</p>{/if}
   {:else if !laeuft}
     <p class="muted small">{t('rv.leer')}</p>
@@ -192,31 +190,34 @@
     margin-top: -90px;
     pointer-events: none;
   }
+  /* Leon 21.12.: alle Punkte gleich groß und kreisrund, Rand in der dunklen Farbe der Kurve */
   .pk {
     position: absolute;
-    width: 9px;
-    height: 9px;
+    box-sizing: border-box;
+    width: 11px;
+    height: 11px;
+    min-width: 0;
+    min-height: 0;
+    max-width: none;
     padding: 0;
+    margin: 0;
+    flex: none;
+    aspect-ratio: 1;
     border-radius: 50%;
-    border: 1.5px solid #fff;
+    border: 2px solid #403d39;
     transform: translate(-50%, -50%);
     cursor: pointer;
     pointer-events: auto;
-    min-height: 0;
+    line-height: 0;
+    font-size: 0;
   }
   .pk.akt {
-    width: 13px;
-    height: 13px;
-    box-shadow: 0 0 0 2px var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: 0;
   }
   .ph {
     margin-top: 2px;
     font-size: 12.5px;
-  }
-  .erkl {
-    margin: 8px 0 0;
-    font-size: 13px;
-    line-height: 1.45;
   }
   .kurve {
     width: 100%;

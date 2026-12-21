@@ -29,7 +29,7 @@ function grau(img: ImageData): Float32Array {
 /** Brettrahmen in der Auswahl finden: ein Quadrat aus dunklen Linien (obere linke Ecke mit gleich langer Linie nach
  *  rechts und nach unten), das größte nahe der Mitte der Auswahl; Linienstärke und Doppelrahmen werden übersprungen.
  *  Ohne Rahmen: Ausdehnung grauer Felder, sonst die ganze Auswahl. */
-export function brettRahmen(img: ImageData): { x: number; y: number; w: number; h: number } {
+export function brettRahmen(img: ImageData, erwartet = 0): { x: number; y: number; w: number; h: number } {
   const g = grau(img);
   const W = img.width;
   const H = img.height;
@@ -69,10 +69,13 @@ export function brettRahmen(img: ImageData): { x: number; y: number; w: number; 
       if (!rechtsOk || !untenOk) continue;
       const l = Math.min(a, b);
       const drin = cx >= x && cx <= x + a && cy >= y && cy <= y + b;
-      const wert = l * (drin ? 2 : 1) * (1 - 3 * Math.abs(1 - a / b));
+      // gelernte Brettgröße (Leon 21.12.): deutlich größere Rahmen (Seiten-/Kastenrahmen) verwerfen, nahe liegende bevorzugen
+      if (erwartet && (l > erwartet * 1.35 || l < erwartet * 0.6)) continue;
+      const naehe = erwartet ? Math.max(0.1, 1 - 2.5 * Math.abs(l / erwartet - 1)) : 1;
+      const wert = l * (drin ? 2 : 1) * (1 - 3 * Math.abs(1 - a / b)) * naehe;
       if (!best || wert > best.wert) best = { x, y, l: Math.max(a, b), wert };
     }
-  if (!best) return grauBrett(g, W, H);
+  if (!best) return grauBrett(g, W, H, erwartet);
   let oben = best.y;
   let links = best.x;
   let rechts = best.x + rechtsL[best.y * W + best.x] - 1;
@@ -101,12 +104,12 @@ export function brettRahmen(img: ImageData): { x: number; y: number; w: number; 
   for (let x = r0; x > Math.max(r0 - k, links); x--) if (spalteVoll(x)) rechts = x;
   const w = rechts - links - 1;
   const h = unten - oben - 1;
-  if (w < 64 || h < 64 || w / h < 0.85 || w / h > 1.18) return grauBrett(g, W, H);
+  if (w < 64 || h < 64 || w / h < 0.85 || w / h > 1.18) return grauBrett(g, W, H, erwartet);
   return { x: links + 1, y: oben + 1, w, h };
 }
 
 /** Brett ohne Rahmen (etwa Arbeitshefte mit grauen Feldern): Ausdehnung der grauen Felder, sonst die ganze Auswahl */
-function grauBrett(g: Float32Array, W: number, H: number): { x: number; y: number; w: number; h: number } {
+function grauBrett(g: Float32Array, W: number, H: number, erwartet = 0): { x: number; y: number; w: number; h: number } {
   const ganz = { x: 0, y: 0, w: W, h: H };
   const zs = new Float32Array(H);
   const ss = new Float32Array(W);
@@ -128,7 +131,19 @@ function grauBrett(g: Float32Array, W: number, H: number): { x: number; y: numbe
   const x0 = xs[0];
   const x1 = xs[xs.length - 1] + 1;
   if ((x1 - x0) / (y1 - y0) < 0.85 || (x1 - x0) / (y1 - y0) > 1.18) return ganz;
+  if (erwartet && (x1 - x0 > erwartet * 1.35 || x1 - x0 < erwartet * 0.6)) return ganz;
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** Gelernte Brettgröße eines Buchs: Kantenlänge relativ zur Seitenbreite aus den zuletzt bestätigten Diagrammen
+ *  (Leon 21.12.: „vom Nutzer dazulernen, was ein Diagramm ist“). Median, damit ein Ausreißer nichts verdirbt. */
+export type RahmenWissen = { rel: number[] };
+export function rahmenMerken(w: RahmenWissen | undefined, rel: number): RahmenWissen {
+  return { rel: [...(w?.rel ?? []), rel].slice(-12) };
+}
+export function rahmenGroesse(w: RahmenWissen | undefined): number {
+  const r = [...(w?.rel ?? [])].sort((a, b) => a - b);
+  return r.length ? r[Math.floor(r.length / 2)] : 0;
 }
 
 /** 64 Felder (Zeile 0 = oben, Spalte 0 = links), je R×R Mittelwerte */

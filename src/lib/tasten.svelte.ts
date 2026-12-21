@@ -13,6 +13,7 @@ export interface Aktion {
 }
 
 export const AKTIONEN: Aktion[] = [
+  { id: 'nav0', b: 'global', std: 'Ctrl+0', de: 'Startseite', en: 'Home page' },
   { id: 'nav1', b: 'global', std: 'Ctrl+1', de: 'Reiter Trainer', en: 'Trainer tab' },
   { id: 'nav2', b: 'global', std: 'Ctrl+2', de: 'Reiter Repertoire', en: 'Repertoire tab' },
   { id: 'nav3', b: 'global', std: 'Ctrl+3', de: 'Reiter Partien', en: 'Games tab' },
@@ -27,10 +28,6 @@ export const AKTIONEN: Aktion[] = [
   { id: 'verlaufVor', b: 'global', std: 'Alt+ArrowRight', de: 'Vor zur nächsten Ansicht', en: 'Forward to the next view' },
 
   // Startseite (Leon 20.12.)
-  { id: 'stTrain', b: 'start', std: 't', de: 'Startseite: Trainieren', en: 'Home: train' },
-  { id: 'stRep', b: 'start', std: 'r', de: 'Startseite: Repertoire öffnen', en: 'Home: open repertoire' },
-  { id: 'stNeu', b: 'start', std: 'n', de: 'Startseite: neue Stellungen', en: 'Home: new positions' },
-  { id: 'stAusw', b: 'start', std: 'p', de: 'Startseite: Auswertung (Partien)', en: 'Home: games' },
   { id: 'stAnalyse', b: 'start', std: 'a', de: 'Startseite: letzte Partie analysieren (1–9: n-te Partie)', en: 'Home: analyse the latest game (1–9: n-th game)' },
   { id: 'stAkt', b: 'start', std: 'u', de: 'Startseite: alles aktualisieren', en: 'Home: update everything' },
 

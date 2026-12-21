@@ -159,9 +159,29 @@ async function abgleichenInnen(): Promise<Bericht | null> {
   }
 }
 
+/** Knopf „jetzt abgleichen“ (Startseite, Optionen): ohne gültiges Token erst neu bei Google anmelden – Leon 21.12.:
+ *  das Token gilt nur 1 Stunde, danach tat der Knopf auf der Startseite einfach nichts. Nach der Rückkehr von Google
+ *  gleicht beimStart() ab. */
+export async function jetztAbgleichen(): Promise<Bericht | null> {
+  if (!driveMoeglich) return null;
+  if (!token()) {
+    drive.an = true;
+    merken();
+    sessionStorage.setItem('drive-jetzt', '1');
+    anmelden();
+    return null;
+  }
+  const b = await abgleichen();
+  if (b === null && !token()) anmelden();
+  if (b === null && drive.fehler) throw new Error(drive.fehler);
+  return b;
+}
+
 /** Beim Start: abgleichen, oder still neu anmelden (einmal je Sitzung), wenn das Token abgelaufen ist */
 export async function beimStart() {
-  if (!driveMoeglich || !drive.an || !drive.auto) return;
+  const jetzt = !!sessionStorage.getItem('drive-jetzt');
+  sessionStorage.removeItem('drive-jetzt');
+  if (!driveMoeglich || !drive.an || (!drive.auto && !jetzt)) return;
   if (token()) {
     await abgleichen();
     return;

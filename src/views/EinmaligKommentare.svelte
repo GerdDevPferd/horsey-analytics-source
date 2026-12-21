@@ -5,6 +5,7 @@
   // Wird nach Gebrauch wieder aus der App entfernt. Trainer-Fortschritt bleibt (Karten hängen an Farbe|Stellung).
   import { folder, readFile, writeFile, type RepFile } from '../lib/files.svelte';
   import { i18n } from '../lib/i18n.svelte';
+  import { namenEntfernen } from '../lib/kommentarNamen';
 
   const en = $derived(i18n.lang === 'en');
   interface Treffer {
@@ -30,43 +31,9 @@
         const name = zeile.split('\t')[1]?.trim();
         if (!name) continue;
         namen.add(name.toLowerCase());
-        // auch die Familie ohne Variante („Sicilian Defense“ aus „Sicilian Defense: Najdorf Variation“)
-        const fam = name.split(':')[0].trim();
-        if (fam.length > 5) namen.add(fam.toLowerCase());
       }
     }
     return [...namen].sort((a, b) => b.length - a.length);
-  }
-
-  const TRENN = /^[\s.,;:!\-–—/|()]*/;
-  const ECO = /^\(?[A-E]\d\d\)?[\s:.\-–]*/;
-  const grenze = (c: string | undefined) => c === undefined || !/[\p{L}\p{N}]/u.test(c);
-
-  /** Kommentar ohne Eröffnungsnamen am Anfang oder Ende; null = unverändert */
-  function bereinigen(text: string, namen: string[]): string | null {
-    let t = text.trim();
-    let geaendert = false;
-    for (let runde = 0; runde < 3; runde++) {
-      let s = t.replace(ECO, (m) => ((geaendert = geaendert || !!m), ''));
-      const klein = s.toLowerCase();
-      const vorn = namen.find((n) => klein.startsWith(n) && grenze(s[n.length]));
-      if (vorn) {
-        s = s.slice(vorn.length).replace(TRENN, '');
-        geaendert = true;
-      }
-      const klein2 = s.toLowerCase();
-      const hinten = namen.find((n) => klein2.endsWith(n) && grenze(s[s.length - n.length - 1]));
-      if (hinten) {
-        s = s.slice(0, s.length - hinten.length).replace(/[\s,;:\-–—(/|]*$/, '');
-        // ECO-Code direkt davor („… B90 Sicilian Defense“)
-        s = s.replace(/[\s(]*[A-E]\d\d\)?\s*$/, '');
-        geaendert = true;
-      }
-      if (s === t) break;
-      t = s.trim();
-      if (!vorn && !hinten) break;
-    }
-    return geaendert ? t : null;
   }
 
   async function suchen() {
@@ -86,8 +53,9 @@
         while ((m = re.exec(text))) {
           const zeilenAnfang = text.lastIndexOf('\n', m.index) + 1;
           if (text[zeilenAnfang] === '[') continue;
-          const neu = bereinigen(m[1], namen);
-          if (neu !== null) liste.push({ datei, von: m.index, bis: m.index + m[0].length, alt: m[1].trim(), neu, an: true });
+          const r = namenEntfernen(m[1], namen);
+          // sicher erkannte Namen sind vorab angehakt, Vermutungen (z. B. „-Lc8 noch nicht entwickelt-“) nicht
+          if (r) liste.push({ datei, von: m.index, bis: m.index + m[0].length, alt: m[1].trim(), neu: r.neu, an: r.sicher });
         }
       }
       treffer = liste;
@@ -138,8 +106,8 @@
   <h2>{en ? 'Remove opening names from comments (one-off tool)' : 'Eröffnungsnamen aus Kommentaren entfernen (Einmal-Werkzeug)'}</h2>
   <p class="muted">
     {en
-      ? 'Finds comments in your repertoire files that start or end with an opening name (Lichess list, also with ECO code) and removes the name. Nothing is changed until you apply. Before writing, each file is backed up once. Trainer progress is not affected.'
-      : 'Sucht in deinen Repertoire-Dateien Kommentare, die mit einem Eröffnungsnamen beginnen oder enden (Lichess-Liste, auch mit ECO-Code), und entfernt den Namen. Geändert wird erst mit „Anwenden“; vorher wird jede Datei einmal gesichert. Der Trainer-Fortschritt bleibt erhalten.'}
+      ? 'Finds comments in your repertoire files that start with an opening name (e.g. “-Scotch: Schmidt-”, “Petrov Defence.”) and removes the name. Confident matches are pre-ticked, guesses are not. Nothing is changed until you apply. Before writing, each file is backed up once. Trainer progress is not affected.'
+      : 'Sucht in deinen Repertoire-Dateien Kommentare, die mit einem Eröffnungsnamen beginnen (z. B. „-Schottisch: Schmidt-“, „Petrov-Verteidigung.“, „KGA: Läufergambit.“), und entfernt den Namen. Sicher erkannte Namen sind vorab angehakt, Vermutungen nicht. Geändert wird erst mit „Anwenden“; vorher wird jede Datei einmal gesichert. Der Trainer-Fortschritt bleibt erhalten.'}
   </p>
   {#if folder.status !== 'ready'}
     <p>{en ? 'Open the app’s repertoire first (Repertoire tab), then come back here.' : 'Öffne zuerst dein Repertoire in der App (Reiter Repertoire) und komm dann hierher zurück.'}</p>

@@ -5,6 +5,11 @@ import { get, set } from './db';
 export type Lang = 'de' | 'en';
 
 const de = {
+  "an.spaltenT": "Zugliste in Spalten wie auf Lichess (an/aus)",
+  "pr.unfertig": "Nicht fertig geworden",
+  "pr.unfertigT": "Beim letzten Mal nicht fertig geworden: {n}. Wieder aufnehmen?",
+  "pr.aufnehmen": "Wieder aufnehmen",
+  "pr.verwerfen": "Verwerfen",
   "rv.l.brillant": "Brillant",
   "rv.l.grossartig": "Großartig",
   "rv.ph.eroeffnung": "Eröffnung",
@@ -132,7 +137,7 @@ const de = {
   'tr.openings': 'Eröffnungen',
   "tr.buch": "Bücher",
   "bu.titel": "Schachbücher (PDF)",
-  "bu.hilfe": "Öffne ein Schachbuch als PDF. Ein Diagramm mit der Maus umrahmen (oder doppelt anklicken): Die Stellung wird erkannt, du prüfst und korrigierst sie und öffnest sie im Analysebrett mit Stockfish. Beim ersten Diagramm eines Buchs vergleicht das Programm die Umrisse der Figuren mit bekannten Figurensätzen (bei üblichen Diagrammschriften meist schon richtig, bei ungewöhnlichen Schriften mit Fehlern) – aus jeder Korrektur lernt es das Schriftbild des Buchs, danach klappt es meist von selbst. „Aus Sicht von Schwarz“ für gedrehte Diagramme. Blättern mit ← →.",
+  "bu.hilfe": "Öffne ein Schachbuch als PDF. Ein Diagramm mit der Maus umrahmen (oder doppelt anklicken): Die Stellung wird erkannt, du prüfst und korrigierst sie und öffnest sie im Analysebrett mit Stockfish. Beim ersten Diagramm eines Buchs vergleicht das Programm die Umrisse der Figuren mit bekannten Figurensätzen (bei üblichen Diagrammschriften meist schon richtig, bei ungewöhnlichen Schriften mit Fehlern) – aus jeder Korrektur lernt es das Schriftbild des Buchs, danach klappt es meist von selbst. Es lernt auch, wie groß die Diagramme im Buch sind: Erwischt der Doppelklick zu viel der Seite, das Diagramm einmal selbst genau umrahmen und übernehmen – danach sucht der Doppelklick nur noch Bretter dieser Größe. „Aus Sicht von Schwarz“ für gedrehte Diagramme. Blättern mit ← →.",
   "bu.leer": "Noch kein Buch geöffnet. Wähle eine PDF-Datei.",
   "bu.lokal": "Die Bücher bleiben nur in diesem Browser gespeichert (nicht im Drive-Abgleich).",
   "bu.laedt": "lade …",
@@ -2914,6 +2919,11 @@ const de = {
 export type Key = keyof typeof de;
 
 const en: Record<Key, string> = {
+  "an.spaltenT": "Move list in columns like Lichess (on/off)",
+  "pr.unfertig": "Not finished",
+  "pr.unfertigT": "Not finished last time: {n}. Resume?",
+  "pr.aufnehmen": "Resume",
+  "pr.verwerfen": "Discard",
   "rv.l.brillant": "Brilliant",
   "rv.l.grossartig": "Great",
   "rv.ph.eroeffnung": "Opening",
@@ -3041,7 +3051,7 @@ const en: Record<Key, string> = {
   'tr.openings': 'Openings',
   "tr.buch": "Books",
   "bu.titel": "Chess books (PDF)",
-  "bu.hilfe": "Open a chess book as a PDF. Draw a frame around a diagram (or double-click it): the position is recognised, you check and correct it and open it in the analysis board with Stockfish. On the first diagram of a book the program compares the piece outlines with known piece sets (usually right for common diagram fonts, with mistakes for unusual ones) – it learns the book’s piece font from every correction, after that it usually works by itself. “From Black’s side” for flipped diagrams. Turn pages with ← →.",
+  "bu.hilfe": "Open a chess book as a PDF. Draw a frame around a diagram (or double-click it): the position is recognised, you check and correct it and open it in the analysis board with Stockfish. On the first diagram of a book the program compares the piece outlines with known piece sets (usually right for common diagram fonts, with mistakes for unusual ones) – it learns the book’s piece font from every correction, after that it usually works by itself. It also learns how big the book’s diagrams are: if a double-click takes too much of the page, frame the diagram yourself once and confirm it – after that double-clicks only look for boards of that size. “From Black’s side” for flipped diagrams. Turn pages with ← →.",
   "bu.leer": "No book opened yet. Choose a PDF file.",
   "bu.lokal": "Books are stored in this browser only (not in Drive sync).",
   "bu.laedt": "loading …",

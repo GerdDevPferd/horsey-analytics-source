@@ -99,10 +99,11 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    const a = TB.welche(e, ['hilfe', 'optionen', 'nav1', 'nav2', 'nav3', 'nav4', 'nav5', 'verlaufZurueck', 'verlaufVor']);
+    const a = TB.welche(e, ['hilfe', 'optionen', 'nav0', 'nav1', 'nav2', 'nav3', 'nav4', 'nav5', 'verlaufZurueck', 'verlaufVor']);
     if (!a) return;
     e.preventDefault();
     if (a === 'optionen') return goTo('settings');
+    if (a === 'nav0') return goTo('start'); // Leon 21.12.: Tastenkürzel für die Startseite selbst
     if (a === 'verlaufZurueck') return zurueck();
     if (a === 'verlaufVor') return vor();
     goTo(a === 'hilfe' ? 'hilfe' : NAV_TASTEN[+a.slice(3) - 1]);

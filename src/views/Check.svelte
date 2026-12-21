@@ -10,7 +10,6 @@
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
   import Menu from '../lib/Menu.svelte';
-  import KzCard from '../lib/charts/KzCard.svelte';
   import { t, i18n, zeigeZuege as zz, zeigeSan } from '../lib/i18n.svelte';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
@@ -395,7 +394,8 @@
     <div class="bericht">
       <h1>{t('rc.titel')}</h1>
       <div class="stand">{stand(bericht.zeit)} · {t('rc.quelle')}: {bericht.quelle}</div>
-      <div class="karten">{#each karten as k (k.titel)}<KzCard {...k} />{/each}</div>
+      <!-- Leon 21.12.: keine bunten Verlaufsgrafen mehr, nur die Zahlen -->
+      <div class="zahlen">{#each karten as k (k.titel)}<div class="zahl"><b>{k.wert}</b><span>{k.titel}</span></div>{/each}</div>
 
       {#if bericht.gefuellt.length}
         <details class="abschnitt gefuellt" open>
@@ -462,7 +462,10 @@
   h2 { font-size: 1.2rem; margin: 1.6rem 0 0.4rem; }
   .dateien { font-size: 0.8rem; font-weight: normal; color: var(--muted); margin-left: 0.5rem; }
   .stand { color: var(--muted); }
-  .karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
+  .zahlen { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 12px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .zahl { display: flex; flex-direction: column; }
+  .zahl b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .zahl span { font-size: 12.5px; color: var(--muted); }
   .allesgut { color: #2e7d32; font-weight: 600; }
   .abschnitt { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem 0.9rem; margin: 0.5rem 0; }
   .abschnitt > summary { font-weight: 600; cursor: pointer; }

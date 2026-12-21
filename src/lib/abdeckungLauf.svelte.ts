@@ -22,7 +22,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Holt die Zahlen der Stellungen nacheinander; jede liegt sofort im Zwischenspeicher, Abbrechen verliert nichts. */
 export function zahlenHolen(todo: string[], f: RbFilter, zwischendurch?: () => void): Promise<void> {
   // Leon 20.12.: in die Warteschlange statt gar nicht zu starten, wenn schon etwas läuft
-  return einreihen(t('pr.zahlen'), () => zahlenHolenInnen(todo, f, zwischendurch)).then(() => undefined);
+  return einreihen(t('pr.zahlen'), () => zahlenHolenInnen(todo, f, zwischendurch), { key: 'zahlen', args: [todo, f] }).then(() => undefined);
 }
 async function zahlenHolenInnen(todo: string[], f: RbFilter, zwischendurch?: () => void): Promise<void> {
   if (holen.laeuft) return;
@@ -108,7 +108,7 @@ export async function abdeckungLaufen(): Promise<void> {
 
 /** Repertoire-Check wie unter Auswertung › Repertoire-Check (gleiche Auswahl), nur Zeit und Verlauf merken. */
 export function repCheckLaufen(): Promise<void> {
-  return einreihen(t('pr.pruefen'), repCheckInnen).then(() => undefined);
+  return einreihen(t('pr.pruefen'), repCheckInnen, { key: 'rc' }).then(() => undefined);
 }
 async function repCheckInnen(): Promise<void> {
   const pr = starte(t('pr.pruefen'));

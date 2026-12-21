@@ -1,7 +1,7 @@
 <script lang="ts">
   // Schwebende Anzeige unten rechts (wie details.log.schwebend im alten Programm): sichtbar, solange etwas läuft,
   // 4 s nach dem Ende und bei Fehlern (bis ✕). Klick klappt die Ausgabe auf.
-  import { prozesse, starte, type Griff } from './prozesse.svelte';
+  import { prozesse, starte, unfertig, unfertigAufnehmen, unfertigVerwerfen, type Griff } from './prozesse.svelte';
   import { job, cancel as jobCancel } from './batch.svelte';
   import { run, cancel as runCancel } from './gamesRun.svelte';
   import { t } from './i18n.svelte';
@@ -53,6 +53,10 @@
   const wartend = $derived(prozesse.wartend);
   // Leon 20.12.: solange etwas läuft oder wartet, lässt sich das Fenster nicht wegklicken
   const laeuft = $derived(sichtbar.some((p) => p.laeuft) || wartend.length > 0);
+  // Leon 21.12.: beim Start fragen, ob nicht fertig gewordene Läufe wieder aufgenommen werden
+  const alt = $derived(unfertig.liste);
+  if (unfertig.liste.length) offen = true;
+  const altNamen = $derived([...new Set(alt.map((m) => m.name ?? m.key))].join(', '));
   let pre = $state<HTMLPreElement>();
   $effect(() => {
     void sichtbar.map((p) => p.zeilen.length);
@@ -60,11 +64,12 @@
   });
 </script>
 
-{#if sichtbar.length || wartend.length}
+{#if sichtbar.length || wartend.length || alt.length}
   <details class="schwebend" class:mitfehler={fehler && !laeuft} bind:open={offen}>
     <summary>
       {#if laeuft}<span class="dreh"></span>{/if}
       <span class="st">
+        {#if alt.length && !sichtbar.length}<b>{t('pr.unfertig')}</b>: {altNamen}{/if}
         {#each sichtbar as p, i (p.id)}{i ? ' · ' : ''}<b>{p.name}</b>{p.fehler ? ': ' + p.fehler : p.status ? ': ' + p.status : p.laeuft ? ' …' : ' ✓'}{/each}
       </span>
       {#if wartend.length}<span class="anz" title={t('pr.schlange')}>+{wartend.length} {t('pr.wartet')}</span>{/if}
@@ -73,11 +78,19 @@
           <button type="button" class="ab" title={t('pr.abbrechenT', { n: p.name })} onclick={(e) => { e.preventDefault(); p.abbrechen?.(); }}>{t('rv.stop')}</button>
         {/each}
       {/if}
-      {#if !laeuft}
+      {#if !laeuft && !alt.length}
         <span class="zu" role="button" tabindex="0" title={t('pr.ausblenden')} onclick={(e) => { e.preventDefault(); e.stopPropagation(); weg = [...weg, ...sichtbar.map((p) => p.id)]; offen = false; }} onkeydown={() => {}}>✕</span>
       {/if}
     </summary>
     <!-- Leon 20.12.: aufgeklappt jeder Prozess mit Stand und Abbrechen, dann die Warteschlange -->
+    {#if alt.length}
+      <div class="alt">
+        <span>{t('pr.unfertigT', { n: altNamen })}</span>
+        <button type="button" class="ab gut" onclick={() => unfertigAufnehmen()}>{t('pr.aufnehmen')}</button>
+        <button type="button" class="ab" onclick={() => unfertigVerwerfen()}>{t('pr.verwerfen')}</button>
+      </div>
+    {/if}
+    {#if sichtbar.length || wartend.length}
     <ul class="liste">
       {#each sichtbar as p (p.id)}
         <li>
@@ -99,6 +112,7 @@
     <pre bind:this={pre}>{#each sichtbar as p (p.id)}{p.name}
 {p.zeilen.map((z) => '  ' + z).join('\n')}{p.laeuft && p.status && p.zeilen[p.zeilen.length - 1] !== p.status ? '\n  ' + p.status : ''}
 {/each}</pre>
+    {/if}
   </details>
 {/if}
 
@@ -152,6 +166,33 @@
   .anz {
     flex: none;
     opacity: 0.8;
+  }
+  .alt {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    border-bottom: 1px solid #3a3a3a;
+    background: #262a33;
+  }
+  .alt span {
+    flex: 1;
+    min-width: 200px;
+  }
+  .alt .ab {
+    font-size: 12.5px;
+    padding: 2px 10px;
+    background: #444;
+    color: #eee;
+    border: 1px solid #555;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .alt .ab.gut {
+    background: #2d5a8a;
+    border-color: #3d6fa5;
   }
   .liste {
     list-style: none;

@@ -505,11 +505,12 @@ export async function nachPartienCheck(mitTaktik: boolean) {
 }
 
 // Leon 20.12.: alle Läufe reihen sich in die gemeinsame Warteschlange ein (lib/prozesse.svelte.ts)
-export const rateGames = gereiht(() => t('pr.rate'), rateGames_);
-export const runPrognosis = gereiht(() => t('pr.prog'), runPrognosis_);
-export const runWeak = gereiht(() => t('pr.weak'), runWeak_);
-export const runTraps = gereiht(() => t('pr.traps'), runTraps_);
-export const runCritical = gereiht(() => t('pr.critical'), runCritical_);
-export const runTactics = gereiht(() => t('pr.tactics'), runTactics_);
-export const runEndgames = gereiht(() => t('pr.endgames'), runEndgames_);
-export const runBlunderVor = gereiht(() => t('pr.blunder'), runBlunderVor_);
+// Merk-Schlüssel (Leon 21.12.): so lassen sich nicht fertig gewordene Läufe beim nächsten Start wieder aufnehmen (fortsetzen.ts)
+export const rateGames = gereiht(() => t('pr.rate'), rateGames_, () => ({ key: 'rate' }));
+export const runPrognosis = gereiht(() => t('pr.prog'), runPrognosis_, (...a) => ({ key: 'prog', args: [a[0], a[1], a[2]] }));
+export const runWeak = gereiht(() => t('pr.weak'), runWeak_, () => ({ key: 'weak' }));
+export const runTraps = gereiht(() => t('pr.traps'), runTraps_, (...a) => ({ key: 'traps', args: [a[1]] }));
+export const runCritical = gereiht(() => t('pr.critical'), runCritical_, () => ({ key: 'critical' }));
+export const runTactics = gereiht(() => t('pr.tactics'), runTactics_, (...a) => (a[1] || a[2] ? null : { key: 'tactics' }));
+export const runEndgames = gereiht(() => t('pr.endgames'), runEndgames_, (...a) => (a[1] ? null : { key: 'endgames' }));
+export const runBlunderVor = gereiht(() => t('pr.blunder'), runBlunderVor_, (...a) => ({ key: 'blunder', args: [a[0] ?? 30] }));

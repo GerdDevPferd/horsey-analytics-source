@@ -22,7 +22,7 @@
   import { makeUci } from 'chessops/util';
   import { Chess } from 'chessops/chess';
   import { t, i18n } from '../lib/i18n.svelte';
-  import { get } from '../lib/db';
+  import { get, set } from '../lib/db';
   import { folder, newestBackup, sichernAlle } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
   import { lichess, login } from '../lib/lichess.svelte';
@@ -92,6 +92,22 @@
         profilStand++;
       }
     }
+    // Rating-Verlauf auch ohne Partien-Check auffrischen (höchstens alle 6 Stunden, eine kleine Abfrage)
+    void (async () => {
+      const rh = await get<{ stand: number; verlauf: typeof ratingVerlauf }>('rating-history');
+      if (!lichessName || (rh?.stand && Date.now() - rh.stand < 6 * 3600_000 && rh.verlauf?.length)) return;
+      try {
+        const r = await fetch(`https://lichess.org/api/user/${encodeURIComponent(lichessName)}/rating-history`);
+        if (!r.ok) return;
+        const verlauf = await r.json();
+        if (Array.isArray(verlauf) && verlauf.length) {
+          await set('rating-history', { stand: Date.now(), verlauf });
+          ratingVerlauf = verlauf;
+        }
+      } catch {
+        /* offline: alter Stand bleibt */
+      }
+    })();
     offenGespeichert = (await get<number>('start-offen')) ?? null;
     await zeitenLesen();
     await ensureLoaded();
@@ -204,13 +220,15 @@
     const jahr = Date.now() - 365 * TAG;
     const imFenster = partien.filter((g) => (g.plattform === 'chesscom') === (pf === 'chesscom') && (g.zeit_ms || 0) >= jahr);
     const gespielt = new Set(imFenster.map((g) => LC.tempoVon(g).toLowerCase()));
-    if (pf === 'lichess' && !gespielt.size) for (const perf of ratingVerlauf) if (perf.points?.length) gespielt.add((perf.name ?? '').toLowerCase());
     const reihen: { name: string; wert: number; diff: number | null }[] = [];
+    // Leon 21.12.: Lichess-Rating verschwand wieder – jetzt allein aus dem Lichess-Verlauf: jedes Format, das im letzten
+    // Jahr einen Punkt hat (unabhängig davon, welche Partien geladen sind)
     if (pf === 'lichess')
       for (const perf of ratingVerlauf) {
         const pn = perf.name ?? '';
-        if (!gespielt.has(pn.toLowerCase()) || !perf.points?.length) continue;
+        if (!perf.points?.length || !REIHE.includes(pn.toLowerCase())) continue;
         const pkt = perf.points.map((p) => [new Date(p[0], p[1], p[2]).getTime(), p[3]] as [number, number]).sort((a, b) => a[0] - b[0]);
+        if (pkt[pkt.length - 1][0] < jahr) continue;
         const vorher = pkt.filter(([ts]) => ts < seit);
         const start = vorher.length ? vorher[vorher.length - 1][1] : pkt[0][1];
         const letzt = pkt[pkt.length - 1][1];
@@ -265,7 +283,7 @@
   let laeuft = $state('');
   const zeilen = $derived.by((): Zeile[] => {
     const l: Zeile[] = [];
-    if (GD.driveMoeglich && GD.drive.an) l.push({ key: 'drive', name: t('st.dDrive'), zeit: GD.drive.zuletzt ?? 0, gruen: 1, orange: 7, tun: () => GD.abgleichen(), inAlle: true });
+    if (GD.driveMoeglich && GD.drive.an) l.push({ key: 'drive', name: t('st.dDrive'), zeit: GD.drive.zuletzt ?? 0, gruen: 1, orange: 7, tun: () => GD.jetztAbgleichen(), inAlle: GD.angemeldet() });
     l.push({ key: 'partien', name: t('st.dPartien'), zeit: run.data?.lauf?.zeit ?? run.data?.zuletzt_geladen ?? 0, gruen: 1, orange: 7, tun: () => fetchNew(), inAlle: true });
     if (hat('eroeffnungen', 'vorbereiten')) {
       // Leon 20.12.: direkt hier prüfbar (Link zur Seite steht am Namen)
@@ -325,15 +343,11 @@
   function onKey(e: KeyboardEvent) {
     if (e.defaultPrevented || tippt(e.target) || document.querySelector('.dlg, dialog[open], [role="dialog"]')) return;
     const n = !e.ctrlKey && !e.altKey && !e.metaKey && /^[1-9]$/.test(e.key) ? +e.key : 0;
-    const a = n ? '' : TB.welche(e, ['stTrain', 'stRep', 'stNeu', 'stAusw', 'stAnalyse', 'stAkt']);
+    const a = n ? '' : TB.welche(e, ['stAnalyse', 'stAkt']);
     if (n) {
       if (!letzte[n - 1]) return;
       analyse(letzte[n - 1]);
-    } else if (a === 'stTrain') location.hash = '#trainer/wiederholen';
-    else if (a === 'stRep') location.hash = '#editor';
-    else if (a === 'stNeu') location.hash = '#positions';
-    else if (a === 'stAusw') location.hash = '#games';
-    else if (a === 'stAnalyse') {
+    } else if (a === 'stAnalyse') {
       if (!letzte[0]) return;
       analyse(letzte[0]);
     } else if (a === 'stAkt') alleAktualisieren();
@@ -828,13 +842,41 @@
   }
   .rechtliches {
     margin: auto 0 0;
-    padding-top: 8vh;
+    padding-top: 3vh;
     font-size: 12px;
     color: var(--muted);
     text-align: center;
   }
   .rechtliches a {
     color: inherit;
+  }
+  /* Leon 21.12.: Startseite ohne Scrollen – Seite genau so hoch wie das Fenster, Abstände oben dichter; reicht der Platz
+     trotzdem nicht, scrollt nur die betroffene Spalte */
+  @media (min-width: 1251px) {
+    .seite {
+      height: calc(var(--vh) - 48px);
+      min-height: 0;
+    }
+    .sw {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding-top: clamp(16px, 5vh, 56px);
+    }
+    .gruss {
+      margin-bottom: clamp(12px, 3.5vh, 44px);
+    }
+    .spalten {
+      flex: 1 1 auto;
+      min-height: 0;
+      align-items: stretch;
+    }
+    .sp {
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
   }
   /* mittlere Breite: zwei mal zwei Spalten */
   @media (max-width: 1250px) and (min-width: 901px) {

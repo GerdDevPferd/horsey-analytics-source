@@ -206,17 +206,21 @@ export function labelVon(z: ZugReview): Label {
   const verlust = z.vorher - z.nachher;
   return verlust <= 1 ? 'bester' : verlust <= 2.5 ? 'exzellent' : 'gut';
 }
+// Leon 21.12.: Zeichen und Farben der Bewertungen wie auf Lichess (!! ! ?! ? ??); Buch/Bester/Exzellent/Gut gibt es dort
+// nicht, sie bleiben eigene (nur auf dem Brett)
 export const LABEL_FARBE: Record<Label, string> = {
   buch: '#a8865f',
-  brillant: '#1baca6',
-  grossartig: '#5b8bb4',
+  brillant: '#168226',
+  grossartig: '#22ac38',
   bester: '#2f9e5b',
   exzellent: '#26a69a',
   gut: '#7cb342',
-  ungenau: '#e3b008',
-  fehler: '#ef8a2b',
-  patzer: '#d9443b',
+  ungenau: '#56b4e9',
+  fehler: '#e69f00',
+  patzer: '#df5353',
 };
+/** In Zugliste und Verlaufskurve nur diese (Leon 21.12.); Buch nur der letzte Buchzug */
+export const IN_LISTE: Record<Label, boolean> = { buch: true, brillant: true, grossartig: true, bester: false, exzellent: false, gut: false, ungenau: true, fehler: true, patzer: true };
 export const LABEL_ZEICHEN: Record<Label, string> = { buch: '', brillant: '!!', grossartig: '!', bester: '★', exzellent: '+', gut: '✓', ungenau: '?!', fehler: '?', patzer: '??' };
 /** kleines aufgeschlagenes Buch (Tabler „book“) im 24er-Raster */
 const BUCH_PFAD = 'M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6v13M12 6v13M21 6v13';

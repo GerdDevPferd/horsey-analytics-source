@@ -114,10 +114,61 @@ export async function mitProzess<T>(name: string, f: (g: Griff) => Promise<T>, a
 let kette: Promise<unknown> = Promise.resolve();
 let belegt = 0;
 
-/** f erst ausführen, wenn alle vorher eingereihten Läufe fertig sind. Abgebrochen, solange es wartet: undefined. */
-export function einreihen<T>(name: string, f: () => Promise<T>): Promise<T | undefined> {
+// ------------------------------------------------------------------ Merken (Leon 21.12.)
+// Laufende und wartende Läufe stehen in localStorage; was beim Schließen nicht fertig war, bietet das Prozess-Fenster
+// beim nächsten Start zum Wiederaufnehmen an (fortsetzen.ts kennt je Schlüssel, wie der Lauf neu startet).
+export interface Merk {
+  key: string;
+  args?: unknown[];
+  name?: string;
+}
+const LS_OFFEN = 'prozesse-offen';
+function offenLesen(): Merk[] {
+  try {
+    const l = JSON.parse(localStorage.getItem(LS_OFFEN) || '[]') as Merk[];
+    return Array.isArray(l) ? l.filter((m) => m && typeof m.key === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+const merkSig = (m: Merk) => m.key + '|' + JSON.stringify(m.args ?? []);
+/** beim letzten Mal nicht fertig geworden (bis wieder aufgenommen oder verworfen) */
+export const unfertig = $state({ liste: (() => {
+  const s = new Set<string>();
+  return offenLesen().filter((m) => !s.has(merkSig(m)) && !!s.add(merkSig(m)));
+})() });
+const aktiv = new Map<number, Merk>();
+function offenSchreiben() {
+  try {
+    localStorage.setItem(LS_OFFEN, JSON.stringify([...$state.snapshot(unfertig.liste), ...aktiv.values()]));
+  } catch {
+    /* zu groß oder gesperrt: dann eben nicht merken */
+  }
+}
+export function unfertigVerwerfen() {
+  unfertig.liste = [];
+  offenSchreiben();
+}
+export async function unfertigAufnehmen() {
+  const l = $state.snapshot(unfertig.liste) as Merk[];
+  unfertigVerwerfen();
+  const laufend = new Set([...aktiv.values()].map(merkSig));
+  const { fortsetzen } = await import('./fortsetzen');
+  for (const m of l) if (!laufend.has(merkSig(m))) void fortsetzen(m).catch((e) => log(`✗ ${m.name ?? m.key}: ${String((e as Error)?.message ?? e)}`));
+}
+
+/** f erst ausführen, wenn alle vorher eingereihten Läufe fertig sind. Abgebrochen, solange es wartet: undefined.
+ *  Mit merk wird der Lauf gemerkt, bis er fertig ist (Wiederaufnehmen nach dem nächsten Start). */
+export function einreihen<T>(name: string, f: () => Promise<T>, merk?: Merk | null): Promise<T | undefined> {
   const id = naechste++;
   let abgebrochen = false;
+  if (merk) {
+    aktiv.set(id, { ...merk, name });
+    offenSchreiben();
+  }
+  const vergessen = () => {
+    if (aktiv.delete(id)) offenSchreiben();
+  };
   if (belegt > 0)
     prozesse.wartend = [
       ...prozesse.wartend,
@@ -127,6 +178,7 @@ export function einreihen<T>(name: string, f: () => Promise<T>): Promise<T | und
         seit: Date.now(),
         abbrechen: () => {
           abgebrochen = true;
+          vergessen();
           prozesse.wartend = prozesse.wartend.filter((w) => w.id !== id);
           log(`✗ ${name}: ${t('pr.abgebrochen')}`);
         },
@@ -139,14 +191,14 @@ export function einreihen<T>(name: string, f: () => Promise<T>): Promise<T | und
     return await f();
   });
   const frei = p.then(
-    () => void belegt--,
-    () => void belegt--,
+    () => void (belegt--, vergessen()),
+    () => void (belegt--, vergessen()),
   );
   kette = frei;
   return p;
 }
 
 /** Wie einreihen, aber für Funktionen mit Argumenten (die exportierten Läufe in batch.svelte.ts). */
-export function gereiht<A extends unknown[], R>(name: () => string, f: (...a: A) => Promise<R>): (...a: A) => Promise<R | undefined> {
-  return (...a: A) => einreihen(name(), () => f(...a));
+export function gereiht<A extends unknown[], R>(name: () => string, f: (...a: A) => Promise<R>, merk?: (...a: NoInfer<A>) => Merk | null): (...a: A) => Promise<R | undefined> {
+  return (...a: A) => einreihen(name(), () => f(...a), merk?.(...a));
 }

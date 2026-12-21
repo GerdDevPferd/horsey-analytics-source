@@ -41,6 +41,9 @@
   let pruefen = $state<{ fen: string; zellen: D.Zelle[]; erg: D.Ergebnis; bild?: string } | null>(null);
   let renderTask: RenderTask | null = null;
   let zeichnet = $state(false);
+  /** gelernte Brettkante als Anteil der Seitenbreite (0 = noch nichts gelernt) und die der zuletzt erkannten Auswahl */
+  let rahmenRel = 0;
+  let letzteKante = 0;
 
   get<Buch[]>('buecher').then((b) => (buecher = b ?? []));
   const listeSpeichern = () => set('buecher', JSON.parse(JSON.stringify(buecher)));
@@ -87,6 +90,7 @@
       doc = await aufgabe.promise;
       b.seiten = doc.numPages;
       buch = b;
+      rahmenRel = D.rahmenGroesse(await get<D.RahmenWissen>('buch-rahmen|' + b.id));
       seite = Math.min(Math.max(1, b.seite), doc.numPages);
       buecher = [{ ...b, zeit: Date.now() }, ...buecher.filter((x) => x.id !== b.id)];
       await listeSpeichern();
@@ -179,7 +183,9 @@
     const r = canvas.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * canvas.width;
     const y = ((e.clientY - r.top) / r.height) * canvas.height;
-    const s = Math.min(canvas.width, canvas.height) * 0.42;
+    // gelernte Brettgröße: Suchausschnitt passend dazu statt fast der halben Seite
+    const gr = rahmenRel * canvas.width;
+    const s = gr ? Math.min(Math.min(canvas.width, canvas.height) * 0.42, gr * 0.85) : Math.min(canvas.width, canvas.height) * 0.42;
     auswahl = { x0: Math.max(0, x - s), y0: Math.max(0, y - s), x1: Math.min(canvas.width, x + s), y1: Math.min(canvas.height, y + s) };
     erkennen(true);
   }
@@ -191,7 +197,9 @@
     const w = Math.round(Math.abs(auswahl.x1 - auswahl.x0));
     const h = Math.round(Math.abs(auswahl.y1 - auswahl.y0));
     const img = canvas.getContext('2d', { willReadFrequently: true })!.getImageData(x, y, w, h);
-    const rahmen = D.brettRahmen(img);
+    const gr = Math.round(rahmenRel * canvas.width);
+    let rahmen = D.brettRahmen(img, gr);
+    if (gr && rahmen.w === w && rahmen.h === h && eng) rahmen = D.brettRahmen(img);
     // Doppelklick: ohne gefundenen Rahmen lieber nichts erkennen
     if (eng && rahmen.w === w && rahmen.h === h) {
       auswahl = null;
@@ -199,6 +207,7 @@
       return;
     }
     auswahl = { x0: x + rahmen.x, y0: y + rahmen.y, x1: x + rahmen.x + rahmen.w, y1: y + rahmen.y + rahmen.h };
+    letzteKante = Math.min(rahmen.w, rahmen.h) / canvas.width;
     // Leon 20.12.: das Diagramm auch im Aufbau-Fenster zeigen (das Fenster verdeckt die Buchseite)
     let bild: string | undefined;
     try {
@@ -254,6 +263,12 @@
     for (const k of ['buch-vorlagen|' + buch.id, 'buch-vorlagen|_alle']) {
       const v = (await get<D.Vorlagen>(k)) ?? {};
       await set(k, D.lernen(pruefen.zellen, boardFen, dreh, v));
+    }
+    // auch die Brettgröße lernen (Anteil der Seitenbreite), damit Doppelklicks nicht zu viel der Seite einbeziehen
+    if (letzteKante > 0.05 && letzteKante < 1) {
+      const wissen = D.rahmenMerken(await get<D.RahmenWissen>('buch-rahmen|' + buch.id), letzteKante);
+      await set('buch-rahmen|' + buch.id, wissen);
+      rahmenRel = D.rahmenGroesse(wissen);
     }
     pruefen = null;
     auswahl = null;
