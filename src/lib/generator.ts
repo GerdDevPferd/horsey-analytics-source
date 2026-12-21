@@ -33,9 +33,11 @@ export interface Einst {
   start: string;
   /** so viele eigene Züge ab der Startstellung */
   tiefe: number;
-  /** Gegnerzüge ab diesem Anteil (%) abdecken */
-  minAnteil: number;
-  maxAntworten: number;
+  /** Leon 21.12.: Abdeckung in % bis zur Tiefe – so viel der Partien (nach Lichess-Häufigkeit) bleibt bis zum letzten
+   *  eigenen Zug im Repertoire. Ersetzt „Gegnerzüge ab %“ und „höchstens Antworten“ (bleiben nur für alte Einstellungen). */
+  abdeckung: number;
+  minAnteil?: number;
+  maxAntworten?: number;
   /** Kandidaten je eigener Stellung */
   kandidaten: number;
   /** 1 = nur eigene Merkmale, 2–3 = mit Vorausschau */
@@ -64,13 +66,12 @@ export const STD: Einst = {
   farbe: 'white',
   start: '',
   tiefe: 6,
-  minAnteil: 10,
-  maxAntworten: 4,
+  abdeckung: 50,
   kandidaten: 3,
   vorausschau: 2,
   minPartien: 50,
   sfMs: 300,
-  maxStellungen: 40,
+  maxStellungen: 150,
   stilZiel: '',
   gewichte: { ausbeute: 1, stockfish: 2, praxis: 1.5, selten: 0, wenigTheorie: 0.5, stil: 0, transposition: 0.5 },
 };
@@ -241,15 +242,23 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
     return engere.sort((a, b) => b.lokal - a.lokal).slice(0, e.kandidaten);
   }
 
-  /** Gegnerzüge an einer Stellung: Anteil ≥ minAnteil, höchstens maxAntworten */
-  async function antworten(p: Position, max = e.maxAntworten): Promise<{ uci: string; san: string; nach: Position; anteil: number }[]> {
+  // Abdeckung: an jeder Gegner-Stellung so viele Antworten (häufigste zuerst), bis ihr Anteil zusammen c erreicht.
+  // c = Ziel^(1/m) mit m = Zahl der Gegner-Entscheidungen bis zur Tiefe – dann deckt der Baum insgesamt mindestens
+  // das Ziel ab (z. B. 50 % über 3 Gegnerzüge: je Stellung 79 %).
+  const gegnerSchichten = Math.max(1, startPos.turn === e.farbe ? e.tiefe - 1 : e.tiefe);
+  const jeStellung = Math.pow(Math.min(99.5, Math.max(1, e.abdeckung)) / 100, 1 / gegnerSchichten);
+
+  /** Gegnerzüge an einer Stellung: häufigste zuerst, bis zusammen der Anteil jeStellung erreicht ist (Vorausschau: höchstens max) */
+  async function antworten(p: Position, max = Infinity): Promise<{ uci: string; san: string; nach: Position; anteil: number }[]> {
     const r = await ex(p);
     if (!r) return [];
     const n = summe(r);
     const out = [];
+    let zusammen = 0;
     for (const m of r.moves) {
+      if (zusammen >= jeStellung - 1e-9 || out.length >= max) break;
       const anteil = n ? summe(m) / n : 0;
-      if (anteil * 100 < e.minAnteil || out.length >= max) break;
+      if (anteil <= 0) break;
       const mv = parseUci(m.uci);
       if (!mv) continue;
       const nm = normalizeMove(p, mv);
@@ -257,6 +266,7 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
       const nach = p.clone();
       nach.play(nm);
       out.push({ uci: makeUci(nm), san: makeSan(p, nm), nach, anteil });
+      zusammen += anteil;
     }
     return out;
   }

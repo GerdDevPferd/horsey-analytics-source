@@ -293,7 +293,7 @@
   let startWochen = $state(12);
   let neuProTag = $state(trSettings.newPerDay < 0 ? 20 : trSettings.newPerDay);
   let neuOhneGrenze = $state(trSettings.newPerDay < 0);
-  let trF = $state({ fehlerMin: trSettings.fehlerMin ?? 1, faktor: trSettings.faktor ?? 1, vorspielen: trSettings.vorspielen ?? 'normal', nameMode: trSettings.nameMode ?? 'nie', commentMode: trSettings.commentMode, rating: trSettings.rating, oneClick: trSettings.oneClick, nurHaupt: trSettings.nurHaupt });
+  let trF = $state({ fehlerMin: trSettings.fehlerMin ?? 1, faktor: trSettings.faktor ?? 1, vorspielen: trSettings.vorspielen ?? 'normal', autoWeiter: trSettings.autoWeiter ?? 0, nameMode: trSettings.nameMode ?? 'nie', commentMode: trSettings.commentMode, rating: trSettings.rating, oneClick: trSettings.oneClick, nurHaupt: trSettings.nurHaupt });
   async function lernstandWeg() {
     if (!(await ask(t('op.trResetFrage'), t('op.trResetJa'), undefined, undefined, true))) return;
     await lernstandZuruecksetzen();
@@ -593,6 +593,15 @@
           <option value="schnell">{t('op.vsSchnell')}</option>
           <option value="normal">{t('op.vsNormal')}</option>
           <option value="langsam">{t('op.vsLangsam')}</option>
+        </select>
+      </span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.autoWeiter')}<Help text={t('op.autoWeiterH')} /></span>
+      <span class="feld">
+        <select bind:value={trF.autoWeiter}>
+          <option value={0}>{t('op.vsAus')}</option>
+          {#each [0.5, 1, 2, 3] as x (x)}<option value={x}>{t('op.nachSek', { n: String(x).replace('.', t('rv.komma')) })}</option>{/each}
         </select>
       </span>
     </div>

@@ -166,14 +166,23 @@ export function zeitMessen() {
     if (!art) return;
     // beim Lesen bleibt man oft länger ohne Eingabe auf einer Seite
     if (Date.now() - letzteEingabe > (art === 'buecher' ? RUHE_BUCH : RUHE) * 1000) return;
+    // Leon 21.12.: Partieanalyse zählt nur, wenn eine eigene Partie im Analysebrett offen ist
+    if (art === 'analyse' && !analyseJetzt.partie) return;
     const t = heute();
     const tag = (plan.log[t] ??= {});
     const e = (tag['@' + art] ??= {});
     e.sek = (e.sek ?? 0) + TAKT;
-    // eigene Partie im Analysebrett: Zeit je Partie (zählt ab ANALYSE_MIN_SEK als analysiert)
+    // eigene Partie im Analysebrett: Zeit je Partie; ab ANALYSE_MIN_SEK (über alle Tage) gilt sie als analysiert –
+    // an dem Tag, an dem die Grenze erreicht wird, und nur einmal
     if (art === 'analyse' && analyseJetzt.partie) {
-      const p = (tag['@an|' + analyseJetzt.partie] ??= {});
+      const id = analyseJetzt.partie;
+      const p = (tag['@an|' + id] ??= {});
       p.sek = (p.sek ?? 0) + TAKT;
+      if (!analysiertAm(id)) {
+        let gesamt = 0;
+        for (const l of Object.values(plan.log)) gesamt += l['@an|' + id]?.sek ?? 0;
+        if (gesamt >= ANALYSE_MIN_SEK) tag['@anFertig|' + id] = { fertig: true };
+      }
     }
     logSpeichern();
     fertigPruefen();
@@ -236,13 +245,26 @@ export function giltAm(a: Aufgabe, d: Date): boolean {
   return a.zeitraum === 'woche' || !a.tage.length || a.tage.includes(d.getDay());
 }
 
+/** Tag, an dem die neue Zählung „jede Partie einmal“ begann */
+const ANALYSE_NEU_AB = '2026-12-22';
+/** wurde diese Partie schon (an irgendeinem Tag) als analysiert gezählt? */
+function analysiertAm(id: string): string | null {
+  for (const [tag, l] of Object.entries(plan.log)) if (l['@anFertig|' + id]?.fertig) return tag;
+  return null;
+}
+
 /** erledigt an einem Tag: Minuten (bzw. Partien) */
 export function erledigtAm(a: Aufgabe, tag: string, partien?: PartienZaehler): number {
   const l = plan.log[tag] ?? {};
   // Leon 20.12.: jede Aufgabe lässt sich abhaken (z. B. außerhalb der App erledigt)
   if (a.art !== 'frei' && l[a.id]?.fertig) return a.ziel;
-  if (a.art === 'analyse' && a.einheit !== 'min')
+  if (a.art === 'analyse' && a.einheit !== 'min') {
+    // Leon 21.12.: jede Partie zählt nur einmal, am Tag, an dem sie die Mindestzeit erreicht hat
+    const neu = Object.keys(l).filter((k) => k.startsWith('@anFertig|')).length;
+    if (neu || tag >= ANALYSE_NEU_AB) return neu;
+    // ältere Tage (vor dieser Regel): wie bisher je Tag
     return Object.entries(l).filter(([k, v]) => k.startsWith('@an|') && (v.sek ?? 0) >= ANALYSE_MIN_SEK).length;
+  }
   if (a.art === 'partien') return partien ? partien(tag, a.tempo ?? 'alle').n : 0;
   if (a.art === 'frei') {
     const e = l[a.id];

@@ -441,6 +441,13 @@
       await save();
       h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(tageText(vorschau[3]))}</span>`;
       knoepfe = 'weiter';
+      // Leon 21.12.: auf Wunsch ohne Leertaste weiter
+      if (trSettings.autoWeiter > 0) {
+        const k = c;
+        setTimeout(() => {
+          if (card === k && fertig && !offen) naechste();
+        }, trSettings.autoWeiter * 1000);
+      }
     } else {
       h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(t('tr.jetzt'))}</span>`;
       knoepfe = 'weiter';

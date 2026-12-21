@@ -356,10 +356,11 @@
     min-width: 280px;
     border-radius: 2px;
   }
-  .brett.ok :global(.board) {
+  /* Leon 21.12.: Rahmen wie in Trainer/Taktik am Chessground-Brett selbst (der Außenrahmen ist etwas größer) */
+  .brett.ok :global(cg-board) {
     box-shadow: 0 0 0 4px #2e7d32;
   }
-  .brett.nein :global(.board) {
+  .brett.nein :global(cg-board) {
     box-shadow: 0 0 0 4px #c62828;
   }
   .tr-r {

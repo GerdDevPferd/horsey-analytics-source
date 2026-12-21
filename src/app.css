@@ -646,3 +646,22 @@ main .kasten.kasten:not(.dlg) { background: transparent; border: none; border-to
   padding-left: 8px;
   border-left: 2px solid var(--line);
 }
+/* Leon 21.12.: Nebenvarianten einklappbar */
+.var > .vk,
+.var .vmehr {
+  border: none;
+  background: none;
+  padding: 0 3px;
+  margin-right: 2px;
+  min-height: 0;
+  line-height: 1;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 3px;
+}
+.var > .vk:hover,
+.var .vmehr:hover {
+  background: rgba(127, 127, 127, 0.18);
+  color: var(--text);
+}

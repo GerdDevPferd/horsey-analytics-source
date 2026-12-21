@@ -631,6 +631,31 @@
       return l && (z.id === letzterBuch || z.weiss === (orientation === 'white')) ? [{ id: z.id, label: l }] : [];
     }),
   );
+  // Leon 21.12.: Nebenvarianten einklappbar (die Variante mit dem aktuellen Zug bleibt offen)
+  let zuVar = $state(new Set<number>());
+  const aktPfad = $derived.by(() => {
+    const out = new Set<number>();
+    for (let id: number | undefined = akt; id !== undefined && N[id]; id = N[id]!.p) out.add(id);
+    return out;
+  });
+  const varOffen = (v: number) => !zuVar.has(v) || aktPfad.has(v);
+  const varKlappen = (v: number) => {
+    const n = new Set(zuVar);
+    if (n.has(v)) n.delete(v);
+    else n.add(v);
+    zuVar = n;
+  };
+  const alleVarianten = () => {
+    const out: number[] = [];
+    const geh = (id: number) => {
+      const k = N[id]?.k ?? [];
+      k.slice(1).forEach((v) => out.push(v));
+      k.forEach(geh);
+    };
+    geh(0);
+    return out;
+  };
+  const alleKlappen = () => (zuVar = zuVar.size ? new Set() : new Set(alleVarianten()));
   let spaltenAn = $state(localStorage.getItem('an-spalten') !== '0');
   const spaltenSetzen = (v: boolean) => {
     spaltenAn = v;
@@ -691,12 +716,17 @@
   {/if}
 {/snippet}
 
+{#snippet variante(v: number)}
+  {@const offen = varOffen(v)}
+  <span class="var" class:zu={!offen}><button type="button" class="vk" title={offen ? t('an.varZu') : t('an.varAuf')} aria-label={offen ? t('an.varZu') : t('an.varAuf')} onclick={() => varKlappen(v)}>{offen ? '−' : '+'}</button>{@render zug(v, true)}{#if offen}{@render linie(v, false)}{:else}<button type="button" class="vmehr" onclick={() => varKlappen(v)}>…</button>{/if}</span>
+{/snippet}
+
 {#snippet linie(id: number, erste: boolean)}
   {@const k = N[id]!.k}
   {#if k.length}
     {@render zug(k[0], erste)}
     {#each k.slice(1) as v (v)}
-      <span class="var">{@render zug(v, true)}{@render linie(v, false)}</span>
+      {@render variante(v)}
     {/each}
     {@render linie(k[0], k.length > 1)}
   {/if}
@@ -810,6 +840,7 @@
       <section class="unten" class:zu={bereich !== 'unten'}>
         <Reiter klein tabs={untenTabs} aktiv={untenTab} onwahl={(k) => { untenSetzen(k); bereichSetzen('unten'); }}>
           {#snippet rechts()}
+            <button class="ik" class:an={zuVar.size > 0} onclick={alleKlappen} title={t('an.alleVarT')} aria-label={t('an.alleVarT')}>{zuVar.size ? '+' : '−'}</button>
             <button class="ik" class:an={spaltenAn} onclick={() => spaltenSetzen(!spaltenAn)} title={t('an.spaltenT')} aria-label={t('an.spaltenT')}><Icon name="table" size={16} /></button>
             <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" size={16} /></button>
             <button class="ik" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" size={16} /></button>
@@ -828,7 +859,7 @@
                   {:else}
                     <div class="nt-ein">
                       {#if z.kom}<span class="kom">{z.kom}</span>{/if}
-                      {#each z.vars as v (v)}<span class="var">{@render zug(v, true)}{@render linie(v, false)}</span>{/each}
+                      {#each z.vars as v (v)}{@render variante(v)}{/each}
                     </div>
                   {/if}
                 {/each}

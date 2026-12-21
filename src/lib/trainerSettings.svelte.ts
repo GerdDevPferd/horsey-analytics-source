@@ -14,6 +14,8 @@ export const trSettings = $state({
   fehlerMin: 1, // falsch gespielt → kommt nach so vielen Minuten wieder
   faktor: 1, // Wiederholungsabstände × Faktor (0,7 öfter … 1,5 seltener)
   vorspielen: 'normal' as 'aus' | 'schnell' | 'normal' | 'langsam',
+  // Leon 21.12.: nach richtiger Antwort von selbst zur nächsten Stellung (Sekunden, 0 = aus)
+  autoWeiter: 0,
   nameMode: 'nie' as 'nie' | 'vorher' | 'nachher' | 'falsch', // Eröffnungsname anzeigen
 });
 

@@ -232,10 +232,9 @@
       <summary>{t('gen.umfang')}</summary>
       <div class="raster">
         <label>{t('gen.tiefe')} <input type="number" min="1" max="20" bind:value={e.tiefe} /></label>
-        <label>{t('gen.minAnteil')} <input type="number" min="1" max="50" bind:value={e.minAnteil} /></label>
-        <label>{t('gen.maxAntworten')} <input type="number" min="1" max="10" bind:value={e.maxAntworten} /></label>
-        <label>{t('gen.kandidaten')} <input type="number" min="1" max="6" bind:value={e.kandidaten} /></label>
-        <label>{t('gen.vorausschau')} <input type="number" min="1" max="3" bind:value={e.vorausschau} /></label>
+        <label title={t('gen.abdeckungT')}>{t('gen.abdeckung')} <input type="number" min="10" max="99" step="5" bind:value={e.abdeckung} /></label>
+        <label title={t('gen.kandidatenT')}>{t('gen.kandidaten')} <input type="number" min="1" max="6" bind:value={e.kandidaten} /></label>
+        <label title={t('gen.vorausschauT')}>{t('gen.vorausschau')} <input type="number" min="1" max="3" bind:value={e.vorausschau} /></label>
         <label>{t('gen.minPartien')} <input type="number" min="1" max="10000" bind:value={e.minPartien} /></label>
         <label>{t('gen.maxStellungen')} <input type="number" min="5" max="500" bind:value={e.maxStellungen} /></label>
         <label>{t('gen.sfMs')} <input type="number" min="0" max="5000" step="100" bind:value={e.sfMs} /></label>

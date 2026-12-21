@@ -93,6 +93,30 @@
   let lines = $state<EngineLine[]>([]);
   let zeigEv = $state(lsGet('ed-ev2') === '1');
   let zeigKom = $state(lsGet('ed-kom2') === '1');
+  // Leon 21.12.: Nebenvarianten einklappbar (die Variante mit dem aktuellen Zug bleibt offen)
+  let zuVar = $state(new Set<string>());
+  const aktPfad = $derived.by(() => {
+    const out = new Set<string>();
+    for (let e: E | null | undefined = cur; e; e = e.parent) out.add(e.key);
+    return out;
+  });
+  const varOffen = (v: E) => !zuVar.has(v.key) || aktPfad.has(v.key);
+  const varKlappen = (v: E) => {
+    const n = new Set(zuVar);
+    if (n.has(v.key)) n.delete(v.key);
+    else n.add(v.key);
+    zuVar = n;
+  };
+  const alleKlappen = () => {
+    if (zuVar.size) return (zuVar = new Set());
+    const out = new Set<string>();
+    const geh = (e: E) => {
+      e.kids.slice(1).forEach((v) => out.add(v.key));
+      e.kids.forEach(geh);
+    };
+    index.roots.forEach(geh);
+    zuVar = out;
+  };
   // Leon 21.12.: Notation in Spalten wie auf Lichess (wie in der Analyse)
   let spaltenAn = $state(lsGet('ed-spalten') !== '0');
   const spaltenVon = (r: E) =>
@@ -953,11 +977,16 @@
       {:else}
         <div class="nt-ein">
           {#if z.kom}<span class="kom">{z.kom}</span>{/if}
-          {#each z.vars as v (v.key)}<span class="var">{@render zug(v, true)}{' '}{#if v.kom && zeigKom}<span class="kom">{v.kom}</span>{/if}{@render linie(v, false)}</span>{/each}
+          {#each z.vars as v (v.key)}{@render variante(v)}{/each}
         </div>
       {/if}
     {/each}
   </div>
+{/snippet}
+
+{#snippet variante(v: E)}
+  {@const offen = varOffen(v)}
+  <span class="var" class:zu={!offen}><button type="button" class="vk" title={offen ? t('an.varZu') : t('an.varAuf')} aria-label={offen ? t('an.varZu') : t('an.varAuf')} onclick={() => varKlappen(v)}>{offen ? '−' : '+'}</button>{@render zug(v, true)}{' '}{#if offen}{#if v.kom && zeigKom}<span class="kom">{v.kom}</span>{/if}{@render linie(v, false)}{:else}<button type="button" class="vmehr" onclick={() => varKlappen(v)}>…</button>{/if}</span>
 {/snippet}
 
 {#snippet linie(start: E, erste: boolean)}
@@ -967,7 +996,7 @@
     {@const nrNoetig = i === 0 ? erste : !!kette[i - 1].kids[0].kom || kette[i - 1].kids.length > 1}
     {@render zug(haupt, nrNoetig)}{' '}{#if haupt.kom && zeigKom}<span class="kom">{haupt.kom}</span>{/if}
     {#each n.kids.slice(1) as v (v.key)}
-      <span class="var">{@render zug(v, true)}{' '}{#if v.kom && zeigKom}<span class="kom">{v.kom}</span>{/if}{@render linie(v, false)}</span>
+      {@render variante(v)}
     {/each}
   {/each}
 {/snippet}
@@ -1086,6 +1115,7 @@
           <div class="fuss">
             <label class="schalter" title={t('ed.showEvalT')}><input type="checkbox" bind:checked={zeigEv} onchange={() => lsSet('ed-ev2', zeigEv ? '1' : '0')} /> {t('ed.showEval')}</label>
             <label class="schalter" title={t('ed.showCommentsT')}><input type="checkbox" bind:checked={zeigKom} onchange={() => lsSet('ed-kom2', zeigKom ? '1' : '0')} /> {t('ed.showComments')}</label>
+            <button type="button" class="schalter klapp" onclick={alleKlappen} title={t('an.alleVarT')}>{zuVar.size ? t('an.alleAuf') : t('an.alleZu')}</button>
             <label class="schalter" title={t('an.spaltenT')}><input type="checkbox" bind:checked={spaltenAn} onchange={() => lsSet('ed-spalten', spaltenAn ? '1' : '0')} /> {t('ed.spalten')}</label>
           </div>
         {:else if untenTab === 'rbaum'}

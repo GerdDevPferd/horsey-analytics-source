@@ -5,19 +5,20 @@
   import { HILFE } from '../lib/hilfe';
   import { i18n, t } from '../lib/i18n.svelte';
 
+  // Leon 21.12.: nach der heutigen Navigation sortiert
   const GRUPPEN: [string, string[]][] = [
     ['hl.gStart', ['ueberblick', 'start', 'ablauf', 'startseite']],
-    ['nav.trainer', ['trainer', 'taktik', 'endspiele', 'spielen', 'fortschritt']],
-    ['nav.editor', ['editor', 'stellungen', 'bauer', 'selten', 'rc', 'merger', 'auswertung', 'ableiten', 'gegner']],
-    ['nav.games', ['lc']],
-    ['nav.analysis', ['analyse']],
+    ['nav.trainer', ['trainer', 'taktik', 'woodpecker', 'blunder', 'buch', 'endspiele', 'spielen', 'plan']],
+    ['nav.editor', ['editor', 'stellungen', 'bauer', 'selten', 'generator', 'suche', 'merger', 'ableiten', 'gegner']],
+    ['nav.games', ['lc', 'fehlerkarte', 'fortschritt', 'auswertung', 'rc']],
+    ['nav.analysis', ['analyse', 'review', 'edb']],
     ['nav.export', ['export']],
-    ['hl.gEinst', ['darstellung', 'sicherung', 'tasten', 'dateien', 'probleme', 'ueber']],
+    ['hl.gEinst', ['darstellung', 'drive', 'prozesse', 'sicherung', 'tasten', 'dateien', 'probleme', 'ueber']],
   ];
   const teile = $derived(
     HILFE.map((x) => {
       const s = i18n.lang === 'en' ? x.en : x.de;
-      return { a: x.a, t: s.t, kurz: s.t.replace(/^(Trainer|Repertoire|Stellungen|Positions): /, ''), h: s.h.replace(/href='#([a-z]+)'/g, "href='#hilfe/$1'") };
+      return { a: x.a, t: s.t, kurz: s.t.replace(/^(Trainer|Repertoire|Stellungen|Positions|Werkzeuge|Tools|Auswertung|Insights|Analyse|Analysis): /, ''), h: s.h.replace(/href='#([a-z]+)'/g, "href='#hilfe/$1'") };
     }),
   );
   const nachAnker = $derived(new Map(teile.map((x) => [x.a, x])));
