@@ -293,7 +293,8 @@
   let startWochen = $state(12);
   let neuProTag = $state(trSettings.newPerDay < 0 ? 20 : trSettings.newPerDay);
   let neuOhneGrenze = $state(trSettings.newPerDay < 0);
-  let trF = $state({ fehlerMin: trSettings.fehlerMin ?? 1, faktor: trSettings.faktor ?? 1, vorspielen: trSettings.vorspielen ?? 'normal', autoWeiter: trSettings.autoWeiter ?? 0, nameMode: trSettings.nameMode ?? 'nie', commentMode: trSettings.commentMode, rating: trSettings.rating, oneClick: trSettings.oneClick, nurHaupt: trSettings.nurHaupt });
+  let trF = $state({ fehlerMin: trSettings.fehlerMin ?? 1, faktor: trSettings.faktor ?? 1, vorspielen: trSettings.vorspielen ?? 'normal' });
+  // Leon 21.12.: was im Zahnrad des Trainers steht (Bewerten, 1-Klick, nur Hauptzüge, Kommentar, Eröffnungsname, automatisch weiter), gibt es hier nicht noch einmal
   async function lernstandWeg() {
     if (!(await ask(t('op.trResetFrage'), t('op.trResetJa'), undefined, undefined, true))) return;
     await lernstandZuruecksetzen();
@@ -595,49 +596,6 @@
           <option value="langsam">{t('op.vsLangsam')}</option>
         </select>
       </span>
-    </div>
-    <div class="zeile">
-      <span class="lab">{t('op.autoWeiter')}<Help text={t('op.autoWeiterH')} /></span>
-      <span class="feld">
-        <select bind:value={trF.autoWeiter}>
-          <option value={0}>{t('op.vsAus')}</option>
-          {#each [0.5, 1, 2, 3] as x (x)}<option value={x}>{t('op.nachSek', { n: String(x).replace('.', t('rv.komma')) })}</option>{/each}
-        </select>
-      </span>
-    </div>
-    <div class="zeile">
-      <span class="lab">{t('op.trName')}<Help text={t('op.trNameH')} /></span>
-      <span class="feld">
-        <select bind:value={trF.nameMode}>
-          <option value="nie">{t('op.trNie')}</option>
-          <option value="vorher">{t('tr.comBefore')}</option>
-          <option value="nachher">{t('tr.comAfter')}</option>
-          <option value="falsch">{t('tr.comWrong')}</option>
-        </select>
-      </span>
-    </div>
-    <div class="zeile">
-      <span class="lab">{t('ed.comment')}<Help text={t('tr.komT')} /></span>
-      <span class="feld">
-        <select bind:value={trF.commentMode}>
-          <option value="nie">{t('op.trNie')}</option>
-          <option value="nachher">{t('tr.comAfter')}</option>
-          <option value="vorher">{t('tr.comBefore')}</option>
-          <option value="falsch">{t('tr.comWrong')}</option>
-        </select>
-      </span>
-    </div>
-    <div class="zeile">
-      <span class="lab">{t('tr.rating')}<Help text={t('tr.notenT')} /></span>
-      <span class="feld"><label><input type="checkbox" bind:checked={trF.rating} /> {t('op.ja')}</label></span>
-    </div>
-    <div class="zeile">
-      <span class="lab">{t('tr.oneClick')}<Help text={t('tr.einklickT')} /></span>
-      <span class="feld"><label><input type="checkbox" bind:checked={trF.oneClick} /> {t('op.ja')}</label></span>
-    </div>
-    <div class="zeile">
-      <span class="lab">{t('tr.nurHaupt')}<Help text={t('tr.nurHauptT')} /></span>
-      <span class="feld"><label><input type="checkbox" bind:checked={trF.nurHaupt} /> {t('op.ja')}</label></span>
     </div>
     <div class="zeile">
       <span class="lab">{t('op.trReset')}<Help text={t('op.trResetH')} /></span>

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Aufgaben des Trainingsplans für heute (Trainer › Plan und Startseite)
   import { t } from './i18n.svelte';
-  import { plan, planLaden, heuteAufgaben, freiSetzen, erledigtAm, heute, partienZaehler, abhaken, zaehltPartien, type Stand, type Art, type PartienZaehler } from './plan.svelte';
+  import { plan, planLaden, heuteAufgaben, freiSetzen, erledigtAm, heute, partienZaehler, abhaken, zaehltPartien, ZIEL_HASH, type Stand, type Art, type PartienZaehler } from './plan.svelte';
   import { run, ensureLoaded } from './gamesRun.svelte';
 
   let { kompakt = false }: { kompakt?: boolean } = $props();
@@ -27,15 +27,7 @@
   });
   const fertigN = $derived(liste.filter((s) => s.fertig).length);
 
-  const ZIEL: Partial<Record<Art, string>> = {
-    eroeffnungen: '#trainer/wiederholen',
-    taktik: '#trainer/taktik',
-    endspiele: '#trainer/endspiele',
-    spielen: '#trainer/spielen',
-    analyse: '#analysis',
-    buecher: '#trainer/buch',
-    partien: '#games',
-  };
+  const ZIEL = ZIEL_HASH;
   const name = (s: Stand) => s.a.titel?.trim() || (s.a.art === 'partien' ? t('pl.partienT', { tempo: s.a.tempo && s.a.tempo !== 'alle' ? s.a.tempo : '' }).trim() : t(('pl.art.' + s.a.art) as never));
   const einheit = (s: Stand) => (s.a.art === 'partien' ? '' : zaehltPartien(s.a) ? ' ' + t('pl.partienKurz') : ' ' + t('pl.min'));
   const vonHand = (s: Stand) => !!plan.log[heute()]?.[s.a.id]?.fertig;

@@ -191,18 +191,35 @@ export function zeitMessen() {
 }
 
 // ---------- Meldung „Aufgabe geschafft“ (Leon 21.12.: auffällig, über dem Prozess-Fenster)
-export const planMeldung = $state({ liste: [] as { id: string; art: Art; titel?: string; ziel: number; minuten: boolean }[] });
+/** wohin der Knopf einer Aufgabe führt */
+export const ZIEL_HASH: Partial<Record<Art, string>> = {
+  eroeffnungen: '#trainer/wiederholen',
+  taktik: '#trainer/taktik',
+  endspiele: '#trainer/endspiele',
+  spielen: '#trainer/spielen',
+  analyse: '#analysis',
+  buecher: '#trainer/buch',
+  partien: '#games',
+};
+type Naechste = { art: Art; titel?: string; hash: string };
+export const planMeldung = $state({ liste: [] as { id: string; art: Art; titel?: string; ziel: number; minuten: boolean; naechste?: Naechste }[] });
 let gemeldet: { tag: string; ids: string[] } | null = null;
 function fertigPruefen() {
   const t = heute();
   const erst = !gemeldet || gemeldet.tag !== t;
   if (erst) gemeldet = { tag: t, ids: [] };
-  for (const s of heuteAufgaben()) {
+  const alle = heuteAufgaben();
+  // Leon 21.12.: in der Meldung zur nächsten offenen Aufgabe verlinken statt zum Plan
+  const naechsteVon = (id: string): Naechste | undefined => {
+    const n = alle.find((x) => !x.fertig && x.a.id !== id && ZIEL_HASH[x.a.art]);
+    return n ? { art: n.a.art, titel: n.a.titel, hash: ZIEL_HASH[n.a.art]! } : undefined;
+  };
+  for (const s of alle) {
     // nur, was die App selbst misst (Partien zählt sie beim Laden der Auswertung)
     if (!s.fertig || gemeldet!.ids.includes(s.a.id) || !(GEMESSEN.includes(s.a.art) || (s.a.art === 'frei' && !s.a.haken))) continue;
     gemeldet!.ids.push(s.a.id);
     // beim ersten Blick des Tages (App frisch gestartet) nicht melden, was schon vorher geschafft war
-    if (!erst) planMeldung.liste = [...planMeldung.liste, { id: s.a.id, art: s.a.art, titel: s.a.titel, ziel: s.ziel, minuten: !zaehltPartien(s.a) }];
+    if (!erst) planMeldung.liste = [...planMeldung.liste, { id: s.a.id, art: s.a.art, titel: s.a.titel, ziel: s.ziel, minuten: !zaehltPartien(s.a), naechste: naechsteVon(s.a.id) }];
   }
 }
 

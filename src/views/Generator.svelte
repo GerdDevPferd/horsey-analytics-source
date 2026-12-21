@@ -27,6 +27,8 @@
   import { neuesRepertoire, folder } from '../lib/files.svelte';
   import { lichess, login } from '../lib/lichess.svelte';
   import * as G from '../lib/generator';
+  import { Chess } from 'chessops/chess';
+  import { parseFen } from 'chessops/fen';
 
   const en = $derived(i18n.lang === 'en');
   let e = $state<G.Einst>(JSON.parse(JSON.stringify(G.STD)));
@@ -134,6 +136,15 @@
               return w;
             }
           : undefined,
+        maia:
+          e.gegner === 'maia'
+            ? async (fen) => {
+                const M = await import('../lib/maia');
+                const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+                const r = await M.vorhersage(pos, e.maiaElo, e.maiaElo);
+                return r.zuege.map((z) => ({ uci: z.uci, p: z.p }));
+              }
+            : undefined,
         fortschritt: (txt) => {
           const [s, a] = txt.split(' / ');
           laeuft = t('gen.laeuft', { s, a });
@@ -213,7 +224,7 @@
           <option value="geschlossen">{t('gen.stilZu')}</option>
         </select>
       </label>
-      <span class="db"><FilterMenu {filter} onapply={(f) => (filter = f)} onstd={() => (filter = { ...RB_FILTER_STD })} /></span>
+      <span class="db"><FilterMenu {filter} onapply={(f) => (filter = f)} onstd={() => (filter = { ...RB_FILTER_STD })} gegner={{ quelle: e.gegner, elo: e.maiaElo }} ongegner={(g) => ((e.gegner = g.quelle), (e.maiaElo = g.elo))} /></span>
     </div>
     <details>
       <summary>{t('gen.kriterien')}</summary>
@@ -231,12 +242,22 @@
     <details>
       <summary>{t('gen.umfang')}</summary>
       <div class="raster">
-        <label>{t('gen.tiefe')} <input type="number" min="1" max="20" bind:value={e.tiefe} /></label>
-        <label title={t('gen.abdeckungT')}>{t('gen.abdeckung')} <input type="number" min="10" max="99" step="5" bind:value={e.abdeckung} /></label>
+        <label class="ganz" title={t('gen.modusT')}>{t('gen.modus')}
+          <select bind:value={e.modus}>
+            <option value="abdeckung">{t('gen.modusAbd')}</option>
+            <option value="anzahl">{t('gen.modusAnz')}</option>
+          </select>
+        </label>
+        {#if e.modus === 'anzahl'}
+          <label title={t('gen.anzahlT')}>{t('gen.anzahl')} <input type="number" min="1" max="1000" bind:value={e.anzahl} /></label>
+        {:else}
+          <label>{t('gen.tiefe')} <input type="number" min="1" max="20" bind:value={e.tiefe} /></label>
+          <label title={t('gen.abdeckungT')}>{t('gen.abdeckung')} <input type="number" min="10" max="99" step="5" bind:value={e.abdeckung} /></label>
+          <label title={t('gen.maxStellungenT')}>{t('gen.maxStellungen')} <input type="number" min="5" max="1000" bind:value={e.maxStellungen} /></label>
+          <label class="h ganz" title={t('gen.tieferT')}><input type="checkbox" bind:checked={e.tiefer} /> {t('gen.tiefer')}</label>
+        {/if}
         <label title={t('gen.kandidatenT')}>{t('gen.kandidaten')} <input type="number" min="1" max="6" bind:value={e.kandidaten} /></label>
         <label title={t('gen.vorausschauT')}>{t('gen.vorausschau')} <input type="number" min="1" max="3" bind:value={e.vorausschau} /></label>
-        <label>{t('gen.minPartien')} <input type="number" min="1" max="10000" bind:value={e.minPartien} /></label>
-        <label>{t('gen.maxStellungen')} <input type="number" min="5" max="500" bind:value={e.maxStellungen} /></label>
         <label>{t('gen.sfMs')} <input type="number" min="0" max="5000" step="100" bind:value={e.sfMs} /></label>
       </div>
     </details>
@@ -344,6 +365,15 @@
   }
   .raster input {
     width: 80px;
+  }
+  .raster input[type='checkbox'] {
+    width: auto;
+  }
+  .raster .ganz {
+    grid-column: 1 / -1;
+  }
+  .raster select {
+    width: fit-content;
   }
   .pgn {
     white-space: pre-wrap;

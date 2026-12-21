@@ -5,17 +5,25 @@
   import { t, i18n } from './i18n.svelte';
   import { TEMPI, ELOS, filterText, type RbFilter } from './builder.svelte';
 
-  let { filter, onapply, onstd }: { filter: RbFilter; onapply: (f: RbFilter) => void; onstd: () => void } = $props();
+  type Gegner = { quelle: 'db' | 'maia'; elo: number };
+  // gegner (nur Generator, Leon 21.12.): Gegnerzüge nach Datenbank oder Maia mit Stärke
+  let { filter, onapply, onstd, gegner, ongegner }: { filter: RbFilter; onapply: (f: RbFilter) => void; onstd: () => void; gegner?: Gegner; ongegner?: (g: Gegner) => void } = $props();
+  let g = $state<Gegner>({ quelle: 'db', elo: 1600 });
+  const MAIA_ELOS = Array.from({ length: 19 }, (_, i) => 800 + i * 100);
   let offen = $state(false);
   let f = $state<RbFilter>({ db: 'lichess', speeds: [], ratings: [], von: '', bis: '' });
   $effect(() => {
-    if (offen) f = { ...JSON.parse(JSON.stringify(filter)), von: filter.von ?? '', bis: filter.bis ?? '' };
+    if (offen) {
+      f = { ...JSON.parse(JSON.stringify(filter)), von: filter.von ?? '', bis: filter.bis ?? '' };
+      if (gegner) g = { ...gegner };
+    }
   });
   const um = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
   function senden(e: SubmitEvent) {
     e.preventDefault();
     offen = false;
     onapply($state.snapshot(f) as RbFilter);
+    if (gegner) ongegner?.({ ...g });
   }
 </script>
 
@@ -27,6 +35,10 @@
     <div><b>Elo</b>
       {#each ELOS as x}<label><input type="checkbox" checked={f.ratings.includes(x)} onchange={() => (f.ratings = um(f.ratings, x))} /> {x === 0 ? '<1000' : x}</label> {/each}</div>
     <div><b>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" bind:value={f.von} /> {t('st.bis')} <input type="month" bind:value={f.bis} /></div>
+    {#if gegner}
+      <div title={t('fm.gegnerT')}><b>{t('fm.gegner')}</b> <label><input type="radio" bind:group={g.quelle} value="db" /> {t('fm.gegnerDb')}</label> <label><input type="radio" bind:group={g.quelle} value="maia" /> Maia</label>
+        <select bind:value={g.elo} disabled={g.quelle !== 'maia'} aria-label={t('mx.elo')}>{#each MAIA_ELOS as x (x)}<option value={x}>{x}</option>{/each}</select></div>
+    {/if}
     <div class="zeile"><button class="primary">{t('gm.apply')}</button><button type="button" onclick={() => { offen = false; onstd(); }}>{t('fm.std')}</button></div>
   </form>
 </Menu>

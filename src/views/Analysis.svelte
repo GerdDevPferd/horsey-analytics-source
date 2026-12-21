@@ -642,7 +642,11 @@
   const varKlappen = (v: number) => {
     const n = new Set(zuVar);
     if (n.has(v)) n.delete(v);
-    else n.add(v);
+    else {
+      n.add(v);
+      // steht der aktuelle Zug in dieser Variante, springt er an ihren Anfang zurück, sonst bliebe sie offen
+      if (aktPfad.has(v) && N[v]!.p !== undefined) waehle(N[v]!.p!);
+    }
     zuVar = n;
   };
   const alleVarianten = () => {
@@ -840,7 +844,7 @@
       <section class="unten" class:zu={bereich !== 'unten'}>
         <Reiter klein tabs={untenTabs} aktiv={untenTab} onwahl={(k) => { untenSetzen(k); bereichSetzen('unten'); }}>
           {#snippet rechts()}
-            <button class="ik" class:an={zuVar.size > 0} onclick={alleKlappen} title={t('an.alleVarT')} aria-label={t('an.alleVarT')}>{zuVar.size ? '+' : '−'}</button>
+            <button class="ik" class:an={zuVar.size > 0} onclick={alleKlappen} title={t('an.alleVarT')} aria-label={t('an.alleVarT')}><Icon name="fold" size={16} /></button>
             <button class="ik" class:an={spaltenAn} onclick={() => spaltenSetzen(!spaltenAn)} title={t('an.spaltenT')} aria-label={t('an.spaltenT')}><Icon name="table" size={16} /></button>
             <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" size={16} /></button>
             <button class="ik" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" size={16} /></button>

@@ -38,12 +38,21 @@ export interface Einst {
   abdeckung: number;
   minAnteil?: number;
   maxAntworten?: number;
+  /** Leon 21.12.: 'abdeckung' = Abdeckung % bis zur Tiefe; 'anzahl' = genau so viele eigene Stellungen, die häufigsten zuerst */
+  modus: 'abdeckung' | 'anzahl';
+  /** genaue Zahl eigener Stellungen (modus 'anzahl') */
+  anzahl: number;
+  /** Abdeckung: auch tiefer gehen, solange eine Linie nicht seltener ist als die seltenste, die das Ziel braucht */
+  tiefer: boolean;
+  /** woher die Wahrscheinlichkeit der Gegnerzüge kommt: Lichess-Datenbank oder Maia (Stärke maiaElo) */
+  gegner: 'db' | 'maia';
+  maiaElo: number;
   /** Kandidaten je eigener Stellung */
   kandidaten: number;
   /** 1 = nur eigene Merkmale, 2–3 = mit Vorausschau */
   vorausschau: number;
-  /** Mindestzahl Partien für einen eigenen Kandidaten */
-  minPartien: number;
+  /** alt (Leon 21.12. entfernt): Ausbeute wird jetzt bei wenigen Partien zur Ausbeute der Stellung hin gezogen */
+  minPartien?: number;
   /** ms Stockfish je Kandidat (0 = aus) */
   sfMs: number;
   /** höchstens so viele eigene Stellungen (Zeit und Lichess-Anfragen begrenzen) */
@@ -67,9 +76,13 @@ export const STD: Einst = {
   start: '',
   tiefe: 6,
   abdeckung: 50,
+  modus: 'abdeckung',
+  anzahl: 60,
+  tiefer: true,
+  gegner: 'db',
+  maiaElo: 1600,
   kandidaten: 3,
   vorausschau: 2,
-  minPartien: 50,
   sfMs: 300,
   maxStellungen: 150,
   stilZiel: '',
@@ -91,6 +104,8 @@ export interface Abhaengig {
   sf?: (fen: string) => Promise<number | null>;
   fortschritt?: (text: string) => void;
   abbruch?: () => boolean;
+  /** Maia: Wahrscheinlichkeit jedes Zugs (UCI) für die Seite am Zug, absteigend */
+  maia?: (fen: string) => Promise<{ uci: string; p: number }[]>;
   /** Stellungen (EPD), die schon im Repertoire dieser Farbe stehen */
   bekannt?: Set<string>;
 }
@@ -175,6 +190,20 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
     return v === null ? null : e.farbe === 'white' ? v : 1 - v;
   };
   const imBaum = new Set<string>(d.bekannt ?? []);
+  // Gegnerzüge mit Wahrscheinlichkeit: aus der Datenbank (Anteil der Partien) oder von Maia (Leon 21.12.)
+  const maiaCache = new Map<string, { uci: string; p: number }[]>();
+  async function gegnerVerteilung(p: Position): Promise<{ uci: string; anteil: number }[]> {
+    if (e.gegner === 'maia' && d.maia) {
+      if (d.abbruch?.()) throw new Abgebrochen();
+      const k = epd(p);
+      if (!maiaCache.has(k)) maiaCache.set(k, await d.maia(fenVon(p)));
+      return maiaCache.get(k)!.map((m) => ({ uci: m.uci, anteil: m.p }));
+    }
+    const r = await ex(p);
+    if (!r) return [];
+    const n = summe(r);
+    return r.moves.map((m) => ({ uci: m.uci, anteil: n ? summe(m) / n : 0 }));
+  }
 
   // Startstellung
   const startPos = Chess.default();
@@ -202,16 +231,20 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
     const r = await ex(p);
     if (!r) return [];
     const n = summe(r);
-    const moves = r.moves.filter((m) => summe(m) >= e.minPartien);
+    // Leon 21.12.: statt „Kandidat ab Partien“ zählt die Ausbeute erst mit genug Partien voll: bei wenigen Partien
+    // wird sie zur Ausbeute der ganzen Stellung hin gezogen (wie VORAB_PARTIEN zusätzliche Partien mit deren Ausbeute)
+    const basis = punkte(r, e.farbe);
     const out: Kandidat[] = [];
-    for (const m of moves) {
+    for (const m of r.moves) {
       const mv = parseUci(m.uci);
       if (!mv) continue;
       const nm = normalizeMove(p, mv);
       if (!p.isLegal(nm)) continue;
       const nach = p.clone();
       nach.play(nm);
-      out.push({ uci: makeUci(nm), san: makeSan(p, nm), nach, lokal: 0, info: { ausbeute: punkte(m, e.farbe), anteil: n ? summe(m) / n : 0, n: summe(m) } });
+      const nm2 = summe(m);
+      const ausbeute = (punkte(m, e.farbe) * nm2 + basis * VORAB_PARTIEN) / (nm2 + VORAB_PARTIEN);
+      out.push({ uci: makeUci(nm), san: makeSan(p, nm), nach, lokal: 0, info: { ausbeute, anteil: n ? nm2 / n : 0, n: nm2 } });
     }
     // vorsortieren nach Ausbeute + Anteil, damit Stockfish nur die besten rechnet
     out.sort((a, b) => b.info.ausbeute! + b.info.anteil! - (a.info.ausbeute! + a.info.anteil!));
@@ -233,8 +266,8 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
       }
       if (w.wenigTheorie && !mitSf) wert += w.wenigTheorie * 0.5;
       else if (w.wenigTheorie) {
-        const g = await ex(k.nach);
-        const top = g && g.moves.length ? summe(g.moves[0]) / Math.max(1, summe(g)) : 0.5;
+        const g = await gegnerVerteilung(k.nach);
+        const top = g.length ? g[0].anteil : 0.5;
         wert += w.wenigTheorie * top;
       }
       k.lokal = wert / sumW;
@@ -249,16 +282,13 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
   const jeStellung = Math.pow(Math.min(99.5, Math.max(1, e.abdeckung)) / 100, 1 / gegnerSchichten);
 
   /** Gegnerzüge an einer Stellung: häufigste zuerst, bis zusammen der Anteil jeStellung erreicht ist (Vorausschau: höchstens max) */
-  async function antworten(p: Position, max = Infinity): Promise<{ uci: string; san: string; nach: Position; anteil: number }[]> {
-    const r = await ex(p);
-    if (!r) return [];
-    const n = summe(r);
+  async function antworten(p: Position, max = Infinity, bis = jeStellung, abAnteil = 0): Promise<{ uci: string; san: string; nach: Position; anteil: number }[]> {
     const out = [];
     let zusammen = 0;
-    for (const m of r.moves) {
-      if (zusammen >= jeStellung - 1e-9 || out.length >= max) break;
-      const anteil = n ? summe(m) / n : 0;
-      if (anteil <= 0) break;
+    for (const { uci, anteil } of await gegnerVerteilung(p)) {
+      if (zusammen >= bis - 1e-9 || out.length >= max) break;
+      if (anteil <= 0 || anteil < abAnteil) break;
+      const m = { uci };
       const mv = parseUci(m.uci);
       if (!mv) continue;
       const nm = normalizeMove(p, mv);
@@ -302,33 +332,89 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
     return { wert: bw, beste, alle: ks };
   }
 
-  // Breite zuerst: bei der Obergrenze an Stellungen ist der Baum überall gleich tief statt einseitig
   let eigeneKnoten = 0;
-  const schlange: { knoten: GKnoten; p: Position; rest: number }[] = [{ knoten: an, p: startPos, rest: e.tiefe }];
-  while (schlange.length) {
-    const { knoten, p, rest } = schlange.shift()!;
-    if (rest <= 0) continue;
-    if (d.abbruch?.()) throw new Abgebrochen();
-    if (p.turn === e.farbe) {
-      if (eigeneKnoten >= e.maxStellungen) continue;
-      d.fortschritt?.(`${eigeneKnoten} / ${anfragen}`);
-      const { beste } = await wertEigen(p, Math.min(e.vorausschau, rest));
-      if (!beste) continue;
-      eigeneKnoten++;
-      imBaum.add(epd(beste.nach));
-      const k: GKnoten = { san: beste.san, uci: beste.uci, eigen: true, kinder: [], info: beste.info };
-      knoten.kinder.push(k);
-      schlange.push({ knoten: k, p: beste.nach, rest: rest - 1 });
-    } else {
-      for (const a of await antworten(p)) {
-        const k: GKnoten = { san: a.san, uci: a.uci, eigen: false, kinder: [], info: { anteil: a.anteil } };
-        knoten.kinder.push(k);
-        schlange.push({ knoten: k, p: a.nach, rest });
+  // haengtAn: Gegnerzug, der erst in den Baum kommt, wenn auch die eigene Antwort darauf steht (sonst endeten Linien
+  // auf einem Gegnerzug ohne Antwort)
+  type Eintrag = { knoten: GKnoten; p: Position; rest: number; prob: number; ply: number; haengtAn?: GKnoten };
+  /** eigenen Zug an einer Stellung wählen und anhängen; gibt die Stellung danach zurück */
+  async function eigenerZug(x: Eintrag, v: number): Promise<Eintrag | null> {
+    d.fortschritt?.(`${eigeneKnoten} / ${anfragen}`);
+    const { beste } = await wertEigen(x.p, v);
+    if (!beste) return null;
+    eigeneKnoten++;
+    if (x.haengtAn) {
+      x.haengtAn.kinder.push(x.knoten);
+      x.haengtAn = undefined;
+    }
+    imBaum.add(epd(beste.nach));
+    const k: GKnoten = { san: beste.san, uci: beste.uci, eigen: true, kinder: [], info: beste.info };
+    x.knoten.kinder.push(k);
+    return { knoten: k, p: beste.nach, rest: x.rest - 1, prob: x.prob, ply: x.ply + 1 };
+  }
+  const gegnerKnoten = (x: Eintrag, a: { san: string; uci: string; nach: Position; anteil: number }, spaeter = false): Eintrag => {
+    const k: GKnoten = { san: a.san, uci: a.uci, eigen: false, kinder: [], info: { anteil: a.anteil } };
+    if (!spaeter) x.knoten.kinder.push(k);
+    return { knoten: k, p: a.nach, rest: x.rest, prob: x.prob * a.anteil, ply: x.ply + 1, haengtAn: spaeter ? x.knoten : undefined };
+  };
+
+  /** Bester zuerst nach Wahrscheinlichkeit der Linie: wächst, bis grenze (seltenste Linie) oder limit eigene Stellungen */
+  async function wachsen(start: Eintrag[], grenze: number, limit: number) {
+    const offen = [...start].sort((a, b) => b.prob - a.prob);
+    const rein = (x: Eintrag) => {
+      let i = offen.findIndex((y) => y.prob < x.prob);
+      if (i < 0) i = offen.length;
+      offen.splice(i, 0, x);
+    };
+    while (offen.length && eigeneKnoten < limit) {
+      if (d.abbruch?.()) throw new Abgebrochen();
+      const x = offen.shift()!;
+      if (x.prob < grenze || x.ply >= MAX_PLY) continue;
+      if (x.p.turn === e.farbe) {
+        const n = await eigenerZug(x, e.vorausschau);
+        if (n) rein(n);
+      } else {
+        // nur Antworten, deren Linie nicht seltener als die Grenze ist (Anzahl-Modus: ab 0,5 %, Rest kommt nie dran)
+        for (const a of await antworten(x.p, Infinity, 1, grenze > 0 ? grenze / x.prob : 0.005)) rein(gegnerKnoten(x, a, true));
       }
     }
   }
+
+  const start: Eintrag = { knoten: an, p: startPos, rest: e.tiefe, prob: 1, ply: 0 };
+  if (e.modus === 'anzahl') {
+    await wachsen([start], 0, Math.max(1, e.anzahl));
+    return { wurzel, startPos, anfragen };
+  }
+
+  // Abdeckung: Breite zuerst bis zur Tiefe – bei der Obergrenze an Stellungen ist der Baum überall gleich tief
+  const schlange: Eintrag[] = [start];
+  const blaetter: Eintrag[] = [];
+  while (schlange.length) {
+    const x = schlange.shift()!;
+    if (x.rest <= 0) {
+      blaetter.push(x);
+      continue;
+    }
+    if (d.abbruch?.()) throw new Abgebrochen();
+    if (x.p.turn === e.farbe) {
+      if (eigeneKnoten >= e.maxStellungen) continue;
+      const n = await eigenerZug(x, Math.min(e.vorausschau, x.rest));
+      if (n) schlange.push(n);
+    } else {
+      for (const a of await antworten(x.p)) schlange.push(gegnerKnoten(x, a));
+    }
+  }
+  // Leon 21.12.: danach tiefer, solange eine Linie nicht seltener ist als die seltenste, die das Abdeckungsziel braucht
+  if (e.tiefer && blaetter.length && eigeneKnoten < e.maxStellungen) {
+    const grenze = Math.min(...blaetter.map((x) => x.prob));
+    await wachsen(blaetter, grenze, e.maxStellungen);
+  }
   return { wurzel, startPos, anfragen };
 }
+
+/** so viele „gedachte“ Partien mit der Ausbeute der Stellung kommen zu jedem Kandidaten dazu */
+export const VORAB_PARTIEN = 30;
+/** Sicherheitsgrenze in Halbzügen ab der Startstellung */
+const MAX_PLY = 60;
 
 function norm(x: number, lo: number, hi: number) {
   return Math.max(0, Math.min(1, (x - lo) / (hi - lo)));

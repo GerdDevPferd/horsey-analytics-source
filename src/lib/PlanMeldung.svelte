@@ -3,7 +3,7 @@
   import { planMeldung } from './plan.svelte';
   import { t } from './i18n.svelte';
 
-  const name = (m: (typeof planMeldung.liste)[number]) => m.titel?.trim() || t(('pl.art.' + m.art) as never);
+  const name = (m: { art: string; titel?: string }) => m.titel?.trim() || t(('pl.art.' + m.art) as never);
   const weg = (id: string) => (planMeldung.liste = planMeldung.liste.filter((x) => x.id !== id));
   // nach 12 Sekunden von selbst ausblenden
   $effect(() => {
@@ -23,7 +23,11 @@
           <b>{t('pl.geschafft')}</b>
           <span>{name(m)} · {Math.round(m.ziel)}{m.minuten ? ' ' + t('pl.min') : ''}</span>
         </div>
-        <a class="plan" href="#trainer/plan" onclick={() => weg(m.id)}>{t('pl.zumPlan')}</a>
+        {#if m.naechste}
+          <a class="plan" href={m.naechste.hash} onclick={() => weg(m.id)} title={t('pl.naechsteT')}>{t('pl.naechste')}: {name(m.naechste)} ›</a>
+        {:else}
+          <a class="plan" href="#trainer/plan" onclick={() => weg(m.id)}>{t('pl.zumPlan')}</a>
+        {/if}
         <button type="button" class="zu" aria-label="✕" onclick={() => weg(m.id)}>✕</button>
       </div>
     {/each}

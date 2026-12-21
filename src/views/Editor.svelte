@@ -104,7 +104,11 @@
   const varKlappen = (v: E) => {
     const n = new Set(zuVar);
     if (n.has(v.key)) n.delete(v.key);
-    else n.add(v.key);
+    else {
+      n.add(v.key);
+      // steht der aktuelle Zug in dieser Variante, springt er an ihren Anfang zurück, sonst bliebe sie offen
+      if (aktPfad.has(v.key) && v.parent) waehle(v.parent);
+    }
     zuVar = n;
   };
   const alleKlappen = () => {
@@ -1098,6 +1102,12 @@
             {#if untenTab === 'kom'}
               <button class="ik" title={t('ed.komSp') + ': ' + t('ed.komSpT')} aria-label={t('ed.komSp')} onclick={() => komSichern(true)}><Icon name="save" size={16} /></button>
             {/if}
+            {#if untenTab === 'moves'}
+              <button class="ik" class:an={zeigEv} title={t('ed.showEval') + ': ' + t('ed.showEvalT')} aria-label={t('ed.showEval')} onclick={() => { zeigEv = !zeigEv; lsSet('ed-ev2', zeigEv ? '1' : '0'); }}><Icon name="gauge" size={16} /></button>
+              <button class="ik" class:an={zeigKom} title={t('ed.showComments') + ': ' + t('ed.showCommentsT')} aria-label={t('ed.showComments')} onclick={() => { zeigKom = !zeigKom; lsSet('ed-kom2', zeigKom ? '1' : '0'); }}><Icon name="message" size={16} /></button>
+              <button class="ik" class:an={zuVar.size > 0} title={t('an.alleVarT')} aria-label={t('an.alleVarT')} onclick={alleKlappen}><Icon name="fold" size={16} /></button>
+              <button class="ik" class:an={spaltenAn} title={t('an.spaltenT')} aria-label={t('an.spaltenT')} onclick={() => { spaltenAn = !spaltenAn; lsSet('ed-spalten', spaltenAn ? '1' : '0'); }}><Icon name="table" size={16} /></button>
+            {/if}
             <button class="ik" title={t('ed.mainline') + ': ' + t('ed.mainlineT')} aria-label={t('ed.mainline')} onclick={() => aktion('haupt')}><Icon name="main" size={16} /></button>
             <button class="ik" title={t('ed.promote') + ': ' + t('ed.promoteT')} aria-label={t('ed.promote')} onclick={() => aktion('hoch')}><Icon name="up" size={16} /></button>
             <button class="ik" title={t('ed.delete') + ': ' + t('ed.deleteT')} aria-label={t('ed.delete')} onclick={() => aktion('loeschen')}><Icon name="del" size={16} /></button>
@@ -1111,14 +1121,7 @@
             <div>{#if r.kom && zeigKom}<span class="kom">{r.kom}</span>{/if}{#if spaltenAn}{@render spalten(r)}{:else}{@render linie(r, true)}{/if}</div>
           {/each}
         </div>
-        {#if untenTab === 'moves'}
-          <div class="fuss">
-            <label class="schalter" title={t('ed.showEvalT')}><input type="checkbox" bind:checked={zeigEv} onchange={() => lsSet('ed-ev2', zeigEv ? '1' : '0')} /> {t('ed.showEval')}</label>
-            <label class="schalter" title={t('ed.showCommentsT')}><input type="checkbox" bind:checked={zeigKom} onchange={() => lsSet('ed-kom2', zeigKom ? '1' : '0')} /> {t('ed.showComments')}</label>
-            <button type="button" class="schalter klapp" onclick={alleKlappen} title={t('an.alleVarT')}>{zuVar.size ? t('an.alleAuf') : t('an.alleZu')}</button>
-            <label class="schalter" title={t('an.spaltenT')}><input type="checkbox" bind:checked={spaltenAn} onchange={() => lsSet('ed-spalten', spaltenAn ? '1' : '0')} /> {t('ed.spalten')}</label>
-          </div>
-        {:else if untenTab === 'rbaum'}
+        {#if untenTab === 'rbaum'}
           <div class="baum"><RepBaum roots={index.roots} farbe={meineFarbe} aktiv={cur?.key ?? ''} onwahl={(k) => waehle(index.map.get(k.key))} /></div>
         {:else if untenTab === 'labels'}
           <div class="baum">
@@ -1272,13 +1275,6 @@
   .kopf :global(.m-b.gefahr) {
     color: var(--error);
   }
-  .schalter {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
   .stand {
     font-size: 12px;
   }
@@ -1338,12 +1334,6 @@
   .seg button.an {
     background: var(--accent-soft);
     color: var(--text);
-  }
-  .fuss {
-    display: flex;
-    gap: 14px;
-    padding-top: 6px;
-    border-top: 1px solid var(--line);
   }
   .kom-box {
     flex: 1;
@@ -1455,6 +1445,9 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
+  }
+  .ik.an {
+    color: var(--accent);
   }
   .kmenue {
     position: fixed;
