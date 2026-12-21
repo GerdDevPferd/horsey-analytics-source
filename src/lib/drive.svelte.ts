@@ -39,7 +39,20 @@ export const drive = $state({
   /** Daten vom anderen Gerät übernommen: Ansichten zeigen noch den alten Stand */
   neuLaden: false,
   letzterBericht: null as Bericht | null,
+  /** Leon 21.12.: Anmeldung (1 Stunde) abgelaufen, während die App offen ist – automatischer Abgleich pausiert */
+  abgelaufen: false,
 });
+/** einmal je Minute: abgelaufene Anmeldung bei eingeschaltetem Auto-Abgleich melden (Banner mit „Neu anmelden“) */
+let ablaufWeg = false;
+export function ablaufPruefen() {
+  const ab = driveMoeglich && drive.an && drive.auto && !!drive.zuletzt && !token();
+  if (!ab) ablaufWeg = false;
+  drive.abgelaufen = ab && !ablaufWeg;
+}
+export function ablaufAusblenden() {
+  ablaufWeg = true;
+  drive.abgelaufen = false;
+}
 
 function merken() {
   localStorage.setItem(LS, JSON.stringify({ an: drive.an, auto: drive.auto, zuletzt: drive.zuletzt, stillFehler: drive.stillFehler }));
@@ -148,6 +161,7 @@ async function abgleichenInnen(): Promise<Bericht | null> {
     }
     await api(`${UPLOAD}/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/gzip' }, body: f });
     drive.zuletzt = Date.now();
+    drive.abgelaufen = false;
     merken();
     return bericht ?? { karten: 0, eintraege: 0, dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] };
   } catch (e) {
@@ -194,11 +208,13 @@ export async function beimStart() {
 
 /** Beim Wechsel in den Hintergrund (Handy weggelegt, anderes Fenster): eigenen Stand hochladen */
 export function imHintergrund() {
+  ablaufPruefen();
   if (driveMoeglich && drive.an && drive.auto && token() && !drive.laeuft) abgleichen();
 }
 
 /** Zurück im Vordergrund (Handy wieder aufgenommen): Stand des anderen Geräts holen, höchstens einmal pro Minute */
 export function imVordergrund() {
+  ablaufPruefen();
   if (driveMoeglich && drive.an && drive.auto && token() && !drive.laeuft && Date.now() - (drive.zuletzt || 0) > 60_000) abgleichen();
 }
 

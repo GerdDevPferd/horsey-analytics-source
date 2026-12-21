@@ -5,6 +5,12 @@ import { get, set } from './db';
 export type Lang = 'de' | 'en';
 
 const de = {
+  "ed.spalten": "Spalten wie Lichess",
+  "pl.geschafft": "Aufgabe geschafft!",
+  "pl.zumPlan": "Zum Plan",
+  "pl.art.buecher": "Bücher lesen/durcharbeiten",
+  "pr.erneut": "Erneut versuchen",
+  "gd.neuAnmelden": "Neu anmelden und abgleichen",
   "an.spaltenT": "Zugliste in Spalten wie auf Lichess (an/aus)",
   "pr.unfertig": "Nicht fertig geworden",
   "pr.unfertigT": "Beim letzten Mal nicht fertig geworden: {n}. Wieder aufnehmen?",
@@ -61,7 +67,7 @@ const de = {
   "an.linienL": "Linien",
   "an.wdlL": "Gewinnwahrscheinlichkeit (%)",
   "st.rcFertig": "{k} Konflikte, {l} Lücken",
-  "st.fideKurz": "FIDE (geschätzt)",
+  "st.fideKurz": "FIDE ≈",
   'nav.start': 'Start',
   'nav.analysis': 'Analyse',
   'nav.settings': 'Optionen',
@@ -392,7 +398,7 @@ const de = {
   "pl.uebertragen": "Nicht Geschafftes übertragen",
   "pl.uebertragenT": "Zeit, die du an einem Tag nicht geschafft hast, kommt am nächsten geplanten Tag dazu (höchstens 14 Tage zurück).",
   "pl.intro": "Mit einem Trainingsplan legst du fest, wie viel du täglich oder wöchentlich übst: Eröffnungen, Taktik, Endspiele, Partien, Analyse und eigene Aufgaben wie Theorie lesen. Die App misst die Zeit in ihren Reitern selbst, Partien zählt sie aus der Auswertung, alles andere hakst du ab. Die Aufgaben des Tages stehen dann auf der Startseite. Schalte den Plan oben ein, dann bekommst du einen Beispielplan zum Anpassen.",
-  "pl.hilfe": "<p><b>Trainingsplan</b>: Lege Aufgaben mit Ziel in Minuten (Partien: Anzahl) je Tag oder je Woche an. Tagesaufgaben kannst du auf bestimmte Wochentage legen (graue Tage = frei).</p><ul><li><b>Gemessen</b> wird die Zeit, in der du im Trainer (Eröffnungen), bei Taktik, Endspielen, Spielen oder im Analysebrett bist und etwas tust. Ohne Eingabe für 2 Minuten zählt nichts.</li><li><b>Partien</b> zählt die App aus deinen geladenen Lichess-/Chess.com-Partien (Auswertung) nach Datum und Tempo.</li><li><b>Freiaufgaben</b> (Theorie lesen, Buch, Video …) hakst du ab oder trägst Minuten ein. Eine Freiaufgabe kann zu einem Buch aus deiner Bücherliste gehören.</li><li><b>Übertragen</b>: Nicht geschaffte Zeit wandert auf den nächsten Tag, an dem die Aufgabe ansteht.</li></ul><p>Der Plan wird über Google Drive mit deinen anderen Geräten abgeglichen.</p>",
+  "pl.hilfe": "<p><b>Trainingsplan</b>: Lege Aufgaben mit Ziel in Minuten (Partien: Anzahl) je Tag oder je Woche an. Tagesaufgaben kannst du auf bestimmte Wochentage legen (graue Tage = frei).</p><ul><li><b>Gemessen</b> wird die Zeit, in der du im Trainer (Eröffnungen), bei Taktik, Endspielen, Spielen, im Buchleser oder im Analysebrett bist und etwas tust. Ohne Eingabe für 2 Minuten zählt nichts (im Buchleser 10 Minuten).</li><li><b>Partien</b> zählt die App aus deinen geladenen Lichess-/Chess.com-Partien (Auswertung) nach Datum und Tempo.</li><li><b>Freiaufgaben</b> (Theorie lesen, Buch, Video …) hakst du ab oder trägst Minuten ein. Eine Freiaufgabe kann zu einem Buch aus deiner Bücherliste gehören.</li><li><b>Übertragen</b>: Nicht geschaffte Zeit wandert auf den nächsten Tag, an dem die Aufgabe ansteht.</li></ul><p>Der Plan wird über Google Drive mit deinen anderen Geräten abgeglichen.</p>",
   "pl.heute": "Heute",
   "pl.heuteLeer": "Für heute steht nichts im Plan.",
   "pl.nVon": "{a} von {b} erledigt",
@@ -2919,6 +2925,12 @@ const de = {
 export type Key = keyof typeof de;
 
 const en: Record<Key, string> = {
+  "ed.spalten": "Columns like Lichess",
+  "pl.geschafft": "Task done!",
+  "pl.zumPlan": "Open plan",
+  "pl.art.buecher": "Read/work through books",
+  "pr.erneut": "Try again",
+  "gd.neuAnmelden": "Sign in again and sync",
   "an.spaltenT": "Move list in columns like Lichess (on/off)",
   "pr.unfertig": "Not finished",
   "pr.unfertigT": "Not finished last time: {n}. Resume?",
@@ -2975,7 +2987,7 @@ const en: Record<Key, string> = {
   "an.linienL": "Lines",
   "an.wdlL": "Win probability (%)",
   "st.rcFertig": "{k} conflicts, {l} gaps",
-  "st.fideKurz": "FIDE (estimate)",
+  "st.fideKurz": "FIDE ≈",
   'nav.start': 'Home',
   'nav.analysis': 'Analysis',
   'nav.settings': 'Settings',
@@ -3306,7 +3318,7 @@ const en: Record<Key, string> = {
   "pl.uebertragen": "Carry over what is left",
   "pl.uebertragenT": "Time you did not manage on one day is added to the next planned day (up to 14 days back).",
   "pl.intro": "A training plan sets how much you practise each day or week: openings, tactics, endgames, games, analysis and your own tasks such as reading theory. The app measures the time in its own tabs, counts games from your analysed games and lets you tick off everything else. Today's tasks then show on the start page. Switch the plan on above to get an example plan to adapt.",
-  "pl.hilfe": "<p><b>Training plan</b>: add tasks with a target in minutes (games: number) per day or per week. Daily tasks can be limited to certain weekdays (grey days = off).</p><ul><li><b>Measured</b> is the time you are active in the trainer (openings), tactics, endgames, play or the analysis board. Two minutes without input do not count.</li><li><b>Games</b> are counted from your loaded Lichess/Chess.com games by date and time control.</li><li><b>Own tasks</b> (reading theory, a book, a video …) are ticked off or you enter minutes. An own task can belong to a book from your book list.</li><li><b>Carry over</b>: time you did not manage moves to the next day the task is planned.</li></ul><p>The plan is synced with your other devices through Google Drive.</p>",
+  "pl.hilfe": "<p><b>Training plan</b>: add tasks with a target in minutes (games: number) per day or per week. Daily tasks can be limited to certain weekdays (grey days = off).</p><ul><li><b>Measured</b> is the time you are active in the trainer (openings), tactics, endgames, play, the book reader or the analysis board. Two minutes without input do not count (ten in the book reader).</li><li><b>Games</b> are counted from your loaded Lichess/Chess.com games by date and time control.</li><li><b>Own tasks</b> (reading theory, a book, a video …) are ticked off or you enter minutes. An own task can belong to a book from your book list.</li><li><b>Carry over</b>: time you did not manage moves to the next day the task is planned.</li></ul><p>The plan is synced with your other devices through Google Drive.</p>",
   "pl.heute": "Today",
   "pl.heuteLeer": "Nothing planned for today.",
   "pl.nVon": "{a} of {b} done",

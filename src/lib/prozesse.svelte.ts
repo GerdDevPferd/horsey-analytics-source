@@ -13,6 +13,8 @@ export interface Prozess {
   start: number;
   ende: number;
   abbrechen?: () => void;
+  /** gemerkter Lauf, zu dem der Prozess gehört (Leon 21.12.: nach „Failed to fetch“ mit einem Klick neu starten) */
+  merk?: Merk;
 }
 
 export interface Wartend {
@@ -41,7 +43,7 @@ export interface Griff {
 
 export function starte(name: string, abbrechen?: () => void): Griff {
   const id = naechste++;
-  prozesse.liste = [...prozesse.liste.filter((p) => p.laeuft || Date.now() - p.ende < 60000), { id, name, status: '', zeilen: [], laeuft: true, fehler: '', start: Date.now(), ende: 0, abbrechen }];
+  prozesse.liste = [...prozesse.liste.filter((p) => p.laeuft || Date.now() - p.ende < 60000), { id, name, status: '', zeilen: [], laeuft: true, fehler: '', start: Date.now(), ende: 0, abbrechen, merk: jetztMerk ?? undefined }];
   log(`▶ ${name}`);
   let geloggt = 0;
   let letzter = '';
@@ -113,6 +115,8 @@ export async function mitProzess<T>(name: string, f: (g: Griff) => Promise<T>, a
 // sich dort abbrechen. Ein eingereihter Lauf darf keinen anderen eingereihten Lauf aufrufen und auf ihn warten.
 let kette: Promise<unknown> = Promise.resolve();
 let belegt = 0;
+/** Merk des gerade laufenden eingereihten Laufs (die Läufe laufen nacheinander) */
+let jetztMerk: Merk | null = null;
 
 // ------------------------------------------------------------------ Merken (Leon 21.12.)
 // Laufende und wartende Läufe stehen in localStorage; was beim Schließen nicht fertig war, bietet das Prozess-Fenster
@@ -148,6 +152,11 @@ function offenSchreiben() {
 export function unfertigVerwerfen() {
   unfertig.liste = [];
   offenSchreiben();
+}
+/** einen fehlgeschlagenen Lauf neu starten */
+export async function erneut(m: Merk) {
+  const { fortsetzen } = await import('./fortsetzen');
+  await fortsetzen(m).catch((e) => log(`✗ ${m.name ?? m.key}: ${String((e as Error)?.message ?? e)}`));
 }
 export async function unfertigAufnehmen() {
   const l = $state.snapshot(unfertig.liste) as Merk[];
@@ -188,7 +197,12 @@ export function einreihen<T>(name: string, f: () => Promise<T>, merk?: Merk | nu
   const p = kette.then(async () => {
     prozesse.wartend = prozesse.wartend.filter((w) => w.id !== id);
     if (abgebrochen) return undefined;
-    return await f();
+    jetztMerk = merk ? { ...merk, name } : null;
+    try {
+      return await f();
+    } finally {
+      jetztMerk = null;
+    }
   });
   const frei = p.then(
     () => void (belegt--, vergessen()),

@@ -69,7 +69,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
         // ONNX-Runtime für Maia 3 (15 MB) nur bei Bedarf laden, nicht vorab für alle
         // Stockfish gibt es zweimal (mit/ohne Threads), gebraucht wird nur eine: erst beim ersten Start laden und dann behalten
-        globIgnores: ['**/EinmaligKommentare*', '**/ort-wasm*.wasm', '**/engine/*.wasm', '**/pdf-*.js', '**/pdf.worker*', 'pdfjs/**'],
+        globIgnores: ['**/ort-wasm*.wasm', '**/engine/*.wasm', '**/pdf-*.js', '**/pdf.worker*', 'pdfjs/**'],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.origin === self.location.origin && /\/engine\/[^/]+\.wasm$/.test(url.pathname),

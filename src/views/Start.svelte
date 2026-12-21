@@ -23,6 +23,7 @@
   import { Chess } from 'chessops/chess';
   import { t, i18n } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
+  import { log } from '../lib/log.svelte';
   import { folder, newestBackup, sichernAlle } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
   import { lichess, login } from '../lib/lichess.svelte';
@@ -80,7 +81,9 @@
     trDaten = await TR.loadData();
     await loadTrSettings();
     const n = await names();
-    lichessName = n.lichess;
+    // Leon 21.12.: Lichess-Rating verschwand – der Name kam oft erst nach dem Start (Lichess-Konto lädt nebenher),
+    // dann blieb die Lichess-Spalte leer. Jetzt auch der zuletzt bekannte Kontoname; später kommt er per $effect nach.
+    lichessName = n.lichess || lichess.username || ((await get<string>('lichess-username')) ?? '');
     ccName = n.chesscom.trim();
     // ganz neu (noch kein Name): einmal nach dem Profilnamen fragen
     if (!profilName && lichessName && !localStorage.getItem('profil-name-gefragt')) {
@@ -92,26 +95,35 @@
         profilStand++;
       }
     }
-    // Rating-Verlauf auch ohne Partien-Check auffrischen (höchstens alle 6 Stunden, eine kleine Abfrage)
-    void (async () => {
-      const rh = await get<{ stand: number; verlauf: typeof ratingVerlauf }>('rating-history');
-      if (!lichessName || (rh?.stand && Date.now() - rh.stand < 6 * 3600_000 && rh.verlauf?.length)) return;
-      try {
-        const r = await fetch(`https://lichess.org/api/user/${encodeURIComponent(lichessName)}/rating-history`);
-        if (!r.ok) return;
-        const verlauf = await r.json();
-        if (Array.isArray(verlauf) && verlauf.length) {
-          await set('rating-history', { stand: Date.now(), verlauf });
-          ratingVerlauf = verlauf;
-        }
-      } catch {
-        /* offline: alter Stand bleibt */
-      }
-    })();
+    void ratingAuffrischen();
     offenGespeichert = (await get<number>('start-offen')) ?? null;
     await zeitenLesen();
     await ensureLoaded();
   })();
+  // Rating-Verlauf auch ohne Partien-Check auffrischen (höchstens alle 6 Stunden, eine kleine Abfrage)
+  async function ratingAuffrischen() {
+    const name = lichessName;
+    const rh = await get<{ stand: number; verlauf: typeof ratingVerlauf }>('rating-history');
+    if (!name || (rh?.stand && Date.now() - rh.stand < 6 * 3600_000 && rh.verlauf?.length)) return;
+    try {
+      const r = await fetch(`https://lichess.org/api/user/${encodeURIComponent(name)}/rating-history`);
+      if (!r.ok) return log(`Lichess-Rating: HTTP ${r.status}`);
+      const verlauf = await r.json();
+      if (Array.isArray(verlauf) && verlauf.length) {
+        await set('rating-history', { stand: Date.now(), verlauf });
+        ratingVerlauf = verlauf;
+      }
+    } catch {
+      /* offline: alter Stand bleibt */
+    }
+  }
+  $effect(() => {
+    const u = lichess.username;
+    if (u && !lichessName) {
+      lichessName = u;
+      void ratingAuffrischen();
+    }
+  });
   $effect(() => {
     void run.version;
     get<{ verlauf: typeof ratingVerlauf }>('rating-history').then((r) => (ratingVerlauf = r?.verlauf ?? []));
@@ -474,7 +486,7 @@
                   {#each [z.lichess, z.chesscom] as x}
                     <td>{#if x}<b>{x.wert}</b>{#if x.diff}<span class="rd" class:plus={x.diff > 0}>{x.diff > 0 ? '+' + x.diff : '−' + -x.diff}</span>{/if}{/if}</td>
                   {/each}
-                  <td title={fideTitel}>{#if z.fide !== null}<span class="fide-w">≈ {z.fide}</span>{:else if z.fideTief}<span class="klein" title={t('st.fideTief')}>&lt; 1550</span>{/if}</td>
+                  <td title={fideTitel}>{#if z.fide !== null}<span class="fide-w">{z.fide}</span>{:else if z.fideTief}<span class="klein" title={t('st.fideTief')}>&lt; 1550</span>{/if}</td>
                 </tr>
               {/each}
             </tbody>
@@ -554,7 +566,7 @@
     font-weight: 500;
     color: var(--muted);
     text-align: left;
-    padding: 0 14px 6px 0;
+    padding: 0 10px 4px 0;
     white-space: nowrap;
   }
   .rt-tab th a {
@@ -565,7 +577,7 @@
     color: var(--accent);
   }
   .rt-tab td {
-    padding: 3px 14px 3px 0;
+    padding: 2px 10px 2px 0;
     white-space: nowrap;
   }
   .rt-tab td b {
@@ -813,6 +825,11 @@
   }
   .daten td.knopf {
     padding-right: 0;
+    width: 1%;
+  }
+  .daten td.alter {
+    white-space: nowrap;
+    width: 1%;
   }
   .punkt {
     display: inline-block;
@@ -862,10 +879,19 @@
       min-height: 0;
       display: flex;
       flex-direction: column;
-      padding-top: clamp(16px, 5vh, 56px);
+      padding-top: clamp(4px, 2.5vh, 40px);
     }
     .gruss {
-      margin-bottom: clamp(12px, 3.5vh, 44px);
+      margin-bottom: clamp(8px, 2.5vh, 36px);
+    }
+    /* Leon 21.12.: die vierte Spalte soll weder hoch noch quer scrollen */
+    .sp.rechts {
+      overflow-x: hidden;
+      gap: 6px;
+    }
+    .daten td {
+      padding-top: 1px;
+      padding-bottom: 1px;
     }
     .spalten {
       flex: 1 1 auto;

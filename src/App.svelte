@@ -12,6 +12,7 @@
   import Report from './views/Report.svelte';
   import Dialog from './lib/Dialog.svelte';
   import Prozesse from './lib/Prozesse.svelte';
+  import PlanMeldung from './lib/PlanMeldung.svelte';
   import Icon from './lib/Icon.svelte';
   import Ansicht from './lib/Ansicht.svelte';
   import { modus, hat } from './lib/modus.svelte';
@@ -21,6 +22,7 @@
   import DriveHinweis from './lib/DriveHinweis.svelte';
   import Feedback from './views/Feedback.svelte';
   import { drive } from './lib/drive.svelte';
+  import * as GDJ from './lib/drive.svelte';
   import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
   import { verlauf, schritt, zurueck, vor } from './lib/verlauf.svelte';
@@ -57,9 +59,6 @@
   }
 
   let view = $state<View>(fromHash());
-  // Einmal-Werkzeug (Leon 20.12.), nur über die Adresse erreichbar und nicht im App-Speicher (vite.config.ts globIgnores)
-  const EINMALIG = '#kommentare-bereinigen';
-  let einmalig = $state(location.hash === EINMALIG);
 
   // Leon 13.12.: Reiter merken ihren Unterreiter und ihre Inhalte bis zum Neustart.
   // Die Kern-Reiter bleiben nach dem ersten Besuch im Speicher (versteckt), die übrigen bauen sich neu auf;
@@ -117,7 +116,6 @@
     if (alt.length > 1) letzteAdresse[view] = alt;
   }
   view = neu;
-  einmalig = location.hash === EINMALIG;
 }} />
 
 {#if druck}
@@ -175,9 +173,7 @@
     {#if besucht.editor || view === 'editor'}<Ansicht aktiv={view === 'editor'}><Repertoire /></Ansicht>{/if}
     {#if besucht.games || view === 'games'}<Ansicht aktiv={view === 'games'}><Games /></Ansicht>{/if}
     {#if besucht.analysis || view === 'analysis'}<Ansicht aktiv={view === 'analysis'}><Analysis /></Ansicht>{/if}
-    {#if einmalig}
-      {#await import('./views/EinmaligKommentare.svelte') then M}<M.default />{/await}
-    {:else if BLEIBEN.includes(view)}
+    {#if BLEIBEN.includes(view)}
       <!-- oben im Speicher -->
     {:else if view === 'start'}
       <Start />
@@ -197,7 +193,16 @@
 {/if}
 <Dialog />
 <Prozesse />
+<PlanMeldung />
 {#if !druck}<Willkommen /><HandyHinweis /><DriveHinweis />{/if}
+{#if drive.abgelaufen && !drive.neuLaden && !druck}
+  <!-- Leon 21.12.: nach einer Stunde läuft die Google-Anmeldung ab; dann pausiert der automatische Abgleich bis zum Klick -->
+  <div class="sync-meldung panel" role="status">
+    <span>{t('gd.abgelaufen')}</span>
+    <button class="primary" onclick={() => GDJ.jetztAbgleichen()}>{t('gd.neuAnmelden')}</button>
+    <button onclick={() => GDJ.ablaufAusblenden()} aria-label="✕">✕</button>
+  </div>
+{/if}
 {#if drive.neuLaden && !druck}
   <div class="sync-meldung panel" role="status">
     <span>{t('gd.meldung')}</span>

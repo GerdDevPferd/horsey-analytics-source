@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { spaltenZeilen } from '../lib/notation';
   // Handy: welcher der zwei Tab-Bereiche offen ist (auf dem PC sind immer beide offen, die Klasse wirkt nur ≤700px)
   let bereich = $state<'oben' | 'unten'>(localStorage.getItem('ed-bereich') === 'oben' ? 'oben' : 'unten');
   function bereichSetzen(b: 'oben' | 'unten') {
@@ -92,6 +93,10 @@
   let lines = $state<EngineLine[]>([]);
   let zeigEv = $state(lsGet('ed-ev2') === '1');
   let zeigKom = $state(lsGet('ed-kom2') === '1');
+  // Leon 21.12.: Notation in Spalten wie auf Lichess (wie in der Analyse)
+  let spaltenAn = $state(lsGet('ed-spalten') !== '0');
+  const spaltenVon = (r: E) =>
+    spaltenZeilen(r, { kids: (e) => e.kids, weissAmZug: (e) => e.pos.turn === 'white', nummer: (e) => e.pos.fullmoves, kom: (e) => (zeigKom ? e.kom : '') });
   let stand = $state('');
   let meldung = $state('');
   let komText = $state('');
@@ -925,6 +930,36 @@
   >{#if e.ev && zeigEv}<span class="ev">{e.ev}</span>{/if}
 {/snippet}
 
+{#snippet zelle(e: E | null)}
+  {#if e === null}<span class="nt-z leer">…</span>{:else}
+    {@const m = index.mehr.get(e.epd)}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
+    <span class="nt-z" class:akt={e.key === selKey} data-k={e.key} onclick={() => waehle(e)} oncontextmenu={(ev) => kontext(ev, e)}
+      >{zeigeSan(e.san!)}{#if m && index.marke.has(e.key)}<sup
+          class="zu"
+          title={t(m.length === 2 ? 'ed.zuEins' : 'ed.zuMehr', { n: m.length - 1 })}
+          onclick={(ev) => { ev.stopPropagation(); naechsteUmstellung(e); }}>⇄</sup
+        >{/if}{#if e.ev && zeigEv}<span class="ev">{e.ev}</span>{/if}</span
+    >
+  {/if}
+{/snippet}
+
+{#snippet spalten(r: E)}
+  {@const zeilen = spaltenVon(r)}
+  <div class="nt-spalten">
+    {#each zeilen as z, i (i)}
+      {#if z.art === 'z'}
+        <span class="nt-nr">{z.nr}</span>{@render zelle(z.w)}{#if z.b !== null || z.w === null}{@render zelle(z.b)}{:else if zeilen[i + 1]?.art === 'e'}{@render zelle(null)}{:else}<span class="nt-z leer"></span>{/if}
+      {:else}
+        <div class="nt-ein">
+          {#if z.kom}<span class="kom">{z.kom}</span>{/if}
+          {#each z.vars as v (v.key)}<span class="var">{@render zug(v, true)}{' '}{#if v.kom && zeigKom}<span class="kom">{v.kom}</span>{/if}{@render linie(v, false)}</span>{/each}
+        </div>
+      {/if}
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet linie(start: E, erste: boolean)}
   {@const kette = (() => { const l: E[] = []; for (let c = start; c.kids.length; c = c.kids[0]) l.push(c); return l; })()}
   {#each kette as n, i}
@@ -1044,13 +1079,14 @@
           {#each index.roots as r (r.key)}
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="kap" class:akt={r.key === selKey} data-k={r.key} onclick={() => waehle(r)}>{T.chapterName(games[r.ci], r.ci)}</div>
-            <div>{#if r.kom && zeigKom}<span class="kom">{r.kom}</span>{/if}{@render linie(r, true)}</div>
+            <div>{#if r.kom && zeigKom}<span class="kom">{r.kom}</span>{/if}{#if spaltenAn}{@render spalten(r)}{:else}{@render linie(r, true)}{/if}</div>
           {/each}
         </div>
         {#if untenTab === 'moves'}
           <div class="fuss">
             <label class="schalter" title={t('ed.showEvalT')}><input type="checkbox" bind:checked={zeigEv} onchange={() => lsSet('ed-ev2', zeigEv ? '1' : '0')} /> {t('ed.showEval')}</label>
             <label class="schalter" title={t('ed.showCommentsT')}><input type="checkbox" bind:checked={zeigKom} onchange={() => lsSet('ed-kom2', zeigKom ? '1' : '0')} /> {t('ed.showComments')}</label>
+            <label class="schalter" title={t('an.spaltenT')}><input type="checkbox" bind:checked={spaltenAn} onchange={() => lsSet('ed-spalten', spaltenAn ? '1' : '0')} /> {t('ed.spalten')}</label>
           </div>
         {:else if untenTab === 'rbaum'}
           <div class="baum"><RepBaum roots={index.roots} farbe={meineFarbe} aktiv={cur?.key ?? ''} onwahl={(k) => waehle(index.map.get(k.key))} /></div>

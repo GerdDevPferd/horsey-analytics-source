@@ -4,10 +4,10 @@
 // nächsten Tag übertragen werden. Die Startseite zeigt die Aufgaben des Tages.
 import { get, set } from './db';
 
-export type Art = 'eroeffnungen' | 'taktik' | 'endspiele' | 'spielen' | 'analyse' | 'partien' | 'frei';
-export const ARTEN: Art[] = ['eroeffnungen', 'taktik', 'endspiele', 'spielen', 'analyse', 'partien', 'frei'];
-/** Arten, deren Zeit die App selbst misst */
-export const GEMESSEN: Art[] = ['eroeffnungen', 'taktik', 'endspiele', 'spielen', 'analyse'];
+export type Art = 'eroeffnungen' | 'taktik' | 'endspiele' | 'spielen' | 'analyse' | 'buecher' | 'partien' | 'frei';
+export const ARTEN: Art[] = ['eroeffnungen', 'taktik', 'endspiele', 'spielen', 'analyse', 'buecher', 'partien', 'frei'];
+/** Arten, deren Zeit die App selbst misst (Leon 21.12.: Bücher = Zeit im Buchleser) */
+export const GEMESSEN: Art[] = ['eroeffnungen', 'taktik', 'endspiele', 'spielen', 'analyse', 'buecher'];
 /** Tempo für Aufgaben der Art „partien“ (eigene Partien auf Lichess/Chess.com, gezählt aus der Auswertung) */
 export const TEMPI = ['alle', 'Bullet', 'Blitz', 'Rapid', 'Classical'] as const;
 
@@ -141,7 +141,7 @@ export function artDerAnsicht(hash: string): Art | null {
     if (unter === 'endspiele') return 'endspiele';
     if (unter === 'spielen') return 'spielen';
     if (unter === 'plan' || unter === 'fortschritt') return null;
-    if (unter === 'buch') return 'analyse';
+    if (unter === 'buch') return 'buecher';
     return 'eroeffnungen';
   }
   if (v === 'analysis') return 'analyse';
@@ -150,6 +150,7 @@ export function artDerAnsicht(hash: string): Art | null {
 
 const TAKT = 5; // Sekunden
 const RUHE = 120; // ohne Eingabe länger als das: keine Übungszeit
+const RUHE_BUCH = 600;
 let letzteEingabe = Date.now();
 let gestartet = false;
 /** Messung starten (einmal, aus main.ts) */
@@ -161,9 +162,10 @@ export function zeitMessen() {
   planLaden();
   setInterval(() => {
     if (!plan.geladen || !plan.p.an || document.visibilityState !== 'visible') return;
-    if (Date.now() - letzteEingabe > RUHE * 1000) return;
     const art = artDerAnsicht(location.hash);
     if (!art) return;
+    // beim Lesen bleibt man oft länger ohne Eingabe auf einer Seite
+    if (Date.now() - letzteEingabe > (art === 'buecher' ? RUHE_BUCH : RUHE) * 1000) return;
     const t = heute();
     const tag = (plan.log[t] ??= {});
     const e = (tag['@' + art] ??= {});
@@ -174,8 +176,25 @@ export function zeitMessen() {
       p.sek = (p.sek ?? 0) + TAKT;
     }
     logSpeichern();
+    fertigPruefen();
   }, TAKT * 1000);
   addEventListener('pagehide', () => logSpeichern(true));
+}
+
+// ---------- Meldung „Aufgabe geschafft“ (Leon 21.12.: auffällig, über dem Prozess-Fenster)
+export const planMeldung = $state({ liste: [] as { id: string; art: Art; titel?: string; ziel: number; minuten: boolean }[] });
+let gemeldet: { tag: string; ids: string[] } | null = null;
+function fertigPruefen() {
+  const t = heute();
+  const erst = !gemeldet || gemeldet.tag !== t;
+  if (erst) gemeldet = { tag: t, ids: [] };
+  for (const s of heuteAufgaben()) {
+    // nur, was die App selbst misst (Partien zählt sie beim Laden der Auswertung)
+    if (!s.fertig || gemeldet!.ids.includes(s.a.id) || !(GEMESSEN.includes(s.a.art) || (s.a.art === 'frei' && !s.a.haken))) continue;
+    gemeldet!.ids.push(s.a.id);
+    // beim ersten Blick des Tages (App frisch gestartet) nicht melden, was schon vorher geschafft war
+    if (!erst) planMeldung.liste = [...planMeldung.liste, { id: s.a.id, art: s.a.art, titel: s.a.titel, ziel: s.ziel, minuten: !zaehltPartien(s.a) }];
+  }
 }
 
 /** Aufgabe von Hand als erledigt markieren (oder wieder öffnen) */

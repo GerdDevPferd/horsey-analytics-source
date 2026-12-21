@@ -44,6 +44,7 @@
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
   import EigeneDbPanel from '../lib/EigeneDbPanel.svelte';
   import ReviewPanel from '../lib/ReviewPanel.svelte';
+  import { spaltenZeilen } from '../lib/notation';
   import * as RV from '../lib/review';
   import { t, i18n, zeigeSan, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { ask, promptText } from '../lib/dialog.svelte';
@@ -615,30 +616,14 @@
     return l;
   };
   // Zugliste in Spalten wie auf Lichess (Leon 21.12.): Hauptlinie Zeile für Zeile, Kommentare und Varianten dazwischen
-  type SpZeile = { art: 'z'; nr: number; w: number | null; b: number | null } | { art: 'e'; nach: number; vars: number[]; kom: string };
-  const spalten = $derived.by((): SpZeile[] => {
-    const out: SpZeile[] = [];
-    let offen: { art: 'z'; nr: number; w: number | null; b: number | null } | null = null;
-    let cur = 0;
-    for (let schutz = 0; N[cur]?.k.length && schutz < 2000; schutz++) {
-      const [main, ...alts] = N[cur]!.k;
-      const teile = N[cur]!.f.split(' ');
-      const weiss = teile[1] === 'w';
-      const nr = Number(teile[5]) || 1;
-      if (weiss || !offen) {
-        offen = { art: 'z', nr, w: weiss ? main : null, b: weiss ? null : main };
-        out.push(offen);
-      } else offen.b = main;
-      if (!weiss) offen = null;
-      const kom = N[main]?.c ?? '';
-      if (alts.length || kom) {
-        out.push({ art: 'e', nach: main, vars: alts, kom });
-        offen = null;
-      }
-      cur = main;
-    }
-    return out;
-  });
+  const spalten = $derived(
+    spaltenZeilen(0, {
+      kids: (i) => N[i]?.k ?? [],
+      weissAmZug: (i) => N[i]!.f.split(' ')[1] === 'w',
+      nummer: (i) => Number(N[i]!.f.split(' ')[5]) || 1,
+      kom: (i) => N[i]?.c ?? '',
+    }),
+  );
   // Punkte auf der Verlaufskurve: außer dem letzten Buchzug nur eigene Züge (eigene Seite = Brett unten)
   const kurvenPunkte = $derived(
     rvErg.zuege.flatMap((z) => {
@@ -699,10 +684,10 @@
 {#snippet glyphe(l: RV.Label | undefined)}{#if l === 'buch'}<span class="gl buch" title={t('rv.l.buch')}><Icon name="buch" size={11} stroke={2.2} /></span>{:else if l}<span class="gl" title={t(('rv.l.' + l) as never)}>{RV.LABEL_ZEICHEN[l]}</span>{/if}{/snippet}
 
 {#snippet zelle(id: number | null)}
-  {#if id === null}<span class="sz leer">…</span>{:else}
+  {#if id === null}<span class="nt-z leer">…</span>{:else}
     {@const n = N[id]!}
     {@const l = listenLabel(id)}
-    <button class="sz" class:akt={id === akt} style:color={l && l !== 'buch' && id !== akt ? RV.LABEL_FARBE[l] : null} onclick={() => waehle(id)}>{zeigeSan(n.s ?? '')}{@render glyphe(l)}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>
+    <button class="nt-z" class:akt={id === akt} style:color={l && l !== 'buch' && id !== akt ? RV.LABEL_FARBE[l] : null} onclick={() => waehle(id)}>{zeigeSan(n.s ?? '')}{@render glyphe(l)}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>
   {/if}
 {/snippet}
 
@@ -836,12 +821,12 @@
             {#if !N[0]!.k.length}<span class="muted small">{N[0]!.f === A.START ? t('an.start') : 'FEN: ' + N[0]!.f}</span>{/if}
             {#if N[0]!.c}<span class="kom">{N[0]!.c}</span>{' '}{/if}
             {#if spaltenAn}
-              <div class="spalten">
+              <div class="nt-spalten">
                 {#each spalten as z, i (i)}
                   {#if z.art === 'z'}
-                    <span class="snr">{z.nr}</span>{@render zelle(z.w)}{#if z.b !== null || z.w === null}{@render zelle(z.b)}{:else if spalten[i + 1]?.art === 'e'}{@render zelle(null)}{:else}<span class="sz leer"></span>{/if}
+                    <span class="nt-nr">{z.nr}</span>{@render zelle(z.w)}{#if z.b !== null || z.w === null}{@render zelle(z.b)}{:else if spalten[i + 1]?.art === 'e'}{@render zelle(null)}{:else}<span class="nt-z leer"></span>{/if}
                   {:else}
-                    <div class="einschub">
+                    <div class="nt-ein">
                       {#if z.kom}<span class="kom">{z.kom}</span>{/if}
                       {#each z.vars as v (v)}<span class="var">{@render zug(v, true)}{@render linie(v, false)}</span>{/each}
                     </div>
@@ -1086,57 +1071,10 @@
     vertical-align: -1px;
   }
   .z.akt .gl.buch,
-  .sz.akt .gl.buch {
+  .nt-z.akt .gl.buch {
     color: inherit;
   }
-  /* Lichess-Spalten: Nummer | Weiß | Schwarz, Kommentare/Varianten über die ganze Breite */
-  .spalten {
-    display: grid;
-    grid-template-columns: 44px 1fr 1fr;
-    line-height: 1.5;
-  }
-  .snr {
-    background: var(--panel-2, rgba(127, 127, 127, 0.08));
-    color: var(--muted);
-    font-size: 12.5px;
-    text-align: center;
-    padding: 3px 0;
-    border-right: 1px solid var(--line);
-  }
-  .sz {
-    border: none;
-    background: none;
-    text-align: left;
-    padding: 3px 10px;
-    border-radius: 0;
-    font-weight: 500;
-    font-size: 14.5px;
-    min-height: 0;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .sz:hover:not(.leer) {
-    background: rgba(127, 127, 127, 0.14);
-  }
-  .sz.akt {
-    background: var(--accent);
-    color: var(--accent-text);
-  }
-  .sz.leer {
-    color: var(--muted);
-    cursor: default;
-  }
-  .einschub {
-    grid-column: 1 / -1;
-    padding: 4px 10px 6px;
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-    font-size: 13px;
-    background: rgba(127, 127, 127, 0.04);
-  }
-  .einschub .kom {
-    display: block;
-  }
+
   .wiki {
     font-size: 13px;
     line-height: 1.5;

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Schwebende Anzeige unten rechts (wie details.log.schwebend im alten Programm): sichtbar, solange etwas läuft,
   // 4 s nach dem Ende und bei Fehlern (bis ✕). Klick klappt die Ausgabe auf.
-  import { prozesse, starte, unfertig, unfertigAufnehmen, unfertigVerwerfen, type Griff } from './prozesse.svelte';
+  import { prozesse, starte, unfertig, unfertigAufnehmen, unfertigVerwerfen, erneut, type Griff } from './prozesse.svelte';
   import { job, cancel as jobCancel } from './batch.svelte';
   import { run, cancel as runCancel } from './gamesRun.svelte';
   import { t } from './i18n.svelte';
@@ -78,6 +78,11 @@
           <button type="button" class="ab" title={t('pr.abbrechenT', { n: p.name })} onclick={(e) => { e.preventDefault(); p.abbrechen?.(); }}>{t('rv.stop')}</button>
         {/each}
       {/if}
+      {#if !offen}
+        {#each sichtbar.filter((p) => p.fehler && p.merk) as p (p.id)}
+          <button type="button" class="ab gut" onclick={(e) => { e.preventDefault(); weg = [...weg, p.id]; erneut(p.merk!); }}>{t('pr.erneut')}</button>
+        {/each}
+      {/if}
       {#if !laeuft && !alt.length}
         <span class="zu" role="button" tabindex="0" title={t('pr.ausblenden')} onclick={(e) => { e.preventDefault(); e.stopPropagation(); weg = [...weg, ...sichtbar.map((p) => p.id)]; offen = false; }} onkeydown={() => {}}>✕</span>
       {/if}
@@ -98,6 +103,7 @@
           <b>{p.name}</b>
           <span class="txt">{p.fehler || p.status || (p.laeuft ? '…' : '')}</span>
           {#if p.laeuft && p.abbrechen}<button type="button" class="ab" onclick={() => p.abbrechen?.()}>{t('rv.stop')}</button>{/if}
+          {#if p.fehler && p.merk}<button type="button" class="ab gut" onclick={() => { weg = [...weg, p.id]; erneut(p.merk!); }}>{t('pr.erneut')}</button>{/if}
         </li>
       {/each}
       {#each wartend as w, i (w.id)}
@@ -233,10 +239,27 @@
     white-space: nowrap;
     color: #aaa;
   }
+  /* Leon 21.12.: Knöpfe im hellen Modus genauso dunkel wie im dunklen */
   .ab {
     font-size: 11.5px;
     padding: 0 6px;
     flex: none;
+    background: #444;
+    color: #eee;
+    border: 1px solid #555;
+    border-radius: 5px;
+    cursor: pointer;
+    min-height: 0;
+  }
+  .ab:hover {
+    background: #7a2323;
+  }
+  .ab.gut {
+    background: #2d5a8a;
+    border-color: #3d6fa5;
+  }
+  .ab.gut:hover {
+    background: #3d6fa5;
   }
   .dreh {
     display: inline-block;

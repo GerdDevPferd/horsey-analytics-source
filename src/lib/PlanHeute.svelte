@@ -33,6 +33,7 @@
     endspiele: '#trainer/endspiele',
     spielen: '#trainer/spielen',
     analyse: '#analysis',
+    buecher: '#trainer/buch',
     partien: '#games',
   };
   const name = (s: Stand) => s.a.titel?.trim() || (s.a.art === 'partien' ? t('pl.partienT', { tempo: s.a.tempo && s.a.tempo !== 'alle' ? s.a.tempo : '' }).trim() : t(('pl.art.' + s.a.art) as never));

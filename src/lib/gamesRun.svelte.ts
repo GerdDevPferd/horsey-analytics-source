@@ -230,7 +230,8 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<boolean> {
             headers: lichess.token ? { Authorization: `Bearer ${lichess.token}` } : {},
             signal,
           });
-          if (r.ok) await set('rating-history', { stand: Date.now(), verlauf: await r.json() });
+          const verlauf = r.ok ? await r.json() : null;
+          if (Array.isArray(verlauf) && verlauf.length) await set('rating-history', { stand: Date.now(), verlauf });
         } catch (e) {
           if ((e as Error).name === 'AbortError') throw e;
         }
