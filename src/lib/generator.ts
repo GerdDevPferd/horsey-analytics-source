@@ -95,7 +95,7 @@ export interface GKnoten {
   eigen: boolean;
   kinder: GKnoten[];
   /** eigener Zug: Begründung; Gegnerzug: Anteil in % */
-  info?: { ausbeute?: number; sf?: number; anteil?: number; n?: number; wert?: number; trans?: boolean };
+  info?: { ausbeute?: number; sf?: number; anteil?: number; n?: number; wert?: number; trans?: boolean; maia?: boolean };
 }
 
 export interface Abhaengig {
@@ -104,8 +104,11 @@ export interface Abhaengig {
   sf?: (fen: string) => Promise<number | null>;
   fortschritt?: (text: string) => void;
   abbruch?: () => boolean;
-  /** Maia: Wahrscheinlichkeit jedes Zugs (UCI) für die Seite am Zug, absteigend */
-  maia?: (fen: string) => Promise<{ uci: string; p: number }[]>;
+  /** Maia: Wahrscheinlichkeit jedes Zugs (UCI) für die Seite am Zug, absteigend, und [Verlust, Remis, Gewinn] für sie –
+   *  Spielstärke wie im Filter (oder Maia-Stärke) */
+  maia?: (fen: string) => Promise<{ zuege: { uci: string; p: number }[]; wdl: [number, number, number] }>;
+  /** Stockfish: die n besten Züge (UCI) für die Seite am Zug */
+  sfBeste?: (fen: string, n: number) => Promise<string[]>;
   /** Stellungen (EPD), die schon im Repertoire dieser Farbe stehen */
   bekannt?: Set<string>;
 }
@@ -191,19 +194,28 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
   };
   const imBaum = new Set<string>(d.bekannt ?? []);
   // Gegnerzüge mit Wahrscheinlichkeit: aus der Datenbank (Anteil der Partien) oder von Maia (Leon 21.12.)
-  const maiaCache = new Map<string, { uci: string; p: number }[]>();
+  type MaiaE = { zuege: { uci: string; p: number }[]; wdl: [number, number, number] };
+  const maiaCache = new Map<string, MaiaE>();
+  const maia = async (p: Position): Promise<MaiaE> => {
+    if (d.abbruch?.()) throw new Abgebrochen();
+    const k = epd(p);
+    if (!maiaCache.has(k)) maiaCache.set(k, await d.maia!(fenVon(p)));
+    return maiaCache.get(k)!;
+  };
+  // Leon 21.12.: hat die Stellung selbst kaum Partien, rechnet Maia (Gegner) gegen Stockfish (eigene Züge)
+  const duenn = (r: ExplorerResult | null) => !!d.maia && (!r || summe(r) < DUENN_PARTIEN);
   async function gegnerVerteilung(p: Position): Promise<{ uci: string; anteil: number }[]> {
-    if (e.gegner === 'maia' && d.maia) {
-      if (d.abbruch?.()) throw new Abgebrochen();
-      const k = epd(p);
-      if (!maiaCache.has(k)) maiaCache.set(k, await d.maia(fenVon(p)));
-      return maiaCache.get(k)!.map((m) => ({ uci: m.uci, anteil: m.p }));
-    }
+    if (d.maia && (e.gegner === 'maia' || duenn(await ex(p)))) return (await maia(p)).zuege.map((m) => ({ uci: m.uci, anteil: m.p }));
     const r = await ex(p);
     if (!r) return [];
     const n = summe(r);
     return r.moves.map((m) => ({ uci: m.uci, anteil: n ? summe(m) / n : 0 }));
   }
+  /** erwartete Punkte für dich nach deinem Zug (Gegner am Zug) laut Maia: Gewinnchance passend zur Spielstärke */
+  const maiaPunkte = async (nach: Position) => {
+    const [v, r] = (await maia(nach)).wdl;
+    return v + r / 2;
+  };
 
   // Startstellung
   const startPos = Chess.default();
@@ -229,6 +241,7 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
   /** eigene Kandidaten an einer Stellung mit lokalem Wert (0..~1 je Gewicht, gewichtet gemittelt) */
   async function kandidaten(p: Position, mitSf: boolean): Promise<Kandidat[]> {
     const r = await ex(p);
+    if (duenn(r)) return kandidatenDuenn(p, mitSf);
     if (!r) return [];
     const n = summe(r);
     // Leon 21.12.: statt „Kandidat ab Partien“ zählt die Ausbeute erst mit genug Partien voll: bei wenigen Partien
@@ -249,7 +262,34 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
     // vorsortieren nach Ausbeute + Anteil, damit Stockfish nur die besten rechnet
     out.sort((a, b) => b.info.ausbeute! + b.info.anteil! - (a.info.ausbeute! + a.info.anteil!));
     // in der Vorausschau nur die vorsortierten Kandidaten, ohne Zusatzanfragen (spart Lichess-Anfragen)
-    const engere = out.slice(0, mitSf ? Math.max(e.kandidaten * 2, 4) : e.kandidaten);
+    return bewerten(out.slice(0, mitSf ? Math.max(e.kandidaten * 2, 4) : e.kandidaten), mitSf);
+  }
+
+  /** Stellung mit kaum Partien: Kandidaten von Stockfish (sonst Maia für deine Seite), Häufigkeit von Maia,
+   *  Ausbeute = Maias Gewinnchance nach dem Zug (passend zur Spielstärke) */
+  async function kandidatenDuenn(p: Position, mitSf: boolean): Promise<Kandidat[]> {
+    if (!d.maia) return [];
+    const eigen = await maia(p);
+    const zahl = mitSf ? Math.max(e.kandidaten * 2, 4) : e.kandidaten;
+    let ucis: string[] = [];
+    if (mitSf && d.sfBeste && e.sfMs && w.stockfish) ucis = await d.sfBeste(fenVon(p), zahl);
+    if (!ucis.length) ucis = eigen.zuege.slice(0, zahl).map((z) => z.uci);
+    const out: Kandidat[] = [];
+    for (const u of ucis) {
+      const mv = parseUci(u);
+      if (!mv) continue;
+      const nm = normalizeMove(p, mv);
+      if (!p.isLegal(nm)) continue;
+      const uci = makeUci(nm);
+      const nach = p.clone();
+      nach.play(nm);
+      const anteil = eigen.zuege.find((z) => z.uci === uci || z.uci === u)?.p ?? 0;
+      out.push({ uci, san: makeSan(p, nm), nach, lokal: 0, info: { ausbeute: await maiaPunkte(nach), anteil, n: 0, maia: true } });
+    }
+    return bewerten(out, mitSf);
+  }
+
+  async function bewerten(engere: Kandidat[], mitSf: boolean): Promise<Kandidat[]> {
     const stilW = e.stilZiel ? w.stil : 0;
     const sumW = w.ausbeute + w.stockfish + w.praxis + w.selten + w.wenigTheorie + stilW + w.transposition || 1;
     for (const k of engere) {
@@ -413,6 +453,8 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<{ wurzel: GKnote
 
 /** so viele „gedachte“ Partien mit der Ausbeute der Stellung kommen zu jedem Kandidaten dazu */
 export const VORAB_PARTIEN = 30;
+/** unter so vielen Partien in der Stellung rechnet Maia gegen Stockfish statt der Datenbank */
+export const DUENN_PARTIEN = 30;
 /** Sicherheitsgrenze in Halbzügen ab der Startstellung */
 const MAX_PLY = 60;
 
@@ -433,6 +475,7 @@ export function alsPgn(wurzel: GKnoten, en = false, mitKommentar = true): string
       if (i.sf !== undefined) teile.push(`SF ${Math.round(i.sf * 100)}%`);
       if (i.anteil !== undefined) teile.push(`${en ? 'played' : 'gespielt'} ${Math.round(i.anteil * 100)}%`);
       if (i.trans) teile.push(en ? 'transposes' : 'Zugumstellung');
+      if (i.maia) teile.push(en ? 'Maia estimate' : 'Maia-Schätzung');
     } else if (i.anteil !== undefined) teile.push(`${Math.round(i.anteil * 100)}%`);
     return teile.length ? ` { ${teile.join(', ')} }` : '';
   };

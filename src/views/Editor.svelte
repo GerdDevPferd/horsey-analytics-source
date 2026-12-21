@@ -1105,7 +1105,7 @@
             {#if untenTab === 'moves'}
               <button class="ik" class:an={zeigEv} title={t('ed.showEval') + ': ' + t('ed.showEvalT')} aria-label={t('ed.showEval')} onclick={() => { zeigEv = !zeigEv; lsSet('ed-ev2', zeigEv ? '1' : '0'); }}><Icon name="gauge" size={16} /></button>
               <button class="ik" class:an={zeigKom} title={t('ed.showComments') + ': ' + t('ed.showCommentsT')} aria-label={t('ed.showComments')} onclick={() => { zeigKom = !zeigKom; lsSet('ed-kom2', zeigKom ? '1' : '0'); }}><Icon name="message" size={16} /></button>
-              <button class="ik" class:an={zuVar.size > 0} title={t('an.alleVarT')} aria-label={t('an.alleVarT')} onclick={alleKlappen}><Icon name="fold" size={16} /></button>
+              <button class="ik" class:an={zuVar.size > 0} title={t('an.alleVarT')} aria-label={t('an.alleVarT')} onclick={alleKlappen}><Icon name={zuVar.size ? 'unfold' : 'fold'} size={16} /></button>
               <button class="ik" class:an={spaltenAn} title={t('an.spaltenT')} aria-label={t('an.spaltenT')} onclick={() => { spaltenAn = !spaltenAn; lsSet('ed-spalten', spaltenAn ? '1' : '0'); }}><Icon name="table" size={16} /></button>
             {/if}
             <button class="ik" title={t('ed.mainline') + ': ' + t('ed.mainlineT')} aria-label={t('ed.mainline')} onclick={() => aktion('haupt')}><Icon name="main" size={16} /></button>
@@ -1172,7 +1172,7 @@
               <span class="muted">{t('ed.keinWiki')}</span>
             {/if}
           </div>
-        {:else}
+        {:else if untenTab === 'kom'}
           <div class="kom-box">
             <textarea placeholder={t('ed.komPlatz')} bind:value={komText} oninput={komInput} onblur={() => komSichern()}></textarea>
           </div>

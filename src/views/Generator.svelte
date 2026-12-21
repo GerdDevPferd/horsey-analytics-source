@@ -108,6 +108,9 @@
       }
       if (e.sfMs && e.gewichte.stockfish) engine ??= new Engine();
       const f = $state.snapshot(filter) as RbFilter;
+      // Spielstärke für Maia: gewählte Maia-Stärke, sonst Mitte der Rating-Gruppen im Filter (Gruppe 1600 = 1600–1799)
+      const rs = f.ratings.filter((x) => x > 0);
+      const maiaElo = e.gegner === 'maia' ? e.maiaElo : rs.length ? Math.round(rs.reduce((a, b) => a + b, 0) / rs.length + 100) : 1600;
       const r = await G.erzeugen($state.snapshot(e) as G.Einst, {
         explore: async (fen): Promise<ExplorerResult | null> => {
           for (;;) {
@@ -136,15 +139,19 @@
               return w;
             }
           : undefined,
-        maia:
-          e.gegner === 'maia'
-            ? async (fen) => {
-                const M = await import('../lib/maia');
-                const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
-                const r = await M.vorhersage(pos, e.maiaElo, e.maiaElo);
-                return r.zuege.map((z) => ({ uci: z.uci, p: z.p }));
-              }
-            : undefined,
+        // Maia: für Gegnerzüge (wenn gewählt) und für Stellungen mit kaum Partien (Leon 21.12.)
+        maia: async (fen) => {
+          const M = await import('../lib/maia');
+          const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+          const r = await M.vorhersage(pos, maiaElo, maiaElo);
+          return { zuege: r.zuege.map((z) => ({ uci: z.uci, p: z.p })), wdl: r.wdl };
+        },
+        sfBeste: engine
+          ? async (fen, n) => {
+              const r = await engine!.evalOnce(fen, Math.max(300, e.sfMs * 2), undefined, n);
+              return r.lines.map((l) => l.u);
+            }
+          : undefined,
         fortschritt: (txt) => {
           const [s, a] = txt.split(' / ');
           laeuft = t('gen.laeuft', { s, a });

@@ -46,6 +46,7 @@
     brett: '<path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" /><path d="M4 12h16" /><path d="M12 4v16" /><path d="M6 6h6v6h-6zM12 12h6v6h-6z" fill="currentColor" stroke="none" opacity=".35" />',
     // Leon 21.12.: Symbolknöpfe für Notation (Varianten einklappen, Bewertung)
     fold: '<path d="M12 3v6l3 -3m-6 0l3 3" /><path d="M12 21v-6l3 3m-6 0l3 -3" /><path d="M4 12l1 0" /><path d="M9 12l1 0" /><path d="M14 12l1 0" /><path d="M19 12l1 0" />',
+    unfold: '<path d="M12 9v-6l3 3m-6 0l3 -3" /><path d="M12 15v6l3 -3m-6 0l3 3" /><path d="M4 12l1 0" /><path d="M9 12l1 0" /><path d="M14 12l1 0" /><path d="M19 12l1 0" />',
     gauge: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /><path d="M13.41 10.59l2.59 -2.59" /><path d="M7 12a5 5 0 0 1 5 -5" />',
   };
   let { name, size = 16, stroke = 2 }: { name: string; size?: number; stroke?: number } = $props();
