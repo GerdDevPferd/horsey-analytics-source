@@ -8,6 +8,7 @@
   import Opponent from './Opponent.svelte';
   import StellungsSuche from './StellungsSuche.svelte';
   import Generator from './Generator.svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { t } from '../lib/i18n.svelte';
   import TabLeiste from '../lib/TabLeiste.svelte';
   import { hat, type Profil } from '../lib/modus.svelte';
@@ -35,6 +36,9 @@
   $effect(() => {
     if (!erlaubt.includes(tab)) tab = 'editor';
   });
+  // Leon 22.12.: Reiter aus anderen Profilen unten im Menü ⋯
+  const weitere = $derived(TAB_NAMEN.filter(([k]) => !erlaubt.includes(k as Tab)).map(([k, label]) => ({ k, label, profil: PROFIL_VON[k as Tab]![0] })));
+  const schmal = new MediaQuery('max-width: 700px');
   function go(v: Tab) {
     tab = v;
     schritt(v === 'werkzeuge' ? `#${wz}` : `#${v}`);
@@ -57,12 +61,16 @@
 
 <svelte:window onhashchange={hashWechsel} />
 
-<div class="tabs titelzeile reiterleiste" hidden={erlaubt.length < 2}>
+<div class="tabs titelzeile reiterleiste" >
   {#key erlaubt.join()}
-  <TabLeiste tabs={tabNamen} aktiv={tab} onwahl={(k) => go(k as Tab)} speicher={hat('alles') ? 'rep-tabs3' : 'rep-tabs3-' + erlaubt.join('-')} standard={erlaubt}>
+  <TabLeiste tabs={tabNamen} aktiv={tab} onwahl={(k) => go(k as Tab)} speicher={hat('alles') ? 'rep-tabs3' : 'rep-tabs3-' + erlaubt.join('-')} weitere={weitere}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
   {/key}
+  {#if !schmal.current}{@render wzTabs()}{/if}
+</div>
+{#if schmal.current}{@render wzTabs()}{/if}
+{#snippet wzTabs()}
   {#if tab === 'werkzeuge'}
     <span class="wz" role="tablist">
       {#each WERKZEUGE as w (w)}
@@ -70,7 +78,7 @@
       {/each}
     </span>
   {/if}
-</div>
+{/snippet}
 {#if tab === 'editor'}
   <Editor />
 {:else if tab === 'opponent'}
@@ -89,9 +97,9 @@
 
 <style>
   .tabs { margin: -8px 0 14px; }
-  .tabs[hidden] { display: none; }
   .wz { display: inline-flex; margin: 0 0 6px 10px; align-self: center; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
   .wz button { border: none; border-radius: 0; background: none; padding: 3px 11px; font-size: 13px; color: var(--muted); }
   .wz button + button { border-left: 1px solid var(--line); }
+  @media (max-width: 700px) { .wz { display: flex; flex-wrap: wrap; margin: -6px 0 10px; border: none; border-radius: 0; gap: 4px; } .wz button, .wz button + button { border: 1px solid var(--line); border-radius: 14px; padding: 5px 11px; } }
   .wz button.an { background: var(--accent); color: var(--accent-text, #fff); }
 </style>

@@ -17,20 +17,22 @@ def page(title, en, de, fn):
 <div class="lang" id="de" lang="de">
 {de}
 </div>
-<p><small>Last updated / Stand: 15 December 2026</small></p>
+<p><small>Last updated / Stand: 22 December 2026</small></p>
 </body></html>
 """
 KONTAKT_EN = "Leon Alscher, e-mail: <a href=\"mailto:KONTAKT\">KONTAKT</a>"
 KONTAKT_DE = "Leon Alscher, E-Mail: <a href=\"mailto:KONTAKT\">KONTAKT</a>"
 
 privacy_en = f"""<h1>Privacy policy</h1>
-<p><b>In short:</b> Horsey Analytics runs entirely in your browser. There is no server of our own, no account and no tracking. Your data stays on your device, unless you switch on the sync with your own Google Drive.</p>
+<p><b>In short:</b> Horsey Analytics runs in your browser and needs no account. Your data stays on your device, unless you switch on the sync with your own Google Drive. Cloudflare delivers the app and counts page views without cookies. A small function at Cloudflare helps with the Google sign-in and stores nothing.</p>
 <h2>Who is responsible</h2>
 <p>{KONTAKT_EN}</p>
 <h2>Data on your device</h2>
 <p>Repertoires, learning progress, games, analyses and settings are stored in your browser (IndexedDB, browser file storage, localStorage) or in a folder on your computer that you choose. We cannot see or access this data. You can delete all of it at any time under <i>Settings › Web app › Delete all my data</i>, or by clearing the site data in your browser.</p>
 <h2>Hosting</h2>
 <p>The app's files are delivered by Cloudflare Pages (Cloudflare, Inc.). When your browser loads the app, Cloudflare processes technical data such as your IP address and the time of the request in order to deliver the files and protect the service. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>. The app sets no cookies of its own.</p>
+<h2>Page view statistics</h2>
+<p>We use Cloudflare Web Analytics to see how often the app is opened. A small script from Cloudflare (static.cloudflareinsights.com) reports the page opened, the referring page, loading times and technical details such as browser type and country. According to <a href="https://www.cloudflare.com/web-analytics/">Cloudflare</a> it uses no cookies or local storage and does not recognise individual visitors by IP address or browser. We only see totals. Your repertoires, games and learning progress are not included. You can block the script with a content blocker; the app works without it.</p>
 <h2>Services the app contacts</h2>
 <p>Only when you use a feature that needs them, your browser connects directly to:</p>
 <ul>
@@ -46,8 +48,8 @@ privacy_en = f"""<h1>Privacy policy</h1>
 <p>If you choose <i>Connect with Google</i>, you sign in with Google and allow the app the permission <code>drive.appdata</code>. With it the app can only read and write its own file in a hidden app folder of <b>your own</b> Google Drive. It cannot see, read or change any other file in your Drive, and it does not receive your name, e-mail address or contacts.</p>
 <ul>
 <li><b>What is stored there:</b> one file with your learning progress, games, analyses and repertoires, so that your other devices can merge it.</li>
-<li><b>How it is used:</b> only to sync your own data between your own devices. The data is transferred directly between your browser and Google. It is never sent to us or to anyone else, never used for advertising, and never read by humans.</li>
-<li><b>Access token:</b> Google gives the app a token that is valid for one hour. It is kept only in your browser.</li>
+<li><b>How it is used:</b> only to sync your own data between your own devices. The synced file is transferred directly between your browser and Google. It is never sent to us or to anyone else, never used for advertising, and never read by humans.</li>
+<li><b>Sign-in and tokens:</b> Google gives the app an access token that is valid for one hour and, for a lasting sign-in, a refresh token. Both are kept only in your browser. To obtain and renew the access token, your browser sends the sign-in code or the refresh token to a function of this app at Cloudflare (<code>/api/google-token</code>), which passes it on to Google and returns the answer. The function stores and logs none of this, and your synced data never passes through it.</li>
 <li><b>Stop and delete:</b> <i>Settings › Web app › Automatically via Google Drive › Disconnect</i> can also delete the file. You can remove the app's access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
 </ul>
 <p>Horsey Analytics' use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
@@ -55,13 +57,15 @@ privacy_en = f"""<h1>Privacy policy</h1>
 <p>Under the GDPR you have the right to access, rectification, erasure, restriction of processing, data portability and objection, and the right to lodge a complaint with a data protection supervisory authority. As we store no personal data ourselves, you can exercise most of these rights directly in the app or in your browser. For questions, contact us at the address above.</p>
 """
 privacy_de = f"""<h1>Datenschutzerklärung</h1>
-<p><b>Kurz:</b> Horsey Analytics läuft vollständig in deinem Browser. Es gibt keinen eigenen Server, kein Konto und kein Tracking. Deine Daten bleiben auf deinem Gerät, außer du schaltest den Abgleich mit deinem eigenen Google Drive ein.</p>
+<p><b>Kurz:</b> Horsey Analytics läuft in deinem Browser und braucht kein Konto. Deine Daten bleiben auf deinem Gerät, außer du schaltest den Abgleich mit deinem eigenen Google Drive ein. Cloudflare liefert die App aus und zählt Seitenaufrufe ohne Cookies. Eine kleine Funktion bei Cloudflare hilft bei der Google-Anmeldung und speichert nichts.</p>
 <h2>Verantwortlich</h2>
 <p>{KONTAKT_DE}</p>
 <h2>Daten auf deinem Gerät</h2>
 <p>Repertoires, Lernstände, Partien, Analysen und Einstellungen liegen in deinem Browser (IndexedDB, Dateispeicher des Browsers, localStorage) oder in einem Ordner auf deinem Rechner, den du wählst. Wir können diese Daten weder sehen noch abrufen. Du kannst alles jederzeit unter <i>Optionen › Web-App › Alle meine Daten löschen</i> oder über die Website-Daten deines Browsers löschen.</p>
 <h2>Hosting</h2>
 <p>Die Dateien der App liefert Cloudflare Pages (Cloudflare, Inc.) aus. Beim Laden verarbeitet Cloudflare technische Daten wie deine IP-Adresse und den Zeitpunkt des Abrufs, um die Dateien auszuliefern und den Dienst zu schützen (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Siehe <a href="https://www.cloudflare.com/de-de/privacypolicy/">Datenschutzerklärung von Cloudflare</a>. Die App setzt keine eigenen Cookies.</p>
+<h2>Statistik der Seitenaufrufe</h2>
+<p>Mit Cloudflare Web Analytics sehen wir, wie oft die App geöffnet wird (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Ein kleines Skript von Cloudflare (static.cloudflareinsights.com) meldet die geöffnete Seite, die verweisende Seite, Ladezeiten und technische Angaben wie Browsertyp und Land. Nach Angaben von <a href="https://www.cloudflare.com/web-analytics/">Cloudflare</a> verwendet es weder Cookies noch lokalen Speicher und erkennt einzelne Besucher nicht über IP-Adresse oder Browser wieder. Wir sehen nur Summen. Deine Repertoires, Partien und Lernstände sind nicht dabei. Du kannst das Skript mit einem Inhaltsblocker sperren; die App funktioniert auch ohne.</p>
 <h2>Dienste, die die App abfragt</h2>
 <p>Nur wenn du eine Funktion benutzt, die sie braucht, verbindet sich dein Browser direkt mit:</p>
 <ul>
@@ -77,8 +81,8 @@ privacy_de = f"""<h1>Datenschutzerklärung</h1>
 <p>Wählst du <i>Mit Google verbinden</i>, meldest du dich bei Google an und erlaubst der App die Berechtigung <code>drive.appdata</code>. Damit kann die App nur ihre eigene Datei in einem versteckten App-Ordner <b>deines eigenen</b> Google Drive lesen und schreiben. Andere Dateien in deinem Drive kann sie weder sehen noch lesen oder ändern, und sie erhält weder deinen Namen noch deine E-Mail-Adresse oder Kontakte.</p>
 <ul>
 <li><b>Was dort liegt:</b> eine Datei mit deinen Lernständen, Partien, Analysen und Repertoires, damit deine anderen Geräte sie zusammenführen können.</li>
-<li><b>Wofür:</b> nur zum Abgleich deiner eigenen Daten zwischen deinen eigenen Geräten (Art. 6 Abs. 1 lit. a DSGVO, deine Einwilligung). Die Daten gehen direkt zwischen deinem Browser und Google hin und her, nie an uns oder Dritte, nie für Werbung, und kein Mensch liest sie.</li>
-<li><b>Zugangs-Token:</b> Google gibt der App ein Token, das eine Stunde gilt. Es liegt nur in deinem Browser.</li>
+<li><b>Wofür:</b> nur zum Abgleich deiner eigenen Daten zwischen deinen eigenen Geräten (Art. 6 Abs. 1 lit. a DSGVO, deine Einwilligung). Die Abgleichdatei geht direkt zwischen deinem Browser und Google hin und her, nie an uns oder Dritte, nie für Werbung, und kein Mensch liest sie.</li>
+<li><b>Anmeldung und Tokens:</b> Google gibt der App ein Zugangs-Token, das eine Stunde gilt, und für die dauerhafte Anmeldung ein Refresh-Token. Beide liegen nur in deinem Browser. Um das Zugangs-Token zu holen und zu erneuern, schickt dein Browser den Anmeldecode oder das Refresh-Token an eine Funktion dieser App bei Cloudflare (<code>/api/google-token</code>). Sie reicht es an Google weiter und gibt die Antwort zurück. Die Funktion speichert und protokolliert davon nichts, und deine abgeglichenen Daten laufen nie über sie.</li>
 <li><b>Beenden und löschen:</b> <i>Optionen › Web-App › Automatisch über Google Drive › Trennen</i> kann die Datei auch löschen. Den Zugriff der App kannst du jederzeit unter <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> entziehen.</li>
 </ul>
 <p>Die Nutzung und Weitergabe von Informationen, die Horsey Analytics über Google-APIs erhält, entspricht der <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a> einschließlich der Anforderungen zur eingeschränkten Nutzung (Limited Use).</p>

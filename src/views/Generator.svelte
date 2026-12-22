@@ -3,7 +3,7 @@
   // Lauf-Zustand auf Modulebene: bleibt erhalten, wenn das Werkzeug gewechselt wird (Leon 20.12.)
   let laeuft = $state('');
   let stopp = false;
-  let erg = $state.raw<{ pgn: string; eigene: number; linien: number; anfragen: number } | null>(null);
+  let erg = $state.raw<{ pgn: string; eigene: number; linien: number; anfragen: number; gekappt: boolean; startAnteil: number } | null>(null);
   let engine: EngineT | null = null;
   let sfWerte: Record<string, number> | null = null;
   let sfNeu = 0;
@@ -17,6 +17,7 @@
   import Help from '../lib/Help.svelte';
   import FilterMenu from '../lib/FilterMenu.svelte';
   import { get, set, del } from '../lib/db';
+  import { schlaf } from '../lib/takt.svelte';
   import { message, promptText } from '../lib/dialog.svelte';
   import { explore, NeedsLogin, RateLimited, type ExplorerResult } from '../lib/explorer.svelte';
   import { RB_FILTER_STD, type RbFilter } from '../lib/builder.svelte';
@@ -36,8 +37,14 @@
   let vorgabe = $state('solide');
   let mitRep = $state(true);
   type Gespeichert = { e: G.Einst; filter: RbFilter; vorgabe: string; mitRep: boolean };
-  function uebernehmen(x: Gespeichert) {
+  function uebernehmen(x: Gespeichert, lauf = false) {
     e = G.einstMigrieren(x.e);
+    if (lauf && (x.e.v ?? 1) < 2) {
+      // unterbrochener Lauf von vor dem 22.12.: Umfang behalten, nur die Tiefe auf „Zug in der Partie“ umrechnen
+      const vorab = G.startZuege(x.e.start).filter((_, i) => (i % 2 === 0) === (x.e.farbe === 'white')).length;
+      const { modus, abdeckung, tiefer, maxStellungen } = { ...G.STD, ...x.e, modus: x.e.modus ?? ('abdeckung' as const) };
+      Object.assign(e, { modus, abdeckung, tiefer, maxStellungen, tiefe: x.e.tiefe + vorab, minGewinn: 0 });
+    }
     filter = x.filter;
     vorgabe = x.vorgabe;
     mitRep = x.mitRep;
@@ -72,16 +79,17 @@
     if (k.length > 20000) for (const x of k.slice(0, k.length - 20000)) delete sfWerte[x];
     await set(SF, sfWerte);
   }
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   async function fortsetzen() {
     if (!unterbrochen) return;
-    uebernehmen(unterbrochen);
+    uebernehmen(unterbrochen, true);
     await starten();
   }
 
   async function starten() {
     if (laeuft) return;
+    const vorab = G.startZuege(e.start).filter((_, i) => (i % 2 === 0) === (e.farbe === 'white')).length;
+    if (e.modus === 'abdeckung' && vorab >= e.tiefe) return void message(t('gen.tiefeZuKlein', { n: vorab }));
     speichern();
     erg = null;
     stopp = false;
@@ -106,7 +114,7 @@
         const idx = buildIndex((await loadAll()).filter((r) => r.color === e.farbe));
         bekannt = new Set(idx[e.farbe].keys());
       }
-      if (e.sfMs && e.gewichte.stockfish) engine ??= new Engine();
+      if (e.sfMs && (e.gewichte.stockfish || e.minGewinn)) engine ??= new Engine();
       const f = $state.snapshot(filter) as RbFilter;
       // Spielstärke für Maia: gewählte Maia-Stärke, sonst Mitte der Rating-Gruppen im Filter (Gruppe 1600 = 1600–1799)
       const rs = f.ratings.filter((x) => x > 0);
@@ -119,7 +127,7 @@
             } catch (x) {
               if (x instanceof RateLimited) {
                 laeuft = t('pg.wait');
-                for (let s = 0; s < 61 && !stopp; s++) await sleep(1000);
+                for (let s = 0; s < 61 && !stopp; s++) await schlaf(1000);
                 if (stopp) throw new G.Abgebrochen();
                 continue;
               }
@@ -163,10 +171,10 @@
         bekannt,
       });
       const z = G.zaehlen(r.wurzel);
-      erg = { pgn: G.alsPgn(r.wurzel, en), eigene: z.eigene, linien: z.linien, anfragen: r.anfragen };
-      if (!z.eigene) message(t('gen.nichts'));
+      erg = { pgn: G.alsPgn(r.wurzel, en), eigene: r.stellungen, linien: z.linien, anfragen: r.anfragen, gekappt: r.gekappt, startAnteil: r.startAnteil };
+      if (!r.stellungen) message(e.modus === 'wahrscheinlich' && r.startAnteil < 1 / e.einsVon ? t('gen.startZuSelten', { n: Math.round(1 / r.startAnteil) }) : t('gen.nichts'));
       fertig = true;
-      pr.fertig(t('gen.ergebnis', { e: z.eigene, l: z.linien }));
+      pr.fertig(t('gen.ergebnis', { e: r.stellungen, l: z.linien }));
     } catch (x) {
       if (x instanceof G.Abgebrochen) {
         pr.fertig(t('pr.abgebrochen'));
@@ -196,6 +204,7 @@
     if (erg) await navigator.clipboard.writeText(erg.pgn);
   }
 
+  const prozent = (x: number) => (x >= 0.1 ? Math.round(x * 100) : (x * 100).toPrecision(2)).toString().replace('.', t('rv.komma'));
   const KRIT: (keyof G.Gewichte)[] = ['ausbeute', 'stockfish', 'praxis', 'selten', 'wenigTheorie', 'transposition', 'stil'];
 </script>
 
@@ -244,23 +253,28 @@
           </div>
         {/if}
       {/each}
+      <label class="h" class:aus={!e.sfMs}>{t('gen.minGewinn')} <input class="kurz" type="number" min="0" max="60" bind:value={e.minGewinn} disabled={!e.sfMs} /> %<Help text={t('gen.minGewinnT')} /></label>
       {#if e.gewichte.transposition}<label class="h"><input type="checkbox" bind:checked={mitRep} /> {t('gen.mitRep')}</label>{/if}
     </details>
     <details>
       <summary>{t('gen.umfang')}</summary>
       <div class="raster">
-        <label class="ganz" title={t('gen.modusT')}>{t('gen.modus')}
+        <label class="ganz" title={t('gen.modusT')}><span>{t('gen.modus')}<Help text={t('gen.groessen')} /></span>
           <select bind:value={e.modus}>
+            <option value="wahrscheinlich">{t('gen.modusWahr')}</option>
             <option value="abdeckung">{t('gen.modusAbd')}</option>
             <option value="anzahl">{t('gen.modusAnz')}</option>
           </select>
         </label>
         {#if e.modus === 'anzahl'}
           <label title={t('gen.anzahlT')}>{t('gen.anzahl')} <input type="number" min="1" max="1000" bind:value={e.anzahl} /></label>
+        {:else if e.modus === 'wahrscheinlich'}
+          <label title={t('gen.einsVonT')}>{t('gen.einsVon')} <input type="number" min="10" max="100000" step="100" bind:value={e.einsVon} /></label>
+          <label title={t('gen.maxStellungenT')}>{t('gen.maxStellungen')} <input type="number" min="5" max="5000" bind:value={e.maxStellungen} /></label>
         {:else}
-          <label>{t('gen.tiefe')} <input type="number" min="1" max="20" bind:value={e.tiefe} /></label>
+          <label title={t('gen.tiefeT')}>{t('gen.tiefe')} <input type="number" min="1" max="20" bind:value={e.tiefe} /></label>
           <label title={t('gen.abdeckungT')}>{t('gen.abdeckung')} <input type="number" min="10" max="99" step="5" bind:value={e.abdeckung} /></label>
-          <label title={t('gen.maxStellungenT')}>{t('gen.maxStellungen')} <input type="number" min="5" max="1000" bind:value={e.maxStellungen} /></label>
+          <label title={t('gen.maxStellungenT')}>{t('gen.maxStellungen')} <input type="number" min="5" max="5000" bind:value={e.maxStellungen} /></label>
           <label class="h ganz" title={t('gen.tieferT')}><input type="checkbox" bind:checked={e.tiefer} /> {t('gen.tiefer')}</label>
         {/if}
         <label title={t('gen.kandidatenT')}>{t('gen.kandidaten')} <input type="number" min="1" max="6" bind:value={e.kandidaten} /></label>
@@ -290,6 +304,8 @@
   {#if erg}
     <div class="erg">
       <p><b>{t('gen.ergebnis', { e: erg.eigene, l: erg.linien })}</b> <span class="muted klein">{t('gen.anfragen', { n: erg.anfragen })}</span></p>
+      {#if erg.startAnteil < 1}<p class="muted klein">{t('gen.startAnteil', { p: prozent(erg.startAnteil) })}</p>{/if}
+      {#if erg.gekappt}<p class="klein">{t('gen.gekappt')}</p>{/if}
       <div class="zeile">
         <button class="primary" disabled={folder.status !== 'ready'} onclick={alsRepertoire}>{t('gen.speichern')}</button>
         <button onclick={kopieren}>{t('gen.kopieren')}</button>
@@ -375,6 +391,12 @@
   }
   .raster input[type='checkbox'] {
     width: auto;
+  }
+  .kurz {
+    width: 56px;
+  }
+  .aus {
+    opacity: 0.55;
   }
   .raster .ganz {
     grid-column: 1 / -1;

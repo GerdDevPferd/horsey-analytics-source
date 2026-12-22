@@ -574,6 +574,12 @@ main .panel:not(.dlg):not([role='dialog']):not([role='menu']):not(.pop) {
   background: var(--accent-soft);
   color: var(--text);
 }
+/* zu viele Reiter für die Breite: zweite Zeile statt Querscrollen der ganzen Seite */
+@media (min-width: 701px) {
+  .reiterleiste {
+    flex-wrap: wrap;
+  }
+}
 @media (max-width: 700px) {
   .reiterleiste {
     gap: 16px;

@@ -66,6 +66,8 @@
     hat('eroeffnungen') ? TABS.map(([k]) => k) : [...(hat('vorbereiten') ? ['partien', 'stell'] : ['partien']), ...(hat('lernen', 'vorbereiten') ? ['fehler'] : [])],
   );
   const tabsSichtbar = $derived(TABS.filter(([k]) => erlaubt.includes(k)));
+  // Leon 22.12.: Reiter aus anderen Profilen unten im Menü ⋯
+  const weitere = $derived(TABS.filter(([k]) => !erlaubt.includes(k)).map(([k, label]) => ({ k: k as string, label, profil: 'eroeffnungen' as const })));
   $effect(() => {
     if (!erlaubt.includes(tab)) tab = 'partien';
   });
@@ -528,9 +530,9 @@
 
   <div class="bericht">
 
-    <div class="lc-tabs reiterleiste" hidden={erlaubt.length < 2}>
+    <div class="lc-tabs reiterleiste">
       {#key erlaubt.join()}
-      <TabLeiste tabs={tabsSichtbar} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher={hat('eroeffnungen') ? 'lc-tabs2' : 'lc-tabs2-' + erlaubt.join('-')} standard={erlaubt}>
+      <TabLeiste tabs={tabsSichtbar} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher={hat('eroeffnungen') ? 'lc-tabs2' : 'lc-tabs2-' + erlaubt.join('-')} weitere={weitere}>
         {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:akt={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
       </TabLeiste>
       {/key}
@@ -719,9 +721,6 @@
   }
   .lc-tabs {
     margin: 8px 0 0;
-  }
-  .lc-tabs[hidden] {
-    display: none;
   }
   .lc-pane {
     padding: 0.6rem 0 1rem;

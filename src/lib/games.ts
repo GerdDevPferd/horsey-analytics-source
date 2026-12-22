@@ -4,6 +4,7 @@
 //   abweichung  – du hast einen anderen Zug gespielt als im Repertoire
 //   neuerung    – der Gegner hat einen Zug gespielt, den dein Repertoire nicht kennt
 //   nicht_im_rep – Startstellung nicht im Repertoire (z. B. Farbe ohne Repertoire)
+import { schlaf } from './takt.svelte';
 import { opt } from './options.svelte';
 import { Chess, normalizeMove, type Position } from 'chessops/chess';
 import { parsePgn, emptyHeaders, type ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
@@ -314,7 +315,7 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
       });
     }
     if (!sinceMs && collected.length >= FIRST_RUN) break;
-    await new Promise((r) => setTimeout(r, 300));
+    await schlaf(300);
   }
   const keep = sinceMs ? collected : collected.sort((a, b) => a.zeit_ms - b.zeit_ms).slice(-FIRST_RUN);
   keep.forEach(onGame);

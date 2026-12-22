@@ -34,6 +34,7 @@
   import EndgameArea from './EndgameArea.svelte';
   import Spielen from './Spielen.svelte';
   import { t, i18n, zeigeZuege as zz, zeigeSan } from '../lib/i18n.svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { get, set } from '../lib/db';
   import { folder, chooseFolder, regrant, dateiStand } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
@@ -45,6 +46,10 @@
   import * as FA from '../lib/traps';
   import * as KR from '../lib/critical';
   import * as B from '../lib/batch.svelte';
+  import { haeufigkeiten, rangSetzen } from '../lib/haeufigkeit';
+  import { peek, explorerFilter, type Filter } from '../lib/explorer.svelte';
+  import { rbEinst, loadBuilder } from '../lib/builder.svelte';
+  import { eigeneZuege } from '../lib/eigene';
   import { rareCuts, type RareResult } from '../lib/rare';
   import { buildIndex, loadGames, checkGame, type RepIndex } from '../lib/games';
   import { trSettings, saveTrSettings, istHandy } from '../lib/trainerSettings.svelte';
@@ -59,6 +64,7 @@
     const m = location.hash.slice(1).split('/')[1] as Modus;
     return MODI.includes(m) ? m : 'wiederholen';
   };
+  const schmal = new MediaQuery('max-width: 700px');
   let modus = $state<Modus>(fromHash());
   // Anwendungsprofile (Leon 14.12.): Basis = Eröffnungen trainieren, Endspiele, Spielen; der Rest je Profil
   const PROFIL_VON: Partial<Record<Modus, Profil[]>> = { kritisch: ['eroeffnungen', 'vorbereiten'], fallen: ['eroeffnungen'], fortschritt: ['eroeffnungen', 'lernen'], taktik: ['lernen', 'vorbereiten'], endspiele: ['lernen', 'vorbereiten'], plan: ['lernen'], blunder: ['lernen', 'vorbereiten'], besser: ['lernen', 'vorbereiten'], woodpecker: ['lernen'], buch: ['lernen'] };
@@ -71,6 +77,12 @@
     modi
       .filter((m) => m !== 'kritisch' && m !== 'fallen' && m !== 'fortschritt' && (!TAKTIK.includes(m) || m === taktikModi[0]))
       .map((m) => (TAKTIK.includes(m) ? 'taktik' : m)) as Modus[],
+  );
+  // Leon 22.12.: Reiter aus anderen Profilen stehen unten im Menü ⋯; ein Klick schaltet das Profil dazu
+  const weitere = $derived(
+    (['taktik', 'buch', 'endspiele', 'plan'] as Modus[])
+      .filter((m) => !modi.includes(m))
+      .map((m) => ({ k: m as string, label: () => (m === 'taktik' ? `${t('tr.tactics')} (${t('bl.finden')}, ${t('tr.woodpecker')})` : t(NAMEN[m] as never)), profil: 'lernen' as Profil })),
   );
   const tabAktiv = $derived(ARTEN.includes(modus) ? 'wiederholen' : TAKTIK.includes(modus) ? 'taktik' : modus);
   const tabSchluessel = $derived(hat('alles') ? 'tr-tabs' : 'tr-tabs-' + (ansichtModus.profile.join('-') || 'einfach'));
@@ -160,15 +172,37 @@
       stufe = (await get<KR.Stufe>('kr-stufe')) ?? 'mittel';
       allCards = TR.buildCards(files(reps));
       zKarten = TR.buildCards(files(selected), cuts);
+      await raenge(zKarten);
       cards = KR.visible(zKarten, crit, stufe);
     } else {
-      cards = TR.buildCards(files(selected), cuts);
+      const neu = TR.buildCards(files(selected), cuts);
+      await raenge(neu);
+      cards = neu;
       allCards = zKarten = cards;
     }
     data = await TR.loadData();
     geladen = true;
     gezeigt = null;
     naechste();
+  }
+
+  /** Leon 22.12.: neue Stellungen nach Häufigkeit – Zahlen nur aus dem Speicher (Abdeckung, Stellungen, Editor) */
+  async function raenge(karten: Map<string, TR.Card>) {
+    if (!trSettings.haeufigZuerst) return;
+    await loadBuilder();
+    const filter = [await get<Filter>('rs-filter'), $state.snapshot(rbEinst.filter), $state.snapshot(explorerFilter)].filter((f): f is Filter => !!f && f.db !== 'masters');
+    const p = await haeufigkeiten(files(selected), {
+      db: async (pos) => {
+        const fen = makeFen(pos.toSetup());
+        for (const f of filter) {
+          const r = await peek(fen, f);
+          if (r) return r;
+        }
+        return null;
+      },
+      eigene: eigeneZuege,
+    });
+    rangSetzen(karten, p);
   }
 
   async function save() {
@@ -588,18 +622,24 @@
 
 <div class="tabs titelzeile reiterleiste">
   {#key tabSchluessel}
-  <TabLeiste tabs={tabModi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={tabAktiv} onwahl={(k) => go(k === 'wiederholen' ? ((sessionStorage.getItem('tr-art') as Modus) || 'wiederholen') : k === 'taktik' ? taktikZuletzt() : (k as Modus))} speicher={tabSchluessel + '-2'} standard={tabModi}>
+  <TabLeiste tabs={tabModi.map((m) => [m, () => t(NAMEN[m] as never)])} aktiv={tabAktiv} onwahl={(k) => go(k === 'wiederholen' ? ((sessionStorage.getItem('tr-art') as Modus) || 'wiederholen') : k === 'taktik' ? taktikZuletzt() : (k as Modus))} speicher={tabSchluessel + '-2'} weitere={weitere}>
     {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:active={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
   </TabLeiste>
   {/key}
+  <!-- Leon 20.12.: Unter-Tabs der Taktiken in derselben Zeile, damit das Brett an seiner Stelle bleibt -->
+  {#if !schmal.current}{@render unterTabs()}{/if}
+  <span class="rechts"><Help text={t('tr.hilfe')} /></span>
+</div>
+
+<!-- Leon 22.12.: am Handy lagen sie rechts außerhalb des Bildschirms, darum dort eine eigene Zeile -->
+{#if schmal.current}{@render unterTabs()}{/if}
+{#snippet unterTabs()}
   {#if TAKTIK.includes(modus) && taktikModi.length > 1}
-    <!-- Leon 20.12.: Unter-Tabs der Taktiken in derselben Zeile, damit das Brett an seiner Stelle bleibt -->
     <span class="unterreiter" role="tablist">
       {#each taktikModi as m (m)}<button role="tab" class:active={modus === m} aria-selected={modus === m} onclick={() => go(m)}>{t((TAKTIK_NAMEN[m] ?? NAMEN[m]) as never)}</button>{/each}
     </span>
   {/if}
-  <span class="rechts"><Help text={t('tr.hilfe')} /></span>
-</div>
+{/snippet}
 
 {#if modus === 'endspiele'}
   <EndgameArea />
@@ -663,6 +703,9 @@
       <label class="schalter m" title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => schalter(false)} /> {t('tr.rating')}</label>
       {#if modus !== 'fallen'}
         <label class="schalter m" title={rare ? t('tr.seltenT', { n: selten }) : t('tr.seltenErst')}><input type="checkbox" bind:checked={trSettings.ohneSelten} disabled={!rare} onchange={() => schalter(true)} /> {t('tr.ohneSelten')}</label>
+      {/if}
+      {#if modus !== 'fallen'}
+        <label class="schalter m" title={t('tr.haeufigT')}><input type="checkbox" bind:checked={trSettings.haeufigZuerst} onchange={() => schalter(true)} /> {t('tr.haeufig')}</label>
       {/if}
       <label class="schalter m" title={t('tr.partienT')}><input type="checkbox" bind:checked={trSettings.fromGames} onchange={() => schalter(true)} /> {t('gm.asReview')}</label>
       <label class="schalter m" title={t('tr.nurHauptT')}><input type="checkbox" bind:checked={trSettings.nurHaupt} onchange={() => schalter(false)} /> {t('tr.nurHaupt')}</label>
@@ -805,7 +848,7 @@
   .unterreiter button { border: none; background: none; padding: 3px 8px; font-size: 13px; color: var(--muted); border-radius: 5px; cursor: pointer; }
   .unterreiter button:hover { color: var(--text); }
   .unterreiter button.active { color: var(--text); background: var(--accent-soft); font-weight: 600; }
-  @media (max-width: 700px) { .unterreiter { margin-left: 0; padding-left: 0; border-left: none; overflow-x: auto; max-width: 100%; } }
+  @media (max-width: 700px) { .unterreiter { display: flex; flex-wrap: wrap; margin: -6px 0 10px; padding-left: 0; border-left: none; } .unterreiter button { padding: 6px 9px; font-size: 14px; } }
   .fehler { color: #c62828; }
   /* Leon 15.12.: Brett links, darunter Linie und Zugeingabe; rechts Optionen, Zahlen und Aufgabe */
   .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto minmax(320px, 560px); gap: 10px 30px; justify-content: start; align-items: start; }

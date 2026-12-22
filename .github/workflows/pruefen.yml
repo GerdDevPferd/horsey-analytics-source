@@ -1,0 +1,35 @@
+# Prüft jeden Pull Request und main: Typen, Rechen-Tests, Bau und Rauchtest im Browser.
+name: Prüfen
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: pruefen-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rechnen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+  oberflaeche:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      # Chrome ist auf dem Runner schon installiert, der Download durch Playwright entfällt
+      - run: npm i --no-save playwright
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+      - run: npm run rauchtest
+        env: { RAUCHTEST_BROWSER: chrome }

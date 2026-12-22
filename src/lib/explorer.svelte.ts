@@ -1,6 +1,7 @@
 // Lichess-Datenbank (Opening Explorer). Seit 2025 nur mit Lichess-Anmeldung.
 import { lichess, lichessBereit } from './lichess.svelte';
 import { get, set } from './db';
+import { schlaf } from './takt.svelte';
 
 export interface ExplorerMove {
   uci: string;
@@ -85,13 +86,12 @@ let pauseBis = 0;
 let langsamBis = 0;
 const ABSTAND_MS = 150;
 const ABSTAND_LANGSAM_MS = 1000;
-const warte = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function inSchlange<T>(f: () => Promise<T>): Promise<T> {
   const p = kette.then(async () => {
     const jetzt = Date.now();
     const abstand = jetzt < langsamBis ? ABSTAND_LANGSAM_MS : ABSTAND_MS;
     const frei = Math.max(pauseBis, letzte + abstand);
-    if (frei > jetzt) await warte(frei - jetzt);
+    if (frei > jetzt) await schlaf(frei - jetzt);
     letzte = Date.now();
     return f();
   });

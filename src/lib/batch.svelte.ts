@@ -1,6 +1,7 @@
 // Längere Stockfish-Rechnungen im Hintergrund (eigene Engine, damit Editor/Analyse frei bleiben):
 //   rateGames  – Bewertung am Repertoire-Ende für Partien ohne Lichess-Analyse
 //   runPrognosis – Prognose „fehlerfreies Repertoire“
+import { schlaf } from './takt.svelte';
 import { opt } from './options.svelte';
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
@@ -159,7 +160,7 @@ export async function loadProg(): Promise<P.ProgData | null> {
   return (await get<P.ProgData>('prognose')) ?? null;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = schlaf;
 
 async function fetchStat(fen: string, f: ProgFilter): Promise<P.Stat | null> {
   const params = new URLSearchParams({ variant: 'standard', fen, moves: '30', topGames: '0', recentGames: '0', speeds: f.speeds.join(','), ratings: f.ratings.join(',') });

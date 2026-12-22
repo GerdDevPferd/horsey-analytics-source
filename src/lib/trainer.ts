@@ -49,6 +49,8 @@ export interface Card {
   loesung: string[];
   kom: string;
   ordnung: number;
+  /** Rang nach Häufigkeit in deinen Partien (0 = häufigste), falls gewählt: lib/haeufigkeit.ts */
+  rang?: number;
   datei: string;
   /** Erklärung (Trainer › Fallen) */
   text?: string;
@@ -174,11 +176,16 @@ export function preview(x: CardState | undefined): Record<1 | 2 | 3 | 4, number>
   return { 1: 0, 2: mal(schwer), 3: mal(gut), 4: mal(leicht) };
 }
 
+/** Reihenfolge neuer Stellungen: häufigste zuerst (rang), sonst wie im Repertoire */
+const neuZuerst = (a: Card, b: Card) => (a.rang ?? a.ordnung) - (b.rang ?? b.ordnung);
+
 export function queue(d: TrainerData, cards: Map<string, Card>, newPerDay: number): string[] {
   const t = now();
   const due = [...cards.keys()].filter((k) => d.karten[k] && (d.karten[k].faellig ?? 0) <= t);
   const restNew = neuRest(d, newPerDay);
-  const fresh = [...cards.values()].filter((c) => !d.karten[c.key]).sort((a, b) => a.ordnung - b.ordnung).slice(0, restNew === Infinity ? undefined : restNew).map((c) => c.key);
+  const fresh = [...cards.values()].filter((c) => !d.karten[c.key]).sort(neuZuerst).slice(0, restNew === Infinity ? undefined : restNew).map((c) => c.key);
+  // häufigste zuerst (Leon 22.12.): erst alles Fällige, dann die neuen nach Rang
+  if (fresh.length && cards.get(fresh[0])!.rang !== undefined) return [...due.sort((a, b) => cards.get(a)!.ordnung - cards.get(b)!.ordnung), ...fresh];
   return [...due, ...fresh].sort((a, b) => cards.get(a)!.ordnung - cards.get(b)!.ordnung);
 }
 
@@ -187,7 +194,7 @@ export function queueAll(d: TrainerData, cards: Map<string, Card>): string[] {
   const t = now();
   return [...cards.values()]
     .filter((c) => (d.karten[c.key]?.faellig ?? 0) <= t)
-    .sort((a, b) => Number(a.key in d.karten) - Number(b.key in d.karten) || a.ordnung - b.ordnung)
+    .sort((a, b) => Number(a.key in d.karten) - Number(b.key in d.karten) || (a.key in d.karten ? a.ordnung - b.ordnung : neuZuerst(a, b)))
     .map((c) => c.key);
 }
 

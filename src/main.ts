@@ -21,6 +21,7 @@ import { get } from './lib/db';
 import { pruefen, names } from './lib/gamesRun.svelte';
 import { rateGames } from './lib/batch.svelte';
 import { initLog } from './lib/log.svelte';
+import { bildschirmWache } from './lib/takt.svelte';
 import { zeitMessen } from './lib/plan.svelte';
 import { rueckkehrAuswerten, beimStart as driveStart, imHintergrund, imVordergrund, ablaufPruefen } from './lib/drive.svelte';
 
@@ -54,6 +55,7 @@ async function start() {
   driveStart();
   // Trainingsplan: Übungszeit in Trainer, Taktik, Endspielen, Spielen und Analyse messen
   zeitMessen();
+  bildschirmWache();
   setInterval(ablaufPruefen, 60_000);
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? imHintergrund() : imVordergrund()));
   // Sicherungskopien: beim Start und danach stündlich (Optionen › Automatisch sichern)

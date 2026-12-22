@@ -7,7 +7,10 @@
   import type { Snippet } from 'svelte';
   import { t } from './i18n.svelte';
   import * as TB from './tasten.svelte';
-  import { hat } from './modus.svelte';
+
+  import { hat, setProfil, type Profil } from './modus.svelte';
+  import { tick, untrack } from 'svelte';
+  import { autoAn, autoSetzen, benutzt, direkteReiter, unbenutzt, FRIST_TAGE } from './reiterNutzung';
 
   interface Props {
     tabs: [string, () => string][];
@@ -15,21 +18,39 @@
     onwahl: (k: string) => void;
     /** localStorage-Schlüssel für die direkt sichtbaren Reiter */
     speicher: string;
-    /** standardmäßig direkt sichtbar */
-    standard: string[];
+    /** Reiter, die zu einem nicht gewählten Profil gehören: im Menü erreichbar, ein Klick schaltet das Profil dazu */
+    weitere?: { k: string; label: () => string; profil: Profil }[];
     /** Knopf im Stil der jeweiligen Ansicht */
     knopf: Snippet<[string, string, boolean, () => void]>;
   }
-  let { tabs, aktiv, onwahl, speicher, standard, knopf }: Props = $props();
+  let { tabs, aktiv, onwahl, speicher, weitere = [], knopf }: Props = $props();
 
-  const lesen = (): string[] => {
+  // Häkchen im Menü: true = immer in der Leiste, false = nur im Menü; ohne Eintrag entscheidet die Nutzung (Leon 22.12.)
+  const FEST = untrack(() => speicher) + '-fest';
+  const bereich = untrack(() => speicher).split('-')[0];
+  const lesen = (): Record<string, boolean> => {
     try {
-      const v = JSON.parse(localStorage.getItem(speicher) ?? 'null');
-      if (Array.isArray(v)) return v;
+      const v = JSON.parse(localStorage.getItem(FEST) ?? 'null');
+      if (v && typeof v === 'object') return v;
+      // bis 22.12. stand hier die Liste der sichtbaren Reiter: was abgewählt war, bleibt im Menü
+      const alt = JSON.parse(localStorage.getItem(speicher) ?? 'null');
+      if (Array.isArray(alt)) return Object.fromEntries(untrack(() => tabs).filter(([k]) => !alt.includes(k)).map(([k]) => [k, false]));
     } catch { /* Standard */ }
-    return standard;
+    return {};
   };
-  let sichtbar = $state<string[]>(lesen());
+  let fest = $state(lesen());
+  let auto = $state(autoAn());
+  let stand = $state(0);
+  const sichtbar = $derived.by(() => {
+    void stand;
+    return direkteReiter(tabs.map(([k]) => k), fest, auto, (k) => unbenutzt(`${bereich}|${k}`));
+  });
+  // Nutzung merken, sobald der Reiter wirklich zu sehen ist
+  $effect(() => {
+    if (!ansichtAktiv()) return;
+    benutzt(`${bereich}|${aktiv}`);
+    untrack(() => stand++);
+  });
   const direkt = $derived(tabs.filter(([k]) => sichtbar.includes(k)));
   const mehr = $derived(tabs.filter(([k]) => !sichtbar.includes(k)));
   const aktivImMehr = $derived(mehr.find(([k]) => k === aktiv));
@@ -37,10 +58,16 @@
   let el = $state<HTMLElement>();
 
   function umschalten(k: string, an: boolean) {
-    const neu = an ? [...sichtbar, k] : sichtbar.filter((x) => x !== k);
-    if (!neu.length) return;
-    sichtbar = tabs.map(([x]) => x).filter((x) => neu.includes(x));
-    localStorage.setItem(speicher, JSON.stringify(sichtbar));
+    if (!an && sichtbar.length < 2) return;
+    fest = { ...fest, [k]: an };
+    localStorage.setItem(FEST, JSON.stringify(fest));
+  }
+  async function dazu(w: { k: string; profil: Profil }) {
+    offen = false;
+    const wahl = onwahl; // die Leiste wird mit dem neuen Profil neu aufgebaut
+    setProfil(w.profil, true);
+    await tick();
+    wahl(w.k);
   }
   // Alt+Bild↓/↑: durch alle Unterreiter blättern, auch die unter „Mehr“ (Leon 13.12.)
   function taste(e: KeyboardEvent) {
@@ -71,7 +98,7 @@
 <!-- Leon 14.12.: „Mehr ▾“ nahm zu viel Platz – liegt der gewählte Reiter im Menü, steht er als normaler Reiter da;
      das Menü selbst ist nur noch ein kleines ⋯ (im Einfach-Modus ganz weg, wenn nichts versteckt ist) -->
 {#if aktivImMehr}{@render knopf(aktivImMehr[0], aktivImMehr[1](), true, () => {})}{/if}
-{#if mehr.length || hat('alles')}
+{#if mehr.length || weitere.length || hat('alles')}
 <span class="mehr" bind:this={el}>
   <button class="punkte" class:offen title={mehr.length ? t('tl.mehrN', { n: mehr.length }) : t('tl.pinT')} aria-label={t('tl.mehr')} onclick={() => (offen = !offen)}>⋯{#if mehr.length}<span class="n">{mehr.length}</span>{/if}</button>
   {#if offen}
@@ -82,13 +109,37 @@
           <label class="pin" title={t('tl.pinT')}><input type="checkbox" checked={sichtbar.includes(k)} onchange={(e) => umschalten(k, e.currentTarget.checked)} /></label>
         </div>
       {/each}
+      <label class="autom"><input type="checkbox" checked={auto} onchange={(e) => { auto = e.currentTarget.checked; autoSetzen(auto); }} /> {t('tl.auto', { n: FRIST_TAGE })}</label>
       <p class="hinweis">{t('tl.hinweis')}</p>
+      {#if weitere.length}
+        <p class="hinweis kopf">{t('tl.weitere')}</p>
+        {#each weitere as w (w.k)}
+          <div class="zeile"><button class="eintrag matt" title={t('tl.weitereT', { p: t(('pf.' + w.profil) as never) })} onclick={() => dazu(w)}>{w.label()}</button></div>
+        {/each}
+      {/if}
     </div>
   {/if}
 </span>
 {/if}
 
 <style>
+  .autom {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 12.5px;
+    margin: 6px 4px 0;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+  .drop .kopf {
+    max-width: none;
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+  }
+  .eintrag.matt {
+    color: var(--muted);
+  }
   .punkte {
     border: none;
     background: none;
@@ -127,6 +178,13 @@
     min-width: 210px;
   }
   @media (max-width: 700px) {
+    /* am Handy bleibt ⋯ am rechten Rand stehen, auch wenn die Reiter darunter wegrollen */
+    .mehr {
+      position: sticky;
+      right: 0;
+      z-index: 30;
+      background: var(--bg);
+    }
     .drop {
       position: fixed;
       top: 56px;
@@ -167,6 +225,6 @@
     margin: 6px 4px 2px;
     font-size: 11.5px;
     color: var(--muted);
-    max-width: 220px;
+    max-width: 260px;
   }
 </style>

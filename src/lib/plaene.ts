@@ -4,6 +4,7 @@
 // Ein „Ziel“ ist Figur + Zielfeld (ohne Schlagzüge) der gewählten Seite in den nächsten Zügen;
 // ein „Szenario“ ist eine häufige Kombination von 2–6 Zielen, die in denselben Linien vorkommen.
 // Längere Kombinationen zählen mehr (Leon); optional zählen stärkere Spieler mehr.
+import { schlaf } from './takt.svelte';
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeUci, parseUci, makeSquare } from 'chessops/util';
@@ -126,7 +127,7 @@ export interface DbOptionen {
 }
 export const DB_MIN_PARTIEN = 30;
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = schlaf;
 const ZEITLIMIT = 15000;
 async function holen(fen: string, o: DbOptionen, zaehler: { n: number }): Promise<ExplorerResult | null> {
   const k = await peek(fen);

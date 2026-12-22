@@ -7,6 +7,8 @@ export const trSettings = $state({
   oneClick: false,
   commentMode: 'nachher' as 'nie' | 'nachher' | 'vorher' | 'falsch',
   files: [] as string[], // leer = alle
+  // Leon 22.12.: neue Stellungen nach Häufigkeit in den Partien statt in der Reihenfolge der PGN
+  haeufigZuerst: true,
   fromGames: true, // Partien zählen als Wiederholung
   ohneSelten: false, // Ohne seltene Stellungen (tr_ohne_selten)
   nurHaupt: false, // Nur Hauptzüge (★, erster eigener Zug) gelten als richtig (Leon 16.12.)

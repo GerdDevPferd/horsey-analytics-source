@@ -2,6 +2,7 @@
 //   Teil 1: Gewinnchance am Repertoire-Ende ↔ tatsächliche Punkte (Kalibrierung, Steigung je Tiefe)
 //   Teil 2: „fehlerfreies Repertoire“ – für jede eigene Abweichung: Gewinnchance mit Repertoire und mit deinem Zug,
 //           Gegner antworten auf beiden Seiten nach der Lichess-Statistik, bewertet mit Stockfish gleicher Rechenzeit.
+import { schlaf } from './takt.svelte';
 import { Chess, type Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
@@ -301,7 +302,7 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
   const check = async () => {
     // lange Rechnungen aus dem Zwischenspeicher laufen sonst ohne Pause und frieren die Seite ein
     if (Date.now() - lastYield > 40) {
-      await new Promise((r) => setTimeout(r, 0));
+      await schlaf(0);
       lastYield = Date.now();
     }
     if (deps.aborted()) throw new Aborted();

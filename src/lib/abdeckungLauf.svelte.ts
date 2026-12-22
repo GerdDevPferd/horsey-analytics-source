@@ -3,6 +3,7 @@
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { get, set } from './db';
+import { schlaf } from './takt.svelte';
 import { t } from './i18n.svelte';
 import { starte, einreihen } from './prozesse.svelte';
 import { explore, peek, NeedsLogin, RateLimited, type ExplorerResult } from './explorer.svelte';
@@ -16,8 +17,6 @@ import type { Color } from './games';
 
 /** Läuft gerade ein Holen? (Abdeckung-Seite und Startseite zeigen denselben Stand) */
 export const holen = $state({ laeuft: false, text: '', gen: 0, fehler: '' });
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Holt die Zahlen der Stellungen nacheinander; jede liegt sofort im Zwischenspeicher, Abbrechen verliert nichts. */
 export function zahlenHolen(todo: string[], f: RbFilter, zwischendurch?: () => void): Promise<void> {
@@ -41,7 +40,7 @@ async function zahlenHolenInnen(todo: string[], f: RbFilter, zwischendurch?: () 
         } catch (e) {
           if (!(e instanceof RateLimited)) throw e;
           holen.text = t('pg.wait');
-          for (let k = 0; k < 60 && my === holen.gen; k++) await sleep(1000);
+          for (let k = 0; k < 60 && my === holen.gen; k++) await schlaf(1000);
           if (my !== holen.gen) break;
         }
       }

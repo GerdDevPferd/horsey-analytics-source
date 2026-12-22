@@ -6,6 +6,7 @@
   import { run, cancel as runCancel } from './gamesRun.svelte';
   import { t } from './i18n.svelte';
   import { untrack } from 'svelte';
+  import { bildschirm, bildschirmSetzen, kannBildschirm } from './takt.svelte';
 
   // Hintergrund-Läufe aus batch (Bewerten, Prognose, Schwache, Fallen, Kritische, Taktik, Endspiele)
   let jg: Griff | null = null;
@@ -95,6 +96,9 @@
         <button type="button" class="ab" onclick={() => unfertigVerwerfen()}>{t('pr.verwerfen')}</button>
       </div>
     {/if}
+    {#if laeuft && kannBildschirm}
+      <label class="wach" title={t('pr.wachT')}><input type="checkbox" checked={bildschirm.an} onchange={(e) => bildschirmSetzen(e.currentTarget.checked)} /> {t('pr.wach')}</label>
+    {/if}
     {#if sichtbar.length || wartend.length}
     <ul class="liste">
       {#each sichtbar as p (p.id)}
@@ -123,6 +127,7 @@
 {/if}
 
 <style>
+  .wach { display: flex; align-items: center; gap: 6px; padding: 6px 10px 0; font-size: 12.5px; }
   .schwebend {
     position: fixed;
     right: 16px;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { schlaf } from '../lib/takt.svelte';
   import { istAktiv } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -729,7 +730,7 @@
     if (!rbIdx) return;
     counted = PS.countGames(run.data ? Object.values(run.data.partien).filter(imRating) : [], rbIdx, ignoredSet);
   }
-  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const sleep = schlaf;
   const conv = (r: { white: number; draws: number; black: number; moves: { uci: string; white: number; draws: number; black: number }[] }) => ({
     total: r.white + r.draws + r.black,
     moves: r.moves.map((m) => ({ uci: m.uci, n: m.white + m.draws + m.black })),
