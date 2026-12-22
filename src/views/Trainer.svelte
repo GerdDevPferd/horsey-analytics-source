@@ -109,6 +109,8 @@
   let shown = $state.raw<Position | null>(null);
   let lastMove = $state<[string, string] | undefined>();
   let rahmen = $state('');
+  /** Auswahl „sofort“ bei „Automatisch weiter“ */
+  const SOFORT = 0.01;
   let zeich = $state<{ h: number; shapes: DrawShape[] }>({ h: 0, shapes: [] });
   let umg = $state(false); // F: Brett gedreht
   let fertig = $state(false);
@@ -459,6 +461,14 @@
       return;
     }
     fertig = true;
+    if (richtig && !trSettings.rating && trSettings.autoWeiter > 0 && trSettings.autoWeiter <= SOFORT) {
+      // Leon 22.12.: bei „sofort“ geht es ohne grünen Rahmen und ohne „Richtig“ weiter, beides blitzte nur kurz auf
+      zugZeigen(c, uci, '');
+      TR.rate(data, c, 3);
+      await save();
+      if (card === c && fertig) await naechste();
+      return;
+    }
     zugZeigen(c, richtig ? uci : c.loesung[0], richtig ? '#2e7d32' : '#c62828');
     let h =
       (richtig ? `<span class=ok>${esc(t('tr.richtig'))}</span>` : `<span class=falsch>${aufgeben ? '' : esc(t('tr.falsch'))}</span>`) +
@@ -475,7 +485,7 @@
       await save();
       h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(tageText(vorschau[3]))}</span>`;
       knoepfe = 'weiter';
-      // Leon 21.12.: auf Wunsch ohne Leertaste weiter (0,01 s = sofort)
+      // Leon 21.12.: auf Wunsch ohne Leertaste weiter
       if (trSettings.autoWeiter > 0) {
         const k = c;
         setTimeout(() => {
@@ -731,7 +741,7 @@
       <label class="schalter m" title={t('op.autoWeiterH')}>{t('op.autoWeiter')}
         <select bind:value={trSettings.autoWeiter} onchange={() => schalter(false)}>
           <option value={0}>{t('op.vsAus')}</option>
-          <option value={0.01}>{t('op.sofort')}</option>
+          <option value={SOFORT}>{t('op.sofort')}</option>
           {#each [0.5, 1, 2, 3] as x (x)}<option value={x}>{t('op.nachSek', { n: String(x).replace('.', t('rv.komma')) })}</option>{/each}
         </select>
       </label>

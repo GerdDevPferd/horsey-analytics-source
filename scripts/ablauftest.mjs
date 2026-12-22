@@ -604,17 +604,20 @@ const ABLAEUFE = {
         const an = [...document.querySelectorAll('.schwebend .liste li')].filter((x) => x.querySelector('.zst').textContent === '▶').map((x) => x.querySelector('b').textContent);
         an.forEach((x) => window.gesehen.add(x));
         window.meiste = Math.max(window.meiste, an.length);
+        // im Titel steht nur, was gerade läuft
+        if (an.length) window.titel = Math.max(window.titel ?? 0, document.querySelectorAll('.schwebend summary .st b').length);
         window.warteschlange = Math.max(window.warteschlange, document.querySelectorAll('.schwebend .liste li.w').length);
       };
       new MutationObserver(lesen).observe(document.body, { childList: true, subtree: true, characterData: true });
     });
-    const stand = () => p.evaluate(() => ({ gesehen: [...window.gesehen], meiste: window.meiste, warteschlange: window.warteschlange }));
+    const stand = () => p.evaluate(() => ({ gesehen: [...window.gesehen], meiste: window.meiste, titel: window.titel, warteschlange: window.warteschlange }));
     await gehe(p, 'positions/neu');
     await p.locator('.st-kats button', { hasText: 'Seltene' }).click();
     await p.locator('main .kopf').getByRole('button', { name: 'Suchen', exact: true }).click().catch(() => {});
     await bis(async () => (await stand()).gesehen.length === 2, 'nicht beide Läufe gesehen', 30000);
     const s = await stand();
     soll(s.meiste === 1, 'Läufe gleichzeitig: ' + JSON.stringify(s));
+    soll(s.titel === 1, 'Im Titel stehen auch fertige Läufe: ' + JSON.stringify(s));
     await bis(async () => /Stand/.test(await p.locator('main .kopf').innerText()), 'Seltene Stellungen enden nicht', 30000);
     // zweiter Besuch: alles gespeichert, also gleich fertig und kein neuer Lauf
     await p.evaluate(() => window.gesehen.clear());
@@ -775,6 +778,78 @@ const ABLAEUFE = {
     const d = await profilDaten(p, 'standard');
     soll(d.dateien.length === 2 && d.partien.length === 8, 'Daten: ' + JSON.stringify(d));
     return p;
+  },
+  async 'Trainer: „sofort weiter“ ohne Aufblitzen von Rahmen und „Richtig“'() {
+    const p = await seite({ kv: { 'trainer-settings': { autoWeiter: 0.01, oneClick: true, vorspielen: 'aus', rating: false }, 'lc-autostart': false } });
+    await gehe(p, 'trainer/wiederholen');
+    const brett = p.locator('main .brett cg-board').first();
+    await brett.waitFor();
+    await p.evaluate(() => {
+      window.rahmen = new Set();
+      window.richtig = false;
+      const main = document.querySelector('main');
+      new MutationObserver(() => {
+        window.rahmen.add(document.querySelector('main .brett').style.getPropertyValue('--rahmen'));
+        if (main.querySelector('.ok')) window.richtig = true;
+      }).observe(main, { attributes: true, childList: true, subtree: true });
+    });
+    const klick = async (feld) => {
+      const b = await brett.boundingBox();
+      await p.mouse.click(b.x + ((feld.charCodeAt(0) - 97 + 0.5) * b.width) / 8, b.y + ((8 - +feld[1] + 0.5) * b.height) / 8);
+    };
+    const neu = async () => +(/(\d+) neu heute/.exec(flach(await p.locator('main').innerText()))?.[1] ?? -1);
+    const n = await neu();
+    await klick('e4');
+    await bis(async () => (await neu()) === n - 1, 'geht nach richtigem Zug nicht weiter');
+    const x = await p.evaluate(() => ({ rahmen: [...window.rahmen], richtig: window.richtig }));
+    soll(x.rahmen.every((f) => f === 'transparent') && !x.richtig, 'blitzt auf: ' + JSON.stringify(x));
+    // falscher Zug: roter Rahmen bleibt
+    await klick('a3');
+    await bis(async () => (await p.evaluate(() => [...window.rahmen])).includes('#c62828'), 'roter Rahmen fehlt');
+    return p;
+  },
+  async 'Hilfe auf dem Handy: Thema springt zum Text'() {
+    const p = await seite({ geraet: IPHONE, kv: { 'lc-autostart': false } });
+    await gehe(p, 'hilfe');
+    const oben = () => p.locator('.teile').evaluate((e) => Math.round(e.getBoundingClientRect().top));
+    soll((await oben()) > 600, 'Verzeichnis steht nicht oben');
+    const thema = p.locator('.inhalt a', { hasText: 'Blunder' }).first();
+    for (const mal of ['erster', 'zweiter']) {
+      await thema.click();
+      await bis(async () => (await oben()) >= 0 && (await oben()) < 80, `${mal} Klick springt nicht zum Text`);
+      if (process.env.BILDER && mal === 'erster') await p.screenshot({ path: process.env.BILDER + '/hilfe-handy.png' });
+      await p.locator('.hoch').click();
+      await bis(async () => (await oben()) > 600, 'zurück zur Übersicht geht nicht');
+    }
+    await p.locator('.blaettern a').last().click();
+    await bis(async () => (await oben()) >= 0 && (await oben()) < 80, 'Blättern springt nicht zum Text');
+    return p;
+  },
+  async 'Drive: PC nennt, was vom Handy kam, auch wenn dort nur gescrollt wurde'() {
+    const drive = new DriveAttrappe();
+    const partie = JSON.stringify({ id: 'neu1', variant: 'standard', speed: 'blitz', perf: 'blitz', rated: true, createdAt: Date.now() - 3600e3, lastMoveAt: Date.now() - 3500e3, status: 'resign', winner: 'white', players: { white: { user: { name: 'Test', id: 'test' }, rating: 1500 }, black: { user: { name: 'x', id: 'x' }, rating: 1500 } }, moves: 'e4 e5 Nf3 Nc6', analysis: [{ eval: 20 }, { eval: 20 }, { eval: 20 }, { eval: 20 }] });
+    const netz = (u) => (u.pathname.startsWith('/api/games/user/') ? { text: partie + '\n' } : null);
+    const pc = await seite({ drive, ls: DRIVE_LS, kv: { ...lernDaten('a'), 'lichess-name': 'Test' } });
+    await bis(() => drive.dateien.some((d) => d.inhalt), 'kein erster Abgleich');
+    // Handy: Partien-Check beim Start ist an (Standard); er lädt eine neue Partie, geklickt wird nichts
+    const { 'lc-autostart': _, ...kv } = lernDaten('a');
+    const h = await seite({ geraet: IPHONE, drive, netz, ls: DRIVE_LS, kv: { ...kv, 'lichess-name': 'Test', 'lc-autostart': true } });
+    await bis(async () => (await profilDaten(h, 'standard')).partien.includes('neu1'), 'Handy lädt die Partie nicht', 30000);
+    await h.mouse.wheel(0, 600);
+    await h.waitForTimeout(1500);
+    const n = drive.hochgeladen;
+    await h.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await bis(() => drive.hochgeladen > n, 'Handy lädt nicht hoch');
+    await gleicheAb(pc, drive);
+    const text = flach(await pc.locator('.sync-meldung').innerText());
+    if (process.env.BILDER) await pc.screenshot({ path: process.env.BILDER + '/drive-meldung.png' });
+    if (process.env.LAUT) console.log('MELDUNG', text);
+    soll(/1 Partie\b/.test(text) && !/Trainer|Repertoire-Datei/.test(text), 'Meldung: ' + text);
+    await h.context().close();
+    return pc;
   },
   async 'Datenschutz nennt die Google-Funktion und die Statistik'() {
     const p = await seite();

@@ -49,16 +49,27 @@
   const vorher = $derived(pos > 0 ? nachAnker.get(reihenfolge[pos - 1]) : null);
   const nachher = $derived(pos >= 0 && pos < reihenfolge.length - 1 ? nachAnker.get(reihenfolge[pos + 1]) : null);
   let inhaltEl = $state<HTMLElement>();
+  let verzeichnisEl = $state<HTMLElement>();
 
   async function springe() {
     const a = location.hash.split('/')[1] ?? '';
-    if (a && nachAnker.has(a)) ziel = a;
+    const gewaehlt = !!a && nachAnker.has(a);
+    if (gewaehlt) ziel = a;
     await tick();
+    // Leon 22.12.: Auf dem Handy steht das Verzeichnis über dem Text; nach der Wahl eines Themas gleich zum Text
+    if (gewaehlt && schmal()) return inhaltEl?.scrollIntoView();
     inhaltEl?.scrollTo({ top: 0 });
     window.scrollTo({ top: 0 });
   }
-  function oeffne(a: string) {
+  /** wie die Umbruchbreite unten im CSS */
+  const schmal = () => matchMedia('(max-width: 760px)').matches;
+  /** Klick auf ein Thema: ist es schon offen, ändert sich die Adresse nicht, gesprungen wird trotzdem */
+  function thema(a: string) {
     suche = '';
+    if (location.hash === '#hilfe/' + a) springe();
+  }
+  function oeffne(a: string) {
+    thema(a);
     location.hash = '#hilfe/' + a;
   }
   onMount(springe);
@@ -67,13 +78,13 @@
 <svelte:window onhashchange={springe} />
 
 <div class="hw">
-  <nav class="inhalt">
+  <nav class="inhalt" bind:this={verzeichnisEl}>
     <input type="search" class="suche" bind:value={suche} placeholder={t('hl.suche')} />
     {#each GRUPPEN as [g, liste] (g)}
       <b>{t(g as never)}</b>
       <ul>
         {#each liste.filter((a) => nachAnker.has(a)) as a (a)}
-          <li class:sub={a === 'bauer' || a === 'selten'}><a href={'#hilfe/' + a} class:akt={!treffer && ziel === a} onclick={() => (suche = '')}>{nachAnker.get(a)!.kurz}</a></li>
+          <li class:sub={a === 'bauer' || a === 'selten'}><a href={'#hilfe/' + a} class:akt={!treffer && ziel === a} onclick={() => thema(a)}>{nachAnker.get(a)!.kurz}</a></li>
         {/each}
       </ul>
     {/each}
@@ -104,6 +115,7 @@
           {#if vorher}<a href={'#hilfe/' + vorher.a}>‹ {vorher.t}</a>{:else}<span></span>{/if}
           {#if nachher}<a href={'#hilfe/' + nachher.a}>{nachher.t} ›</a>{/if}
         </div>
+        <button class="hoch" onclick={() => verzeichnisEl?.scrollIntoView()}>↑ {t('hl.uebersicht')}</button>
       </section>
     {/if}
   </div>
@@ -222,6 +234,13 @@
     flex: 1;
     min-width: 0;
   }
+  .inhalt,
+  .teile {
+    scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  }
+  .hoch {
+    display: none;
+  }
   section {
     background: var(--panel);
     border: 1px solid var(--line);
@@ -292,6 +311,10 @@
       position: static;
       width: auto;
       max-height: none;
+    }
+    .hoch {
+      display: block;
+      margin: 12px auto 0;
     }
   }
   .fb-link { display: block; margin: 8px 0 4px; font-weight: 600; }

@@ -23,6 +23,7 @@
   import { istBeispiel } from './lib/beispiel';
   import DriveHinweis from './lib/DriveHinweis.svelte';
   import Feedback from './views/Feedback.svelte';
+  import { berichtText } from './lib/abgleich';
   import { drive } from './lib/drive.svelte';
   import * as GDJ from './lib/drive.svelte';
   import DriveWahl from './lib/DriveWahl.svelte';
@@ -221,7 +222,7 @@
 {/if}
 {#if drive.neuLaden && !druck}
   <div class="sync-meldung panel" role="status">
-    <span>{t('gd.meldung')}</span>
+    <span>{t('gd.meldung')}{#if drive.letzterBericht}<br /><small>{berichtText(drive.letzterBericht)}</small>{/if}</span>
     <button class="primary" onclick={() => location.reload()}>{t('gd.meldungKnopf')}</button>
   </div>
 {/if}

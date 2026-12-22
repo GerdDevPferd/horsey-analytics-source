@@ -58,6 +58,9 @@
   const alt = $derived(unfertig.liste);
   if (unfertig.liste.length) offen = true;
   const altNamen = $derived([...new Set(alt.map((m) => m.name ?? m.key))].join(', '));
+  // Leon 22.12.: Im Titel steht nur, was gerade läuft. Fertige stehen in der aufgeklappten Liste, Fehler als Zahl
+  const imTitel = $derived(laeuft ? sichtbar.filter((p) => p.laeuft) : sichtbar.filter((p) => p.fehler));
+  const nFehler = $derived(sichtbar.filter((p) => p.fehler).length);
   let pre = $state<HTMLPreElement>();
   $effect(() => {
     void sichtbar.map((p) => p.zeilen.length);
@@ -71,8 +74,9 @@
       {#if laeuft}<span class="dreh"></span>{/if}
       <span class="st">
         {#if alt.length && !sichtbar.length}<b>{t('pr.unfertig')}</b>: {altNamen}{/if}
-        {#each sichtbar as p, i (p.id)}{i ? ' · ' : ''}<b>{p.name}</b>{p.fehler ? ': ' + p.fehler : p.status ? ': ' + p.status : p.laeuft ? ' …' : ' ✓'}{/each}
+        {#each imTitel as p, i (p.id)}{i ? ' · ' : ''}<b>{p.name}</b>{p.fehler ? ': ' + p.fehler : p.status ? ': ' + p.status : ' …'}{:else}{#if sichtbar.length}{t('pr.allesFertig')}{/if}{/each}
       </span>
+      {#if laeuft && nFehler}<span class="anz">✗ {t('pr.nFehler', { n: nFehler })}</span>{/if}
       {#if wartend.length}<span class="anz" title={t('pr.schlange')}>+{wartend.length} {t('pr.wartet')}</span>{/if}
       {#if !offen}
         {#each sichtbar.filter((p) => p.laeuft && p.abbrechen) as p (p.id)}

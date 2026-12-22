@@ -39,6 +39,28 @@ const einst = (x: Partial<Einst>): Einst => ({ ...STD, vorausschau: 1, ...x });
 const eigene = (k: GKnoten): GKnoten[] => k.kinder.flatMap((c) => [...(c.eigen && c.info ? [c] : []), ...eigene(c)]);
 const tiefen = (k: GKnoten, t = 0): number[] => (k.kinder.length ? k.kinder.flatMap((c) => tiefen(c, t + (c.eigen ? 1 : 0))) : [t]);
 
+describe('sparsam mit Datenbank-Abfragen', () => {
+  const alle = datenbank({
+    '': [['e4', 60000, 0.56], ['d4', 30000, 0.55], ['a4', 100, 0.4]],
+    'e4': [['e5', 5000, 0.5]],
+    'd4': [['d5', 5000, 0.5]],
+    'a4': [['e5', 5000, 0.4]],
+  });
+  const gefragt = async (sf: Record<string, number>) => {
+    const liste: string[] = [];
+    const e = einst({ modus: 'abdeckung', tiefe: 2, vorausschau: 2, minGewinn: 0 });
+    await erzeugen(e, { explore: (f) => (liste.push(epd(f)), alle(f)), sf: async (f) => sf[epd(f)] ?? 0.5 });
+    return (weg: string) => liste.includes(epd(makeFen(nach(weg).toSetup())));
+  };
+  const w = (weg: string) => epd(makeFen(nach(weg).toSetup()));
+  it('fragt für abgeschlagene Kandidaten nicht nach', async () => {
+    const f = await gefragt({ [w('e4')]: 0.55, [w('d4')]: 0.58, [w('a4')]: 0.35 });
+    expect(f('e4')).toBe(true);
+    expect(f('d4 d5')).toBe(true); // knapp dahinter: Vorausschau
+    expect(f('a4')).toBe(false);
+  });
+});
+
 describe('Untergrenze der Gewinnchance', () => {
   // g4 hat die beste Ausbeute, ist laut Stockfish aber schlecht
   const explore = datenbank({ '': [['e4', 60000, 0.52], ['Nf3', 35000, 0.52], ['g4', 5000, 0.65]] });

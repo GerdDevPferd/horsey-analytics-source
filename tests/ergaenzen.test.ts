@@ -98,8 +98,13 @@ describe('Stockfish und Lichess gleichzeitig', () => {
   const schlange = (ms: number, z: { t: number }) => {
     let kette: Promise<unknown> = Promise.resolve();
     return <T,>(f: () => Promise<T>) => {
-      z.t += ms;
-      const p = kette.then(() => new Promise((r) => setTimeout(r, ms))).then(f);
+      // gemessene statt eingestellte Wartezeit: auf ausgelasteten Rechnern dauern 4 ms länger
+      const p = kette.then(async () => {
+        const t0 = performance.now();
+        await new Promise((r) => setTimeout(r, ms));
+        z.t += performance.now() - t0;
+        return f();
+      });
       kette = p.catch(() => {});
       return p;
     };

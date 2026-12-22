@@ -10,7 +10,7 @@
 // Ablauf eines Abgleichs: Paket aus Drive holen → hier zusammenführen → neues Paket bauen → hochladen.
 import { istBeispiel, BEISPIEL_ID } from './beispiel';
 import { GOOGLE_CLIENT_ID } from './googleConfig';
-import { paketBauen, paketAlsDatei, paketLesen, paketAnwenden, abgleichVergessen, warAbgeglichen, type Bericht } from './abgleich';
+import { paketBauen, berichtLeer, paketAlsDatei, paketLesen, paketAnwenden, abgleichVergessen, warAbgeglichen, type Bericht } from './abgleich';
 import { aktivesProfil, profile, STANDARD_ID } from './profile';
 import {
   freieStaende, istStand, neuerName, uebernehmen, zielDatei, zuordnungAendern, zuordnungLoeschen, zuordnungen, zuordnungenSetzen, type Stand,
@@ -356,7 +356,7 @@ async function abgleichenInnen(): Promise<Bericht | null> {
     drive.zuletzt = Date.now();
     drive.abgelaufen = false;
     zuordnungAendern(PROFIL, { zuletzt: drive.zuletzt });
-    return bericht ?? { karten: 0, eintraege: 0, dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] };
+    return bericht ?? berichtLeer();
   } catch (e) {
     const m = (e as Error).message;
     drive.fehler = m === 'anmelden' ? '' : m;

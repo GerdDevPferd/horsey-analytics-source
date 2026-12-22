@@ -14,6 +14,7 @@ import { folder, alleDateien, dateiAbgleichen, andereFassungSichern, repertoireL
 import { ersetzer, wiederbeleber, speicherbar, packen, lesen } from './komplettSicherung';
 import type { TrainerData, CardState } from './trainer';
 import { logZusammen, type Log } from './plan.svelte';
+import { t, type Key } from './i18n.svelte';
 import { labelsZusammen, type LabelDaten } from './labels.svelte';
 
 const FORMAT = 'horsey-analytics-paket';
@@ -43,10 +44,33 @@ export interface Paket {
 export interface Bericht {
   karten: number; // übernommene/aktualisierte Trainer-Karten
   eintraege: number; // übrige übernommene Einträge
+  partien: number; // neue oder ergänzte Partien (als ein Eintrag gezählt)
+  schluessel: string[]; // welche Einträge das waren (für berichtText)
   dateienNeu: number;
   dateienAktualisiert: number;
   dateienGeloescht: number;
   konflikte: string[];
+}
+
+export const berichtLeer = (): Bericht => ({ karten: 0, eintraege: 0, partien: 0, schluessel: [], dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] });
+
+const LISTEN: Record<string, Key> = {
+  tactics: 'ab.taktik', endgames: 'ab.endspiele', 'es-schule': 'ab.lektionen', analyses: 'ab.analysen', plan: 'ab.plan', 'plan-log': 'ab.plan',
+  'stellungs-labels': 'ab.labels', critical: 'ab.stellungen', traps: 'ab.stellungen', weak: 'ab.stellungen', positions: 'ab.stellungen', rare: 'ab.stellungen',
+  prognose: 'ab.prognose', opponents: 'ab.gegner',
+};
+/** Was vom anderen Gerät kam, in Worten (Leon 22.12.: „Welche Daten übernimmt der PC vom Smartphone?“) */
+export function berichtText(b: Bericht): string {
+  const teile: string[] = [];
+  const zahl = (n: number, eins: Key, viele: Key) => n && teile.push(t(n === 1 ? eins : viele, { n }));
+  zahl(b.partien, 'ab.partie', 'ab.partien');
+  zahl(b.karten, 'ab.karte', 'ab.karten');
+  const reps = b.dateienNeu + b.dateienAktualisiert + b.konflikte.length;
+  zahl(reps, 'ab.rep', 'ab.reps');
+  zahl(b.dateienGeloescht, 'ab.repWeg', 'ab.repsWeg');
+  const rest = b.schluessel.filter((k) => k !== 'games');
+  for (const k of new Set(rest.map((x) => LISTEN[x] ?? 'ab.einst'))) teile.push(t(k));
+  return teile.join(', ');
 }
 
 export function geraetName(): string {
@@ -296,7 +320,7 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
 }
 
 export async function paketAnwenden(p: Paket): Promise<Bericht> {
-  const bericht: Bericht = { karten: 0, eintraege: 0, dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] };
+  const bericht: Bericht = berichtLeer();
   for (const [k, fremd] of p.db) {
     if (!mitnehmen(k, fremd)) continue;
     const lokal = await get<unknown>(k);
@@ -311,6 +335,8 @@ export async function paketAnwenden(p: Paket): Promise<Bericht> {
     if (n) {
       await set(k, neu);
       bericht.eintraege++;
+      bericht.schluessel.push(k);
+      if (k === 'games') bericht.partien = lokal === undefined ? Object.keys((fremd as { partien?: object })?.partien ?? {}).length : n;
     }
   }
   // Dateien: Drei-Wege-Vergleich mit dem Stand des letzten Abgleichs
