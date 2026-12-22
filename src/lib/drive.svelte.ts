@@ -10,7 +10,7 @@
 // Ablauf eines Abgleichs: Paket aus Drive holen → hier zusammenführen → neues Paket bauen → hochladen.
 import { istBeispiel, BEISPIEL_ID } from './beispiel';
 import { GOOGLE_CLIENT_ID } from './googleConfig';
-import { paketBauen, berichtLeer, paketAlsDatei, paketLesen, paketAnwenden, abgleichVergessen, warAbgeglichen, type Bericht } from './abgleich';
+import { istEigenesPaket, eigenesPaketMerken, paketBauen, berichtLeer, paketAlsDatei, paketLesen, paketAnwenden, abgleichVergessen, warAbgeglichen, type Bericht } from './abgleich';
 import { aktivesProfil, profile, STANDARD_ID } from './profile';
 import {
   freieStaende, istStand, neuerName, uebernehmen, zielDatei, zuordnungAendern, zuordnungLoeschen, zuordnungen, zuordnungenSetzen, type Stand,
@@ -335,7 +335,9 @@ async function abgleichenInnen(): Promise<Bericht | null> {
     if (id) {
       // leer = das allererste Hochladen wurde unterbrochen; dann gibt es noch nichts zu übernehmen
       const blob = stand?.size === '0' ? null : await (await api(`${API}/${id}?alt=media`)).blob();
-      if (blob?.size) bericht = await paketAnwenden(await paketLesen(new File([blob], datei)));
+      const paket = blob?.size ? await paketLesen(new File([blob], datei)) : null;
+      // seit dem letzten Hochladen war kein anderes Gerät dran: nichts zu übernehmen
+      if (paket && !(await istEigenesPaket(paket))) bericht = await paketAnwenden(paket);
     }
     if (bericht) {
       const geaendert = bericht.karten + bericht.eintraege + bericht.dateienNeu + bericht.dateienAktualisiert + bericht.dateienGeloescht + bericht.konflikte.length;
@@ -344,7 +346,8 @@ async function abgleichenInnen(): Promise<Bericht | null> {
         drive.letzterBericht = bericht;
       }
     }
-    const f = await paketAlsDatei(await paketBauen());
+    const neu = await paketBauen();
+    const f = await paketAlsDatei(neu);
     // der Profilname steht dabei, damit man den Stand auf einem anderen Gerät wiedererkennt
     const description = aktivesProfil().name;
     const json = { 'Content-Type': 'application/json' };
@@ -353,6 +356,7 @@ async function abgleichenInnen(): Promise<Bericht | null> {
       id = ((await meta.json()) as { id: string }).id;
     } else if (description && !stand?.description) await api(`${API}/${id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ description }) });
     await api(`${UPLOAD}/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/gzip' }, body: f });
+    await eigenesPaketMerken(neu);
     drive.zuletzt = Date.now();
     drive.abgelaufen = false;
     zuordnungAendern(PROFIL, { zuletzt: drive.zuletzt });

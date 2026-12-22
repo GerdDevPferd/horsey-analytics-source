@@ -1,6 +1,7 @@
 <script lang="ts" module>
   import type * as G from '../lib/generator';
   import type { Engine as EngineT } from '../lib/engine';
+  import { get, set, del } from '../lib/db';
   // Lauf-Zustand auf Modulebene: bleibt erhalten, wenn das Werkzeug gewechselt wird (Leon 20.12.)
   let laeuft = $state('');
   let stopp = false;
@@ -23,6 +24,13 @@
     gespeichert?: string;
   }
   let ergebnisse = $state.raw<Ergebnis[]>([]);
+  // Leon 22.12.: Ergebnis überlebt ein Neuladen der App
+  const ERG = 'generator-erg';
+  function ergebnisSetzen(l: Ergebnis[]) {
+    ergebnisse = l;
+    void set(ERG, l);
+  }
+  get<Ergebnis[]>(ERG).then((l) => l && !ergebnisse.length && !laeuft && (ergebnisse = l));
   let engine: EngineT | null = null;
   let sfWerte: Record<string, number> | null = null;
   let sfNeu = 0;
@@ -35,7 +43,6 @@
   import { t, i18n } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
   import FilterMenu from '../lib/FilterMenu.svelte';
-  import { get, set, del } from '../lib/db';
   import { schlaf } from '../lib/takt.svelte';
   import { message, promptText } from '../lib/dialog.svelte';
   import { explore, exploreWarten, lichessStau, NeedsLogin, type ExplorerResult } from '../lib/explorer.svelte';
@@ -162,7 +169,7 @@
     if (e.modus === 'abdeckung' && vorab >= e.tiefe) return void message(t('gen.tiefeZuKlein', { n: vorab }));
     if (ziel === 'ergaenzen' && !wahlReps.length) return void message(t('gen.keineWahl'));
     speichern();
-    ergebnisse = [];
+    ergebnisSetzen([]);
     stopp = false;
     beenden = false;
     laeuft = t('pr.wartet');
@@ -263,10 +270,10 @@
         if (baum) einfuegen(baum, r.wurzel, (k) => GEN.kommentarText(k, en));
         const linien = GEN.zaehlen(r.wurzel).linien;
         gesamt += r.stellungen;
-        ergebnisse = [
+        ergebnisSetzen([
           ...ergebnisse,
           { quelle: auftrag.rep?.name, farbe: auftrag.e.farbe, pgn: kopie ? writeFile(kopie) : GEN.alsPgn(r.wurzel, en), datei: kopie ? writeFile(kopie) : undefined, eigene: r.stellungen, vorhanden: r.vorhanden, linien, anfragen: r.anfragen, gekappt: r.gekappt, beendet: r.beendet, startAnteil: r.startAnteil },
-        ];
+        ]);
         if (!r.stellungen && !baum && !r.beendet) message(auftrag.e.modus === 'wahrscheinlich' && r.startAnteil < 1 / auftrag.e.einsVon ? t('gen.startZuSelten', { n: Math.round(1 / r.startAnteil) }) : t('gen.nichts'));
       }
       // beendet: Einstellungen bleiben zum Weiterrechnen gemerkt
@@ -296,7 +303,7 @@
     if (!name || typeof name !== 'string') return;
     const r = await neuesRepertoire(name, x.farbe, x.pgn, x.datei);
     if (r.fehler) return void message(r.fehler.startsWith('exists:') ? t('gen.gibtEs') : r.fehler === 'name' ? t('gen.nameFalsch') : r.fehler);
-    ergebnisse = ergebnisse.map((y) => (y === x ? { ...y, gespeichert: r.pfad } : y));
+    ergebnisSetzen(ergebnisse.map((y) => (y === x ? { ...y, gespeichert: r.pfad } : y)));
     message(t('gen.gespeichert', { name: r.pfad! }));
   }
 

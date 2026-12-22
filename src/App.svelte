@@ -23,6 +23,7 @@
   import { istBeispiel } from './lib/beispiel';
   import DriveHinweis from './lib/DriveHinweis.svelte';
   import Feedback from './views/Feedback.svelte';
+  import { neuladen, neuLadenWennFrei } from './lib/neuladen.svelte';
   import { berichtText } from './lib/abgleich';
   import { drive } from './lib/drive.svelte';
   import * as GDJ from './lib/drive.svelte';
@@ -223,7 +224,7 @@
 {#if drive.neuLaden && !druck}
   <div class="sync-meldung panel" role="status">
     <span>{t('gd.meldung')}{#if drive.letzterBericht}<br /><small>{berichtText(drive.letzterBericht)}</small>{/if}</span>
-    <button class="primary" onclick={() => location.reload()}>{t('gd.meldungKnopf')}</button>
+    <button class="primary" disabled={neuladen.wartet} title={neuladen.wartet ? t('gd.meldungWartet') : undefined} onclick={() => neuLadenWennFrei()}>{t(neuladen.wartet ? 'gd.meldungWartet' : 'gd.meldungKnopf')}</button>
   </div>
 {/if}
 <svelte:document onpointerdown={(e) => { if (profilOffen && profilEl && !profilEl.contains(e.target as Node)) profilOffen = false; }} onkeydown={(e) => { if (profilOffen && e.key === 'Escape') profilOffen = false; }} />

@@ -27,6 +27,8 @@ type Grab = Record<string, { h: string; z: number }>;
 const NIE = new Set([
   'lichess-token', 'repertoire-dir', 'repertoire-intern', 'haupt-ordner', 'sich-ordner', 'brett-px', 'tasten', 'theme', 'lang',
   'optionen', 'notation-en', 'state', 'editor-goto', 'editor-place', 'an-tabs', 'es-spiel', BASIS, 'sync-zuletzt',
+  // unterbrochener Lauf und Ergebnis des Generators: kämen sonst nach dem Löschen über Drive zurück
+  'generator-lauf', 'generator-erg',
 ]);
 const NIE_PREFIX = ['edb', 'buch', 'bl-', 'ex|', 'wiki|', 'wiki-de|', 'zurückgesetzt|', 'sync-'];
 const mitnehmen = (k: string, v: unknown) => !NIE.has(k) && !NIE_PREFIX.some((p) => k.startsWith(p)) && speicherbar(v);
@@ -36,6 +38,8 @@ export interface Paket {
   version: 1;
   zeit: number;
   geraet: string;
+  /** eindeutig je Paket; das Gerät merkt sich das zuletzt hochgeladene (Drive) */
+  id?: string;
   db: [string, unknown][];
   dateien: { pfad: string; text: string; hash: string }[];
   geloescht?: { pfad: string; hash: string }[];
@@ -128,8 +132,15 @@ export async function paketBauen(): Promise<Paket> {
   await set(BASIS, basis);
   await set(GRAB, grab);
   const geloescht = Object.entries(grab).map(([pfad, g]) => ({ pfad, hash: g.h }));
-  return { format: FORMAT, version: 1, zeit: Date.now(), geraet: geraetName(), db, dateien, geloescht };
+  return { format: FORMAT, version: 1, id: crypto.randomUUID(), zeit: Date.now(), geraet: geraetName(), db, dateien, geloescht };
 }
+
+// Leon 22.12.: „New data from your other device“ kam, obwohl nur der PC lief: Er las sein eigenes Paket zurück und hielt
+// inzwischen Gelöschtes für Neues. Die Kennung liegt in der Datenbank des Profils, geht also mit den Daten verloren;
+// danach wird das Paket wieder gelesen.
+const EIGENES = 'sync-paket';
+export const istEigenesPaket = async (p: Paket) => !!p.id && (await get<string>(EIGENES)) === p.id;
+export const eigenesPaketMerken = (p: Paket) => set(EIGENES, p.id);
 
 export async function paketAlsDatei(p: Paket): Promise<File> {
   const blob = await packen(JSON.stringify(p, ersetzer));

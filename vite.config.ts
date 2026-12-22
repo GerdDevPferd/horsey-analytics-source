@@ -45,7 +45,8 @@ export default defineConfig({
     svelte(),
     pdfjsDateien(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // nicht 'autoUpdate': das lädt die Seite mitten in laufenden Prozessen neu (lib/neuladen.svelte.ts)
+      registerType: 'prompt',
       includeAssets: ['icons/*.svg', 'engine/*.js'],
       manifest: {
         name: 'Horsey Analytics',

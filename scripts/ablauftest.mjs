@@ -1,6 +1,7 @@
 // Ablauftest der gebauten App (vorher: npm run build): klickt durch, was früher auf der Prüf-Checkliste stand.
 // Die Lichess-Datenbank ist nachgebaut, es wird nichts Fremdes abgefragt. Einzelne Abläufe: npm run ablauftest -- Editor
 import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
 import { preview } from 'vite';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
@@ -34,15 +35,15 @@ function datenbank(fen) {
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: process.env.RAUCHTEST_BROWSER || undefined });
 
-async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, dateien, vorher, drive, netz } = {}) {
-  const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: 'block' });
+async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, dateien, vorher, drive, netz, sw, basis = url } = {}) {
+  const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: sw ? 'allow' : 'block' });
   await ctx.addInitScript(([p, x]) => {
     if (localStorage.getItem('init')) return;
     const alle = { init: '1', 'ansicht-profile': JSON.stringify(p), willkommen: '1', 'handy-hinweis': '1', 'drive-hinweis': '1', 'lichess-takt': JSON.stringify({ grenze: 1e6, zeiten: [], pauseBis: 0, geaendert: 0 }), ...x };
     for (const k in alle) localStorage.setItem(k, alle[k]);
   }, [profile, ls]);
   if (vorher) await ctx.addInitScript(vorher);
-  await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => {
+  await ctx.route((u) => u.origin !== new URL(basis).origin && u.protocol.startsWith('http'), (r) => {
     const u = new URL(r.request().url());
     const json = (body) => r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
@@ -58,7 +59,7 @@ async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, datei
   page.fehler = [];
   page.on('pageerror', (e) => page.fehler.push(e.message));
   if (process.env.LAUT) page.on('console', (m) => console.log(m.text()));
-  await page.goto(url);
+  await page.goto(basis);
   await page.evaluate(LADEN, { pgn: PGN, kv: { lang: 'de', 'lichess-token': 'test', ...kv }, dateien });
   await page.reload();
   return page;
@@ -854,6 +855,48 @@ const ABLAEUFE = {
     soll(/1 Partie\b/.test(text) && !/Trainer|Repertoire-Datei/.test(text), 'Meldung: ' + text);
     await h.context().close();
     return pc;
+  },
+  async 'Drive: der eigene Stand gilt nicht als Daten vom anderen Gerät'() {
+    const drive = new DriveAttrappe();
+    const p = await seite({ drive, ls: DRIVE_LS, kv: { ...lernDaten('a'), 'generator-lauf': { zeit: 1, eigene: 3 }, probe: 1 } });
+    await bis(() => drive.dateien.some((d) => d.inhalt), 'kein erster Abgleich');
+    await p.waitForTimeout(500);
+    // am selben Gerät gelöscht (wie der gemerkte Lauf, wenn der Generator fertig ist)
+    await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('horsey-analytics'); r.onsuccess = () => { const tx = r.result.transaction('kv', 'readwrite'); tx.objectStore('kv').delete('probe'); tx.objectStore('kv').delete('generator-lauf'); tx.oncomplete = () => (r.result.close(), ok()); }; }));
+    await gleicheAb(p, drive);
+    soll(!(await p.locator('.sync-meldung').count()), 'Meldung: ' + (await p.locator('.sync-meldung').allInnerTexts()));
+    return p;
+  },
+  async 'Neue Fassung lädt erst neu, wenn der Generator fertig ist'() {
+    // eigener Server vor der Vorschau, der auf Wunsch eine neue Fassung des Service Workers ausliefert
+    let fassung = '';
+    const vor = createServer(async (q, a) => {
+      const r = await fetch(new URL(q.url, url));
+      const kopf = Object.fromEntries([...r.headers].filter(([k]) => !/^(content-encoding|content-length|transfer-encoding|connection)$/.test(k)));
+      let b = Buffer.from(await r.arrayBuffer());
+      if (q.url.startsWith('/sw.js')) b = Buffer.concat([b, Buffer.from(fassung)]);
+      a.writeHead(r.status, kopf).end(b);
+    });
+    await new Promise((ok) => vor.listen(0, ok));
+    const p = await seite({ sw: true, basis: `http://localhost:${vor.address().port}/`, kv: generator({ anzahl: 500 }) });
+    await p.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
+    await p.reload(); // ab jetzt läuft die Seite über den Service Worker
+    await bis(() => p.evaluate(() => !!navigator.serviceWorker.controller), 'Service Worker übernimmt nicht');
+    await p.evaluate(() => (window.marke = 1));
+    await gehe(p, 'generator');
+    await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
+    await p.getByText(/[3-9]\d* eigene/).first().waitFor({ timeout: 60000 });
+    fassung = '\n// neu';
+    await p.evaluate(() => navigator.serviceWorker.ready.then((r) => r.update()).then(() => 1));
+    await bis(() => p.evaluate(() => navigator.serviceWorker.ready.then((r) => !!r.waiting)), 'neue Fassung kommt nicht an');
+    await p.evaluate(() => Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }));
+    await p.waitForTimeout(5000);
+    soll(await p.evaluate(() => window.marke === 1), 'lädt mitten im Lauf neu');
+    await p.getByRole('button', { name: 'Beenden und verwenden' }).click();
+    await bis(() => p.evaluate(() => window.marke === undefined).catch(() => false), 'lädt nach dem Lauf nicht neu', 20000);
+    await p.locator('.erg pre').waitFor(); // Ergebnis ist noch da
+    vor.close();
+    return p;
   },
   async 'Datenschutz nennt die Google-Funktion und die Statistik'() {
     const p = await seite();

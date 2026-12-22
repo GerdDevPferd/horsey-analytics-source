@@ -5,7 +5,6 @@ import './app.css';
 import { loeschenBeimStart } from './lib/datenLoeschen'; // ganz zuerst: „Alle meine Daten löschen“
 import { willkommen } from './lib/modus.svelte'; // zuerst: erkennt neue Nutzer, bevor andere etwas speichern
 import { mount } from 'svelte';
-import { registerSW } from 'virtual:pwa-register';
 import App from './App.svelte';
 import { loadLang } from './lib/i18n.svelte';
 import { loadTheme } from './lib/theme.svelte';
@@ -25,6 +24,7 @@ import { get } from './lib/db';
 import { pruefen, names } from './lib/gamesRun.svelte';
 import { rateGames } from './lib/batch.svelte';
 import { initLog } from './lib/log.svelte';
+import { fassungenBeobachten } from './lib/neuladen.svelte';
 import { bildschirmWache } from './lib/takt.svelte';
 import { zeitMessen } from './lib/plan.svelte';
 import { rueckkehrAuswerten, beimStart as driveStart, imHintergrund, imVordergrund, ablaufPruefen } from './lib/drive.svelte';
@@ -40,7 +40,7 @@ initLog();
   setzen();
 }
 
-registerSW({ immediate: true });
+fassungenBeobachten();
 
 async function start() {
   // Rückkehr von der Lichess-Anmeldung aus dem Einstieg: wieder in den Reiter von vorher
