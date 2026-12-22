@@ -1,4 +1,4 @@
-# Spiegelt main in das öffentliche Repo GerdDevPferd/horsey-analytics-source (GPL: Quellcode zugänglich machen).
+# Spiegelt main in das öffentliche Repo GerdDevPferd/horsey-analytics-source (AGPL: Quellcode zugänglich machen).
 # Dabei werden alle Autor-Adressen außer GitHub-Noreply und Claude auf die Noreply-Adresse umgeschrieben,
 # damit keine private Mail-Adresse öffentlich wird. Das Umschreiben ist deterministisch: gleiche Eingabe,
 # gleiche Commit-IDs, darum ist jeder Push ein normaler Fast-Forward.

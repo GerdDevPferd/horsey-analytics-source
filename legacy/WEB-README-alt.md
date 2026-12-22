@@ -109,4 +109,4 @@ Stammverzeichnis `web`.
 
 ## Lizenz
 
-GPL-3.0 (wie Chessground und Stockfish).
+AGPL-3.0-or-later, siehe [LICENSE](../LICENSE).

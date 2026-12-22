@@ -58,8 +58,8 @@ python src/baue_einzeldatei.py "Horsey Analytics.pyw"
 
 ## Licence
 
-Horsey Analytics is free software under the [GNU General Public License v3.0](../LICENSE) (it builds on python-chess,
-which is GPL-3.0).
+Horsey Analytics is free software under the [GNU Affero General Public License](../LICENSE), version 3 or later (it
+builds on python-chess, which is GPL-3.0). Name and logo are [not covered](../NAME-AND-LOGO.md).
 
 Third-party parts:
 - [python-chess](https://github.com/niklasf/python-chess) (GPL-3.0), [pywebview](https://pywebview.flowrl.com/) (BSD-3-Clause)
@@ -101,4 +101,4 @@ Lichess-Datenbank und Stockfish.** Ein Windows-Programm in Python, auf Deutsch u
 
 Ausführlich: [ANLEITUNG.md](ANLEITUNG.md).
 
-Lizenz: GPL-3.0 (siehe oben und [LICENSE](../LICENSE)).
+Lizenz: AGPL-3.0-or-later (siehe oben und [LICENSE](../LICENSE)).

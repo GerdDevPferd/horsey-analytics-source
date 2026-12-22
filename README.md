@@ -68,8 +68,12 @@ The earlier Windows program written in Python (`Horsey Analytics.pyw`) is in [le
 
 Copyright (C) 2026 Leon Alscher.
 
-Horsey Analytics is free software under the [GNU General Public License v3.0](LICENSE) (like Chessground and
-Stockfish).
+Horsey Analytics is free software under the [GNU Affero General Public License](LICENSE), version 3 or later (like
+Lichess): if you offer a changed version, also as a website, you must publish its source code under the same licence.
+Versions before 22 December 2026 were published under the GPL-3.0-or-later.
+
+**The name "Horsey Analytics" and the logo are not covered by the licence.** Changed versions that you publish need
+their own name and logo, see [NAME-AND-LOGO.md](NAME-AND-LOGO.md).
 
 Third-party parts:
 - [Chessground](https://github.com/lichess-org/chessground), [chessops](https://github.com/niklasf/chessops),
@@ -107,4 +111,5 @@ Daten bleiben auf deinem Rechner. In Edge oder Chrome als App installierbar. Deu
 Die Repertoire-Dateien bleiben in einem Ordner auf deinem Rechner (Freigabe einmal in Edge/Chrome; in Firefox im
 Speicher des Browsers), Lernstände und Partien im Browser. Die alte Python-Fassung liegt in [legacy/](legacy/).
 
-Lizenz: GPL-3.0 (siehe oben und [LICENSE](LICENSE)).
+Lizenz: AGPL-3.0-or-later (siehe oben und [LICENSE](LICENSE)). Name und Logo fallen nicht darunter: Veröffentlichte
+veränderte Fassungen brauchen eigene, siehe [NAME-AND-LOGO.md](NAME-AND-LOGO.md#deutsch).

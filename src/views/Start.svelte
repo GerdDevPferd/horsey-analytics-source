@@ -552,7 +552,7 @@
   </div>
 
 </div>
-<p class="rechtliches"><a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a> · <a href="#hilfe/ueber">{t('re.ueber')}</a></p>
+<p class="rechtliches"><a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a> · <a href="#hilfe/ueber">{t('re.ueber')}</a> · <a href="https://github.com/GerdDevPferd/horsey-analytics-source" target="_blank" rel="noopener">{t('re.quelltext')}</a></p>
 </div>
 
 <style>
