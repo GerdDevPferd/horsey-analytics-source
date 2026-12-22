@@ -673,7 +673,9 @@ const ABLAEUFE = {
     const zug = 'e4 e5 Nf3 Nc6 Bc4 Nf6'; // im Repertoire steht 3.Bb5
     const dame = 'e4 c5 Nf3 d6 d4 cxd4 Qxd4 Nc6 Qa4'; // nach dem Repertoire-Ende, zweimal bewertet
     const evals = [20, 20, 20, 20, 20, 20, 20, 20, -200];
-    const partien = { a: partie('a', zug), b: partie('b', zug), c: partie('c', 'e4 e5 Nf3 Nc6 Bb5'), d: partie('d', dame, { evals }), e: partie('e', dame, { evals }) };
+    const gleich = 'e4 c5 Nf3 d6 Bc4'; // gegen das Repertoire (3.d4), aber ohne Verlust
+    const ev = { evals: [20, 20, 20, 20, 20] };
+    const partien = { f: partie('f', gleich, ev), g: partie('g', gleich, ev), a: partie('a', zug), b: partie('b', zug), c: partie('c', 'e4 e5 Nf3 Nc6 Bb5'), d: partie('d', dame, { evals }), e: partie('e', dame, { evals }) };
     const daten = { kv: { games: { partien }, 'lc-autostart': false } };
     for (const geraet of [PC, IPHONE]) {
       const p = await seite({ ...daten, geraet });
@@ -683,6 +685,8 @@ const ABLAEUFE = {
       const text = flach(await l.innerText());
       soll(/3\.Lc4 2× in 3 Partien Repertoire: 3\.Lb5/.test(text), 'Abweichung fehlt: ' + text);
       soll(/5\.Da4 2× in 2 Partien Gewinnchance im Schnitt −\d+/.test(text), 'schlechter Zug fehlt: ' + text);
+      soll(/Gewinnchance im Schnitt −0 /.test(text), 'Minus vor der Null fehlt: ' + text);
+      soll(await p.evaluate(() => document.getElementById('fehler-je-repertoire').getBoundingClientRect().bottom <= document.getElementById('fehlerkarte').getBoundingClientRect().top), 'Liste steht nicht vor der Karte');
       soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'Seite ist zu breit');
       if (process.env.BILDER) {
         await p.screenshot({ path: `${process.env.BILDER}/fehler-oben-${geraet === PC ? 'pc' : 'handy'}.png` });

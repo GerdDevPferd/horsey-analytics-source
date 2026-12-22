@@ -1,6 +1,6 @@
 <script lang="ts">
   // Auswertung › Fehler (Leon 19.12., bis 22.12. „Fehlerkarte“): Heatmap der Fehler je Feld, Fehlerquote je Zug,
-  // darunter die häufigsten Fehler je Repertoire
+  // davor die häufigsten Fehler je Repertoire
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
   import Mehr from '../lib/Mehr.svelte';
@@ -96,8 +96,11 @@
   const pz = (v: number) => `${Math.round(v * 100)} %`;
 </script>
 
+<!-- Leon 22.12.: die Liste steht vor der Karte -->
+<LcFehlerListe {partien} stufe={f.stufe} />
+
 <!-- Leon 20.12.: Brett an derselben Stelle wie überall, daneben die Optionen, ganz rechts die Zugliste -->
-<div class="fk">
+<div class="fk" id="fehlerkarte">
   <div class="brett-sp">
     <div class="brett" role="img" aria-label={t('fk.titel')} onmouseleave={() => (hoverFeld = null)}>
       {#each reihen as r (r)}
@@ -191,7 +194,6 @@
     {#if alle.length}
       <p class="muted klein">{t('fk.summe', { z: auswahl.length.toLocaleString(), f: fehlerGesamt.toLocaleString(), q: auswahl.length ? pz(fehlerGesamt / auswahl.length) : '–' })}</p>
     {/if}
-    <button class="zur-liste" onclick={() => document.getElementById('fehler-je-repertoire')?.scrollIntoView({ behavior: 'smooth' })}>{t('fl.titel')} ↓</button>
   </div>
 
   <div class="zuege">
@@ -224,10 +226,12 @@
     {/if}
   </div>
 </div>
-<LcFehlerListe {partien} stufe={f.stufe} farbe={f.farbe} />
 
 <style>
   .fk {
+    margin-top: 1.4rem;
+    border-top: 1px solid var(--line);
+    padding-top: 1rem;
     --fit: min(var(--brett-fit), calc(var(--vh) - 170px));
     display: grid;
     grid-template-columns: auto minmax(200px, 240px) minmax(260px, 420px);
@@ -258,9 +262,6 @@
     gap: 2px;
     font-size: 12.5px;
     color: var(--muted);
-  }
-  .zur-liste {
-    text-align: left;
   }
   .optionen .kopf {
     display: flex;

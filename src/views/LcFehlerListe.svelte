@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Auswertung › Fehler, unterer Teil (Leon 22.12.): die häufigsten Fehler je Repertoire
+  // Auswertung › Fehler, oberer Teil (Leon 22.12.): die häufigsten Fehler je Repertoire
   import { makeSquare, parseUci } from 'chessops/util';
   import type { NormalMove } from 'chessops/types';
   import type { Position } from 'chessops/chess';
@@ -12,13 +12,13 @@
   import { openInAnalysis } from '../lib/analysis';
   import { haeufigsteFehler, type Fehler, type RepFehler } from '../lib/fehlerListe';
   import { STUFEN, type Stufe } from '../lib/fehlerKarte';
-  import { linkAt, type Color, type GameEntry } from '../lib/games';
+  import { linkAt, type GameEntry } from '../lib/games';
   import { run, selectedReps } from '../lib/gamesRun.svelte';
   import { openInEditor } from '../lib/nav';
   import { pathText } from '../lib/report';
   import { sichereUrl } from '../lib/sicher';
 
-  let { partien, stufe, farbe }: { partien: GameEntry[]; stufe: Stufe; farbe: '' | Color } = $props();
+  let { partien, stufe }: { partien: GameEntry[]; stufe: Stufe } = $props();
 
   const ZEIGE = 5;
   const ARTEN = ['alle', 'rep', 'bew'] as const;
@@ -28,11 +28,10 @@
   $effect(() => localStorage.setItem('fl-art', art));
   let offen = $state<Record<string, boolean>>({});
 
-  const alle = $derived.by(() => {
+  const reps = $derived.by(() => {
     void run.version;
     return haeufigsteFehler(partien, selectedReps(run.reps), STUFEN[stufe]);
   });
-  const reps = $derived(alle.filter((r) => !farbe || r.farbe === farbe));
   const passend = (r: RepFehler) => r.fehler.filter((f) => art === 'alle' || (art === 'rep') === !!f.erwartet.length);
 
   function pfeil(pos: Position, uci: string, brush: string): DrawShape {
@@ -60,6 +59,7 @@
     <span class="seg">
       {#each ARTEN as a (a)}<button class:akt={art === a} aria-pressed={art === a} title={t(`fl.${a}T`)} onclick={() => (art = a)}>{t(`fl.${a}`)}</button>{/each}
     </span>
+    <button class="zur-karte" onclick={() => document.getElementById('fehlerkarte')?.scrollIntoView({ behavior: 'smooth' })}>{t('fk.titel')} ↓</button>
   </div>
   {#if !reps.length}<p class="muted">{t('fl.keinRep')}</p>{/if}
   {#each reps as r (r.pfad)}
@@ -78,7 +78,7 @@
               <div class="text">
                 <div class="zeile"><b class="san">{zug(f, f.san)}</b> <span title={t('fl.vonT')}>{t('fl.von', { n: f.games.length, m: f.gesamt })}</span></div>
                 {#if f.erwartet.length}<div class="richtig">{t('fl.richtig')} <b>{f.erwartet.map((e) => zug(f, e.san)).join(', ')}</b></div>{/if}
-                {#if f.verlust !== null}<div>{t('fl.verlust', { p: f.verlust < 0.5 ? '0' : '−' + Math.round(f.verlust) })}</div>{/if}
+                {#if f.verlust !== null}<div>{t('fl.verlust', { p: '−' + Math.round(f.verlust) })}</div>{/if}
                 <div class="muted">{zeigeZuege(pathText(f.sans, f.sans.length))}</div>
                 <div class="muted">
                   {t('lr.games')}
@@ -98,11 +98,6 @@
 </section>
 
 <style>
-  .fl {
-    margin-top: 1.4rem;
-    border-top: 1px solid var(--line);
-    padding-top: 1rem;
-  }
   .kopf {
     display: flex;
     flex-wrap: wrap;
@@ -111,6 +106,9 @@
   }
   .kopf .seg {
     margin-left: 10px;
+  }
+  .zur-karte {
+    margin-left: auto;
   }
   h3,
   h4 {
