@@ -271,6 +271,10 @@ const ABLAEUFE = {
     await bis(async () => (await schaetz()) < 400 && (await schaetz()) > 100, 'Schätzung berücksichtigt die Startzüge nicht');
     const text = await p.evaluate(() => document.querySelector('main').textContent);
     soll(/Untergrenze/.test(text), 'Untergrenze fehlt');
+    const gr = p.locator('label', { hasText: 'gründlich' }).locator('input');
+    soll(!(await gr.isChecked()), '„gründlich“ ist nicht aus');
+    await gr.evaluate((x) => x.click());
+    soll(await gr.isChecked(), '„gründlich“ lässt sich nicht einschalten');
     soll(!/Kandidat ab Partien/.test(text), '„Kandidat ab Partien“ ist noch da');
     return p;
   },

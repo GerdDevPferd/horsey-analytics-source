@@ -61,6 +61,8 @@ export interface Einst {
   minPartien?: number;
   /** ms Stockfish je Kandidat (0 = aus) */
   sfMs: number;
+  /** Leon 22.12.: alle Kandidaten vollständig prüfen (rund doppelt so viele Lichess-Abfragen) statt nur die nahe am besten */
+  gruendlich?: boolean;
   /** höchstens so viele eigene Stellungen (Zeit und Lichess-Anfragen begrenzen) */
   maxStellungen: number;
   /** gewünschter Stellungstyp (Leon 20.12.: offen, halboffen, geschlossen); '' = egal */
@@ -94,6 +96,7 @@ export const STD: Einst = {
   kandidaten: 3,
   vorausschau: 2,
   sfMs: 300,
+  gruendlich: false,
   maxStellungen: 1000,
   stilZiel: '',
   gewichte: { ausbeute: 1, stockfish: 2, praxis: 1.5, selten: 0, wenigTheorie: 0.5, stil: 0, transposition: 0.5 },
@@ -218,6 +221,7 @@ export const startZuege = (s: string) => s.replace(/\d+\.(\.\.)?/g, ' ').split(/
 
 export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
   const w = { ...STD.gewichte, ...e.gewichte };
+  const vorsprung = e.gruendlich ? Infinity : VORSPRUNG;
   let anfragen = 0;
   // Mehrere Stellungen werden gleichzeitig vorbereitet (s. vorbereiten), darum merken sich die Speicher das Versprechen
   let vorbei = false;
@@ -428,13 +432,13 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
     const out: Kandidat[] = [];
     let bester = -Infinity;
     for (const k of ks) {
-      if (out.length >= e.kandidaten || k.lokal + hoechstens < bester - VORSPRUNG / 2) break;
+      if (!e.gruendlich && (out.length >= e.kandidaten || k.lokal + hoechstens < bester - vorsprung / 2)) break;
       const g = await gegnerVerteilung(k.nach);
       k.lokal += hoechstens * (g.length ? g[0].anteil : 0.5);
       bester = Math.max(bester, k.lokal);
       out.push(k);
     }
-    return out.sort(absteigend);
+    return out.sort(absteigend).slice(0, e.kandidaten);
   }
 
   // Abdeckung: an jeder Gegner-Stellung so viele Antworten (häufigste zuerst), bis ihr Anteil zusammen c erreicht.
@@ -471,7 +475,7 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
     let ks = await kandidaten(p, oben);
     if (!ks.length) return { wert: 0, beste: null };
     // Die Vorausschau braucht je Kandidat zwei bis drei Abfragen: nur, wenn sie die Entscheidung noch drehen kann
-    if (oben) ks = ks.filter((k) => k.lokal >= ks[0].lokal - VORSPRUNG);
+    if (oben) ks = ks.filter((k) => k.lokal >= ks[0].lokal - vorsprung);
     if (oben && ks.length === 1) v = 1;
     let beste: Kandidat | null = null;
     let bw = -Infinity;

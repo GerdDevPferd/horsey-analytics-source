@@ -391,6 +391,7 @@
         <label title={t('gen.kandidatenT')}>{t('gen.kandidaten')} <input type="number" min="1" max="6" bind:value={e.kandidaten} /></label>
         <label title={t('gen.vorausschauT')}>{t('gen.vorausschau')} <input type="number" min="1" max="3" bind:value={e.vorausschau} /></label>
         <label title={t('gen.sfMsT')}>{t('gen.sfMs')} <input type="number" min="0" max="5000" step="100" bind:value={e.sfMs} /></label>
+        <label class="h ganz"><input type="checkbox" bind:checked={e.gruendlich} /> {t('gen.gruendlich')}<Help text={t('gen.gruendlichT')} /></label>
       </div>
     </details>
     {#if geschaetzt !== null}

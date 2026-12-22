@@ -46,9 +46,9 @@ describe('sparsam mit Datenbank-Abfragen', () => {
     'd4': [['d5', 5000, 0.5]],
     'a4': [['e5', 5000, 0.4]],
   });
-  const gefragt = async (sf: Record<string, number>) => {
+  const gefragt = async (sf: Record<string, number>, gruendlich = false) => {
     const liste: string[] = [];
-    const e = einst({ modus: 'abdeckung', tiefe: 2, vorausschau: 2, minGewinn: 0 });
+    const e = einst({ modus: 'abdeckung', tiefe: 2, vorausschau: 2, minGewinn: 0, gruendlich });
     await erzeugen(e, { explore: (f) => (liste.push(epd(f)), alle(f)), sf: async (f) => sf[epd(f)] ?? 0.5 });
     return (weg: string) => liste.includes(epd(makeFen(nach(weg).toSetup())));
   };
@@ -58,6 +58,11 @@ describe('sparsam mit Datenbank-Abfragen', () => {
     expect(f('e4')).toBe(true);
     expect(f('d4 d5')).toBe(true); // knapp dahinter: Vorausschau
     expect(f('a4')).toBe(false);
+  });
+  it('„gründlich“ prüft alle Kandidaten', async () => {
+    const f = await gefragt({ [w('e4')]: 0.55, [w('d4')]: 0.58, [w('a4')]: 0.35 }, true);
+    expect(f('a4')).toBe(true);
+    expect(f('a4 e5')).toBe(true);
   });
 });
 
