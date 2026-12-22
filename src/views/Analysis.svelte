@@ -781,15 +781,16 @@
         <span class="knoepfe">
           <button class="ikon primary" title={t('an.save')} aria-label={t('an.save')} onclick={speichern}><Icon name="save" /></button>
           <button class="ikon" title={t('ao.titelT')} aria-label={t('ao.titel')} onclick={() => (oeffnenOffen = true)}><Icon name="open" /></button>
-          <button class="ikon" title={t('am.aendernKopfT')} aria-label={t('an.rename')} onclick={aendernAktuell}><Icon name="edit" /></button>
-          <button class="ikon" title={t('sa.titelT')} aria-label={t('sa.titel')} onclick={() => (aufbauOffen = true)}><Icon name="aufbau" /></button>
-          <button class="ikon" class:an={pgnOffen} title={t('an.pgnFenT')} aria-label={t('an.pgnFenT')} onclick={() => (pgnOffen = !pgnOffen)}><Icon name="import" /></button>
-          <Menu label={t('ax.exportT')} icon="export" rechts bind:open={optOffen}>
-            <button class="m-b" onclick={() => { optOffen = false; exportArt = 'pgn'; }}>{t('an.alsPgn')}</button>
-            <button class="m-b" onclick={() => { optOffen = false; fenKopieren(); }}>{t('an.fenKopieren')}</button>
-            <button class="m-b" onclick={() => { optOffen = false; exportArt = 'pdf'; }}><Icon name="printer" size={15} /> {t('ax.pdfT')}</button>
+          <!-- Leon 22.12.: Selteneres mit Namen im Menü statt als weitere Symbole -->
+          <Menu label={t('an.mehr')} rechts bind:open={optOffen}>
+            <button class="m-b" title={t('am.aendernKopfT')} onclick={() => { optOffen = false; aendernAktuell(); }}><Icon name="edit" size={15} /> {t('an.kopfdaten')}</button>
+            <button class="m-b" title={t('sa.titelT')} onclick={() => { optOffen = false; aufbauOffen = true; }}><Icon name="aufbau" size={15} /> {t('sa.titel')}</button>
+            <button class="m-b" title={t('an.pgnFenT')} onclick={() => { optOffen = false; pgnOffen = !pgnOffen; }}><Icon name="import" size={15} /> {t('an.importKurz')}</button>
+            <button class="m-b" title={t('ax.exportT')} onclick={() => { optOffen = false; exportArt = 'pgn'; }}><Icon name="export" size={15} /> {t('an.expPgn')}</button>
+            <button class="m-b" onclick={() => { optOffen = false; fenKopieren(); }}><Icon name="copy" size={15} /> {t('an.fenKopieren')}</button>
+            <button class="m-b" title={t('ax.pdfT')} onclick={() => { optOffen = false; exportArt = 'pdf'; }}><Icon name="printer" size={15} /> {t('an.expPdf')}</button>
+            <button class="m-b" title={t('an.lichessT')} onclick={() => { optOffen = false; lichess(); }}><LichessLogo size={15} /> {t('an.inLichess')}</button>
           </Menu>
-          <button class="ikon" title={t('an.lichessT')} aria-label={t('an.lichessT')} onclick={lichess}><LichessLogo size={18} /></button>
         </span>
       </div>
       {#if ready}
@@ -989,9 +990,6 @@
     width: 20px;
     height: 20px;
   }
-  .ikon.an {
-    background: var(--accent-soft);
-  }
   .pgn-imp {
     display: flex;
     flex-direction: column;
@@ -1059,6 +1057,13 @@
     display: flex;
     gap: 6px;
     align-items: center;
+  }
+  /* Handy: nach oben aufklappen, sonst liegt das Menü unter der Navigationsleiste */
+  @media (max-width: 700px) {
+    .leiste :global(.drop) {
+      top: auto;
+      bottom: calc(100% + 4px);
+    }
   }
   .leiste :global(.m-b:hover) {
     background: var(--accent-soft);

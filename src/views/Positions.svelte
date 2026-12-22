@@ -45,8 +45,9 @@
   import type { Color, RepIndex } from '../lib/games';
   import { buildIndex } from '../lib/games';
   import Menu from '../lib/Menu.svelte';
+  import Mehr from '../lib/Mehr.svelte';
   import { message as meldeDialog } from '../lib/dialog.svelte';
-  import { rbEinst, rbExtra, loadBuilder, saveBuilder, builderReps, ordnerDateien, extraHinzufuegen, extraEntfernen, importInfo, filterText, TEMPI, ELOS, type RbFilter } from '../lib/builder.svelte';
+  import { rbEinst, rbExtra, RB_FILTER_STD, loadBuilder, saveBuilder, builderReps, ordnerDateien, extraHinzufuegen, extraEntfernen, importInfo, filterText, TEMPI, ELOS, type RbFilter } from '../lib/builder.svelte';
   import type { LoadedRep } from '../lib/repertoires';
 
   type Kat = 'neu' | 'selten' | 'schwach' | 'fallen';
@@ -896,6 +897,23 @@
     return { destroy: () => (removeEventListener('resize', fit), ro.disconnect()) };
   }
   let eingabeEl = $state<HTMLDivElement | null>(null);
+  /** steht neben dem zugeklappten „Mehr Einstellungen“: was vom Üblichen abweicht */
+  const abw = $derived.by(() => {
+    const filter = JSON.stringify($state.snapshot(rbEinst.filter)) !== JSON.stringify(RB_FILTER_STD) && filterText(rbEinst.filter, en);
+    if (kat === 'neu')
+      return [
+        settings.schwelle !== 5 && `${t('st.aufnehmen')} ${settings.schwelle}×`,
+        settings.horizont !== 1000 && t('st.abwVoraus', { n: settings.horizont }),
+        (!!rbEinst.dateien.white || !!rbEinst.dateien.black || rbExtra.white.length + rbExtra.black.length > 0) && t('st.abwDateien'),
+        filter,
+      ];
+    if (kat === 'selten') return [(+rareEingabe.n !== 10000 || parseFloat(String(rareEingabe.s).replace(',', '.')) !== 0.69) && `${t('st.seltenerAls')} ${rareEingabe.s}× ${t('st.gesehenIn')} ${rareEingabe.n} ${t('st.partien')}`, filter];
+    if (kat === 'schwach')
+      return wkS.einheit === 'cp'
+        ? [`Centipawns: ${t('st.schlechterUm')} ${fmtCp(wkS.lossCp).slice(1)}, ${t('st.endeBis')} ${fmtCp(wkS.endCp)}`]
+        : [wkS.loss !== 10 && `${t('st.schlechterUm')} −${wkS.loss} ${t('st.pp')}`, wkS.end !== 40 && `${t('st.endeBis')} ${wkS.end} %`];
+    return [faS.share !== 10 && `${t('st.faAnteil')} ${faS.share} %`, faS.loss !== 15 && `${t('st.faVerlust')} −${faS.loss} ${t('st.pp')}`];
+  });
 </script>
 
 <svelte:window onkeydown={onKey} onhashchange={() => { const h = /#positions\/(neu|selten|schwach|fallen)/.exec(location.hash); if (h && h[1] !== kat) katWahl(h[1] as Kat); }} />
@@ -929,6 +947,11 @@
         <!-- Optionen links statt in einer eigenen Zeile über dem Brett (Leon 13.12.) -->
     <div class="panel kopf">
         {#if kat === 'neu'}
+          {#if aheadState === 'running'}<button onclick={() => { gen++; aheadState = 'idle'; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startAhead} disabled={!rbIdx}>{t('st.suche')}</button>{/if}
+          {#if aheadState === 'running'}<span class="klein">{t('st.vorausschau')}: {aheadText || '…'}</span>
+          {:else if aheadState === 'login'}<span class="klein">{t('ps.login')}</span>
+          {:else if aheadState === 'error'}<span class="fehler">{aheadText}</span>{/if}
+    <Mehr speicher="st-mehr" abweichend={abw}><div class="weitere">
           <form onsubmit={saveSettings}>
             {t('st.aufnehmen')} <input type="number" min="1" bind:value={sEingabe.schwelle} class="n" />× {t('st.gesehenVoraus')}
             <input type="number" min="0" step="100" bind:value={sEingabe.horizont} class="n w" /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
@@ -967,11 +990,17 @@
               <div><button class="primary" title={t('st.filterUebnT')}>{t('st.filterUebn')}</button></div>
             </form>
           </Menu>
-          {#if aheadState === 'running'}<button onclick={() => { gen++; aheadState = 'idle'; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startAhead} disabled={!rbIdx}>{t('st.suche')}</button>{/if}
-          {#if aheadState === 'running'}<span class="klein">{t('st.vorausschau')}: {aheadText || '…'}</span>
-          {:else if aheadState === 'login'}<span class="klein">{t('ps.login')}</span>
-          {:else if aheadState === 'error'}<span class="fehler">{aheadText}</span>{/if}
+        </div></Mehr>
         {:else if kat === 'selten'}
+          {#if rareState === 'running'}<button onclick={() => { rareGen++; rareState = 'idle'; RA.rareLauf.an = false; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={() => startRare()} disabled={!rbIdx || !lichess.token}>{t('st.suche')}</button>{/if}
+          <span class="klein">
+            {#if rareState === 'running'}{t('st.rareLaeuft')} {rareText}
+            {:else if rareState === 'error'}<span class="fehler">{rareText}</span>
+            {:else if !lichess.token}{t('ps.login')}
+            {:else if rare}{t('st.rareStand', { z: zeit(rare.zeit), n: rare.abfragen ?? 0 })}
+            {:else}{t('st.rareNoch')}{/if}
+          </span>
+    <Mehr speicher="st-mehr" abweichend={abw}><div class="weitere">
           <form onsubmit={saveRare}>
             {t('st.seltenerAls')} <input bind:value={rareEingabe.s} inputmode="decimal" class="n" title={t('st.seltenerT')} />× {t('st.gesehenIn')}
             <input type="number" min="100" step="1000" bind:value={rareEingabe.n} class="n w" title={t('st.haelfte')} /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
@@ -999,15 +1028,7 @@
               {/if}
             </div>
           </Menu>
-          {#if rareState === 'running'}<button onclick={() => { rareGen++; rareState = 'idle'; RA.rareLauf.an = false; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={() => startRare()} disabled={!rbIdx || !lichess.token}>{t('st.suche')}</button>{/if}
-          <span class="rechtsbuendig"></span>
-          <span class="klein">
-            {#if rareState === 'running'}{t('st.rareLaeuft')} {rareText}
-            {:else if rareState === 'error'}<span class="fehler">{rareText}</span>
-            {:else if !lichess.token}{t('ps.login')}
-            {:else if rare}{t('st.rareStand', { z: zeit(rare.zeit), n: rare.abfragen ?? 0 })}
-            {:else}{t('st.rareNoch')}{/if}
-          </span>
+        </div></Mehr>
         {:else if kat === 'schwach'}
           {#if B.job.kind === 'weak'}
             <button onclick={B.cancel}>{t('pg.cancel')}</button><span class="klein">{B.job.text}</span>
@@ -1016,6 +1037,7 @@
             <span class="klein">{weak.zeit ? t('st.stand', { z: zeit(weak.zeit) }) : t('st.nochNichtGeprueft')}</span>
           {/if}
           {#if B.job.error && B.job.kind === 'weak'}<span class="fehler">{B.job.error}</span>{/if}
+    <Mehr speicher="st-mehr" abweichend={abw}><div class="weitere">
           <label title={t('st.massT')}>{t('st.mass')}
             <select bind:value={wkS.einheit} onchange={saveWeak}><option value="pp">{t('st.gewinnchance')}</option><option value="cp">Centipawns</option></select></label>
           {#if wkS.einheit === 'cp'}
@@ -1029,6 +1051,7 @@
             <label title={t('st.endeT')}>{t('st.endeBis')}
               <select bind:value={wkS.end} onchange={saveWeak}>{#each [30, 35, 40, 45] as v}<option value={v}>{v} %</option>{/each}</select></label>
           {/if}
+        </div></Mehr>
         {:else}
           {#if B.job.kind === 'traps'}
             <button onclick={B.cancel}>{t('pg.cancel')}</button><span class="klein">{B.job.text}</span>
@@ -1039,10 +1062,12 @@
             <span class="klein">{traps.zeit ? t('st.stand', { z: zeit(traps.zeit) }) : t('st.nochNichtGesucht')}</span>
           {/if}
           {#if B.job.error && B.job.kind === 'traps'}<span class="fehler">{B.job.error}</span>{/if}
+    <Mehr speicher="st-mehr" abweichend={abw}><div class="weitere">
           <label title={t('st.faAnteilT')}>{t('st.faAnteil')}
             <select bind:value={faS.share} onchange={saveTraps}>{#each [5, 10, 15, 20, 30] as v}<option value={v}>{v} %</option>{/each}</select></label>
           <label title={t('st.faVerlustT')}>{t('st.faVerlust')}
             <select bind:value={faS.loss} onchange={saveTraps}>{#each [10, 15, 20, 30] as v}<option value={v}>−{v} {t('st.pp')}</option>{/each}</select></label>
+        </div></Mehr>
         {/if}
       </div>
       <div class="panel st-liste">
@@ -1144,6 +1169,12 @@
     white-space: normal;
     overflow: visible;
   }
+  .weitere {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
   .kopf form {
     display: inline-flex;
     flex-wrap: wrap;
@@ -1197,9 +1228,6 @@
   .ohne-l {
     margin: 4px 0;
     padding-left: 18px;
-  }
-  .rechtsbuendig {
-    margin-left: auto;
   }
   .klein {
     font-size: 12px;

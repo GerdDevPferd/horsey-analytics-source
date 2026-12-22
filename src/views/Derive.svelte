@@ -9,6 +9,7 @@
   import { loadAll } from '../lib/repertoires';
   import { ask } from '../lib/dialog.svelte';
   import Menu from '../lib/Menu.svelte';
+  import Mehr from '../lib/Mehr.svelte';
   import { openInAnalysis } from '../lib/analysis';
   import * as D from '../lib/derive';
   import * as M from '../lib/merge';
@@ -64,6 +65,17 @@
     return m ? `${(en ? MON_EN : MON)[+m[2] - 1]} ${m[1]}` : '';
   };
   const zrKurz = $derived(ld.von || ld.bis ? `${monat(ld.von) || t('ab.anfang')} – ${monat(ld.bis) || t('ab.heute')}` : t('gm.all'));
+  /** steht neben dem zugeklappten „Mehr Einstellungen“ */
+  const abweichend = $derived([
+    ld.anzahl !== 500 && `${t('ab.letzte')} ${ld.anzahl} ${t('rp.games')}`,
+    [...ld.tempi].sort().join() !== 'blitz,rapid' && (ld.tempi.join(', ') || t('gm.all')),
+    (ld.von !== vorMonaten(12) || !!ld.bis) && `${t('ab.zeitraum')}: ${zrKurz}`,
+    s.anteil !== D.DEFAULTS.anteil && `${t('ab.anteil')} ${s.anteil} %`,
+    s.min !== D.DEFAULTS.min && `${t('ab.mindestens')} ${s.min} ${t('rp.games')}`,
+    s.abdeckung !== D.DEFAULTS.abdeckung && `${t('ab.abdeckung')} ${s.abdeckung} %`,
+    s.tiefe !== D.DEFAULTS.tiefe && `${t('ab.tiefe')} ${s.tiefe}`,
+    s.gewichtet && t('ab.gewKurz', { n: s.halbwert }),
+  ]);
 
   async function load() {
     error = '';
@@ -191,6 +203,13 @@
 <form class="panel kopf" onsubmit={(e) => { e.preventDefault(); if (!loading) load(); }}>
   <select bind:value={ld.plattform} title={t('ab.plattformT')}><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>
   {t('ab.name')} <input bind:value={ld.name} class="name" required />
+  {#if loading}<button type="button" onclick={() => ctrl?.abort()}>{t('pg.cancel')}</button>
+  {:else}<button class="primary">{t('ab.load')}</button>{/if}
+</form>
+
+<div class="ab-mehr">
+  <Mehr speicher="ab-mehr" {abweichend}>
+    <div class="ab-e">
   {t('ab.letzte')} <input type="number" bind:value={ld.anzahl} min="50" max={D.MAX_GAMES} step="50" class="anz" /> {t('rp.games')}
   <span class="klein">{#each D.TEMPI as x}<label><input type="checkbox" checked={ld.tempi.includes(x)} onchange={() => (ld.tempi = ld.tempi.includes(x) ? ld.tempi.filter((y) => y !== x) : [...ld.tempi, x])} /> {x}</label> {/each}</span>
   <Menu label={`${t('ab.zeitraum')}: ${zrKurz}`} title={t('ab.zeitraumT')} bind:open={zrOffen}>
@@ -201,10 +220,7 @@
         <a href="#derive" onclick={(e) => { e.preventDefault(); zr(0); }}>{t('ab.alles')}</a></span>
     </div>
   </Menu>
-  {#if loading}<button type="button" onclick={() => ctrl?.abort()}>{t('pg.cancel')}</button>
-  {:else}<button class="primary">{t('ab.load')}</button>{/if}
-</form>
-
+    </div>
 <form class="ab-e" onsubmit={anwenden}>
   <label title={t('ab.anteilTip')}>{t('ab.anteil')} <input type="number" bind:value={sEin.anteil} min="1" max="100" /> %</label>
   <label title={t('ab.minTip')}>{t('ab.mindestens')} <input type="number" bind:value={sEin.min} min="1" max="100" /> {t('rp.games')}</label>
@@ -213,8 +229,10 @@
   <label title={t('ab.gewTip')}><input type="checkbox" bind:checked={sEin.gewichtet} /> {t('ab.gew')}</label>
   <label><input type="number" bind:value={sEin.halbwert} min="1" max="120" /> {t('ab.monate')}</label>
   <button>{t('rs.anwenden')}</button> <a href="#derive" class="klein" onclick={standard}>{t('ab.standard')}</a>
-  <span class="klein">{meldung}</span>
 </form>
+  </Mehr>
+  {#if meldung}<span class="klein">{meldung}</span>{/if}
+</div>
 
 <div class="inhalt">
   {#if sortiertNachZeit.length}
@@ -284,10 +302,11 @@
   .klein { font-size: 12.5px; color: var(--muted); }
   .klein label { margin-right: 6px; }
   .menue { display: flex; flex-direction: column; gap: 8px; min-width: 340px; }
-  .ab-e { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 6px 16px; font-size: 13px; }
+  .ab-mehr { padding: 2px 0; }
+  .ab-e { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 4px 0 8px; font-size: 13px; }
   .ab-e input[type='number'] { width: 58px; }
   .ab-e label { white-space: nowrap; }
-  .inhalt { padding: 4px 16px 16px; }
+  .inhalt { padding: 4px 0 16px; }
   .gchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
   .gchip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 14px; padding: 1px 4px 1px 10px; font-size: 13px; }
   .gchip.akt { background: var(--accent-soft); border-color: var(--accent); }

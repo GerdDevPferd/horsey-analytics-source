@@ -2,6 +2,7 @@
   // Auswertung › Fehlerkarte (Leon 19.12.): Heatmap der Fehler je Feld und Fehlerquote je Zug
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
+  import Mehr from '../lib/Mehr.svelte';
   import { run, ensureLoaded } from '../lib/gamesRun.svelte';
   import * as FK from '../lib/fehlerKarte';
   import * as LC from '../lib/lc';
@@ -25,6 +26,15 @@
   let f = $state<FK.Filter & { faerben: 'quote' | 'anzahl' }>({ seite: 'eigen', farbe: '', figur: '', phase: '', stufe: 'fehler', feld: 'nach', faerben: 'quote', ...gespeichert });
   $effect(() => localStorage.setItem('fk-filter', JSON.stringify(f)));
 
+  const FIGUREN: [Role | '', string][] = [['', 'fk.alleFig'], ['pawn', 'fk.bauer'], ['knight', 'fk.springer'], ['bishop', 'fk.laeufer'], ['rook', 'fk.turm'], ['queen', 'fk.dame'], ['king', 'fk.koenig']];
+  /** steht neben dem zugeklappten „Mehr Einstellungen“ */
+  const abweichend = $derived([
+    !!f.figur && t(FIGUREN.find(([k]) => k === f.figur)?.[1] as never),
+    !!f.phase && t(`fk.${f.phase}` as never),
+    f.stufe !== 'fehler' && t(`fk.${f.stufe}` as never),
+    f.feld === 'von' && t('fk.von'),
+    f.faerben === 'anzahl' && t('fk.nachAnzahl'),
+  ]);
   const auswahl = $derived(FK.filtern(alle, f));
   const karte = $derived(FK.felder(auswahl, f));
   // Liste sortierbar nach Spalten (Leon 20.12.)
@@ -74,7 +84,6 @@
   const schwarzUnten = $derived(f.farbe === 'black');
   const reihen = $derived(schwarzUnten ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1]);
   const linien = $derived(schwarzUnten ? 'hgfedcba'.split('') : 'abcdefgh'.split(''));
-  const FIGUREN: [Role | '', string][] = [['', 'fk.alleFig'], ['pawn', 'fk.bauer'], ['knight', 'fk.springer'], ['bishop', 'fk.laeufer'], ['rook', 'fk.turm'], ['queen', 'fk.dame'], ['king', 'fk.koenig']];
 
   function farbeVon(c: FK.Zelle | undefined): string {
     if (!c || c.n < 5) return 'transparent';
@@ -142,6 +151,8 @@
       <button class:akt={f.farbe === 'white'} title={t('ed.white')} onclick={() => (f.farbe = 'white')}>♔</button>
       <button class:akt={f.farbe === 'black'} title={t('ed.black')} onclick={() => (f.farbe = 'black')}>♚</button>
     </span>
+    <Mehr speicher="fk-mehr" {abweichend}>
+    <div class="weitere">
     <label>{t('fk.figur')}
       <select bind:value={f.figur}>
         {#each FIGUREN as [k, l] (k)}<option value={k}>{t(l as never)}</option>{/each}
@@ -170,6 +181,8 @@
       <button class:akt={f.faerben === 'quote'} onclick={() => (f.faerben = 'quote')}>{t('fk.nachQuote')}</button>
       <button class:akt={f.faerben === 'anzahl'} onclick={() => (f.faerben = 'anzahl')}>{t('fk.nachAnzahl')}</button>
     </span>
+    </div>
+    </Mehr>
     {#if alle.length}
       <p class="muted klein">{t('fk.summe', { z: auswahl.length.toLocaleString(), f: fehlerGesamt.toLocaleString(), q: auswahl.length ? pz(fehlerGesamt / auswahl.length) : '–' })}</p>
     {/if}
@@ -219,7 +232,8 @@
     width: var(--fit);
     min-width: 280px;
   }
-  .optionen {
+  .optionen,
+  .weitere {
     display: flex;
     flex-direction: column;
     gap: 10px;

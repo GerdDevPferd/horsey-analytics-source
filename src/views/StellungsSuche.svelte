@@ -10,6 +10,7 @@
   import { t } from '../lib/i18n.svelte';
   import Icon from '../lib/Icon.svelte';
   import Help from '../lib/Help.svelte';
+  import Mehr from '../lib/Mehr.svelte';
   import { openInAnalysis } from '../lib/analysis';
   import * as S from '../lib/stellungsSuche';
   import * as E from '../lib/eigeneDbs.svelte';
@@ -154,7 +155,6 @@
       <label><input type="radio" bind:group={s.modus} value="figuren" /> {t('ss.mFiguren')}</label>
       <label><input type="radio" bind:group={s.modus} value="bauern" /> {t('ss.mBauern')}</label>
       <label><input type="radio" bind:group={s.modus} value="genau" /> {t('ss.mGenau')}</label>
-      <label class="neben"><input type="checkbox" bind:checked={s.gespiegelt} /> {t('ss.gespiegelt')}</label>
     </fieldset>
     <fieldset>
       <legend>{t('ss.wo')}</legend>
@@ -163,7 +163,6 @@
       {#each E.edb.liste as d (d.id)}
         <label><input type="checkbox" checked={s.dbs.includes(d.id)} onchange={() => dbUmschalten(d.id)} /> {d.name} <span class="muted">({d.n})</span></label>
       {/each}
-      <label class="neben">{t('ss.bis')} <input type="number" min="2" max="200" bind:value={s.bisPly} /> {t('ss.halbzuege')}</label>
     </fieldset>
     <div class="aktion">
       {#if laeuft}
@@ -173,6 +172,13 @@
         {#if S.musterLeer(s.boardFen)}<span class="muted">{t('ss.leer')}</span>{/if}
       {/if}
     </div>
+
+    <Mehr speicher="ss-mehr" abweichend={[s.gespiegelt && t('ss.gespiegelt'), s.bisPly !== 40 && `${t('ss.bis')} ${s.bisPly} ${t('ss.halbzuege')}`]}>
+      <div class="weitere">
+        <label class="neben"><input type="checkbox" bind:checked={s.gespiegelt} /> {t('ss.gespiegelt')}</label>
+        <label class="neben">{t('ss.bis')} <input type="number" min="2" max="200" bind:value={s.bisPly} /> {t('ss.halbzuege')}</label>
+      </div>
+    </Mehr>
 
     {#if erg}
       <div class="kopf">
@@ -281,8 +287,10 @@
     color: var(--muted);
     padding: 0 6px 0 0;
   }
-  .neben {
-    margin-top: 4px;
+  .weitere {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
   .neben input[type='number'] {
     width: 56px;

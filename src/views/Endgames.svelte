@@ -15,6 +15,7 @@
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
   import Icon from '../lib/Icon.svelte';
+  import Mehr from '../lib/Mehr.svelte';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { openInAnalysis } from '../lib/analysis';
   import { names } from '../lib/gamesRun.svelte';
@@ -432,9 +433,9 @@
     {@render vorne?.()}
     {#if kapitel}<span class="kap-chip" title={t('esk.kapFilterT')}>{t('esk.kapFilter', { k: kapName })} <button aria-label="×" onclick={() => onKapitelWeg?.()}>×</button></span>{/if}
     <button class:primary={B.job.kind !== 'endgames'} title={t('es.suchenT')} disabled={B.job.busy && B.job.kind !== 'endgames'} onclick={suchen}>{B.job.kind === 'endgames' ? t('pg.cancel') : t('es.suchen')}</button>
-    <label class="button" title={t('es.pgnT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
     <span class="klein">{B.job.error && !B.job.busy ? B.job.error : B.job.kind === 'endgames' ? B.job.text : pgnMeldung || standText}</span>
-    <span style="margin-left:auto"></span>
+    <Mehr speicher="es-mehr" abweichend={[!!fSteine && `${t('es.steine')} ≤ ${fSteine}`, !!artWert && `${t('es.art')}: ${artOptionen.find((o) => o.k === artWert)?.text ?? artWert}`, fSort !== 'leicht' && `${t('es.sort')}: ${t(fSort === 'schwer' ? 'es.sortSchwer' : 'es.sortDatum')}`]}>
+    <div class="weitere">
     <label title={t('es.steineT')}>{t('es.steine')}
       <select bind:value={fSteine} onchange={() => LS('steine', String(fSteine))}>
         <option value={0}>{t('tr.alle')}</option>
@@ -454,6 +455,9 @@
         <option value="datum">{t('es.sortDatum')}</option>
       </select>
     </label>
+    <label class="button" title={t('es.pgnT')}>{t('tk.importP')}<input type="file" accept=".pgn" multiple hidden onchange={pgnSuchen} disabled={B.job.busy} /></label>
+    </div>
+    </Mehr>
   </div>
   <div class="ed-l kasten es-liste">
     {#if !geladen}
@@ -535,6 +539,7 @@
 </div>
 
 <style>
+  .weitere { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
   .kopf { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; font-size: 13px; }
   .kap-chip { display: inline-flex; align-items: center; gap: 4px; background: rgba(47, 111, 214, 0.15); border-radius: 12px; padding: 2px 4px 2px 10px; }
   .kap-chip button { border: none; background: none; padding: 0 4px; cursor: pointer; font-size: 14px; }

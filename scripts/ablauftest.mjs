@@ -366,6 +366,60 @@ const ABLAEUFE = {
     soll((await links.locator('select').count()) === 6, 'Stufe für den Regel-Check fehlt bei Stockfish');
     return p;
   },
+  async 'Volle Reiter: Selteneres eingeklappt, wirkt und nennt Abweichungen'() {
+    const p = await seite();
+    const mehr = p.locator('main .mehr .auf:visible');
+    const abw = async (muster, was) => {
+      await mehr.click();
+      await bis(async () => muster.test(flach(await p.locator('main div.mehr:visible').innerText())), `${was}: Abweichung steht nicht da`);
+    };
+    // Reiter → Zahl der eingeklappten Bedienfelder (Auswahl, Eingaben, Knöpfe), damit keines verloren geht
+    const felder = { 'positions/neu': 5, 'positions/selten': 5, 'positions/schwach': 3, 'positions/fallen': 2, derive: 15, suche: 2, 'games/tab-fehler': 7 };
+    for (const [ziel, n] of Object.entries(felder)) {
+      await gehe(p, ziel);
+      await mehr.waitFor();
+      if ((await mehr.getAttribute('aria-expanded')) === 'true') await mehr.click();
+      soll(!(await p.locator('main .mehr .inh:visible').count()), `${ziel}: nicht eingeklappt`);
+      await mehr.click();
+      const da = await p.locator('main .mehr .inh:visible').locator('select, input, button').count();
+      soll(da === n, `${ziel}: ${da} statt ${n} Bedienfelder unter „Mehr Einstellungen“`);
+    }
+    await p.locator('div.mehr:visible select').first().selectOption('knight');
+    await abw(/Springer/, 'Fehlerkarte');
+    await gehe(p, 'positions/schwach');
+    if ((await mehr.getAttribute('aria-expanded')) !== 'true') await mehr.click();
+    await p.locator('div.mehr:visible select').nth(1).selectOption('20');
+    await abw(/schlechter um −20/, 'Stellungen');
+    await gehe(p, 'derive');
+    if ((await mehr.getAttribute('aria-expanded')) !== 'true') await mehr.click();
+    await p.locator('div.mehr:visible .ab-e input[type=number]').first().fill('300');
+    await abw(/letzte 300 Partien/, 'Ableiten');
+    // Endspiele aus Partien
+    await gehe(p, 'trainer/endspiele');
+    await p.getByRole('tab', { name: 'Aus deinen Partien' }).click();
+    await mehr.click();
+    soll((await p.locator('div.mehr:visible select').count()) === 3 && (await p.locator('div.mehr:visible input[type=file]').count()) === 1, 'Endspiele: Filter oder Import fehlen');
+    return p;
+  },
+  async 'Analyse: Menü „Mehr“ enthält alle früheren Knöpfe'() {
+    const p = await seite();
+    await gehe(p, 'analysis');
+    const menue = p.locator('.leiste .menu .sum');
+    const wahl = async (name) => {
+      await menue.click();
+      await p.locator('.leiste .m-b', { hasText: name }).click();
+    };
+    await menue.click();
+    soll((await p.locator('.leiste .m-b').count()) === 7, 'nicht alle Einträge da');
+    await menue.click();
+    await wahl('PGN oder FEN importieren');
+    await p.locator('main textarea').first().fill('1. d4 d5 2. c4 *');
+    await p.getByRole('button', { name: 'Importieren' }).first().click();
+    await bis(async () => /c4/.test(await p.locator('main').innerText()), 'Import wirkt nicht');
+    await wahl('Stellung aufbauen');
+    await p.getByRole('dialog').first().waitFor();
+    return p;
+  },
   async 'Bildschirm bleibt an, solange ein Prozess läuft'() {
     const p = await seite({
       kv: generator({ anzahl: 500 }),

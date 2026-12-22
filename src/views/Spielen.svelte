@@ -13,6 +13,7 @@
   import Board from '../lib/Board.svelte';
   import Icon from '../lib/Icon.svelte';
   import Help from '../lib/Help.svelte';
+  import Mehr from '../lib/Mehr.svelte';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { openInAnalysis } from '../lib/analysis';
   import { Engine } from '../lib/engine';
@@ -346,10 +347,9 @@
   });
   const blattZeilen = $derived(RG.blattFuerStufe(stufeNr));
   let erklOffen = $state(false);
-  // Leon 22.12.: Selteneres hinter „Mehr Einstellungen“, Regelblatt zuklappbar; beides bleibt gemerkt
-  let mehr = $state(LS('mehr') === '1');
+  // Leon 22.12.: Regelblatt zuklappbar, bleibt gemerkt
   let blattAuf = $state(LS('blatt') === '1');
-  $effect(() => { LS('mehr', mehr ? '1' : '0'); LS('blatt', blattAuf ? '1' : '0'); });
+  $effect(() => { LS('blatt', blattAuf ? '1' : '0'); });
   /** Was hinter „Mehr Einstellungen“ vom Üblichen abweicht, steht auch zugeklappt da */
   const abweichend = $derived([
     repModus !== 'aus' && t('rg.rep') + ': ' + t(repModus === 'spielen' ? 'rg.repSpielen' : 'rg.repAbfragen'),
@@ -400,12 +400,8 @@
         </select>
       </div>
       <div class="start"><button class="primary" onclick={neu}>{t('rg.neu')}</button></div>
-      <div class="mehrzeile">
-        <button class="auf" aria-expanded={mehr} onclick={() => (mehr = !mehr)}><span class="pf" class:offen={mehr}><Icon name="next" /></span>{t('rg.mehr')}</button>
-        <span class="rechts"><Help text={t('rg.hilfe')} /></span>
-      </div>
-      {#if !mehr && abweichend.length}<div class="klein abw">{abweichend.join(' · ')}</div>{/if}
-      {#if mehr}
+      <Mehr speicher="sp-mehr" {abweichend}>
+      {#snippet rechts()}<Help text={t('rg.hilfe')} />{/snippet}
       {#if art !== 'regeln'}
       <div class="zeile">
         <span class="lbl">{t('rg.levelCheck')}</span>
@@ -437,7 +433,7 @@
       </div>
       <label class="haken"><input type="checkbox" bind:checked={zufall} /> {t('rg.zufall')}</label>
       <label class="haken"><input type="checkbox" bind:checked={check} /> {t('rg.check')}</label>
-      {/if}
+      </Mehr>
     </div>
     <!-- Leon 14.12.: Regelblatt nur beim Rule-Bot -->
     {#if art === 'regeln'}
@@ -529,9 +525,6 @@
   .zeile select { flex: 1; font: inherit; font-size: 13px; min-width: 0; }
   .start { margin: 12px 0 10px; }
   .start button { width: 100%; padding: 9px; font-size: 15px; }
-  .mehrzeile { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
-  .mehrzeile .rechts { margin-left: auto; }
-  .abw { margin: -4px 0 6px 18px; }
   .auf { white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; background: none; border: none; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 600; color: inherit; cursor: pointer; }
   .pf { display: inline-flex; transition: transform 0.12s; }
   .pf.offen { transform: rotate(90deg); }
