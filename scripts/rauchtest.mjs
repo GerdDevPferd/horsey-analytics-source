@@ -2,6 +2,7 @@
 // Seitenfehler, leere Ansichten und Seiten, die breiter als der Bildschirm sind. Braucht Playwright mit Chromium.
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { LADEN } from './testhelfer.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
@@ -26,22 +27,7 @@ async function geraet(name, optionen) {
   page.on('pageerror', (e) => fehler.push(`${name} #${ziel}: ${e.message}`));
   await page.goto(url);
   // Repertoire im Browser-Speicher anlegen und alle Profile einschalten, damit jeder Reiter Inhalt hat
-  await page.evaluate(async (pgn) => {
-    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Repertoires', { create: true });
-    const w = await (await dir.getFileHandle('Weiß.pgn', { create: true })).createWritable();
-    await w.write(pgn);
-    await w.close();
-    await new Promise((ok, nein) => {
-      const r = indexedDB.open('horsey-analytics');
-      r.onerror = nein;
-      r.onsuccess = () => {
-        const tx = r.result.transaction('kv', 'readwrite');
-        tx.objectStore('kv').put('Repertoires', 'repertoire-intern');
-        tx.oncomplete = () => (r.result.close(), ok());
-        tx.onerror = nein;
-      };
-    });
-  }, PGN);
+  await page.evaluate(LADEN, { pgn: PGN });
   await page.evaluate(() => (localStorage.setItem('ansicht-profile', '["alles"]'), localStorage.setItem('willkommen', '1')));
   await page.reload();
   for (ziel of ZIELE) {

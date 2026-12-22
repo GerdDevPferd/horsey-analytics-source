@@ -86,7 +86,11 @@ let pauseBis = 0;
 let langsamBis = 0;
 const ABSTAND_MS = 150;
 const ABSTAND_LANGSAM_MS = 1000;
+let wartend = 0;
+/** Lichess-Abfragen in der Schlange und ob Lichess gerade gebremst hat (Generator: Stockfish nutzt die Wartezeit) */
+export const lichessStau = () => ({ wartend, pause: pauseBis > Date.now() });
 function inSchlange<T>(f: () => Promise<T>): Promise<T> {
+  wartend++;
   const p = kette.then(async () => {
     const jetzt = Date.now();
     const abstand = jetzt < langsamBis ? ABSTAND_LANGSAM_MS : ABSTAND_MS;
@@ -95,7 +99,7 @@ function inSchlange<T>(f: () => Promise<T>): Promise<T> {
     letzte = Date.now();
     return f();
   });
-  kette = p.catch(() => {});
+  kette = p.catch(() => {}).finally(() => wartend--);
   return p;
 }
 /** Lichess hat gebremst: alle Abfragen warten. */

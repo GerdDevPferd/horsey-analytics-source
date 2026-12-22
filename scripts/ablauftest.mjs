@@ -1,0 +1,280 @@
+// Ablauftest der gebauten App (vorher: npm run build): klickt durch, was früher auf der Prüf-Checkliste stand.
+// Die Lichess-Datenbank ist nachgebaut, es wird nichts Fremdes abgefragt. Einzelne Abläufe: npm run ablauftest -- Editor
+import { createRequire } from 'node:module';
+import { preview } from 'vite';
+import { Chess } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
+import { makeSan } from 'chessops/san';
+import { makeUci } from 'chessops/util';
+import { LADEN } from './testhelfer.mjs';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+const PORT = 4178;
+const url = `http://localhost:${PORT}/`;
+const { defaultBrowserType: _, ...IPHONE } = devices['iPhone 13'];
+const PC = { viewport: { width: 1280, height: 690 } };
+const PGN = '[Event "Weiß"]\n[Orientation "white"]\n\n1. e4 { mein Text } 1... e5 (1... c5 2. Nf3 (2. c3 d5 3. exd5) 2... d6 3. d4) 2. Nf3 (2. Bc4 Nf6) 2... Nc6 3. Bb5 *\n';
+
+/** Nachgebaute Datenbank: gängige Züge zuerst, Anteile 50/30/20 % */
+const GAENGIG = ['e2e4', 'd2d4', 'e7e5', 'c7c5', 'g1f3', 'b8c6', 'd7d6', 'd7d5', 'g8f6', 'f1c4', 'f1b5', 'b1c3', 'c2c4', 'e7e6', 'a7a6'];
+function datenbank(fen) {
+  const p = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+  const zuege = [];
+  for (const [from, ziele] of p.allDests()) for (const to of ziele) zuege.push({ from, to });
+  const rang = (m) => (GAENGIG.indexOf(makeUci(m)) + 100) % 100;
+  zuege.sort((a, b) => rang(a) - rang(b));
+  const moves = zuege.slice(0, 3).map((m, i) => {
+    const n = [5000, 3000, 2000][i];
+    return { uci: makeUci(m), san: makeSan(p, m), white: n * 0.48, draws: n * 0.06, black: n * 0.46, averageRating: 1800 };
+  });
+  return { white: 4800, draws: 600, black: 4600, moves, topGames: [], recentGames: [], opening: null };
+}
+
+const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'error' });
+const browser = await chromium.launch({ channel: process.env.RAUCHTEST_BROWSER || undefined });
+
+async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, dateien, vorher } = {}) {
+  const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: 'block' });
+  await ctx.addInitScript(([p, x]) => {
+    if (localStorage.getItem('init')) return;
+    const alle = { init: '1', 'ansicht-profile': JSON.stringify(p), willkommen: '1', 'handy-hinweis': '1', 'drive-hinweis': '1', ...x };
+    for (const k in alle) localStorage.setItem(k, alle[k]);
+  }, [profile, ls]);
+  if (vorher) await ctx.addInitScript(vorher);
+  await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => {
+    const u = new URL(r.request().url());
+    const json = (body) => r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+    if (u.hostname === 'explorer.lichess.ovh') return json(datenbank(u.searchParams.get('fen')));
+    if (u.pathname === '/api/account') return json({ id: 'test', username: 'Test' });
+    return r.abort();
+  });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(15000);
+  page.fehler = [];
+  page.on('pageerror', (e) => page.fehler.push(e.message));
+  if (process.env.LAUT) page.on('console', (m) => console.log(m.text()));
+  await page.goto(url);
+  await page.evaluate(LADEN, { pgn: PGN, kv: { lang: 'de', 'lichess-token': 'test', ...kv }, dateien });
+  await page.reload();
+  return page;
+}
+const gehe = async (p, ziel) => {
+  await p.evaluate((h) => (location.hash = h), ziel);
+  await p.waitForTimeout(400);
+};
+const datei = (p, name) =>
+  p.evaluate(async (n) => {
+    const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Repertoires');
+    return d.getFileHandle(n).then(async (h) => (await h.getFile()).text(), () => null);
+  }, name);
+const flach = (s) => (s ?? '').replace(/\s+/g, ' ');
+function soll(ok, text) {
+  if (!ok) throw new Error(text);
+}
+/** wartet, bis die Bedingung gilt */
+async function bis(f, text, ms = 15000) {
+  const ende = Date.now() + ms;
+  while (Date.now() < ende) {
+    if (await f()) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(text);
+}
+const dialogOk = (p, name) => p.locator('.dlg button', { hasText: name }).click();
+const GENERATOR = { v: 2, farbe: 'white', start: '', modus: 'anzahl', anzahl: 6, sfMs: 50, vorausschau: 1, kandidaten: 2 };
+const generator = (e, mehr = {}) => ({ 'generator-einst': { e: { ...GENERATOR, ...e }, filter: { db: 'lichess', speeds: ['blitz'], ratings: [1800] }, vorgabe: 'solide', mitRep: false, ...mehr } });
+
+const ABLAEUFE = {
+  async 'Generator: neues Repertoire erzeugen und speichern'() {
+    const p = await seite({ kv: generator({}) });
+    await gehe(p, 'generator');
+    await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
+    await p.locator('.erg pre').waitFor({ timeout: 60000 });
+    soll(/^6 eigene Züge/.test(await p.locator('.erg b').first().innerText()), 'nicht genau 6 Stellungen: ' + (await p.locator('.erg b').first().innerText()));
+    await p.locator('.erg .primary').click();
+    await p.locator('.dlg input').fill('Neu');
+    await p.locator('.dlg .primary').click();
+    await bis(async () => flach(await datei(p, 'Neu.pgn')).includes('1. '), 'Datei fehlt');
+    return p;
+  },
+  async 'Generator: Umfang, Schätzung, Startzüge, Untergrenze, Filter'() {
+    const p = await seite({ kv: generator({ modus: 'wahrscheinlich', einsVon: 1000, sfMs: 0 }) });
+    await gehe(p, 'generator');
+    const schaetz = async () => +((await p.locator('.schaetz').innerText()).match(/ungefähr ([\d.]+)/)?.[1] ?? '0').replace('.', '');
+    await bis(async () => (await schaetz()) === 640, 'Schätzung für 1 von 1000 ist nicht 640');
+    await p.locator('label.breit input').first().fill('1. e4 c5');
+    await bis(async () => (await schaetz()) < 400 && (await schaetz()) > 100, 'Schätzung berücksichtigt die Startzüge nicht');
+    const text = await p.evaluate(() => document.querySelector('main').textContent);
+    soll(/Untergrenze/.test(text), 'Untergrenze fehlt');
+    soll(!/Kandidat ab Partien/.test(text), '„Kandidat ab Partien“ ist noch da');
+    return p;
+  },
+  async 'Generator: Beenden und verwenden, dann fortsetzen'() {
+    const p = await seite({ kv: generator({ anzahl: 500 }) });
+    await gehe(p, 'generator');
+    await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
+    await p.getByText(/[3-9]\d* eigene/).first().waitFor({ timeout: 60000 });
+    await p.getByRole('button', { name: 'Beenden und verwenden' }).click();
+    await p.locator('.erg pre').waitFor();
+    soll(/1\. \S+/.test(await p.locator('.erg pre').innerText()), 'kein Repertoire nach „Beenden“');
+    soll(await p.getByText('Vorzeitig beendet').isVisible(), 'Hinweis fehlt');
+    soll(await p.getByRole('button', { name: 'Unterbrochenen Lauf fortsetzen' }).isVisible(), 'Fortsetzen fehlt');
+    return p;
+  },
+  async 'Generator: zwei Repertoires ergänzen'() {
+    const schwarz = '[Event "Schwarz"]\n[Orientation "black"]\n\n1. e4 c5 *\n';
+    const p = await seite({ kv: generator({ modus: 'abdeckung', tiefe: 2, abdeckung: 95, tiefer: false }, { ziel: 'ergaenzen', gewaehlt: ['Weiß.pgn', 'Schwarz.pgn'] }), dateien: { 'Schwarz.pgn': schwarz } });
+    await gehe(p, 'generator');
+    await bis(async () => (await p.locator('.reps input:checked').count()) === 2, 'Dateien nicht ausgewählt');
+    await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
+    await bis(async () => (await p.locator('.erg .datei').count()) === 2 && !(await p.getByRole('button', { name: 'Beenden und verwenden' }).count()), 'nicht zwei Ergebnisse', 60000);
+    const karte = p.locator('.erg .datei', { hasText: 'Weiß' });
+    await karte.locator('.primary').click();
+    soll((await p.locator('.dlg input').inputValue()) === 'Weiß ergänzt', 'Namensvorschlag');
+    await p.locator('.dlg .primary').click();
+    await bis(async () => !!(await datei(p, 'Weiß ergänzt.pgn')), 'ergänzte Datei fehlt');
+    const neu = flach(await datei(p, 'Weiß ergänzt.pgn'));
+    soll(neu.includes('mein Text') && neu.includes('3. Bb5'), 'Bestehendes ging verloren');
+    soll(neu.length > flach(PGN).length + 10, 'nichts ergänzt');
+    soll((await datei(p, 'Weiß.pgn')) === PGN, 'Original verändert');
+    return p;
+  },
+  async 'Editor: Variante als eigene Datei herauslösen und hier entfernen'() {
+    const p = await seite();
+    await gehe(p, 'editor');
+    await p.locator('.baum button, .baum .zug, .baum span', { hasText: /^(1\.\.\.|1…)?\s*c5$/ }).first().click({ button: 'right' });
+    await p.locator('.kmenue button', { hasText: 'Variante als eigene Datei' }).click();
+    await p.locator('.dlg input').fill('Sizilianisch');
+    await p.locator('.dlg .primary').click();
+    await dialogOk(p, 'Hier entfernen');
+    await bis(async () => !!(await datei(p, 'Sizilianisch.pgn')), 'neue Datei fehlt');
+    soll(flach(await datei(p, 'Sizilianisch.pgn')).includes('1. e4 { mein Text } c5 2. Nf3 ( 2. c3 d5 3. exd5 ) 2... d6 3. d4'), 'Inhalt falsch: ' + (await datei(p, 'Sizilianisch.pgn')));
+    await bis(async () => !(await datei(p, 'Weiß.pgn')).includes('c5'), 'Variante steht noch im Original');
+    soll((await datei(p, 'Weiß.pgn')).includes('Bb5'), 'Original beschädigt');
+    return p;
+  },
+  async 'Editor: Baum mit Gabelungen, Haken schaltet die Seitenvariante im Trainer ab'() {
+    const p = await seite({ ls: { 'ed-unten': 'rbaum' } });
+    await gehe(p, 'editor');
+    await p.locator('.gabel').first().waitFor();
+    soll((await p.locator('.gabel .stern').count()) >= 2, '★ am Hauptzug fehlt');
+    const neue = async (n) => {
+      await gehe(p, 'trainer/wiederholen');
+      await bis(async () => flach(await p.locator('main').innerText()).includes(`${n} neu heute`), `Trainer zeigt nicht ${n} neue Stellungen`);
+    };
+    await neue(6);
+    await gehe(p, 'editor');
+    await p.locator('.gabel li', { hasText: 'c3' }).last().locator('input.an').uncheck();
+    await neue(5);
+    const aus = await p.evaluate(() => new Promise((ok) => (indexedDB.open('horsey-analytics').onsuccess = (e) => (e.target.result.transaction('kv').objectStore('kv').get('varianten-aus').onsuccess = (x) => ok(x.target.result)))));
+    soll(aus?.aus?.length === 1, 'Auswahl nicht gespeichert');
+    await gehe(p, 'editor');
+    await p.locator('.modus button', { hasText: 'Alle' }).click();
+    soll((await p.locator('.baum .wurzel .z').count()) > 5, 'Ansicht „Alle“ leer');
+    return p;
+  },
+  async 'Analyse: eigene Datenbank einlesen, benennen, öffnen, löschen'() {
+    const p = await seite({ ls: { 'an-zq': 'edb' } });
+    await gehe(p, 'analysis');
+    await p.locator('.edb input[type=file]').waitFor();
+    const pgn = '[White "Anna"]\n[Black "Bert"]\n[Result "1-0"]\n[Date "2024.01.01"]\n\n1. e4 e5 2. Nf3 1-0\n\n[White "Cora"]\n[Black "Dirk"]\n[Result "0-1"]\n\n1. d4 d5 0-1\n';
+    await p.locator('.edb input[type=file]').setInputFiles({ name: 'verein.pgn', mimeType: 'text/plain', buffer: Buffer.from(pgn) });
+    await p.locator('.edb .import .primary').click();
+    await p.locator('.edb .db-zeile').waitFor();
+    await p.locator('.dlg .primary').click(); // „eingelesen“
+    await p.locator('.edb .db-zeile .name').fill('Verein');
+    await p.locator('.edb .db-zeile .lb').fill('Klub');
+    await p.locator('.edb .db-zeile .name').focus();
+    await bis(async () => /Verein/.test(await p.locator('.edb select.quelle').innerText()) && /Klub/.test(await p.locator('.edb select.quelle').innerText()), 'Name oder Label fehlt');
+    await bis(async () => (await p.locator('.edb table').first().locator('tr').count()) === 2, 'nicht zwei Züge');
+    const [download] = await Promise.all([p.waitForEvent('download'), p.locator('.edb .db-zeile button').first().click()]);
+    soll(/\.pgn$/.test(download.suggestedFilename()), 'Export');
+    await p.locator('.edb .pt tr', { hasText: 'Anna' }).click();
+    await bis(async () => /Anna/.test(await p.locator('main').innerText()), 'Partie nicht geöffnet');
+    await p.locator('.edb').waitFor();
+    if (!(await p.locator('.edb .db-zeile').count())) await p.locator('.edb header button').click();
+    await p.locator('.edb .db-zeile button').last().click();
+    if (await p.locator('.dlg').count()) await p.locator('.dlg .primary').click();
+    await bis(async () => !(await p.locator('.edb .db-zeile').count()), 'nicht gelöscht');
+    return p;
+  },
+  async 'Reiter: unbenutzte wandern nach 14 Tagen ins Menü und kommen zurück'() {
+    const alt = JSON.stringify({ seit: Date.now() - 20 * 86400000, z: {} });
+    const p = await seite({ ls: { 'reiter-nutzung': alt } });
+    await gehe(p, 'trainer/wiederholen');
+    await p.locator('.punkte').click();
+    soll(await p.locator('.drop .autom input').isChecked(), 'Aufräumen ist nicht an');
+    const n = +(await p.locator('.punkte .n').innerText());
+    soll(n > 0, 'kein Reiter im Menü');
+    await p.locator('.drop .eintrag', { hasText: 'Endspiele' }).click();
+    await gehe(p, 'trainer/wiederholen');
+    await bis(async () => +(await p.locator('.punkte .n').innerText()) === n - 1, 'Reiter kam nicht zurück');
+    return p;
+  },
+  async 'Handy: Unterreiter von Taktik und Werkzeuge'() {
+    const p = await seite({ geraet: IPHONE });
+    await gehe(p, 'trainer/taktik');
+    for (const s of ['Blunder finden', 'Besserer Zug', 'Woodpecker']) soll(await p.locator('main').getByText(s, { exact: true }).first().isVisible(), `${s} nicht zu sehen`);
+    await gehe(p, 'generator');
+    for (const s of ['Generator', 'Merger']) soll(await p.locator('main').getByText(s, { exact: true }).first().isVisible(), `${s} nicht zu sehen`);
+    return p;
+  },
+  async 'Handy im Profil Basis: ⋯ öffnet Funktionen anderer Profile'() {
+    const p = await seite({ geraet: IPHONE, profile: [] });
+    await gehe(p, 'trainer/wiederholen');
+    await p.locator('.punkte').click();
+    await p.locator('.drop .eintrag.matt', { hasText: 'Taktik' }).click();
+    await bis(() => p.evaluate(() => location.hash.includes('taktik')), 'Taktik öffnet nicht');
+    soll((await p.evaluate(() => JSON.parse(localStorage.getItem('ansicht-profile')).length)) === 1, 'Profil nicht dazugeschaltet');
+    return p;
+  },
+  async 'Bildschirm bleibt an, solange ein Prozess läuft'() {
+    const p = await seite({
+      kv: generator({ anzahl: 500 }),
+      vorher: () => {
+        window.sperren = 0;
+        Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => (window.sperren++, Object.assign(new EventTarget(), { release: async () => void window.sperren-- })) } });
+      },
+    });
+    await gehe(p, 'generator');
+    await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
+    await bis(() => p.evaluate(() => window.sperren === 1), 'keine Bildschirmsperre');
+    await p.getByRole('button', { name: 'Beenden und verwenden' }).click();
+    await bis(() => p.evaluate(() => window.sperren === 0), 'Sperre bleibt nach dem Ende');
+    return p;
+  },
+  async 'Datenschutz nennt die Google-Funktion und die Statistik'() {
+    const p = await seite();
+    await p.goto(url + 'privacy.html');
+    const text = await p.evaluate(() => document.body.textContent);
+    soll(/Cloudflare/.test(text) && /Web Analytics/.test(text) && /Google Drive/.test(text), 'Angaben fehlen');
+    return p;
+  },
+};
+
+const nur = process.argv.slice(2).join(' ').toLowerCase();
+const fehler = [];
+let gut = 0;
+const liste = Object.entries(ABLAEUFE).filter(([n]) => n.toLowerCase().includes(nur));
+await Promise.all(
+  [0, 1, 2].map(async () => {
+    for (let x = liste.shift(); x; x = liste.shift()) {
+      const [name, f] = x;
+      try {
+        const p = await f();
+        if (p.fehler.length) throw new Error('Seitenfehler: ' + p.fehler.join(' | '));
+        await p.context().close();
+        gut++;
+      } catch (e) {
+        fehler.push(`✗ ${name}\n  ${String(e.message ?? e).split('\n').slice(0, 6).join('\n  ')}`);
+      }
+    }
+  }),
+);
+await browser.close();
+await server.close();
+if (fehler.length) console.error(fehler.join('\n'));
+console.log(`Ablauftest: ${gut} Abläufe in Ordnung, ${fehler.length} mit Fehler`);
+process.exit(fehler.length ? 1 : 0);

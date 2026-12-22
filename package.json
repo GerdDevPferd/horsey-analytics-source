@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
-    "rauchtest": "node scripts/rauchtest.mjs"
+    "rauchtest": "node scripts/rauchtest.mjs",
+    "ablauftest": "node scripts/ablauftest.mjs"
   },
   "dependencies": {
     "@lichess-org/chessground": "^10.1.1",

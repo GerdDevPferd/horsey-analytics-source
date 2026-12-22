@@ -24,9 +24,8 @@ export async function setzen(epd: string, uci: string, an: boolean) {
   if (an) s.delete(schluessel(epd, uci));
   else s.add(schluessel(epd, uci));
   varianten.aus = s;
-  await set(KEY, { aus: [...s], zeit: Date.now() });
   dateiStand.n++; // Trainer und Zähler bauen ihre Karten neu
-
+  await set(KEY, { aus: [...s], zeit: Date.now() });
 }
 
 /** Für den Trainer (ohne Reaktivität): ist dieser eigene Zug abgewählt? */

@@ -513,8 +513,8 @@ export async function sichernAlle(a: Aufheben): Promise<{ neu: number; weg: numb
   return { neu, weg };
 }
 
-/** Neues Repertoire (Leon, 2026-12-08): eigene PGN im Repertoire-Ordner mit einem leeren Kapitel. Rückgabe: Pfad oder Fehlertext. */
-export async function neuesRepertoire(name: string, farbe: 'white' | 'black', zuege = '*'): Promise<{ pfad?: string; fehler?: string }> {
+/** Neues Repertoire (Leon, 2026-12-08): eigene PGN im Repertoire-Ordner mit einem leeren Kapitel, mit den Zügen oder mit dem Text einer ganzen Datei. Rückgabe: Pfad oder Fehlertext. */
+export async function neuesRepertoire(name: string, farbe: 'white' | 'black', zuege = '*', ganzeDatei?: string): Promise<{ pfad?: string; fehler?: string }> {
   if (!dir) return { fehler: 'Kein Repertoire-Ordner.' };
   const n = name.trim().replace(/[\\/:*?"<>|]/g, '').trim().replace(/^[ .]+|[ .]+$/g, '').slice(0, 80);
   if (!n) return { fehler: 'name' };
@@ -527,7 +527,7 @@ export async function neuesRepertoire(name: string, farbe: 'white' | 'black', zu
   const h = await dir.getFileHandle(`${n}.pgn`, { create: true });
   const w = await h.createWritable();
   const esc = n.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  await w.write(`[Event "${esc}"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "*"]\n[Orientation "${farbe}"]\n\n${zuege}\n`);
+  await w.write(ganzeDatei ?? `[Event "${esc}"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "*"]\n[Orientation "${farbe}"]\n\n${zuege}\n`);
   await w.close();
   await scan();
   return { pfad: `${n}.pgn` };

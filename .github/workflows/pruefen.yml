@@ -33,3 +33,5 @@ jobs:
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
       - run: npm run rauchtest
         env: { RAUCHTEST_BROWSER: chrome }
+      - run: npm run ablauftest
+        env: { RAUCHTEST_BROWSER: chrome }

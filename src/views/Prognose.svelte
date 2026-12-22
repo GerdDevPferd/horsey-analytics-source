@@ -25,7 +25,7 @@
     return run.data ? Object.values(run.data.partien).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis)) : [];
   });
   const p1 = $derived(P.part1(games, data?.ende ?? {}));
-  const nb = $derived(P.nutzenBisher(p1));
+  const nb = $derived(P.nutzenBisher(p1, typeof data?.start === 'number' ? data.start / 100 : null));
   const nbName = (k: string) => {
     const [tp, f] = k.split('|');
     return f ? `${tp} · ${t(f === 'white' ? 'pq.white' : 'pq.black')}` : label(k);
@@ -105,12 +105,14 @@
   const dbZelle = (db: { v: number; n: number } | null, n: number) => (db ? `${f1(db.v)} %` : '–');
 </script>
 
+{#snippet sp(x: [number, number] | null)}{#if x}<span class="spanne" title={t('pq.spanne')}>{t('pq.von', { a: s0(x[0]), b: s0(x[1]) })}</span>{/if}{/snippet}
+
 <div class="bericht-tab" use:unsicher>
   {#if run.lc.von || run.lc.bis}
     <p class="klein"><b>{t('pq.zr', { von: mt(run.lc.von) || t('pq.zrFrom'), bis: mt(run.lc.bis) || t('pq.zrTo') })}</b> ({p1.all.length})</p>
   {/if}
   <h3>{t('pq.nbT')}<Help text={t('pq.nbH', { cp: LC.fx(P.START_CP / 100, 1) })} /></h3>
-  <p class="klein">{t('pq.nbQ')}</p>
+  <p class="klein">{nb.mitDb ? t('pq.nbQDb', { f: data?.filterText ?? '' }) : t('pq.nbQ')}</p>
   {#if !nb.rows.length}
     <p class="klein">{t('pq.noEval')}</p>
   {:else}
@@ -119,7 +121,7 @@
         <tr>
           <th></th>
           <th>{t('pq.games')}</th>
-          <th title={t('pq.wT')}>{@html t('pq.w')}</th>
+          <th title={t(nb.mitDb ? 'pq.nbWDbT' : 'pq.wT')}>{@html t(nb.mitDb ? 'pq.nbWDb' : 'pq.w')}</th>
           <th>{@html t('pq.nbW0')}</th>
           <th>{@html t('pq.nbPkt')}</th>
           <th>{@html t('pq.nbElo')}</th>
@@ -129,16 +131,17 @@
         {#each nb.rows as r}
           <tr class:unter={r.key.includes('|')}>
             <td>{nbName(r.key)}</td>
-            <td>{r.n}</td>
+            <td>{r.n}{#if nb.mitDb && r.nDb < r.n} <span class="n" title={t('pq.nbNDb', { n: r.nDb })}>({r.nDb})</span>{/if}</td>
             <td>{f1(r.w * 100)} %</td>
             <td>{f1(r.w0 * 100)} %</td>
             <td>{s1(r.pkt)}</td>
-            <td><b style="color:{r.elo >= 0 ? '#00897b' : '#e65100'}">{s0(r.elo)}</b></td>
+            <td><b style="color:{r.elo >= 0 ? '#00897b' : '#e65100'}">{s0(r.elo)}</b>{@render sp(r.spanne)}</td>
           </tr>
         {/each}
       </tbody>
     </table>
-    <p class="klein">{nb.kGeschaetzt ? t('pq.nbK1') : t('pq.nbK', { k: f1(nb.k * 10) })}</p>
+    {#if !nb.mitDb}<p class="klein">{t('pq.nbOhneDb')}</p>{/if}
+    <p class="klein">{t('pq.spanne')} {nb.kGeschaetzt ? t('pq.nbK1') : t('pq.nbK', { k: f1(nb.k * 10) })}</p>
   {/if}
 
   <h3>{t('pq.t1')}<Help text={t('pq.h1')} /></h3>
@@ -327,7 +330,7 @@
             <td>{b.dAbw === null ? '–' : s1(b.dAbw)}</td>
             <td>{f1(b.p * 100)} %</td>
             <td>{f1(b.pNew * 100)} %</td>
-            <td><b style="color:{b.pNew - b.p >= 0 ? '#00897b' : '#e65100'}">{s0(b.elo)}</b></td>
+            <td><b style="color:{b.pNew - b.p >= 0 ? '#00897b' : '#e65100'}">{s0(b.elo)}</b>{@render sp(b.spanne)}</td>
           </tr>
         {/each}
       </tbody>
@@ -366,6 +369,12 @@
 </div>
 
 <style>
+  .spanne {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
   .klein {
     font-size: 0.8rem;
     color: var(--muted);
@@ -417,5 +426,15 @@
   .nutzen tr.unter td:first-child {
     padding-left: 1.2em;
     opacity: 0.8;
+  }
+  /* Handy: die Elo-Spalte muss ohne Wischen zu sehen sein; die Differenz der zwei Spalten davor entfällt */
+  @media (max-width: 700px) {
+    table.nutzen :is(th, td) {
+      padding: 6px 4px;
+      font-size: 13px;
+    }
+    table.nutzen :is(th, td):nth-child(5) {
+      display: none;
+    }
   }
 </style>

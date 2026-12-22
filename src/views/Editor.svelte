@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { varianteHeraus } from '../lib/ergaenzen';
   import { spaltenZeilen } from '../lib/notation';
   // Handy: welcher der zwei Tab-Bereiche offen ist (auf dem PC sind immer beide offen, die Klasse wirkt nur ≤700px)
   let bereich = $state<'oben' | 'unten'>(localStorage.getItem('ed-bereich') === 'oben' ? 'oben' : 'unten');
@@ -541,6 +542,27 @@
       await laden(neu);
     }
   }
+  /** Leon 22.12.: Variante ab der Stellung (mit den Zügen davor) als eigene Repertoire-Datei, auf Wunsch hier entfernen */
+  async function varianteHerausloesen(e: E | null = cur) {
+    if (!e?.parent || !file) return;
+    komSichern();
+    const farbe = meineFarbe;
+    const name = await promptText(t('ed.varName', { z: wegText(e) }), `${file.name} ${wegText(e)}`.replace(/[\\/:*?"<>|]/g, '').slice(0, 78), t('ed.weiter'));
+    if (!name?.trim()) return;
+    const w = await ask(t('ed.varFrage', { z: wegText(e), f: file.name }), t('ed.varBehalten'), t('dlg.cancel'), t('ed.varEntfernen'));
+    if (!w) return;
+    const r = await neuesRepertoire(name, farbe, '*', T.writeFile([varianteHeraus(games[e.ci], e.path, name.trim(), farbe)]));
+    if (r.fehler) return message(r.fehler === 'name' ? t('ed.nameFehlt') : r.fehler.startsWith('exists:') ? t('ed.gibtEs', { n: r.fehler.slice(7) }) : r.fehler);
+    if (r.pfad) colors[r.pfad] = farbe;
+    if (w === 2) {
+      const oben = e.parent.node;
+      oben.children.splice(oben.children.indexOf(e.node as ChildNode<PgnNodeData>), 1);
+      version++;
+      speichern();
+      waehle(finde(oben));
+    }
+    message(t('ed.varFertig', { n: r.pfad! }));
+  }
   async function dateiLoeschen() {
     if (!file) return;
     const zuege = index.geordnet.filter((e) => e.parent).length;
@@ -1045,6 +1067,7 @@
         <Menu label={t('ed.optionen')} icon="settings" rechts bind:open={optOffen}>
           <button class="m-b" title={t('ed.neuRepT')} onclick={() => { optOffen = false; neueDatei(); }}>{t('ed.neuRep')}</button>
           <button class="m-b" title={t('ed.neuKapT')} onclick={() => { optOffen = false; neuesKapitel(); }} disabled={!file}>{t('ed.neuKapK')}</button>
+          <button class="m-b" title={t('ed.varHerausT')} onclick={() => { optOffen = false; varianteHerausloesen(); }} disabled={!cur?.parent}>{t('ed.varHeraus')}</button>
           {#if folder.intern}
             <!-- Firefox/ohne Ordner: Repertoires im Browser-Speicher -->
             <label class="m-b button" title={t('ff.dateienT')}>{t('ff.dateien')}<input type="file" multiple accept=".pgn" hidden onchange={(e) => { optOffen = false; ffImport(e); }} /></label>
@@ -1186,6 +1209,7 @@
       <button onclick={() => kmenueAktion('loeschen')}>{t('ed.delete')}</button>
       <button onclick={() => kmenueAktion('haupt')}>{t('ed.mainline')}</button>
       <button onclick={() => kmenueAktion('hoch')}>{t('ed.promote')}</button>
+      <button onclick={() => { const e = kmenue && index.map.get(kmenue.key); kmenue = null; varianteHerausloesen(e || null); }}>{t('ed.varHeraus')}</button>
     </div>
   {/if}
 {/if}

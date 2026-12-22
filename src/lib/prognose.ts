@@ -162,7 +162,7 @@ export function part1(games: GameEntry[], ende: Record<string, number> = {}) {
     });
   const curve = smooth(werte.map((x) => [x.w, x.p]));
   const curveDb = mitDb ? smooth(werte.filter((x) => ende[x.g.id] !== undefined && ende[x.g.id] !== null).map((x) => [x.w, ende[x.g.id] / 100])) : [];
-  return { all, werte, rows, k, kDb, byDepth, groups, curve, curveDb, mitDb };
+  return { ende, all, werte, rows, k, kDb, byDepth, groups, curve, curveDb, mitDb };
 }
 
 // ------------------------------------------------------------------ Nutzen bisher
@@ -173,32 +173,95 @@ export const START_CP = 20;
 export interface Nutzen {
   key: string;
   n: number;
-  /** Ø Gewinnchance am Repertoire-Ende und in der Grundstellung (0..1) */
+  /** so viele davon mit Datenbank-Wert am Repertoire-Ende (Rest: Stockfish) */
+  nDb: number;
+  /** Ø Ausbeute (Datenbank) bzw. Gewinnchance (Stockfish) am Repertoire-Ende und in der Grundstellung (0..1) */
   w: number;
   w0: number;
-  /** Vorsprung in Prozentpunkten Gewinnchance, umgerechnet in Punkte (Steigung) und Elo */
-  vorsprung: number;
+  /** Vorsprung in Prozentpunkten Punkte und in Elo, dazu die Spanne (95 %) */
   pkt: number;
   elo: number;
+  spanne: [number, number] | null;
   p: number;
 }
 
-/** Was das Repertoire bisher bringt: Gewinnchance am Repertoire-Ende gegenüber der Grundstellung,
- *  über die Steigung aus Teil 1 in Punkte und dann in Elo umgerechnet (je Farbe und Zeitformat). */
-export function nutzenBisher(p1: ReturnType<typeof part1>): { rows: Nutzen[]; k: number; kGeschaetzt: boolean } {
+/** Zufallszahlen mit festem Start: dieselben Partien ergeben immer dieselbe Spanne */
+function zufall(a = 1) {
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let x = Math.imul(a ^ (a >>> 15), 1 | a);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const ZIEHUNGEN = 400;
+/** Leon 22.12.: Spanne, in der der Wert mit 95 % liegt, wenn man statt deiner Partien zufällig andere der gleichen Art
+ *  gezogen hätte (Bootstrap). wert bekommt die gezogenen Nummern und die Nummer der Ziehung. */
+export function spanne(n: number, wert: (nr: Int32Array, ziehung: number) => number): [number, number] | null {
+  if (n < 5) return null;
+  const r = zufall(n);
+  const nr = new Int32Array(n);
+  const out: number[] = [];
+  for (let b = 0; b < ZIEHUNGEN; b++) {
+    for (let i = 0; i < n; i++) nr[i] = Math.floor(r() * n);
+    out.push(wert(nr, b));
+  }
+  out.sort((x, y) => x - y);
+  return [out[Math.floor(ZIEHUNGEN * 0.025)], out[Math.ceil(ZIEHUNGEN * 0.975) - 1]];
+}
+/** Steigung je Ziehung (Unsicherheit der Umrechnung Gewinnchance → Punkte), relativ zur gemessenen Steigung */
+function steigungsFaktoren(werte: Werte[], k: number | null): number[] {
+  if (k === null || k <= 0) return [];
+  const f: number[] = [];
+  spanne(werte.length, (nr) => {
+    const s = slope(Array.from(nr, (i) => [werte[i].w, werte[i].p] as [number, number]));
+    f.push(s === null ? 1 : Math.max(0, s) / k);
+    return 0;
+  });
+  return f;
+}
+const begrenzt = (p: number) => Math.min(0.99, Math.max(0.01, p));
+
+/** Was das Repertoire bisher bringt (Leon 22.12.): Ausbeute aller Spieler des Ratingbereichs an deinen Repertoire-Enden
+ *  gegenüber ihrer Ausbeute in der Grundstellung (startWeiss = Punkte für Weiß dort, 0..1). Partien ohne Datenbank-Wert
+ *  am Ende – und ohne startWeiss alle – zählen über Stockfish: Gewinnchance am Ende minus Grundstellung, mit der
+ *  Steigung aus Teil 1 in Punkte umgerechnet. */
+export function nutzenBisher(p1: ReturnType<typeof part1>, startWeiss: number | null = null): { rows: Nutzen[]; k: number; kGeschaetzt: boolean; mitDb: boolean } {
   const kGeschaetzt = p1.k === null || p1.k <= 0;
   const k = kGeschaetzt ? 1 : Math.min(1.5, p1.k!);
-  const row = (key: string, l: Werte[]): Nutzen | null => {
+  const mitDb = startWeiss !== null && p1.mitDb;
+  const sfVon = new Map(p1.werte.map((x) => [x.g.id, x.w]));
+  interface Zeile { g: GameEntry; p: number; ende: number; start: number; diff: number; sf: boolean }
+  const v: Zeile[] = [];
+  for (const g of p1.all) {
+    const weiss = g.farbe === 'white';
+    const sf = sfVon.get(g.id);
+    const sf0 = winChance(START_CP, weiss) / 100;
+    const start = mitDb ? (weiss ? startWeiss! : 1 - startWeiss!) : sf0;
+    const db = mitDb ? p1.ende[g.id] : undefined;
+    if (db !== undefined && db !== null) v.push({ g, p: points(g)!, ende: db / 100, start, diff: db / 100 - start, sf: false });
+    else if (sf !== undefined) v.push({ g, p: points(g)!, ende: mitDb ? start + k * (sf - sf0) : sf, start, diff: k * (sf - sf0), sf: true });
+  }
+  const faktoren = steigungsFaktoren(p1.werte, kGeschaetzt ? null : k);
+  const row = (key: string, l: Zeile[]): Nutzen | null => {
     if (l.length < 5) return null;
     const n = l.length;
-    const w = l.reduce((a, x) => a + x.w, 0) / n;
-    const w0 = l.reduce((a, x) => a + winChance(START_CP, x.g.farbe === 'white') / 100, 0) / n;
-    const p = l.reduce((a, x) => a + x.p, 0) / n;
-    const pkt = k * (w - w0);
-    const ohne = Math.min(0.99, Math.max(0.01, p - pkt));
-    return { key, n, w, w0, vorsprung: (w - w0) * 100, pkt: pkt * 100, elo: eloFrom(p) - eloFrom(ohne), p };
+    const mittel = (f: (x: Zeile) => number) => l.reduce((a, x) => a + f(x), 0) / n;
+    const p = mittel((x) => x.p);
+    const pkt = mittel((x) => x.diff);
+    const elo = (p: number, pkt: number) => eloFrom(begrenzt(p)) - eloFrom(begrenzt(p - pkt));
+    const sp = spanne(n, (nr, b) => {
+      let sp = 0;
+      let sd = 0;
+      const f = faktoren[b] ?? 1;
+      for (const i of nr) {
+        sp += l[i].p;
+        sd += l[i].sf ? l[i].diff * f : l[i].diff;
+      }
+      return elo(sp / n, sd / n);
+    });
+    return { key, n, nDb: l.filter((x) => !x.sf).length, w: mittel((x) => x.ende), w0: mittel((x) => x.start), pkt: pkt * 100, elo: elo(p, pkt), spanne: sp, p };
   };
-  const v = p1.werte;
   const rows = [
     row('pg.all', v),
     row('ed.white', v.filter((x) => x.g.farbe === 'white')),
@@ -209,7 +272,7 @@ export function nutzenBisher(p1: ReturnType<typeof part1>): { rows: Nutzen[]; k:
       row(tp + '|black', v.filter((x) => x.g.tempo === tp && x.g.farbe === 'black')),
     ]),
   ].filter((r): r is Nutzen => r !== null);
-  return { rows, k, kGeschaetzt };
+  return { rows, k, kGeschaetzt, mitDb };
 }
 
 // ------------------------------------------------------------------ Teil 2: Berechnung
@@ -245,6 +308,8 @@ export interface ProgData {
   stats: Record<string, Stat | null>;
   /** Ausbeute der Datenbank (%) am Repertoire-Ende je Partie (Teil 1, Spalte „Ausbeute Datenbank“) */
   ende?: Record<string, number>;
+  /** Punkte für Weiß (%) in der Grundstellung: alle Partien des Ratingbereichs (Datenbank-Filter) */
+  start?: number | null;
   /** lief mit „Gewinnchance aus: Datenbank-Partien“? */
   mit_db?: boolean;
   /** Statistik-Grundlage als Text (für „Stand … · Statistik: …“) */
@@ -512,6 +577,7 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
     if (d !== null) ende[g.id] = Math.round(d * 100) / 100;
   }
   data.ende = ende;
+  data.start = deps.mitDb ? dbValue(await statistik(Chess.default()), true) : null;
 
   const dev = games
     .filter((g) => g.check?.status === 'abweichung')
@@ -588,6 +654,8 @@ export interface Block {
   p: number;
   pNew: number;
   elo: number;
+  /** 95-%-Spanne der Elo-Zahl */
+  spanne: [number, number] | null;
 }
 
 export function part2(p1: ReturnType<typeof part1>, data: ProgData, quelle: 'db' | 'sf') {
@@ -610,6 +678,7 @@ export function part2(p1: ReturnType<typeof part1>, data: ProgData, quelle: 'db'
     return [x.fikt, x.nach, kOf(stSf, r === null ? null : r + 1 + (x.horizont ?? 0), kSf), false];
   };
   const pts = (g: GameEntry) => points(g)!;
+  const faktoren = steigungsFaktoren(p1.werte, p1.k);
   const pNow = alle.reduce((a, g) => a + pts(g), 0) / alle.length;
 
   const block = (key: string, list: GameEntry[]): Block | null => {
@@ -619,7 +688,24 @@ export function part2(p1: ReturnType<typeof part1>, data: ProgData, quelle: 'db'
     const dPkt = abw.reduce((a, [f, n, k]) => a + k * (f - n), 0) / list.length / 100;
     const p = list.reduce((a, g) => a + pts(g), 0) / list.length;
     const pNew = Math.min(0.99, Math.max(0.01, p + dPkt));
-    return { key, n: list.length, dev: abw.length, dAbw, p, pNew, elo: eloFrom(pNew) - eloFrom(p) };
+    const je = list.map((g) => {
+      const x = spiele[g.id];
+      if (!x) return 0;
+      const [f, n, k] = werteVon(x);
+      return (k * (f - n)) / 100;
+    });
+    const sp = abw.length
+      ? spanne(list.length, (nr, b) => {
+          let s = 0;
+          let d = 0;
+          for (const i of nr) {
+            s += pts(list[i]);
+            d += je[i];
+          }
+          return eloFrom(begrenzt((s + d * (faktoren[b] ?? 1)) / nr.length)) - eloFrom(begrenzt(s / nr.length));
+        })
+      : null;
+    return { key, n: list.length, dev: abw.length, dAbw, p, pNew, elo: eloFrom(pNew) - eloFrom(p), spanne: sp };
   };
   const blocks = [
     block('pg.all', alle),

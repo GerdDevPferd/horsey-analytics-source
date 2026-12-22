@@ -7,6 +7,7 @@ import { makeFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import type { ExplorerResult } from './explorer.svelte';
+import type { RepBaum, RepKnoten } from './ergaenzen';
 
 export type Farbe = 'white' | 'black';
 
@@ -114,6 +115,10 @@ export interface Abhaengig {
   sf?: (fen: string) => Promise<number | null>;
   fortschritt?: (text: string) => void;
   abbruch?: () => boolean;
+  /** Leon 22.12.: „Beenden“ – aufhören und das bisher Erzeugte liefern */
+  beenden?: () => boolean;
+  /** bestehendes Repertoire ergänzen: seine Züge stehen fest, nur Fehlendes kommt dazu */
+  repertoire?: RepBaum | null;
   /** Maia: Wahrscheinlichkeit jedes Zugs (UCI) für die Seite am Zug, absteigend, und [Verlust, Remis, Gewinn] für sie –
    *  Spielstärke wie im Filter (oder Maia-Stärke) */
   maia?: (fen: string) => Promise<{ zuege: { uci: string; p: number }[]; wdl: [number, number, number] }>;
@@ -124,6 +129,8 @@ export interface Abhaengig {
 }
 
 export class Abgebrochen extends Error {}
+/** intern: „Beenden“ gedrückt oder der Lauf ist schon vorbei */
+class Beendet extends Error {}
 
 const epd = (p: Position) => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
 const fenVon = (p: Position) => makeFen(p.toSetup());
@@ -200,6 +207,10 @@ export interface Ergebnis {
   startAnteil: number;
   /** Obergrenze maxStellungen erreicht: seltenere Linien fehlen */
   gekappt: boolean;
+  /** mit „Beenden“ vorzeitig aufgehört */
+  beendet: boolean;
+  /** beim Ergänzen: schon vorhandene eigene Stellungen, die der Umfang erreicht */
+  vorhanden: number;
 }
 
 /** Startzüge („1. e4 c5“) in SAN-Teile zerlegen */
@@ -208,33 +219,48 @@ export const startZuege = (s: string) => s.replace(/\d+\.(\.\.)?/g, ' ').split(/
 export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
   const w = { ...STD.gewichte, ...e.gewichte };
   let anfragen = 0;
-  const exCache = new Map<string, ExplorerResult | null>();
-  const ex = async (p: Position) => {
+  // Mehrere Stellungen werden gleichzeitig vorbereitet (s. vorbereiten), darum merken sich die Speicher das Versprechen
+  let vorbei = false;
+  const pruefen = () => {
     if (d.abbruch?.()) throw new Abgebrochen();
-    const k = epd(p);
-    if (!exCache.has(k)) {
-      exCache.set(k, await d.explore(fenVon(p)));
-      anfragen++;
-    }
-    return exCache.get(k)!;
+    if (vorbei || d.beenden?.()) throw new Beendet();
   };
-  const sfCache = new Map<string, number | null>();
+  function einmal<T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> {
+    let p = m.get(k);
+    if (!p) {
+      m.set(k, (p = f()));
+      p.catch(() => m.delete(k));
+    }
+    return p;
+  }
+  const exCache = new Map<string, Promise<ExplorerResult | null>>();
+  const ex = async (p: Position) => {
+    pruefen();
+    return einmal(exCache, epd(p), async () => {
+      const r = await d.explore(fenVon(p));
+      anfragen++;
+      return r;
+    });
+  };
+  const sfCache = new Map<string, Promise<number | null>>();
   const sf = async (p: Position) => {
     if (!d.sf || !e.sfMs || (!w.stockfish && !e.minGewinn)) return null;
-    const k = epd(p);
-    if (!sfCache.has(k)) sfCache.set(k, await d.sf(fenVon(p)));
-    const v = sfCache.get(k)!;
+    pruefen();
+    const v = await einmal(sfCache, epd(p), () => d.sf!(fenVon(p)));
     return v === null ? null : e.farbe === 'white' ? v : 1 - v;
+  };
+  const besteCache = new Map<string, Promise<string[]>>();
+  const sfBeste = (p: Position, n: number) => {
+    pruefen();
+    return einmal(besteCache, `${n}|${epd(p)}`, () => d.sfBeste!(fenVon(p), n));
   };
   const imBaum = new Set<string>(d.bekannt ?? []);
   // Gegnerzüge mit Wahrscheinlichkeit: aus der Datenbank (Anteil der Partien) oder von Maia (Leon 21.12.)
   type MaiaE = { zuege: { uci: string; p: number }[]; wdl: [number, number, number] };
-  const maiaCache = new Map<string, MaiaE>();
+  const maiaCache = new Map<string, Promise<MaiaE>>();
   const maia = async (p: Position): Promise<MaiaE> => {
-    if (d.abbruch?.()) throw new Abgebrochen();
-    const k = epd(p);
-    if (!maiaCache.has(k)) maiaCache.set(k, await d.maia!(fenVon(p)));
-    return maiaCache.get(k)!;
+    pruefen();
+    return einmal(maiaCache, epd(p), () => d.maia!(fenVon(p)));
   };
   // Leon 21.12.: hat die Stellung selbst kaum Partien, rechnet Maia (Gegner) gegen Stockfish (eigene Züge)
   const duenn = (r: ExplorerResult | null) => !!d.maia && (!r || summe(r) < DUENN_PARTIEN);
@@ -258,16 +284,37 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
   // Leon 22.12.: Tiefe und Wahrscheinlichkeit zählen ab dem 1. Zug der Partie, also mit den vorgegebenen Zügen
   let startAnteil = 1;
   let eigeneVorab = 0;
-  for (const s of startZuege(e.start)) {
-    const m = parseSan(startPos, s);
-    if (!m) throw new Error(`Startzug „${s}“ passt nicht`);
-    const k: GKnoten = { san: makeSan(startPos, m), uci: makeUci(normalizeMove(startPos, m)), eigen: startPos.turn === e.farbe, kinder: [] };
-    if (k.eigen) eigeneVorab++;
-    else startAnteil *= Math.max(MIN_ANTEIL, (await gegnerVerteilung(startPos)).find((g) => normUci(startPos, g.uci) === k.uci)?.anteil ?? 0);
-    an.kinder.push(k);
-    an = k;
-    startPos.play(m);
-  }
+  // Ergänzen: Stelle im Repertoire zur aktuellen Stellung und der zugehörige Knoten im Ergebnisbaum
+  const rep = d.repertoire ?? null;
+  let repAn: RepKnoten | undefined = rep?.wurzel;
+  const repG = new Map<RepKnoten, GKnoten>();
+  if (rep) repG.set(rep.wurzel, wurzel);
+  const knotenZu = (r: RepKnoten): GKnoten => {
+    let k = repG.get(r);
+    if (!k) {
+      const oben = knotenZu(r.eltern!);
+      let tiefe = 0;
+      for (let x: RepKnoten | null = r; x?.eltern; x = x.eltern) tiefe++;
+      k = { san: r.san, uci: r.uci, eigen: (tiefe % 2 === 1) === (e.farbe === 'white'), kinder: [] };
+      oben.kinder.push(k);
+      repG.set(r, k);
+    }
+    return k;
+  };
+  const amStart = async () => {
+    for (const s of startZuege(e.start)) {
+      const m = parseSan(startPos, s);
+      if (!m) throw new Error(`Startzug „${s}“ passt nicht`);
+      const k: GKnoten = { san: makeSan(startPos, m), uci: makeUci(normalizeMove(startPos, m)), eigen: startPos.turn === e.farbe, kinder: [] };
+      if (k.eigen) eigeneVorab++;
+      else startAnteil *= Math.max(MIN_ANTEIL, (await gegnerVerteilung(startPos)).find((g) => normUci(startPos, g.uci) === k.uci)?.anteil ?? 0);
+      an.kinder.push(k);
+      an = k;
+      repAn = repAn?.kinder.get(k.uci);
+      if (repAn) repG.set(repAn, k);
+      startPos.play(m);
+    }
+  };
 
   interface Kandidat {
     uci: string;
@@ -304,7 +351,7 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
     const engere = out.slice(0, mitSf ? Math.max(e.kandidaten * 2, 4) : e.kandidaten);
     // Leon 22.12.: Stockfishs bester Zug ist immer Kandidat, auch wenn er in der Datenbank selten ist
     if (mitSf && d.sfBeste && e.sfMs && (w.stockfish || e.minGewinn)) {
-      const u = (await d.sfBeste(fenVon(p), 1))[0];
+      const u = (await sfBeste(p, 1))[0];
       const uci = u && normUci(p, u);
       if (uci && !engere.some((k) => k.uci === uci)) {
         const da = out.find((k) => k.uci === uci);
@@ -327,7 +374,7 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
     const eigen = await maia(p);
     const zahl = mitSf ? Math.max(e.kandidaten * 2, 4) : e.kandidaten;
     let ucis: string[] = [];
-    if (mitSf && d.sfBeste && e.sfMs && (w.stockfish || e.minGewinn)) ucis = await d.sfBeste(fenVon(p), zahl);
+    if (mitSf && d.sfBeste && e.sfMs && (w.stockfish || e.minGewinn)) ucis = await sfBeste(p, zahl);
     if (!ucis.length) ucis = eigen.zuege.slice(0, zahl).map((z) => z.uci);
     const out: Kandidat[] = [];
     for (const u of ucis) {
@@ -445,32 +492,71 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
   const gewaehlt = new Map<string, Kandidat>();
   // haengtAn: Gegnerzug, der erst in den Baum kommt, wenn auch die eigene Antwort darauf steht (sonst endeten Linien
   // auf einem Gegnerzug ohne Antwort)
-  type Eintrag = { knoten: GKnoten; p: Position; rest: number; prob: number; ply: number; haengtAn?: GKnoten };
-  /** eigenen Zug an einer Stellung wählen und anhängen; gibt die Stellung danach zurück */
-  async function eigenerZug(x: Eintrag, v: number): Promise<Eintrag | null> {
+  type Eintrag = { knoten: GKnoten; p: Position; rest: number; prob: number; ply: number; haengtAn?: GKnoten; rep?: RepKnoten };
+  const erledigt = new Set<string>();
+  const anhaengen = (x: Eintrag) => {
+    if (!x.haengtAn) return;
+    x.haengtAn.kinder.push(x.knoten);
+    x.haengtAn = undefined;
+  };
+  /** eigenen Zug an einer Stellung wählen und anhängen; gibt die Stellungen danach zurück */
+  async function eigenerZug(x: Eintrag, v: number): Promise<Eintrag[]> {
     d.fortschritt?.(`${eigeneKnoten} / ${anfragen}`);
-    const bekannt = gewaehlt.get(epd(x.p));
+    const k = epd(x.p);
+    const ort = x.rep?.kinder.size ? x.rep : rep?.eigene.get(k);
+    if (ort) {
+      // steht schon im Repertoire: dessen Züge gelten, weiter geht es an ihrer Stelle in der Datei
+      if (ort !== x.rep) {
+        anhaengen(x);
+        for (const c of ort.kinder.values()) x.knoten.kinder.push({ san: c.san, uci: c.uci, eigen: true, kinder: [] });
+      }
+      if (erledigt.has(k)) return [];
+      erledigt.add(k);
+      return [...ort.kinder.values()].map((c) => {
+        const p = x.p.clone();
+        p.play(parseUci(c.uci)!);
+        return { knoten: knotenZu(c), p, rest: x.rest - 1, prob: x.prob, ply: x.ply + 1, rep: c };
+      });
+    }
+    const bekannt = gewaehlt.get(k);
     const beste = bekannt ?? (await wertEigen(x.p, v)).beste;
-    if (!beste) return null;
+    if (!beste) return [];
     if (!bekannt) {
       eigeneKnoten++;
-      gewaehlt.set(epd(x.p), beste);
+      gewaehlt.set(k, beste);
     }
-    if (x.haengtAn) {
-      x.haengtAn.kinder.push(x.knoten);
-      x.haengtAn = undefined;
-    }
+    anhaengen(x);
     imBaum.add(epd(beste.nach));
-    const k: GKnoten = { san: beste.san, uci: beste.uci, eigen: true, kinder: [], info: beste.info };
-    x.knoten.kinder.push(k);
-    if (bekannt) return null;
-    return { knoten: k, p: beste.nach, rest: x.rest - 1, prob: x.prob, ply: x.ply + 1 };
+    const kn: GKnoten = { san: beste.san, uci: beste.uci, eigen: true, kinder: [], info: beste.info };
+    x.knoten.kinder.push(kn);
+    if (bekannt) return [];
+    return [{ knoten: kn, p: beste.nach, rest: x.rest - 1, prob: x.prob, ply: x.ply + 1 }];
   }
   const gegnerKnoten = (x: Eintrag, a: { san: string; uci: string; nach: Position; anteil: number }, spaeter = false): Eintrag => {
+    const da = x.rep?.kinder.get(a.uci);
+    const weiter = { p: a.nach, rest: x.rest, prob: x.prob * a.anteil, ply: x.ply + 1 };
+    if (da) return { ...weiter, knoten: knotenZu(da), rep: da };
     const k: GKnoten = { san: a.san, uci: a.uci, eigen: false, kinder: [], info: { anteil: a.anteil } };
     if (!spaeter) x.knoten.kinder.push(k);
-    return { knoten: k, p: a.nach, rest: x.rest, prob: x.prob * a.anteil, ply: x.ply + 1, haengtAn: spaeter ? x.knoten : undefined };
+    return { ...weiter, knoten: k, haengtAn: spaeter ? x.knoten : undefined };
   };
+
+  // Leon 22.12.: Die nächsten Stellungen werden schon vorbereitet, während die aktuelle noch rechnet. So arbeiten
+  // Stockfish und die (gebremsten) Lichess-Abfragen gleichzeitig statt abwechselnd.
+  // Das füllt nur die Speicher (ex, sf, maia); entschieden wird erst, wenn die Stellung dran ist, weil dann feststeht,
+  // welche Zugumstellungen schon im Baum sind.
+  const vorab = new Map<string, Promise<unknown>>();
+  function vorbereiten(naechste: Eintrag[], grenze: number, v: (x: Eintrag) => number) {
+    let n = 0;
+    for (const x of naechste) {
+      if (n >= VORLAUF || x.prob < grenze * (1 - 1e-9)) break;
+      if (x.p.turn !== e.farbe || x.rest <= 0 && grenze < 0) continue;
+      const k = epd(x.p);
+      if (x.rep?.kinder.size || rep?.eigene.has(k) || gewaehlt.has(k)) continue;
+      n++;
+      einmal(vorab, `${v(x)}|${k}`, () => wertEigen(x.p, v(x))).catch(() => {});
+    }
+  }
 
   /** Bester zuerst nach Wahrscheinlichkeit der Linie: wächst, bis grenze (seltenste Linie) oder limit eigene Stellungen */
   async function wachsen(start: Eintrag[], grenze: number, limit: number) {
@@ -481,7 +567,8 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
       offen.splice(i, 0, x);
     };
     while (offen.length) {
-      if (d.abbruch?.()) throw new Abgebrochen();
+      pruefen();
+      vorbereiten(offen.slice(0, limit - eigeneKnoten), grenze, () => e.vorausschau);
       const x = offen.shift()!;
       if (x.prob < grenze * (1 - 1e-9) || x.ply >= MAX_PLY) continue;
       if (eigeneKnoten >= limit) {
@@ -489,8 +576,7 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
         break;
       }
       if (x.p.turn === e.farbe) {
-        const n = await eigenerZug(x, e.vorausschau);
-        if (n) rein(n);
+        for (const n of await eigenerZug(x, e.vorausschau)) rein(n);
       } else {
         // nur Antworten, deren Linie nicht seltener als die Grenze ist (Anzahl-Modus: ab 0,5 %, Rest kommt nie dran)
         for (const a of await antworten(x.p, Infinity, 1, grenze > 0 ? grenze / x.prob : 0.005)) rein(gegnerKnoten(x, a, true));
@@ -498,45 +584,104 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
     }
   }
 
-  const ende = (): Ergebnis => ({ wurzel, startPos, anfragen, stellungen: eigeneKnoten, startAnteil, gekappt });
-  const start: Eintrag = { knoten: an, p: startPos, rest: e.tiefe - eigeneVorab, prob: startAnteil, ply: 0 };
-  if (e.modus === 'anzahl') {
-    await wachsen([start], 0, Math.max(1, e.anzahl));
-    gekappt = false; // die Zahl ist hier das Ziel
-    return ende();
-  }
-  if (e.modus === 'wahrscheinlich') {
-    await wachsen([start], 1 / Math.max(1, e.einsVon), e.maxStellungen);
-    return ende();
-  }
-
-  // Abdeckung: Breite zuerst bis zur Tiefe – bei der Obergrenze an Stellungen ist der Baum überall gleich tief
-  const schlange: Eintrag[] = [start];
-  const blaetter: Eintrag[] = [];
-  while (schlange.length) {
-    const x = schlange.shift()!;
-    if (x.rest <= 0) {
-      blaetter.push(x);
-      continue;
+  const ende = (): Ergebnis => ({ wurzel, startPos, anfragen, stellungen: eigeneKnoten, startAnteil, gekappt, beendet, vorhanden: erledigt.size });
+  let beendet = false;
+  async function wachstum() {
+    const start: Eintrag = { knoten: an, p: startPos, rest: e.tiefe - eigeneVorab, prob: startAnteil, ply: 0, rep: repAn };
+    if (e.modus === 'anzahl') {
+      await wachsen([start], 0, Math.max(1, e.anzahl));
+      gekappt = false; // die Zahl ist hier das Ziel
+      return;
     }
-    if (d.abbruch?.()) throw new Abgebrochen();
-    if (x.p.turn === e.farbe) {
-      if (eigeneKnoten >= e.maxStellungen) {
-        gekappt = true;
+    if (e.modus === 'wahrscheinlich') {
+      await wachsen([start], 1 / Math.max(1, e.einsVon), e.maxStellungen);
+      return;
+    }
+
+    // Abdeckung: Breite zuerst bis zur Tiefe – bei der Obergrenze an Stellungen ist der Baum überall gleich tief
+    const schlange: Eintrag[] = [start];
+    const blaetter: Eintrag[] = [];
+    while (schlange.length) {
+      const x = schlange.shift()!;
+      if (x.rest <= 0) {
+        blaetter.push(x);
         continue;
       }
-      const n = await eigenerZug(x, Math.min(e.vorausschau, x.rest));
-      if (n) schlange.push(n);
-    } else {
-      for (const a of await antworten(x.p)) schlange.push(gegnerKnoten(x, a));
+      pruefen();
+      vorbereiten([x, ...schlange], -1, (y) => Math.min(e.vorausschau, y.rest));
+      if (x.p.turn === e.farbe) {
+        if (eigeneKnoten >= e.maxStellungen) {
+          gekappt = true;
+          continue;
+        }
+        schlange.push(...(await eigenerZug(x, Math.min(e.vorausschau, x.rest))));
+      } else {
+        for (const a of await antworten(x.p)) schlange.push(gegnerKnoten(x, a));
+      }
+    }
+    // Leon 21.12.: danach tiefer, solange eine Linie nicht seltener ist als die seltenste, die das Abdeckungsziel braucht
+    if (e.tiefer && blaetter.length && eigeneKnoten < e.maxStellungen) {
+      const grenze = Math.min(...blaetter.map((x) => x.prob));
+      await wachsen(blaetter, grenze, e.maxStellungen);
     }
   }
-  // Leon 21.12.: danach tiefer, solange eine Linie nicht seltener ist als die seltenste, die das Abdeckungsziel braucht
-  if (e.tiefer && blaetter.length && eigeneKnoten < e.maxStellungen) {
-    const grenze = Math.min(...blaetter.map((x) => x.prob));
-    await wachsen(blaetter, grenze, e.maxStellungen);
+
+  try {
+    await amStart();
+    await wachstum();
+  } catch (x) {
+    // in einer Lichess-Pause bricht die Abfrage selbst ab, auch das ist dann „Beenden“
+    if (!(x instanceof Beendet) && !(x instanceof Abgebrochen && d.beenden?.() && !d.abbruch?.())) throw x;
+    beendet = true;
+  } finally {
+    vorbei = true;
   }
+  stutzen(wurzel);
   return ende();
+}
+
+/** Gegnerzüge ohne deine Antwort weglassen (Obergrenze erreicht, beendet oder keine Daten) */
+function stutzen(k: GKnoten) {
+  for (const c of k.kinder) stutzen(c);
+  k.kinder = k.kinder.filter((c) => c.eigen || c.kinder.length || !c.info);
+}
+/** so viele Stellungen werden im Voraus gerechnet */
+const VORLAUF = 3;
+
+// ------------------------------------------------------------------ Schätzung der Stellungszahl (Leon 22.12.)
+
+/** gezählt mit Maia (Elo 1900) als Gegner: bis 1 von N Partien → eigene Stellungen eines ganzen Repertoires */
+const JE_EINSVON: Record<Farbe, [number, number][]> = {
+  white: [[100, 77], [500, 333], [1000, 638], [2000, 1180]],
+  black: [[100, 62], [500, 279], [1000, 554], [2000, 1018]],
+};
+/** Abzweigungen je Gegner-Stellung bei Anteil c: Gerade in −ln(1 − c), angepasst an dieselbe Zählung */
+const ABZWEIGUNG: Record<Farbe, [number, number]> = { white: [1.35, 1.6], black: [0.2, 1.76] };
+
+/** Ungefähre Zahl eigener Stellungen; startAnteil = Anteil der vorgegebenen Gegnerzüge (0..1). null = nicht schätzbar */
+export function schaetzung(e: Einst, startAnteil = 1): number | null {
+  const zuege = startZuege(e.start);
+  if (e.modus === 'anzahl') return null;
+  if (e.modus === 'wahrscheinlich') {
+    const n = e.einsVon * startAnteil;
+    if (n < 1) return 0;
+    const t = JE_EINSVON[e.farbe];
+    let i = t.findIndex(([x]) => n <= x);
+    i = i < 0 ? t.length - 1 : Math.max(1, i);
+    const [[x0, y0], [x1, y1]] = [t[i - 1], t[i]];
+    const steil = Math.log(y1 / y0) / Math.log(x1 / x0);
+    return Math.max(1, Math.round(y0 * Math.pow(n / x0, steil)));
+  }
+  const weissAmZug = zuege.length % 2 === 0;
+  const eigenAmZug = weissAmZug === (e.farbe === 'white');
+  const rest = e.tiefe - zuege.filter((_, i) => (i % 2 === 0) === (e.farbe === 'white')).length;
+  const schichten = Math.max(1, e.farbe === 'white' ? e.tiefe - 1 : e.tiefe);
+  const c = Math.pow(Math.min(99.5, Math.max(1, e.abdeckung)) / 100, 1 / schichten);
+  const [a, b] = ABZWEIGUNG[e.farbe];
+  const zweige = Math.max(1, a - b * Math.log(1 - c));
+  let summe = 0;
+  for (let i = 0; i < rest; i++) summe += Math.pow(zweige, eigenAmZug ? i : i + 1);
+  return Math.round(summe);
 }
 
 /** Anteil für einen vorgegebenen Gegnerzug, den die Datenbank nicht kennt */
@@ -559,22 +704,27 @@ function norm(x: number, lo: number, hi: number) {
   return Math.max(0, Math.min(1, (x - lo) / (hi - lo)));
 }
 
+/** Begründung eines Zugs für den PGN-Kommentar */
+export function kommentarText(k: GKnoten, en = false): string {
+  const i = k.info;
+  if (!i) return '';
+  if (!k.eigen) return i.anteil !== undefined ? `${Math.round(i.anteil * 100)}%` : '';
+  const teile: string[] = [];
+  if (i.ausbeute !== undefined) teile.push(`${en ? 'score' : 'Ausbeute'} ${Math.round(i.ausbeute * 100)}%`);
+  if (i.sf !== undefined) teile.push(`SF ${Math.round(i.sf * 100)}%`);
+  if (i.anteil !== undefined) teile.push(`${en ? 'played' : 'gespielt'} ${Math.round(i.anteil * 100)}%`);
+  if (i.trans) teile.push(en ? 'transposes' : 'Zugumstellung');
+  if (i.maia) teile.push(en ? 'Maia estimate' : 'Maia-Schätzung');
+  return teile.join(', ');
+}
+
 /** Baum als PGN-Zugtext mit Varianten und kurzen Kommentaren */
 export function alsPgn(wurzel: GKnoten, en = false, mitKommentar = true): string {
   const out: string[] = [];
   const pos = Chess.default();
   const kommentar = (k: GKnoten) => {
-    if (!mitKommentar || !k.info) return '';
-    const i = k.info;
-    const teile: string[] = [];
-    if (k.eigen) {
-      if (i.ausbeute !== undefined) teile.push(`${en ? 'score' : 'Ausbeute'} ${Math.round(i.ausbeute * 100)}%`);
-      if (i.sf !== undefined) teile.push(`SF ${Math.round(i.sf * 100)}%`);
-      if (i.anteil !== undefined) teile.push(`${en ? 'played' : 'gespielt'} ${Math.round(i.anteil * 100)}%`);
-      if (i.trans) teile.push(en ? 'transposes' : 'Zugumstellung');
-      if (i.maia) teile.push(en ? 'Maia estimate' : 'Maia-Schätzung');
-    } else if (i.anteil !== undefined) teile.push(`${Math.round(i.anteil * 100)}%`);
-    return teile.length ? ` { ${teile.join(', ')} }` : '';
+    const x = mitKommentar ? kommentarText(k, en) : '';
+    return x ? ` { ${x} }` : '';
   };
   const zugNr = (p: Position, erzwingen: boolean) => (p.turn === 'white' ? `${p.fullmoves}. ` : erzwingen ? `${p.fullmoves}... ` : '');
   function linie(k: GKnoten, p: Position, erzwingen: boolean) {
