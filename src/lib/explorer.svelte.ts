@@ -2,6 +2,8 @@
 import { lichess, lichessBereit } from './lichess.svelte';
 import { get, set } from './db';
 import { schlaf } from './takt.svelte';
+import { log } from './log.svelte';
+import * as TK from './lichessTakt';
 
 export interface ExplorerMove {
   uci: string;
@@ -77,57 +79,130 @@ export async function peek(fen: string, filter?: Filter): Promise<ExplorerResult
   return null;
 }
 
-// Leon 20.12.: „Lichess bremst immer noch oft“. Alle Datenbank-Abfragen laufen darum nacheinander durch EINE
-// Schlange mit Mindestabstand; nach einer Bremse (429) pausieren alle eine Minute und fragen danach
-// 10 Minuten lang langsamer (Lichess: bei 429 eine volle Minute warten).
-let kette: Promise<unknown> = Promise.resolve();
-let letzte = 0;
-let pauseBis = 0;
-let langsamBis = 0;
-const ABSTAND_MS = 150;
-const ABSTAND_LANGSAM_MS = 1000;
-let wartend = 0;
-/** Lichess-Abfragen in der Schlange und ob Lichess gerade gebremst hat (Generator: Stockfish nutzt die Wartezeit) */
-export const lichessStau = () => ({ wartend, pause: pauseBis > Date.now() });
-function inSchlange<T>(f: () => Promise<T>): Promise<T> {
-  wartend++;
-  const p = kette.then(async () => {
-    const jetzt = Date.now();
-    const abstand = jetzt < langsamBis ? ABSTAND_LANGSAM_MS : ABSTAND_MS;
-    const frei = Math.max(pauseBis, letzte + abstand);
-    if (frei > jetzt) await schlaf(frei - jetzt);
-    letzte = Date.now();
-    return f();
-  });
-  kette = p.catch(() => {}).finally(() => wartend--);
-  return p;
+// Leon 20.12./22.12.: Alle Datenbank-Abfragen der App (auch Prognose und Musterpartien) laufen nacheinander durch EINE
+// Schlange. Wie viele je Minute hinausgehen, regelt lichessTakt.ts; das Brett kommt vor den Läufen im Hintergrund.
+const LS_TAKT = 'lichess-takt';
+let taktHier = TK.taktNeu();
+function takt(): TK.Takt {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_TAKT) ?? 'null') as TK.Takt | null;
+    if (v && Array.isArray(v.zeiten) && v.grenze > 0) return v;
+  } catch { /* dann nur für dieses Fenster */ }
+  return taktHier;
 }
-/** Lichess hat gebremst: alle Abfragen warten. */
-function gebremst() {
-  pauseBis = Date.now() + 60000;
-  langsamBis = Date.now() + 10 * 60000;
+function taktMerken(t: TK.Takt) {
+  taktHier = t;
+  try {
+    localStorage.setItem(LS_TAKT, JSON.stringify(t));
+  } catch { /* egal */ }
 }
 
-export async function explore(fen: string, filter?: Filter): Promise<ExplorerResult> {
+export interface AbfrageOptionen {
+  /** Lauf im Hintergrund: hinter dem, was gerade am Brett gebraucht wird */
+  hintergrund?: boolean;
+  /** true = nicht mehr gebraucht; die Abfrage endet mit AbortError */
+  abbruch?: () => boolean;
+}
+interface Auftrag {
+  o: AbfrageOptionen;
+  los: () => Promise<void>;
+  weg: () => void;
+}
+let schlange: Auftrag[] = [];
+let pumpt = false;
+let unterwegs = 0;
+/** Lichess-Abfragen in der Schlange und ob gerade gewartet wird (Generator: Stockfish nutzt die Wartezeit) */
+export const lichessStau = () => {
+  const jetzt = Date.now();
+  return { wartend: schlange.length + unterwegs, pause: TK.warten(takt(), jetzt, false) > 2000 };
+};
+async function pumpe() {
+  if (pumpt) return;
+  pumpt = true;
+  try {
+    while (schlange.length) {
+      const weg = schlange.filter((a) => a.o.abbruch?.());
+      if (weg.length) {
+        schlange = schlange.filter((a) => !weg.includes(a));
+        for (const a of weg) a.weg();
+        continue;
+      }
+      const a = schlange.find((x) => !x.o.hintergrund) ?? schlange[0];
+      const w = TK.warten(takt(), Date.now(), !a.o.hintergrund);
+      if (w > 0) {
+        // in kleinen Schritten: Abbrechen und eine Abfrage vom Brett sollen nicht warten
+        await schlaf(Math.min(w, 250));
+        continue;
+      }
+      schlange = schlange.filter((x) => x !== a);
+      unterwegs = 1;
+      await a.los();
+      unterwegs = 0;
+    }
+  } finally {
+    unterwegs = 0;
+    pumpt = false;
+  }
+}
+function inSchlange<T>(f: () => Promise<T>, o: AbfrageOptionen): Promise<T> {
+  return new Promise<T>((ok, nein) => {
+    schlange.push({ o, los: () => f().then(ok, nein), weg: () => nein(new DOMException('abgebrochen', 'AbortError')) });
+    void pumpe();
+  });
+}
+
+/** Eine Abfrage an explorer.lichess.ovh (mit Anmeldung, in der Schlange). vorher: Treffer aus dem Zwischenspeicher */
+export async function datenbankAbfrage<T>(url: string, o: AbfrageOptionen = {}, vorher?: () => Promise<T | null>): Promise<T> {
+  if (!lichess.token) await Promise.race([lichessBereit, new Promise((r) => setTimeout(r, 5000))]);
+  if (!lichess.token) throw new NeedsLogin();
+  return inSchlange(async () => {
+    // in der Schlange noch einmal nachsehen: eine andere Stelle kann dieselbe Stellung inzwischen geholt haben
+    const da = await vorher?.();
+    if (da) return da;
+    taktMerken(TK.gefragt(takt(), Date.now()));
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${lichess.token}` }, signal: AbortSignal.timeout(20000) });
+    if (res.status === 401) throw new NeedsLogin();
+    if (res.status === 429) {
+      taktMerken(TK.gebremst(takt(), Date.now()));
+      log(`Lichess-Datenbank: zu viele Anfragen, eine Minute Pause, danach höchstens ${takt().grenze} je Minute`);
+      throw new RateLimited('Lichess: zu viele Anfragen, bitte kurz warten');
+    }
+    if (!res.ok) throw new Error(`Lichess: ${res.status}`);
+    return (await res.json()) as T;
+  }, o);
+}
+
+export async function explore(fen: string, filter?: Filter, o: AbfrageOptionen = {}): Promise<ExplorerResult> {
   const url = urlOf(fen, filter);
   const known = await peek(fen, filter);
   if (known) return known;
-  if (!lichess.token) await Promise.race([lichessBereit, new Promise((r) => setTimeout(r, 5000))]);
-  if (!lichess.token) throw new NeedsLogin();
-  // in der Schlange noch einmal nachsehen: eine andere Stelle kann dieselbe Stellung inzwischen geholt haben
-  const res = await inSchlange(async () => ((await peek(fen, filter)) ? null : fetch(url, { headers: { Authorization: `Bearer ${lichess.token}` } })));
-  if (!res) return (await peek(fen, filter))!;
-  if (res.status === 401) throw new NeedsLogin();
-  if (res.status === 429) {
-    gebremst();
-    throw new RateLimited('Lichess: zu viele Anfragen, bitte kurz warten');
+  const data = await datenbankAbfrage<ExplorerResult>(url, o, () => peek(fen, filter));
+  if (!cache.has(url)) {
+    cache.set(url, data);
+    set('ex|' + url, { t: Date.now(), r: data });
   }
-  if (!res.ok) throw new Error(`Lichess: ${res.status}`);
-  const data = (await res.json()) as ExplorerResult;
-  cache.set(url, data);
-  set('ex|' + url, { t: Date.now(), r: data });
   return data;
 }
+
+/** Für Läufe im Hintergrund: wartet eine Bremse von Lichess ab und fragt dann weiter. null = abgebrochen */
+export async function abwarten<T>(f: (o: AbfrageOptionen) => Promise<T>, abbruch: () => boolean, bremse?: (an: boolean) => void): Promise<T | null> {
+  let zeitlimit = 0;
+  while (!abbruch()) {
+    try {
+      return await f({ hintergrund: true, abbruch });
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError' && abbruch()) return null;
+      if ((e as Error)?.name === 'TimeoutError' && ++zeitlimit < 3) continue;
+      if (!(e instanceof RateLimited)) throw e;
+      bremse?.(true);
+      while (takt().pauseBis > Date.now() && !abbruch()) await schlaf(500);
+      bremse?.(false);
+    }
+  }
+  return null;
+}
+export const exploreWarten = (fen: string, filter: Filter | undefined, abbruch: () => boolean, bremse?: (an: boolean) => void) =>
+  abwarten((o) => explore(fen, filter, o), abbruch, bremse);
 
 // ---- Musterpartien (wie ed_muster im alten Programm): die bekanntesten Meisterpartien durch die Stellung
 export interface MasterGame {
@@ -146,12 +221,8 @@ export async function masterGames(fen: string, sanOf: (uci: string) => string): 
   const key = fen.split(' ').slice(0, 4).join(' ');
   const hit = masterCache.get(key);
   if (hit) return hit;
-  if (!lichess.token) throw new NeedsLogin();
   const params = new URLSearchParams({ fen, moves: '0', topGames: '15' });
-  const res = await fetch(`https://explorer.lichess.ovh/masters?${params}`, { headers: { Authorization: `Bearer ${lichess.token}` } });
-  if (res.status === 401) throw new NeedsLogin();
-  if (!res.ok) throw new Error(`Lichess-Meisterdatenbank: HTTP ${res.status}`);
-  const d = (await res.json()) as { topGames?: { id: string; uci: string; winner: string | null; white: { name: string; rating?: number }; black: { name: string; rating?: number }; year?: number }[] };
+  const d = await datenbankAbfrage<{ topGames?: { id: string; uci: string; winner: string | null; white: { name: string; rating?: number }; black: { name: string; rating?: number }; year?: number }[] }>(`https://explorer.lichess.ovh/masters?${params}`);
   const out: MasterGame[] = (d.topGames ?? []).map((g): MasterGame => ({
     id: g.id,
     zug: (() => { try { return sanOf(g.uci); } catch { return ''; } })(),

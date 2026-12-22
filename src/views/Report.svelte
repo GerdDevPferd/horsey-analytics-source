@@ -45,11 +45,11 @@
   {#if hatDaten === false}
     <p class="klein">{t('ex.keinLc')}</p>
   {:else if hatDaten}
-    <section><h2 class="teil">{t('gm.tabNov')}</h2><LcRanks /></section>
+    <section><h2 class="teil">{t('gm.tabNovT')}</h2><LcRanks /></section>
     <section class="neu"><h2 class="teil">{t('gm.tabPos')}</h2><LcStellungen /></section>
     <section class="neu"><h2 class="teil">{t('gm.tabBew')}</h2><LcBewertung /></section>
     <section class="neu"><h2 class="teil">{t('gm.tabOpen')}</h2><LcEroeffnungen onfilter={() => {}} /></section>
-    <section class="neu"><h2 class="teil">{t('gm.tabVerlauf')}</h2><LcVerlauf /></section>
+    <section class="neu"><h2 class="teil">{t('gm.tabVerlaufT')}</h2><LcVerlauf /></section>
     <section class="neu"><h2 class="teil">{t('gm.tabVol')}</h2><LcVolumen /></section>
     <section class="neu"><h2 class="teil">{t('gm.tabProg')}</h2><Prognose /></section>
   {/if}

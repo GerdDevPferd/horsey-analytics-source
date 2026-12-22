@@ -4,6 +4,7 @@
   // Knöpfe des Reiters · rechts die Zugeingabe · darunter die aktuelle Linie und Meldungen.
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
+  import EroeffnungsName from './EroeffnungsName.svelte';
   import LichessLogo from './LichessLogo.svelte';
   import { t } from './i18n.svelte';
 
@@ -22,6 +23,9 @@
     /** Knöpfe des Reiters (gleich gestylt: class „nk-b“) */
     extra?: Snippet;
     pfad?: string;
+    /** Züge der Linie (UCI oder SAN) ab `start`: darunter steht der Eröffnungsname (Leon 22.12.) */
+    zuege?: string[];
+    start?: string;
     meldung?: string;
     meldungOk?: boolean;
     /** ohne eigenen Rahmen (in einer anderen Kachel) */
@@ -29,7 +33,7 @@
     /** unter dem Brett (ohne Rahmen) */
     unten?: boolean;
   }
-  let { eingabe = $bindable(null), mitEingabe = true, anfang, zurueck, vor, ende, drehen, analyse, editor, lichess, extra, pfad = '', meldung = '', meldungOk = false, eingebettet = false, unten = true }: Props = $props();
+  let { eingabe = $bindable(null), mitEingabe = true, anfang, zurueck, vor, ende, drehen, analyse, editor, lichess, extra, pfad = '', zuege = [], start, meldung = '', meldungOk = false, eingebettet = false, unten = true }: Props = $props();
 </script>
 
 <section class="nk" class:panel={!eingebettet && !unten} class:unten>
@@ -60,6 +64,7 @@
       {#if meldung}<div class="meldung" class:ok={meldungOk}>{meldung}</div>{/if}
     </div>
   {/if}
+  {#if zuege.length}<EroeffnungsName {zuege} {start} />{/if}
 </section>
 
 <style>

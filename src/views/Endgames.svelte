@@ -546,6 +546,7 @@
   .kopf select { font: inherit; font-size: 13px; width: auto; }
   .kopf select.mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; }
   .klein { font-size: 12.5px; color: var(--muted); }
+  .kopf > .klein { order: 1; }
   .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto 300px minmax(260px, 1fr); grid-template-rows: auto 1fr; gap: 10px 26px; align-items: start; justify-content: start; }
   .ed > .kopf { grid-column: 2 / 4; grid-row: 1; margin-bottom: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .ed > .ed-m { grid-column: 1; grid-row: 1 / 3; }

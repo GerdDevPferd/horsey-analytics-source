@@ -127,6 +127,7 @@
 <div class="shell">
   <!-- installierte App mit eigener Kopfzeile: Streifen zum Verschieben des Fensters -->
   <div class="kopf"></div>
+  <div class="ios-kopf" aria-hidden="true"></div>
   <nav>
     <div class="verlauf">
       <button onclick={zurueck} disabled={verlauf.pos <= 0} title={`${t('nav.zurueck')} (${TB.zeige(TB.belegung('verlaufZurueck'), i18n.lang === 'en')})`} aria-label={t('nav.zurueck')}>
@@ -419,6 +420,24 @@
     padding: max(24px, calc(var(--tb-h) + 8px)) 24px 24px;
     min-width: 0;
   }
+  /* iPhone/iPad (Leon 20.12., 22.12.): Seit iOS 26 legt Safari einen unscharfen Schleier über den oberen Rand, solange dort
+     kein festes, deckendes Element über die ganze Breite steht. Es muss anklickbar und höher als 10 px sein, sonst
+     zählt es nicht (Befund aus github.com/rexdotsh/ios-pwa-top-blur). Darum ein echter Streifen statt ::before. */
+  .ios-kopf {
+    display: none;
+  }
+  @supports (-webkit-touch-callout: none) {
+    .ios-kopf {
+      display: block;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--ios-kopf);
+      background: var(--bg);
+      z-index: 70;
+    }
+  }
   /* Handy (Leon 15.12.): Leiste unten statt links, wenig Rand; Export, Protokoll und Design stehen dann in den Optionen bzw. fallen weg */
   @media (max-width: 700px) {
     .shell {
@@ -470,21 +489,8 @@
       height: 3px;
     }
     main {
-      padding: calc(10px + env(safe-area-inset-top, 0px)) 10px calc(70px + env(safe-area-inset-bottom, 0px));
+      padding: calc(12px + env(safe-area-inset-top, 0px)) 10px calc(70px + env(safe-area-inset-bottom, 0px));
       overflow-x: clip;
-    }
-    /* Leon 20.12. (iOS): unter der Statusleiste lag ein unscharfer Schleier über dem Brett. Der Streifen deckt
-       den Bereich mit der Hintergrundfarbe ab, gescrollte Inhalte verschwinden darunter statt durchzuscheinen. */
-    .shell::before {
-      content: '';
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: env(safe-area-inset-top, 0px);
-      background: var(--bg);
-      z-index: 70;
-      pointer-events: none;
     }
     .profil-pop {
       left: 8px;

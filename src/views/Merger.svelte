@@ -288,7 +288,7 @@
 
     <div class="mitte">
       <Board {pos} orientation={dreh ? 'black' : 'white'} {shapes} interactive={false} keyinput={false} />
-      <NavKachel mitEingabe={false} zurueck={() => geh(-1)} vor={() => geh(1)} drehen={() => (dreh = !dreh)} pfad={e ? deZeile(e.weg) || t('mg.start') : ''} meldung={fehler || meldung} {meldungOk} />
+      <NavKachel mitEingabe={false} zurueck={() => geh(-1)} vor={() => geh(1)} drehen={() => (dreh = !dreh)} pfad={e ? deZeile(e.weg) || t('mg.start') : ''} zuege={e ? e.weg.split(' ').map((z) => z.replace(/^\d+(\.+|…)/, '')).filter(Boolean) : []} meldung={fehler || meldung} {meldungOk} />
     </div>
 
     <div class="rechts">
@@ -342,7 +342,7 @@
   .rechts-ab { margin-left: auto; }
   .mg-name { font-size: 13.5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .klein { font-size: 12px; }
-  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 160px)); display: grid; grid-template-columns: auto minmax(260px, 320px) minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 200px)); display: grid; grid-template-columns: auto minmax(260px, 320px) minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
   .links { display: flex; flex-direction: column; gap: 6px; height: var(--fit); min-height: 320px; }
   .listenkopf { flex: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 10px; }
   .listenkopf b { font-size: 14px; }

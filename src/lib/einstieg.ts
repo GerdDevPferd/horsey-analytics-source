@@ -1,6 +1,6 @@
 // Einstieg in 30 Sekunden (Leon 13.12.): Namen eingeben → eigene Partien laden → Start-Repertoire aus den
 // eigenen Zügen bauen (im Browser-Speicher, ohne Ordner) → Partien-Check → Ergebnis auf der Startseite.
-import { set } from './db';
+import { get, set } from './db';
 import { lichess } from './lichess.svelte';
 import * as D from './derive';
 import { folder, browserSpeicher, dateienSchreiben } from './files.svelte';
@@ -29,21 +29,49 @@ const monat = (vor: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
-export async function schnellstart(name: string, plattform: Plattform, en: boolean, stand: (s: EinstiegStand) => void, signal: AbortSignal): Promise<EinstiegErgebnis> {
-  name = name.trim();
-  await set(plattform === 'chesscom' ? 'chesscom-name' : 'lichess-name', name);
+/** gibt es auf dieser Plattform nicht */
+export class NichtGefunden extends Error {
+  constructor(public plattform: Plattform, public konto: string) {
+    super('notfound');
+  }
+}
+/** Name merken, ohne weitere dort eingetragene Konten („name1, name2“) zu verlieren */
+async function merken(key: string, name: string) {
+  const da = ((await get<string>(key)) ?? '').split(',').map((x) => x.trim().toLowerCase());
+  if (!da.includes(name.toLowerCase())) await set(key, name);
+}
+
+/** Beide Plattformen auf einmal (Leon 22.12.): Das Start-Repertoire entsteht aus den Partien aller angegebenen Konten. */
+export async function schnellstart(konten: Partial<Record<Plattform, string>>, en: boolean, stand: (s: EinstiegStand) => void, signal: AbortSignal): Promise<EinstiegErgebnis> {
+  const liste = (['lichess', 'chesscom'] as const).map((p) => [p, konten[p]?.trim() ?? ''] as const).filter(([, n]) => n);
+  if (!liste.length) throw new Error('name');
+  // die letzten 12 Monate, höchstens 300 Partien je Plattform (Lichess liefert ~20 je Sekunde), ohne Bullet
+  const q: D.Account['quelle'] = { anzahl: 300, tempi: ['blitz', 'rapid', 'classical'], von: monat(11), bis: '' };
+  stand({ schritt: 'laden', partien: 0 });
+  const zahlen: Partial<Record<Plattform, number>> = {};
+  const nix = async () => {};
+  const accs = await Promise.all(
+    liste.map(async ([p, n]) => {
+      const fort = (z: number) => {
+        zahlen[p] = z;
+        stand({ schritt: 'laden', partien: (zahlen.lichess ?? 0) + (zahlen.chesscom ?? 0) });
+      };
+      try {
+        return await (p === 'chesscom' ? D.fetchAccountChesscom(n, q, signal, fort, nix) : D.fetchAccount(n, q, lichess.token, signal, fort, nix));
+      } catch (e) {
+        throw (e as Error).message === 'notfound' ? new NichtGefunden(p, n) : e;
+      }
+    }),
+  );
+  // erst merken, wenn es die Konten gibt
+  for (const [p, n] of liste) await merken(p === 'chesscom' ? 'chesscom-name' : 'lichess-name', n);
   // Begrüßung mit Namen statt „Standard“ (Profilname noch leer)
   const pf = PF.aktivesProfil();
   if (!pf.name) {
-    PF.profilUmbenennen(pf.id, name);
+    PF.profilUmbenennen(pf.id, liste[0][1]);
     localStorage.setItem('profil-name-gefragt', '1');
   }
-  // die letzten 12 Monate, höchstens 300 Partien (Lichess liefert ~20 je Sekunde), ohne Bullet
-  const q: D.Account['quelle'] = { anzahl: 300, tempi: ['blitz', 'rapid', 'classical'], von: monat(11), bis: '' };
-  stand({ schritt: 'laden', partien: 0 });
-  const fort = (n: number) => stand({ schritt: 'laden', partien: n });
-  const nix = async () => {};
-  const acc = plattform === 'chesscom' ? await D.fetchAccountChesscom(name, q, signal, fort, nix) : await D.fetchAccount(name, q, lichess.token, signal, fort, nix);
+  const acc: D.Account = { ...accs[0], spiele: accs.flatMap((a) => a.spiele).sort((a, b) => (b.t ?? 0) - (a.t ?? 0)) };
   stand({ schritt: 'bauen', partien: acc.spiele.length });
   if (folder.status !== 'ready') await browserSpeicher();
   const vorhanden = new Set(folder.files.map((f) => f.path.toLowerCase()));

@@ -45,18 +45,26 @@
   // Leon 15.12. („Auswertung“): Partien, Neue Züge, Verlauf & Ausbeute, Bewertung, Stellungen & Eröffnungen,
   // Volumen & Fortschritt (Fortschritt aus dem Trainer), Prognose, dazu Abdeckung und Repertoire-Check aus dem Repertoire
   type Tab = 'partien' | 'neu' | 'verlauf' | 'bew' | 'fehler' | 'stell' | 'vol' | 'prog' | 'stats' | 'check';
+  // Leon 22.12.: kurze Namen, damit alle in eine Zeile passen; der volle Name steht im Tooltip
   const TABS: [Tab, () => string][] = [
     ['partien', () => t('gm.tabList')],
     ['neu', () => t('gm.tabNov')],
     ['verlauf', () => t('gm.tabVerlauf')],
     ['bew', () => t('gm.tabBew')],
-    ['fehler', () => t('fk.titel')],
+    ['fehler', () => t('gm.tabFehler')],
     ['stell', () => t('gm.tabStellEr')],
     ['vol', () => t('gm.tabVolFort')],
     ['prog', () => t('gm.tabProg')],
     ['stats', () => t('gm.tabAbdeckung')],
     ['check', () => t('gm.tabCheck')],
   ];
+  const VOLL: Partial<Record<Tab, () => string>> = {
+    neu: () => t('gm.tabNovT'),
+    verlauf: () => t('gm.tabVerlaufT'),
+    stell: () => t('gm.tabStellErT'),
+    vol: () => t('gm.tabVolFortT'),
+    check: () => t('gm.tabCheckT'),
+  };
   const ALT: Record<string, Tab> = { eroeff: 'stell' };
   let tab = $state<Tab>(((v) => ALT[v] ?? (v as Tab))(sessionStorage.getItem('lc-reiter') ?? '') || 'partien');
   // Anwendungsprofile (Leon 14.12.): Basis = nur die Partienliste mit den Abweichungen vom Repertoire;
@@ -157,13 +165,6 @@
     const sel = run.lc.repertoires.filter((p) => allReps.some((r) => r.file.path === p));
     return !sel.length || sel.length === allReps.length ? t('gm.all') : t('gm.nOf', { n: sel.length, m: allReps.length });
   });
-  async function applyReps() {
-    optOpen = false;
-    run.lc.repertoires = repSel.length === allReps.length ? [] : [...repSel];
-    await saveLc();
-    await pruefen('repertoires');
-  }
-
   let zrVon = $state('');
   let zrBis = $state('');
   $effect(() => {
@@ -182,10 +183,21 @@
     zrVon = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     zrBis = '';
   }
-  async function applyZr() {
+  /** ein Knopf für Repertoires, Zeitraum, Gegner-Rating und Konten (Leon 22.12.) */
+  async function uebernehmen() {
     optOpen = false;
+    const reps = repSel.length === allReps.length ? [] : [...repSel];
+    const vorher = $state.snapshot(run.lc.repertoires);
+    const repsNeu = reps.length !== vorher.length || reps.some((p) => !vorher.includes(p));
+    run.lc.repertoires = reps;
     run.lc.von = zrVon;
     run.lc.bis = zrBis;
+    if (voll) {
+      run.lc.ratingVon = rtVon && rtVon > 0 ? Math.round(rtVon) : 0;
+      run.lc.ratingBis = rtBis && rtBis > 0 ? Math.round(rtBis) : 0;
+      if (konten.length > 1) run.lc.konten = ktSel.length === konten.length ? [] : [...ktSel];
+    }
+    kontoFilterSetzen();
     await saveLc();
     // „von“ vor der ältesten geladenen Lichess-Partie: ältere Partien nachladen
     const lich = list.filter((g) => g.plattform === 'lichess' && g.zeit_ms);
@@ -195,7 +207,7 @@
       run.lc.offline = false;
       await pruefen('voll', afterRun);
       run.lc.offline = off;
-    }
+    } else if (repsNeu) await pruefen('repertoires');
   }
   const zrShort = $derived(
     run.lc.von || run.lc.bis ? `: ${LC.monatText(run.lc.von, navigator.language) || t('gm.start')} – ${LC.monatText(run.lc.bis, navigator.language) || t('gm.today')}` : '',
@@ -221,14 +233,10 @@
   }
   const kontenSel = $derived(run.lc.konten ?? []);
   const kontenShort = $derived(kontenSel.length ? ': ' + konten.filter(([k]) => kontenSel.includes(k)).map(([, n]) => n.replace(/^\S+ /, '')).join(', ') : '');
-  async function kontoUm(k: string, an: boolean) {
-    const basis = kontenSel.length ? kontenSel : konten.map(([x]) => x);
-    const neu = an ? [...new Set([...basis, k])] : basis.filter((x) => x !== k);
-    if (!neu.length) return;
-    run.lc.konten = neu.length === konten.length ? [] : neu;
-    kontoFilterSetzen();
-    await saveLc();
-  }
+  let ktSel = $state<string[]>([]);
+  $effect(() => {
+    if (optOpen) ktSel = kontenSel.length ? [...kontenSel] : konten.map(([k]) => k);
+  });
 
   // Gegner-Rating ▾ (Openingtree, Leon 13.12.): gilt für alle Berichte, die Startseite und die Lücken
   let rtVon = $state<number | null>(null);
@@ -244,12 +252,9 @@
     const r = list.find((g) => g.eigeneElo)?.eigeneElo;
     return r ? Math.round(r / 50) * 50 : 0;
   });
-  async function rtSetzen(v: number | null, b: number | null) {
-    run.lc.ratingVon = v && v > 0 ? Math.round(v) : 0;
-    run.lc.ratingBis = b && b > 0 ? Math.round(b) : 0;
-    optOpen = false;
-    kontoFilterSetzen();
-    await saveLc();
+  function rtWahl(v: number, b: number) {
+    rtVon = v || null;
+    rtBis = b || null;
   }
 
   onMount(async () => {
@@ -457,7 +462,6 @@
             <a href="#games" onclick={(e) => { e.preventDefault(); repSel = allReps.map((r) => r.file.path); }}>{t('gm.all')}</a> ·
             <a href="#games" onclick={(e) => { e.preventDefault(); repSel = []; }}>{t('gm.none2')}</a>
           </span>
-          <div><button onclick={applyReps} disabled={working || !repSel.length} title={t('gm.applyRepT')}>{t('gm.apply')}</button></div>
         </div>
         <div class="opt-sp">
           <b class="small" title={t('gm.periodT')}>{t('gm.period') + zrShort}</b>
@@ -470,7 +474,6 @@
             <a href="#games" onclick={(e) => { e.preventDefault(); quick(6); }}>{t('gm.m6')}</a> ·
             <a href="#games" onclick={(e) => { e.preventDefault(); quick(0); }}>{t('gm.allTime')}</a>
           </span>
-          <div><button onclick={applyZr} disabled={working} title={t('gm.applyZrT')}>{t('gm.apply')}</button></div>
           {#if voll}
             <b class="small abst" title={t('gm.ratingT')}>{t('gm.rating') + rtShort}</b>
             <div class="zeile">
@@ -479,17 +482,16 @@
             </div>
             {#if eigeneElo}
               <span class="small">{t('gm.quick')}
-                <a href="#games" onclick={(e) => { e.preventDefault(); rtSetzen(eigeneElo - 200, eigeneElo + 200); }}>{t('gm.ratingUm', { r: eigeneElo })}</a> ·
-                <a href="#games" onclick={(e) => { e.preventDefault(); rtSetzen(eigeneElo, 0); }}>{t('gm.ratingStaerker')}</a> ·
-                <a href="#games" onclick={(e) => { e.preventDefault(); rtSetzen(0, 0); }}>{t('gm.ratingAlle')}</a>
+                <a href="#games" onclick={(e) => { e.preventDefault(); rtWahl(eigeneElo - 200, eigeneElo + 200); }}>{t('gm.ratingUm', { r: eigeneElo })}</a> ·
+                <a href="#games" onclick={(e) => { e.preventDefault(); rtWahl(eigeneElo, 0); }}>{t('gm.ratingStaerker')}</a> ·
+                <a href="#games" onclick={(e) => { e.preventDefault(); rtWahl(0, 0); }}>{t('gm.ratingAlle')}</a>
               </span>
             {/if}
-            <div><button onclick={() => rtSetzen(rtVon, rtBis)}>{t('gm.apply')}</button></div>
           {/if}
           {#if konten.length > 1 && voll}
             <b class="small abst" title={t('gm.kontenT')}>{t('gm.konten') + kontenShort}</b>
             {#each konten as [k, n] (k)}
-              <label><input type="checkbox" checked={!kontenSel.length || kontenSel.includes(k)} onchange={(e) => kontoUm(k, e.currentTarget.checked)} /> {n}</label>
+              <label><input type="checkbox" checked={ktSel.includes(k)} onchange={(e) => (ktSel = e.currentTarget.checked ? [...ktSel, k] : ktSel.filter((x) => x !== k))} /> {n}</label>
             {/each}
           {/if}
         </div>
@@ -508,6 +510,7 @@
           </div>
         {/if}
       </div>
+      <div class="opt-fuss"><button class="primary" onclick={uebernehmen} disabled={(!!allReps.length && !repSel.length) || (konten.length > 1 && !ktSel.length)} title={t('gm.applyT')}>{t('gm.apply')}</button></div>
     </Menu>
     {#if working}<button class="warn" onclick={abort} title={t('gm.cancelT')}>{t('gm.cancel')}</button>{/if}
     {#if zf}<button class="zf-chip small" title={t('gm.zfT')} onclick={() => (zf = '')}>{zf} · {t('gm.count', { n: zfCount ?? 0 })} ✕</button>{/if}
@@ -533,7 +536,7 @@
     <div class="lc-tabs reiterleiste">
       {#key erlaubt.join()}
       <TabLeiste tabs={tabsSichtbar} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher={hat('eroeffnungen') ? 'lc-tabs2' : 'lc-tabs2-' + erlaubt.join('-')} weitere={weitere}>
-        {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:akt={aktiv} onclick={klick} data-tab={k}>{label}</button>{/snippet}
+        {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:akt={aktiv} onclick={klick} data-tab={k} title={VOLL[k as Tab]?.()}>{label}</button>{/snippet}
       </TabLeiste>
       {/key}
     </div>
@@ -670,7 +673,7 @@
   }
   .leiste {
     position: sticky;
-    top: 0;
+    top: var(--ios-kopf, 0px);
     z-index: 20;
     display: flex;
     gap: 8px;
@@ -751,6 +754,18 @@
     flex-direction: column;
     gap: 6px;
     min-width: 180px;
+  }
+  .opt-fuss {
+    position: sticky;
+    bottom: -10px;
+    margin: 6px 0 -10px;
+    padding: 8px 0 10px;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+    text-align: right;
+  }
+  .lc-tabs {
+    gap: clamp(9px, 1.25vw, 22px);
   }
   .opt-sp .abst {
     margin-top: 8px;

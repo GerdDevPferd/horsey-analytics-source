@@ -66,3 +66,83 @@ describe('Nutzen bisher', () => {
     expect(r.pkt).toBeCloseTo(2);
   });
 });
+
+describe('Prognose rechnen', async () => {
+  const { compute, emptyData, Aborted } = await import('../src/lib/prognose');
+  const G = await import('../src/lib/games');
+  const { parsePgn } = await import('chessops/pgn');
+  const { Chess } = await import('chessops/chess');
+  const { parseFen } = await import('chessops/fen');
+  const { makeUci } = await import('chessops/util');
+  const idx = G.buildIndex([{ color: 'white', games: parsePgn('1. e4 e5 (1... c5 2. Nf3 d6 3. d4) 2. Nf3 Nc6 (2... Nf6 3. Nxe5) 3. Bb5 *') }] as never);
+  const ZUEGE = ['e4 e5 Bc4 Nf6 d3', 'e4 e5 Nf3 Nc6 Bc4 Bc5', 'e4 c5 Nc3 Nc6', 'e4 c5 Nf3 d6 Bc4 Nf6', 'e4 e5 Nf3 Nf6 d3 d6', 'd4 d5 c4', 'e4 e5 Nf3 Nc6 Bb5 a6', 'e4 e5 Bc4 Nc6 d3', 'e4 c5 Nf3 d6 d4 cxd4', 'e4 e5 Nc3 Nf6'];
+  const spiele = () =>
+    ZUEGE.map((moves, i) => {
+      const g = { id: 'p' + i, farbe: 'white', zeit_ms: i, moves, ergebnis: '1-0', tempo: 'Blitz' } as unknown as GameEntry;
+      g.check = G.checkGame(g, idx);
+      return g;
+    });
+  const hash = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
+  const zuege = (fen: string) => {
+    const p = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+    return [...p.allDests()].flatMap(([from, z]) => [...z].map((to) => makeUci({ from, to })));
+  };
+  /** Stockfish und Datenbank nachgebaut; warte(n) bestimmt, wie lange die n-te Antwort braucht */
+  function attrappe(warte: (n: number) => number) {
+    const z = { sf: [] as string[], db: [] as string[], beide: 0 };
+    let sfAn = 0;
+    let dbAn = 0;
+    const ruhe = (n: number) => new Promise((r) => setTimeout(r, warte(n)));
+    return {
+      z,
+      deps: {
+        mitDb: true,
+        async evalOnce(fen: string, _ms: number, moves?: string[]) {
+          z.sf.push(fen + (moves ?? []).join());
+          sfAn++;
+          if (dbAn) z.beide++;
+          await ruhe(z.sf.length);
+          sfAn--;
+          const l = moves ?? zuege(fen);
+          return { cp: (hash(fen) % 200) - 100, best: l[0], byMove: Object.fromEntries(l.map((u) => [u, (hash(fen + u) % 200) - 100])) } as never;
+        },
+        async fetchStat(fen: string) {
+          z.db.push(fen);
+          dbAn++;
+          if (sfAn) z.beide++;
+          await ruhe(z.db.length + 3);
+          dbAn--;
+          const l = zuege(fen).slice(0, 4);
+          return { summe: 4000, zuege: l.map((u) => [u, 400 + (hash(fen + u) % 200), 100, 400]) } as never;
+        },
+        progress() {},
+        aborted: () => false,
+        save: async () => {},
+      },
+    };
+  }
+  it('das Ergebnis hängt nicht davon ab, welche Antwort zuerst kommt', async () => {
+    const a = attrappe(() => 0);
+    const b = attrappe((n) => (n * 7) % 5);
+    const [x, y] = [await compute(spiele(), idx, emptyData('f'), a.deps), await compute(spiele(), idx, emptyData('f'), b.deps)];
+    expect(Object.keys(x.spiele!).length).toBeGreaterThan(4);
+    expect(y.spiele).toEqual(x.spiele);
+    expect(y.ende).toEqual(x.ende);
+  });
+  it('fragt keine Stellung doppelt und nutzt Stockfish und Datenbank gleichzeitig', async () => {
+    const a = attrappe((n) => n % 3);
+    await compute(spiele(), idx, emptyData('f'), a.deps);
+    expect(new Set(a.z.sf).size).toBe(a.z.sf.length);
+    expect(new Set(a.z.db).size).toBe(a.z.db.length);
+    expect(a.z.beide).toBeGreaterThan(5);
+  });
+  it('Abbrechen und Fehler beenden beide Teile', async () => {
+    const a = attrappe(() => 1);
+    await expect(compute(spiele(), idx, emptyData('f'), { ...a.deps, aborted: () => a.z.sf.length > 5 })).rejects.toBeInstanceOf(Aborted);
+    const b = attrappe(() => 1);
+    await expect(compute(spiele(), idx, emptyData('f'), { ...b.deps, fetchStat: async () => Promise.reject(new Error('Lichess: 500')) })).rejects.toThrow('Lichess: 500');
+    const n = b.z.sf.length;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(b.z.sf.length).toBe(n);
+  });
+});

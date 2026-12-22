@@ -212,6 +212,11 @@ export function einreihen<T>(name: string, f: () => Promise<T>, merk?: Merk | nu
   return p;
 }
 
+/** Wartende Läufe dieses Namens streichen (der Reiter ist zu oder es kommt ein neuer mit anderen Einstellungen) */
+export function wartendStreichen(name: string) {
+  for (const w of prozesse.wartend.filter((x) => x.name === name)) w.abbrechen();
+}
+
 /** Wie einreihen, aber für Funktionen mit Argumenten (die exportierten Läufe in batch.svelte.ts). */
 export function gereiht<A extends unknown[], R>(name: () => string, f: (...a: A) => Promise<R>, merk?: (...a: NoInfer<A>) => Merk | null): (...a: A) => Promise<R | undefined> {
   return (...a: A) => einreihen(name(), () => f(...a), merk?.(...a));

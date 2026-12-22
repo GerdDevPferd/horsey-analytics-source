@@ -171,14 +171,13 @@
         <button class="primary" disabled={S.musterLeer(s.boardFen) || (!s.rep && !s.eigene && !s.dbs.length)} onclick={suchen}>{t('ss.suchen')}</button>
         {#if S.musterLeer(s.boardFen)}<span class="muted">{t('ss.leer')}</span>{/if}
       {/if}
+      <Mehr speicher="ss-mehr" abweichend={[s.gespiegelt && t('ss.gespiegelt'), s.bisPly !== 40 && `${t('ss.bis')} ${s.bisPly} ${t('ss.halbzuege')}`]}>
+        <div class="weitere">
+          <label class="neben"><input type="checkbox" bind:checked={s.gespiegelt} /> {t('ss.gespiegelt')}</label>
+          <label class="neben">{t('ss.bis')} <input type="number" min="2" max="200" bind:value={s.bisPly} /> {t('ss.halbzuege')}</label>
+        </div>
+      </Mehr>
     </div>
-
-    <Mehr speicher="ss-mehr" abweichend={[s.gespiegelt && t('ss.gespiegelt'), s.bisPly !== 40 && `${t('ss.bis')} ${s.bisPly} ${t('ss.halbzuege')}`]}>
-      <div class="weitere">
-        <label class="neben"><input type="checkbox" bind:checked={s.gespiegelt} /> {t('ss.gespiegelt')}</label>
-        <label class="neben">{t('ss.bis')} <input type="number" min="2" max="200" bind:value={s.bisPly} /> {t('ss.halbzuege')}</label>
-      </div>
-    </Mehr>
 
     {#if erg}
       <div class="kopf">
@@ -237,6 +236,12 @@
   .cg {
     width: 100%;
     height: 100%;
+  }
+  .aktion {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    align-items: center;
   }
   .leiste,
   .knoepfe {

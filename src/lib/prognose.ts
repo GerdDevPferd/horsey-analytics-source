@@ -3,6 +3,7 @@
 //   Teil 2: „fehlerfreies Repertoire“ – für jede eigene Abweichung: Gewinnchance mit Repertoire und mit deinem Zug,
 //           Gegner antworten auf beiden Seiten nach der Lichess-Statistik, bewertet mit Stockfish gleicher Rechenzeit.
 import { schlaf } from './takt.svelte';
+import { parallel } from './parallel';
 import { Chess, type Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
@@ -314,6 +315,8 @@ export interface ProgData {
   mit_db?: boolean;
   /** Statistik-Grundlage als Text (für „Stand … · Statistik: …“) */
   filterText?: string;
+  /** Repertoires, mit denen gerechnet wurde (Auswahl im Zahnrad der Auswertung) */
+  reps?: string[];
 }
 
 export function emptyData(filterKey: string): ProgData {
@@ -321,13 +324,15 @@ export function emptyData(filterKey: string): ProgData {
 }
 
 export class Aborted extends Error {}
+/** so viele Partien rechnen gleichzeitig (Stockfish und Datenbank arbeiten trotzdem je eine Frage nach der anderen ab) */
+const GLEICHZEITIG = 8;
 
 export interface Deps {
   /** Datenbank-Werte abfragen (Modus „Datenbank-Partien“); im Modus „Stockfish“ keine Abfragen dafür */
   mitDb: boolean;
   evalOnce(fen: string, movetime: number, moves?: string[]): Promise<EvalResult>;
   /** Statistik einer Stellung (Lichess-Datenbank mit dem Prognose-Filter) */
-  fetchStat(fen: string): Promise<Stat | null>;
+  fetchStat(fen: string, abbruch: () => boolean): Promise<Stat | null>;
   progress(phase: string, sfCount: number, requests: number): void;
   aborted(): boolean;
   /** Zwischenstand sichern (jede Minute) */
@@ -363,6 +368,20 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
   let phase = '';
   let savedAt = Date.now();
 
+  // Leon 22.12.: mehrere Partien gleichzeitig, damit Stockfish rechnet, während die Datenbank antwortet (und umgekehrt).
+  // Fragen zwei Partien dieselbe Stellung, wartet die zweite auf die Antwort der ersten.
+  let schluss = false;
+  const halt = () => schluss || deps.aborted();
+  const offen = new Map<string, Promise<unknown>>();
+  function einmal<T>(k: string, f: () => Promise<T>): Promise<T> {
+    let p = offen.get(k) as Promise<T> | undefined;
+    if (!p) {
+      p = f().finally(() => offen.delete(k));
+      offen.set(k, p);
+    }
+    return p;
+  }
+
   let lastYield = Date.now();
   const check = async () => {
     // lange Rechnungen aus dem Zwischenspeicher laufen sonst ohne Pause und frieren die Seite ein
@@ -370,7 +389,7 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
       await schlaf(0);
       lastYield = Date.now();
     }
-    if (deps.aborted()) throw new Aborted();
+    if (halt()) throw new Aborted();
     if (Date.now() - savedAt > 60000) {
       savedAt = Date.now();
       await deps.save(data);
@@ -384,24 +403,28 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
       return [o?.winner === 'white' ? 1000 : o?.winner === 'black' ? -1000 : 0, null];
     }
     if (k in evals && k in beste) return [evals[k], beste[k]];
-    await check();
-    const r = await deps.evalOnce(fenOf(b), MOVETIME);
-    sfCount++;
-    evals[k] = r.cp;
-    beste[k] = r.best;
-    deps.progress(phase, sfCount, requests);
-    return [r.cp, r.best];
+    return einmal('sf|' + k, async () => {
+      await check();
+      const r = await deps.evalOnce(fenOf(b), MOVETIME);
+      sfCount++;
+      evals[k] = r.cp;
+      beste[k] = r.best;
+      deps.progress(phase, sfCount, requests);
+      return [r.cp, r.best] as [number, string | null];
+    });
   }
   const wSf = async (b: Position, white: boolean) => winChance((await analyse(b))[0], white);
 
   async function statistik(b: Position): Promise<Stat | null> {
     const k = epd(b);
     if (k in stats) return stats[k];
-    await check();
-    requests++;
-    deps.progress(phase, sfCount, requests);
-    stats[k] = await deps.fetchStat(fenOf(b));
-    return stats[k];
+    return einmal('db|' + k, async () => {
+      await check();
+      const st = await deps.fetchStat(fenOf(b), halt);
+      requests++;
+      deps.progress(phase, sfCount, requests);
+      return (stats[k] = st);
+    });
   }
 
   async function shares(b: Position): Promise<Map<string, number>> {
@@ -525,15 +548,15 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
 
   async function bestPlay(b: Position, moves: string[]): Promise<Record<string, number>> {
     const k = epd(b) + '|' + [...moves].sort().join(',');
-    if (!wurzel[k]) {
+    if (wurzel[k]) return wurzel[k];
+    return einmal('wurzel|' + k, async () => {
       await check();
       const r = await deps.evalOnce(fenOf(b), MOVETIME * 2, moves);
       sfCount++;
       const out = { ...r.byMove };
       for (const u of moves) if (!(u in out)) out[u] = (await analyse(after(b, u)!))[0];
-      wurzel[k] = out;
-    }
-    return wurzel[k];
+      return (wurzel[k] = out);
+    });
   }
 
   // Ausbeute der Datenbank am Repertoire-Ende jeder Partie (für den Vergleich mit Stockfish)
@@ -544,10 +567,14 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
   const mitEnde = deps.mitDb
     ? games.filter((g) => g.check && g.check.status !== 'nicht_im_rep').sort((a, b) => a.check!.halbzuege - b.check!.halbzuege)
     : [];
-  for (let i = 0; i < mitEnde.length; i++) {
-    const g = mitEnde[i];
-    phase = `${i + 1}/${mitEnde.length} (DB)`;
+  let nEnde = 0;
+  let nDev = 0;
+  const melden = () => {
+    // beide Teile laufen nebeneinander; gezeigt wird der längere (Stockfish), am Ende der Rest der Datenbank
+    phase = nDev < dev.length ? `${nDev}/${dev.length}` : `${nEnde}/${mitEnde.length} (DB)`;
     deps.progress(phase, sfCount, requests);
+  };
+  const endeRechnen = async (g: GameEntry) => {
     const b = Chess.default();
     let ok = true;
     let zuWenig = false;
@@ -572,24 +599,19 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
       }
       b.play(m);
     }
-    if (!ok || zuWenig) continue;
+    if (!ok || zuWenig) return;
     const d = await dbW(b, g.farbe === 'white');
     if (d !== null) ende[g.id] = Math.round(d * 100) / 100;
-  }
-  data.ende = ende;
-  data.start = deps.mitDb ? dbValue(await statistik(Chess.default()), true) : null;
+  };
 
   const dev = games
     .filter((g) => g.check?.status === 'abweichung')
     .sort((a, b) => b.zeit_ms - a.zeit_ms);
   const spiele: Record<string, Spiel> = {};
-  for (let i = 0; i < dev.length; i++) {
-    const g = dev[i];
-    phase = `${i + 1}/${dev.length}`;
-    deps.progress(phase, sfCount, requests);
+  const abweichungRechnen = async (g: GameEntry) => {
     const sans = g.moves.split(' ').filter(Boolean);
     const r = g.check!.halbzuege;
-    if (r >= sans.length) continue;
+    if (r >= sans.length) return;
     const b = Chess.default();
     let ok = true;
     for (const s of sans.slice(0, r)) {
@@ -600,13 +622,13 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
       }
       b.play(m);
     }
-    if (!ok) continue;
+    if (!ok) return;
     const white = g.farbe === 'white';
     const repMoves = [...(idx[g.farbe].get(epd(b)) ?? [])].filter((u) => after(b, u));
     const pm = parseSan(b, sans[r]);
-    if ((b.turn === 'white') !== white || !repMoves.length || !pm) continue;
+    if ((b.turn === 'white') !== white || !repMoves.length || !pm) return;
     const played = makeUci(pm);
-    if (repMoves.includes(played)) continue;
+    if (repMoves.includes(played)) return;
     const vor = await wSf(b, white);
     const nb = after(b, played)!;
     const [fikt, depth] = await wertRep(g.farbe, b, 1);
@@ -638,7 +660,44 @@ export async function compute(games: GameEntry[], idx: RepIndex, data: ProgData,
       rep: repMoves.map((u) => sanOf(b, u)).join(', '),
       gespielt: sans[r],
     };
-  }
+  };
+
+  /** ein Fehler beendet beide Teile sofort, nicht erst nach den schon begonnenen Partien */
+  const oderSchluss = async (f: () => Promise<unknown>) => {
+    try {
+      await f();
+    } catch (e) {
+      schluss = true;
+      throw e;
+    }
+  };
+  melden();
+  let start: number | null = null;
+  const teile = [
+    parallel(dev, GLEICHZEITIG, halt, (g) =>
+      oderSchluss(async () => {
+        await abweichungRechnen(g);
+        nDev++;
+        melden();
+      }),
+    ),
+    oderSchluss(async () => {
+      if (deps.mitDb) start = dbValue(await statistik(Chess.default()), true);
+      // nacheinander: so spart jede Antwort Abfragen bei den längeren Partien
+      for (const g of mitEnde) {
+        await check();
+        await endeRechnen(g);
+        nEnde++;
+        melden();
+      }
+    }),
+  ];
+  const erg = await Promise.allSettled(teile);
+  const schief = erg.filter((x): x is PromiseRejectedResult => x.status === 'rejected').map((x) => x.reason);
+  if (schief.length) throw schief.find((x) => !(x instanceof Aborted)) ?? schief[0];
+  if (deps.aborted()) throw new Aborted();
+  data.ende = ende;
+  data.start = start;
   data.spiele = spiele;
   data.zeit = Date.now();
   return data;

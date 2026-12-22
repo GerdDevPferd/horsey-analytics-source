@@ -38,7 +38,7 @@
   import { get, set, del } from '../lib/db';
   import { schlaf } from '../lib/takt.svelte';
   import { message, promptText } from '../lib/dialog.svelte';
-  import { explore, lichessStau, NeedsLogin, RateLimited, type ExplorerResult } from '../lib/explorer.svelte';
+  import { explore, exploreWarten, lichessStau, NeedsLogin, type ExplorerResult } from '../lib/explorer.svelte';
   import { RB_FILTER_STD, type RbFilter } from '../lib/builder.svelte';
   import { Engine } from '../lib/engine';
   import { starte, einreihen } from '../lib/prozesse.svelte';
@@ -208,19 +208,9 @@
       let gesamt = 0;
       const dienste: G.Abhaengig = {
         explore: async (fen): Promise<ExplorerResult | null> => {
-          for (;;) {
-            try {
-              return await explore(fen, f);
-            } catch (x) {
-              if (x instanceof RateLimited) {
-                laeuft = t('pg.wait');
-                for (let s = 0; s < 61 && !stopp && !beenden; s++) await schlaf(1000);
-                if (stopp || beenden) throw new GEN.Abgebrochen();
-                continue;
-              }
-              throw x;
-            }
-          }
+          const r = await exploreWarten(fen, f, () => stopp || beenden, (an) => an && (laeuft = t('pg.wait')));
+          if (!r) throw new GEN.Abgebrochen();
+          return r;
         },
         sf: engine
           ? (fen) => {

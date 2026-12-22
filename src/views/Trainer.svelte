@@ -40,6 +40,7 @@
   import { loadAll, type LoadedRep } from '../lib/repertoires';
   import { openInEditor } from '../lib/nav';
   import * as TR from '../lib/trainer';
+  import EroeffnungsName from '../lib/EroeffnungsName.svelte';
   import { eroeffnungsTabelle } from '../lib/eroeffnungsTabelle';
   import { kommentarSetzen } from '../lib/trainerKommentar';
   import { epd } from '../lib/trainer';
@@ -367,7 +368,6 @@
         ': ' +
         (p.ok ? esc(t('tr.partieOk')) : esc(t('tr.partieAb')) + (p.zug ? ` (${esc(zz(p.zug))})` : ''));
     }
-    if (trSettings.nameMode === 'vorher' && nameVon(c, false)) inf += (inf ? '<br>' : '') + nameHtml(c, false);
     if (c.kom && trSettings.commentMode === 'vorher') inf += (inf ? '<br>' : '') + `<i>${esc(c.kom)}</i>`;
     info = inf;
     vorspielen(c);
@@ -676,6 +676,8 @@
         </div>
         <div class="eingabe" bind:this={eingabeEl}></div>
       </div>
+      <!-- Leon 22.12.: Eröffnungsname unter der Linie; „nach der Lösung“ und „nach Fehlern“ halten ihn bis dahin zurück -->
+      {#if card && (fertig || trSettings.nameMode === 'nie' || trSettings.nameMode === 'vorher')}<EroeffnungsName zuege={card.weg} start={card.start} />{/if}
     </div>
     <div class="tr-r">
     <div class="kopf" class:offen={kopfOffen}>

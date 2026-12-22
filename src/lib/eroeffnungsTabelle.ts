@@ -79,6 +79,15 @@ let ecoTab: Record<string, string> | null = null;
 /** {epd: „ECO|Name“} aus derselben Lichess-Liste (Analyse: ECO und Eröffnung automatisch, Leon 15.12.) */
 export async function ecoTabelle(): Promise<Record<string, string>> {
   if (ecoTab) return ecoTab;
+  // gleichzeitige Anfragen teilen sich das Laden; nach einem Fehler (offline) erst nach einer Minute wieder
+  ecoLaden ??= ecoTabelleLaden().catch((e) => {
+    setTimeout(() => (ecoLaden = null), 60000);
+    throw e;
+  });
+  return ecoLaden;
+}
+let ecoLaden: Promise<Record<string, string>> | null = null;
+async function ecoTabelleLaden(): Promise<Record<string, string>> {
   const gespeichert = await get<Record<string, string>>('opening-eco');
   if (gespeichert && Object.keys(gespeichert).length) return (ecoTab = gespeichert);
   const tab: Record<string, string> = {};

@@ -4,7 +4,6 @@
 // Ein „Ziel“ ist Figur + Zielfeld (ohne Schlagzüge) der gewählten Seite in den nächsten Zügen;
 // ein „Szenario“ ist eine häufige Kombination von 2–6 Zielen, die in denselben Linien vorkommen.
 // Längere Kombinationen zählen mehr (Leon); optional zählen stärkere Spieler mehr.
-import { schlaf } from './takt.svelte';
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeUci, parseUci, makeSquare } from 'chessops/util';
@@ -14,7 +13,7 @@ import type { Color, Role } from 'chessops/types';
 import { run, ensureLoaded } from './gamesRun.svelte';
 import { loadAccounts, type Account } from './derive';
 import { loadOpponents } from './opponent';
-import { explore, peek, RateLimited, type ExplorerResult } from './explorer.svelte';
+import { exploreWarten, peek, type ExplorerResult } from './explorer.svelte';
 
 export type PlanQuelle = 'db' | 'eigene' | 'gegner' | 'ableiten';
 export const PLAN_MAX_PLY = 40;
@@ -127,26 +126,19 @@ export interface DbOptionen {
 }
 export const DB_MIN_PARTIEN = 30;
 
-const sleep = schlaf;
-const ZEITLIMIT = 15000;
 async function holen(fen: string, o: DbOptionen, zaehler: { n: number }): Promise<ExplorerResult | null> {
   const k = await peek(fen);
   if (k) return k;
   if (o.nurCache || zaehler.n >= (o.maxAbfragen ?? 120)) return null;
-  for (let v = 0; v < 6 && !o.abbruch?.ab; v++) {
-    try {
-      zaehler.n++;
-      o.fortschritt?.(zaehler.n);
-      // hängt eine Anfrage, endet die Linie hier statt die ganze Rechnung aufzuhalten
-      return await Promise.race([explore(fen), sleep(ZEITLIMIT).then(() => null)]);
-    } catch (e) {
-      if (!(e instanceof RateLimited)) throw e;
-      o.warten?.(true);
-      for (let s = 0; s < 60 && !o.abbruch?.ab; s++) await sleep(1000);
-      o.warten?.(false);
-    }
+  zaehler.n++;
+  o.fortschritt?.(zaehler.n);
+  try {
+    return await exploreWarten(fen, undefined, () => !!o.abbruch?.ab, o.warten);
+  } catch (e) {
+    // hängt eine Anfrage, endet die Linie hier statt die ganze Rechnung aufzuhalten
+    if ((e as Error)?.name === 'TimeoutError') return null;
+    throw e;
   }
-  return null;
 }
 
 /** Linien aus dem Lichess-Zugbaum: jeder häufige Zug wird verfolgt, jede Linie nach ihrer Häufigkeit gewichtet. */

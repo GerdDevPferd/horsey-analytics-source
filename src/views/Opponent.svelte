@@ -296,7 +296,7 @@
       <div class="mitte" bind:this={brettEl}>
         <Board pos={ex.pos} orientation={(farbe === 'white') !== dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} inputZiel={eingabeEl} />
         <!-- Leon 19.12.: Navigation unter dem Brett wie in den anderen Reitern -->
-        <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} vor={vorwaerts} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => ex && window.open(lichessUrl(lineKnoten(START, ex.weg)), '_blank', 'noopener')} pfad={zz(pfad)} />
+        <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} vor={vorwaerts} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => ex && window.open(lichessUrl(lineKnoten(START, ex.weg)), '_blank', 'noopener')} pfad={zz(pfad)} zuege={ex?.weg ?? []} />
       </div>
     {/if}
     <!-- Leon 20.12.: Kopfzeile rechts neben dem Brett, damit das Brett wie in den anderen Reitern oben steht -->
@@ -432,7 +432,7 @@
   /* Brett links (Leon 15.12.) */
   /* Leon 19.12.: rechts neben dem Brett EINE Spalte, Bereiche waagerecht getrennt (übereinander) – die Tabellen haben die volle Breite */
   /* Brett links wie in den anderen Reitern; rechts EINE Spalte: Kopfzeile, Spieler, Zugtabelle, Liste (Leon 19./20.12.) */
-  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 110px)); display: grid; grid-template-columns: auto minmax(320px, 1fr); gap: 10px 30px; align-items: start; }
+  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 200px)); display: grid; grid-template-columns: auto minmax(320px, 1fr); gap: 10px 30px; align-items: start; }
   .mitte { grid-column: 1; width: var(--fit); display: flex; flex-direction: column; gap: 8px; }
   .spalte { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   .spalte .kopf { margin-bottom: 0; }

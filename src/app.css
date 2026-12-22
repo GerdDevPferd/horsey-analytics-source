@@ -262,6 +262,10 @@ input[type='checkbox'],
 input[type='radio'],
 input[type='range'] {
   accent-color: var(--accent);
+  /* ohne den Rahmen der Textfelder: sonst endet der Regler ein Stück vor dem Rand (Leon 22.12.) */
+  padding: 0;
+  border: 0;
+  background: none;
 }
 /* Auswahllisten im Stil der Knöpfe (Leon 13.12.: passten nicht zum Design, im Dunkelmodus zu hell) */
 select {
@@ -670,4 +674,11 @@ main .kasten.kasten:not(.dlg) { background: transparent; border: none; border-to
 .var .vmehr:hover {
   background: rgba(127, 127, 127, 0.18);
   color: var(--text);
+}
+
+/* Höhe des Streifens am oberen Rand (nur iPhone/iPad, siehe App.svelte) */
+@supports (-webkit-touch-callout: none) {
+  :root {
+    --ios-kopf: calc(12px + env(safe-area-inset-top, 0px));
+  }
 }

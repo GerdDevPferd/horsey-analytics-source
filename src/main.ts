@@ -3,13 +3,14 @@ import '@lichess-org/chessground/assets/chessground.brown.css';
 import '@lichess-org/chessground/assets/chessground.cburnett.css';
 import './app.css';
 import { loeschenBeimStart } from './lib/datenLoeschen'; // ganz zuerst: „Alle meine Daten löschen“
-import './lib/modus.svelte'; // zuerst: erkennt neue Nutzer, bevor andere etwas speichern
+import { willkommen } from './lib/modus.svelte'; // zuerst: erkennt neue Nutzer, bevor andere etwas speichern
 import { mount } from 'svelte';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.svelte';
 import { loadLang } from './lib/i18n.svelte';
 import { loadTheme } from './lib/theme.svelte';
 import { loadBrett } from './lib/brettGroesse.svelte';
+import { einstiegRest } from './lib/einstiegRest';
 import { initLichess } from './lib/lichess.svelte';
 import { requestPersistence } from './lib/db';
 import { profileAufraeumen } from './lib/profile';
@@ -42,6 +43,8 @@ initLog();
 registerSW({ immediate: true });
 
 async function start() {
+  // Rückkehr von der Lichess-Anmeldung aus dem Einstieg: wieder in den Reiter von vorher
+  if (einstiegRest?.hash && !einstiegRest.willkommen && !location.hash) history.replaceState(history.state, '', location.pathname + location.search + einstiegRest.hash);
   // Rückkehr von der Google-Anmeldung: vor dem Einhängen, sonst hielte die App #access_token=… für einen Reiter
   rueckkehrAuswerten();
   await loeschenBeimStart();
@@ -70,6 +73,7 @@ async function start() {
   setInterval(sichern, 3600 * 1000);
   if (location.hash.startsWith('#report')) return; // Druckansicht des Reports in eigenem Tab
   if ((await get<boolean>('lc-autostart')) === false) return;
+  if (willkommen.offen) return; // der Einstieg lädt die Partien selbst
   const n = await names();
   if (n.lichess || n.chesscom) await pruefen('voll', () => rateGames());
 }

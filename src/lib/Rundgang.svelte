@@ -21,26 +21,28 @@
             ? '.ed cg-board'
             : '.tr cg-board',
   );
-  let ring = $state<{ x: number; y: number; b: number; h: number } | null>(null);
+  // Der Ring ist eine Umrandung des Elements selbst: Ein eigener Kasten darüber hinkte beim Scrollen hinterher (Leon 22.12.)
   $effect(() => {
-    if (!ziel) {
-      ring = null;
-      return;
-    }
+    if (!ziel) return;
+    let am: HTMLElement | null = null;
     let gescrollt = false;
-    const messen = () => {
-      const el = [...document.querySelectorAll<HTMLElement>(ziel)].find((x) => x.offsetParent !== null || x.getClientRects().length);
-      const r = el?.getBoundingClientRect();
-      if (!el || !r?.width || document.querySelector('.dlg, dialog[open]')) return (ring = null);
-      if (!gescrollt) {
-        gescrollt = true;
-        if (r.top < 0 || r.bottom > innerHeight - (innerWidth <= 700 ? 280 : 0)) el.scrollIntoView({ block: 'center' });
-      }
-      if (!ring || Math.abs(ring.x - r.x) + Math.abs(ring.y - r.y) + Math.abs(ring.b - r.width) > 1) ring = { x: r.x, y: r.y, b: r.width, h: r.height };
+    const setzen = () => {
+      const el = [...document.querySelectorAll<HTMLElement>(ziel)].find((x) => x.getClientRects().length) ?? null;
+      if (el !== am) am?.removeAttribute('data-rundgang-ring');
+      am = el;
+      if (!el) return;
+      if (!el.hasAttribute('data-rundgang-ring')) el.setAttribute('data-rundgang-ring', '');
+      if (gescrollt) return;
+      gescrollt = true;
+      const r = el.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > innerHeight - (innerWidth <= 700 ? 280 : 0)) el.scrollIntoView({ block: 'center' });
     };
-    messen();
-    const id = setInterval(messen, 200);
-    return () => clearInterval(id);
+    setzen();
+    const id = setInterval(setzen, 200);
+    return () => {
+      clearInterval(id);
+      am?.removeAttribute('data-rundgang-ring');
+    };
   });
 
   // Station „finden“ und „analysieren“: geschafft mit dem Klick auf das Symbol der Partie
@@ -64,7 +66,6 @@
 <svelte:document onclickcapture={geklickt} />
 
 {#if s}
-  {#if ring}<div class="ring" style="left:{ring.x - 5}px;top:{ring.y - 5}px;width:{ring.b + 10}px;height:{ring.h + 10}px"></div>{/if}
   <section class="rg panel" aria-live="polite" aria-label={t('rn.titel')}>
     <div class="oben">
       <span class="wo">{s === 'fertig' ? t('rn.titel') : t('rn.nr', { n: rundgang.nr + 1, m: STATIONEN.length - 1 })}</span>
@@ -85,22 +86,19 @@
 {/if}
 
 <style>
-  .ring {
-    position: fixed;
-    z-index: 170;
-    pointer-events: none;
-    border: 3px solid #f0b400;
-    border-radius: 8px;
-    box-shadow: 0 0 0 4px rgba(240, 180, 0, 0.25);
-    animation: puls 1.6s ease-in-out infinite;
+  :global([data-rundgang-ring]) {
+    outline: 3px solid #f0b400;
+    outline-offset: 2px;
+    border-radius: 6px;
+    animation: rundgang-puls 1.6s ease-in-out infinite;
   }
-  @keyframes puls {
+  @keyframes -global-rundgang-puls {
     50% {
-      box-shadow: 0 0 0 9px rgba(240, 180, 0, 0.12);
+      outline-color: rgba(240, 180, 0, 0.45);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ring {
+    :global([data-rundgang-ring]) {
       animation: none;
     }
   }

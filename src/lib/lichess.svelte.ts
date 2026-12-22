@@ -1,6 +1,7 @@
 // Anmeldung bei Lichess per OAuth mit PKCE: ganz ohne eigenen Server.
 // Lichess braucht keine vorher registrierte App; client_id ist frei wählbar.
 import { get, set, del } from './db';
+import { restMerken, type EinstiegRest } from './einstiegRest';
 
 const LICHESS = 'https://lichess.org';
 const CLIENT_ID = 'horsey-analytics';
@@ -26,6 +27,12 @@ function randomString(len = 64): string {
 async function challenge(verifier: string): Promise<string> {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   return b64url(new Uint8Array(hash));
+}
+
+/** Anmeldung aus dem Einstieg heraus: nach der Rückkehr geht es dort weiter (Leon 22.12.) */
+export function loginAusEinstieg(rest: EinstiegRest) {
+  restMerken(rest);
+  return login();
 }
 
 export async function login() {

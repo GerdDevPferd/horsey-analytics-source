@@ -63,6 +63,10 @@ export async function initFolder() {
   else folder.status = 'needs-permission';
 }
 
+let speicherTest: Promise<boolean> | null = null;
+/** Lässt der Browser Dateien speichern? Firefox und Safari sperren das im privaten Fenster (Leon 22.12.). */
+export const speicherGeht = () => (speicherTest ??= OPFS ? navigator.storage.getDirectory().then(() => true, () => false) : Promise.resolve(false));
+
 /** Browser-Speicher als Repertoire-Ordner einschalten (Ordner „Repertoires“ im OPFS) */
 async function internAn(scannen = true) {
   const root = await navigator.storage.getDirectory();

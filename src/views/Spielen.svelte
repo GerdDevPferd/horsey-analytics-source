@@ -399,7 +399,7 @@
           <option value="zufall">{t('rg.zufallFarbe')}</option>
         </select>
       </div>
-      <div class="start"><button class="primary" onclick={neu}>{t('rg.neu')}</button></div>
+      <div class="start"><button class="primary" onclick={neu}>{t('rg.neu')}</button>
       <Mehr speicher="sp-mehr" {abweichend}>
       {#snippet rechts()}<Help text={t('rg.hilfe')} />{/snippet}
       {#if art !== 'regeln'}
@@ -434,6 +434,7 @@
       <label class="haken"><input type="checkbox" bind:checked={zufall} /> {t('rg.zufall')}</label>
       <label class="haken"><input type="checkbox" bind:checked={check} /> {t('rg.check')}</label>
       </Mehr>
+      </div>
     </div>
     <!-- Leon 14.12.: Regelblatt nur beim Rule-Bot -->
     {#if art === 'regeln'}
@@ -523,8 +524,8 @@
   .zeile { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 13px; }
   .zeile .lbl { width: 78px; color: var(--muted); flex: none; }
   .zeile select { flex: 1; font: inherit; font-size: 13px; min-width: 0; }
-  .start { margin: 12px 0 10px; }
-  .start button { width: 100%; padding: 9px; font-size: 15px; }
+  .start { margin: 12px 0 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .start > .primary { flex: 1; padding: 9px; font-size: 15px; }
   .auf { white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; background: none; border: none; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 600; color: inherit; cursor: pointer; }
   .pf { display: inline-flex; transition: transform 0.12s; }
   .pf.offen { transform: rotate(90deg); }

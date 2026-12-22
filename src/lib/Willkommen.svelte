@@ -5,12 +5,14 @@
   import { willkommen } from './modus.svelte';
   import { t, i18n, setLang } from './i18n.svelte';
   import { importieren, chooseFolder, folder } from './files.svelte';
+  import { einstiegRest } from './einstiegRest';
   import { istBeispiel } from './beispiel';
   import ProfilWahl from './ProfilWahl.svelte';
   import Einstieg from './Einstieg.svelte';
 
   const SCHRITTE = ['sprache', 'zweck', 'daten'] as const;
-  let i = $state(0);
+  // Rückkehr von der Lichess-Anmeldung: weiter beim letzten Schritt
+  let i = $state(einstiegRest?.willkommen ? 2 : 0);
   const schritt = $derived(SCHRITTE[i]);
   let hochgeladen = $state(0);
   let repLaeuft = $state(false);
@@ -68,7 +70,7 @@
       {:else}
         <h2>{t('wk.datenT')}</h2>
         {#if !istBeispiel}
-          <div class="block"><Einstieg kompakt onbeispiel={gesehen} onstart={() => (repLaeuft = true)} onfertig={() => { repLaeuft = false; geladen = true; }} /></div>
+          <div class="block"><Einstieg kompakt willkommen onverlassen={gesehen} onstart={() => (repLaeuft = true)} onfertig={(ok) => { repLaeuft = false; geladen ||= ok; }} /></div>
         {/if}
         <div class="dateien">
           <span class="lead">{t('ko.oder')}</span>

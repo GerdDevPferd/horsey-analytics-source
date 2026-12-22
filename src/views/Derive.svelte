@@ -200,14 +200,13 @@
   const sortiertNachZeit = $derived(Object.entries(accounts).sort((a, b) => b[1].zeit - a[1].zeit));
 </script>
 
-<form class="panel kopf" onsubmit={(e) => { e.preventDefault(); if (!loading) load(); }}>
+<div class="ab-mehr">
+<form class="kopf" onsubmit={(e) => { e.preventDefault(); if (!loading) load(); }}>
   <select bind:value={ld.plattform} title={t('ab.plattformT')}><option value="lichess">Lichess</option><option value="chesscom">Chess.com</option></select>
   {t('ab.name')} <input bind:value={ld.name} class="name" required />
   {#if loading}<button type="button" onclick={() => ctrl?.abort()}>{t('pg.cancel')}</button>
   {:else}<button class="primary">{t('ab.load')}</button>{/if}
 </form>
-
-<div class="ab-mehr">
   <Mehr speicher="ab-mehr" {abweichend}>
     <div class="ab-e">
   {t('ab.letzte')} <input type="number" bind:value={ld.anzahl} min="50" max={D.MAX_GAMES} step="50" class="anz" /> {t('rp.games')}
@@ -231,7 +230,7 @@
   <button>{t('rs.anwenden')}</button> <a href="#derive" class="klein" onclick={standard}>{t('ab.standard')}</a>
 </form>
   </Mehr>
-  {#if meldung}<span class="klein">{meldung}</span>{/if}
+  {#if meldung}<span class="klein voll">{meldung}</span>{/if}
 </div>
 
 <div class="inhalt">
@@ -296,13 +295,15 @@
 </div>
 
 <style>
-  .kopf { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; }
+  /* das Formular selbst ohne Kasten: das Regler-Symbol steht so in derselben Zeile */
+  .kopf { display: contents; }
   .name { width: 150px; }
   .anz { width: 80px; }
   .klein { font-size: 12.5px; color: var(--muted); }
   .klein label { margin-right: 6px; }
   .menue { display: flex; flex-direction: column; gap: 8px; min-width: 340px; }
-  .ab-mehr { padding: 2px 0; }
+  .ab-mehr { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 2px 0; font-size: 13px; }
+  .voll { order: 4; flex: 1 1 100%; }
   .ab-e { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 4px 0 8px; font-size: 13px; }
   .ab-e input[type='number'] { width: 58px; }
   .ab-e label { white-space: nowrap; }

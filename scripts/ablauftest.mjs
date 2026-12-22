@@ -34,11 +34,11 @@ function datenbank(fen) {
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: process.env.RAUCHTEST_BROWSER || undefined });
 
-async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, dateien, vorher, drive } = {}) {
+async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, dateien, vorher, drive, netz } = {}) {
   const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: 'block' });
   await ctx.addInitScript(([p, x]) => {
     if (localStorage.getItem('init')) return;
-    const alle = { init: '1', 'ansicht-profile': JSON.stringify(p), willkommen: '1', 'handy-hinweis': '1', 'drive-hinweis': '1', ...x };
+    const alle = { init: '1', 'ansicht-profile': JSON.stringify(p), willkommen: '1', 'handy-hinweis': '1', 'drive-hinweis': '1', 'lichess-takt': JSON.stringify({ grenze: 1e6, zeiten: [], pauseBis: 0, geaendert: 0 }), ...x };
     for (const k in alle) localStorage.setItem(k, alle[k]);
   }, [profile, ls]);
   if (vorher) await ctx.addInitScript(vorher);
@@ -47,6 +47,8 @@ async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, datei
     const json = (body) => r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
     if (drive && u.hostname === 'www.googleapis.com') return drive.antworten(r);
+    const eigen = netz?.(u, r);
+    if (eigen) return eigen.text === undefined ? json(eigen) : r.fulfill({ body: eigen.text, headers: { 'access-control-allow-origin': '*' } });
     if (u.hostname === 'explorer.lichess.ovh') return json(datenbank(u.searchParams.get('fen')));
     if (u.pathname === '/api/account') return json({ id: 'test', username: 'Test' });
     return r.abort();
@@ -120,12 +122,12 @@ async function rundgang(geraet, locale) {
   await karte.waitFor();
   const st = (n) => bis(async () => (await karte.innerText()).includes(n < 5 ? (en ? `${n} of 4` : `${n} von 4`) : en ? 'cycle' : 'Kreislauf'), `Station ${n} nicht erreicht`);
   await st(1);
-  await p.locator('.ring').waitFor();
+  await p.locator('[data-rundgang-ring]').waitFor();
   await p.waitForTimeout(700);
   await bild('5-finden');
   await p.locator('[data-k="beispiel-1"] [data-rg="ed"]').click();
   await st(2);
-  await p.locator('.ring').waitFor();
+  await p.locator('[data-rundgang-ring]').waitFor();
   await p.waitForTimeout(700);
   await bild('6-antworten');
   const ziehen = async (von, nach) => {
@@ -139,7 +141,7 @@ async function rundgang(geraet, locale) {
   await ziehen('f3', 'd4');
   await st(3);
   await karte.locator('.primary').click();
-  await p.locator('.ring').waitFor();
+  await p.locator('[data-rundgang-ring]').waitFor();
   await p.waitForTimeout(3000); // Züge davor laufen ab
   await bild('7-trainieren');
   await ziehen('f3', 'd4');
@@ -147,7 +149,7 @@ async function rundgang(geraet, locale) {
   if (await p.locator('.note3').count()) await p.locator('.note3').click();
   await st(4);
   await karte.locator('.primary').click();
-  await p.locator('.ring').waitFor();
+  await p.locator('[data-rundgang-ring]').waitFor();
   await bild('8-analysieren');
   await p.locator('[data-k="beispiel-1"] [data-rg="an"]').click();
   await st(5);
@@ -160,8 +162,8 @@ async function rundgang(geraet, locale) {
   await p.waitForTimeout(400);
   await bild('10-danach');
   await beispielWeg(p);
-  // Wikibooks (Erklärungen) ist normal; Partien und Abgleich dürfen im Beispiel nichts abfragen
-  soll(!fremd.some((u) => /lichess|chess\.com|google/.test(u)), 'fremde Dienste abgefragt: ' + fremd.slice(0, 3).join(' '));
+  // Wikibooks (Erklärungen) und die Liste der Eröffnungsnamen sind normal; Partien und Abgleich dürfen im Beispiel nichts abfragen
+  soll(!fremd.some((u) => /lichess|chess\.com|google/.test(u) && !u.includes('/lichess-org/chess-openings/')), 'fremde Dienste abgefragt: ' + fremd.slice(0, 3).join(' '));
   return p;
 }
 
@@ -589,6 +591,189 @@ const ABLAEUFE = {
     await p.locator('#google-drive').getByRole('button', { name: 'Trennen …' }).click();
     await dialogOk(p, 'alles in Drive löschen');
     await bis(() => !drive.dateien.length, 'Datei bleibt in Drive');
+    return p;
+  },
+  async 'Prozesse: Vorausschau und Seltene Stellungen warten, bis sie dran sind'() {
+    const p = await seite({ kv: { 'positions-settings': { schwelle: 1, horizont: 2000 }, 'lc-autostart': false } });
+    // im Prozess-Fenster darf nie mehr als ein Lauf laufen
+    await p.evaluate(() => {
+      window.gesehen = new Set();
+      window.meiste = 0;
+      window.warteschlange = 0;
+      const lesen = () => {
+        const an = [...document.querySelectorAll('.schwebend .liste li')].filter((x) => x.querySelector('.zst').textContent === '▶').map((x) => x.querySelector('b').textContent);
+        an.forEach((x) => window.gesehen.add(x));
+        window.meiste = Math.max(window.meiste, an.length);
+        window.warteschlange = Math.max(window.warteschlange, document.querySelectorAll('.schwebend .liste li.w').length);
+      };
+      new MutationObserver(lesen).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    const stand = () => p.evaluate(() => ({ gesehen: [...window.gesehen], meiste: window.meiste, warteschlange: window.warteschlange }));
+    await gehe(p, 'positions/neu');
+    await p.locator('.st-kats button', { hasText: 'Seltene' }).click();
+    await p.locator('main .kopf').getByRole('button', { name: 'Suchen', exact: true }).click().catch(() => {});
+    await bis(async () => (await stand()).gesehen.length === 2, 'nicht beide Läufe gesehen', 30000);
+    const s = await stand();
+    soll(s.meiste === 1, 'Läufe gleichzeitig: ' + JSON.stringify(s));
+    await bis(async () => /Stand/.test(await p.locator('main .kopf').innerText()), 'Seltene Stellungen enden nicht', 30000);
+    // zweiter Besuch: alles gespeichert, also gleich fertig und kein neuer Lauf
+    await p.evaluate(() => window.gesehen.clear());
+    await p.locator('.st-kats button').first().click();
+    await p.locator('main .kopf').getByRole('button', { name: 'Suchen', exact: true }).click();
+    await p.waitForTimeout(800);
+    soll(!(await stand()).gesehen.some((x) => x.includes('Vorausschau')), 'gespeicherte Antworten starten einen Prozess');
+    return p;
+  },
+  async 'Auswertung: ein „Übernehmen“ für alles, Reiter in einer Zeile'() {
+    const zug = 'e4 e5 Nf3 Nc6 Bb5';
+    const partie = (id, x) => ({ id, zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: id, gegnerElo: 1500, ergebnis: '1-0', tempo: 'Blitz', plattform: 'lichess', moves: zug, ...x });
+    const partien = { a: partie('a', { konto: 'li:eins', gegnerElo: 1500 }), b: partie('b', { konto: 'li:zwei', gegnerElo: 1900 }), c: partie('c', { konto: 'li:eins', gegnerElo: 1900 }) };
+    const p = await seite({ kv: { games: { partien }, 'lichess-name': 'eins, zwei', 'lc-autostart': false }, dateien: { 'Weiß 2.pgn': '[Event "x"]\n[Orientation "white"]\n\n1. e4 e5 2. Bc4 *\n' } });
+    await gehe(p, 'games/tab-partien');
+    await p.locator('.partie').first().waitFor();
+    for (const [breite, en] of [[1280, false], [1100, false], [1280, true]]) {
+      await p.setViewportSize({ width: breite, height: 690 });
+      if (en) {
+        await p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('horsey-analytics'); r.onsuccess = () => { const tx = r.result.transaction('kv', 'readwrite'); tx.objectStore('kv').put('en', 'lang'); tx.oncomplete = () => (r.result.close(), ok()); }; }));
+        await p.reload();
+        await p.locator('.partie').first().waitFor();
+      }
+      const h = await p.locator('.lc-tabs').evaluate((e) => [e.offsetHeight, e.querySelector('button').offsetHeight, e.scrollWidth - e.clientWidth, e.querySelectorAll(':scope > button').length]);
+      soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 10, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
+      if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/auswertung-${breite}${en ? '-en' : ''}.png` });
+    }
+    await p.locator('.leiste .menu .sum').first().click();
+    const m = p.locator('.leiste .menu .drop');
+    soll((await m.getByRole('button', { name: 'Apply' }).count()) === 1, 'nicht genau ein Übernehmen');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/auswertung-menue.png` });
+    await m.locator('input[type=number]').first().fill('1800');
+    await m.getByText('Lichess zwei').click();
+    await m.getByText('Weiß 2', { exact: true }).click();
+    soll((await p.locator('.partie').count()) === 3, 'wirkt schon vor dem Übernehmen');
+    await m.getByRole('button', { name: 'Apply' }).click();
+    // die Partienliste zeigt immer alle Konten, das Rating wirkt auch dort
+    await bis(async () => (await p.locator('.partie').count()) === 2, 'Rating wirkt nicht');
+    await p.locator('.leiste .menu .sum').first().click();
+    soll(/Accounts: eins\b/.test(await m.innerText()) && /Repertoires: 1 of 2/.test(await m.innerText()), 'Konto oder Repertoires nicht übernommen: ' + flach(await m.innerText()));
+    await p.keyboard.press('Escape');
+    await gehe(p, 'games/tab-prog');
+    await bis(async () => /Calculated with: Weiß(?! 2)/.test(await p.locator('main').innerText()), 'Prognose nennt die Repertoires nicht');
+    return p;
+  },
+  async 'Eröffnungsname unter der Linie: Editor, Analyse, Stellungen, Trainer'() {
+    const p = await seite({
+      kv: { 'lc-autostart': false },
+      netz: (u) => u.pathname.includes('/chess-openings/') && { text: 'eco\tname\tpgn\n' + (u.pathname.endsWith('b.tsv') ? 'B00\tKönigsbauer\t1. e4\n' : u.pathname.endsWith('c.tsv') ? 'C60\tSpanisch\t1. e4 e5 2. Nf3 Nc6 3. Bb5\nC20\tOffen\t1. e4 e5\n' : '') },
+    });
+    const name = (x, wo) => bis(async () => (await p.locator('.ename:visible').allInnerTexts()).includes(x), `${wo}: „${x}“ steht nicht unter der Linie`);
+    const passt = async (wo) => {
+      const u = await p.locator('.ename:visible').first().evaluate((e) => Math.round(e.getBoundingClientRect().bottom - innerHeight));
+      if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/name-${wo}.png` });
+      soll(u <= 0, `${wo}: Name steht ${u} px unter dem Rand`);
+    };
+    await gehe(p, 'editor');
+    await p.locator('.nav4 button').last().click();
+    await name('C60 Spanisch', 'Editor');
+    await passt('Editor');
+    await p.locator('.nk button[title*="Analyse"]').first().click();
+    await bis(() => p.evaluate(() => location.hash.startsWith('#analysis')), 'Analyse öffnet nicht');
+    await name('C60 Spanisch', 'Analyse');
+    await passt('Analyse');
+    await gehe(p, 'positions/neu');
+    await p.locator('.ename:visible').waitFor();
+    await passt('Stellungen');
+    await gehe(p, 'trainer/wiederholen');
+    // die Grundstellung hat keinen Namen: 1. e4 spielen, die nächste Aufgabe hat eine Linie
+    await p.locator('.tr cg-board').waitFor();
+    const b = await p.locator('.tr cg-board').boundingBox();
+    for (const r of [6.5, 4.5]) await p.mouse.click(b.x + b.width * (4.5 / 8), b.y + (b.height * r) / 8);
+    await p.waitForTimeout(400);
+    if (await p.locator('.note3').count()) await p.locator('.note3').click();
+    await p.locator('.tr .ename').waitFor();
+    await passt('Trainer');
+    return p;
+  },
+  async 'Generator: Regler reichen von Rand zu Rand'() {
+    const p = await seite();
+    await gehe(p, 'generator');
+    await p.locator('summary', { hasText: 'Gewichte' }).click().catch(() => {});
+    const x = await p.locator('input[type=range]').first().evaluate((e) => { const c = getComputedStyle(e); return [c.paddingLeft, c.borderLeftWidth]; });
+    soll(x.join() === '0px,0px', 'Regler hat Rand: ' + x);
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/generator.png` });
+    return p;
+  },
+  async 'Privates Fenster: Hinweis statt Fehler'() {
+    const ctx = await browser.newContext({ ...PC, locale: 'de-DE', serviceWorkers: 'block' });
+    await ctx.addInitScript(() => (StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException('Security error when calling GetDirectory', 'SecurityError'))));
+    await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => r.abort());
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(15000);
+    p.fehler = [];
+    p.on('pageerror', (e) => p.fehler.push(e.message));
+    await p.goto(url);
+    await p.getByRole('button', { name: 'Deutsch' }).click();
+    for (let i = 0; i < 2; i++) await p.locator('.karte .unten .primary').click();
+    const e = p.locator('.karte .einstieg');
+    await bis(async () => /privaten Modus/.test(await e.innerText()), 'Hinweis fehlt');
+    await e.getByLabel('Benutzername bei Lichess').fill('Test');
+    soll(await e.getByRole('button', { name: 'Partien laden' }).isDisabled(), 'Laden trotzdem möglich');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/privat.png` });
+    return p;
+  },
+  async 'Erster Start: Anmeldung bei Lichess und Chess.com in einem Schritt'() {
+    const ctx = await browser.newContext({ ...PC, locale: 'de-DE', serviceWorkers: 'block' });
+    const kopf = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    const gefragt = [];
+    const zeit = Date.now() - 5 * 86400000;
+    const lichessPartie = (i) => JSON.stringify({ id: 'li' + i, variant: 'standard', speed: 'blitz', perf: 'blitz', rated: true, createdAt: zeit + i, lastMoveAt: zeit + i + 1, status: 'resign', winner: 'white', players: { white: { user: { name: 'Test', id: 'test' }, rating: 1500 }, black: { user: { name: 'x' + i, id: 'x' + i }, rating: 1500 } }, moves: 'e4 e5 Nf3 Nc6' });
+    const ccPartie = (i) => ({ url: 'https://www.chess.com/game/live/' + i, rules: 'chess', time_class: 'blitz', time_control: '180', end_time: Math.round(zeit / 1000) + i, rated: true, uuid: 'cc' + i, white: { username: 'y' + i, rating: 1500, result: 'resigned' }, black: { username: 'TestCC', rating: 1500, result: 'win' }, pgn: '[Event "x"]\n[White "y"]\n[Black "TestCC"]\n[Result "0-1"]\n\n1. d4 d5 2. c4 e6 0-1' });
+    await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => {
+      const u = new URL(r.request().url());
+      gefragt.push(u.hostname + u.pathname);
+      const json = (body, status = 200) => r.fulfill({ status, json: body, headers: kopf });
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: kopf });
+      if (u.pathname === '/oauth') return r.fulfill({ status: 302, headers: { location: `${u.searchParams.get('redirect_uri')}?code=c&state=${encodeURIComponent(u.searchParams.get('state'))}` } });
+      if (u.pathname === '/api/token') return json({ access_token: 'tok' });
+      if (u.pathname === '/api/account') return json({ id: 'test', username: 'Test' });
+      if (u.pathname.startsWith('/api/games/user/')) return r.fulfill({ body: [1, 2, 3, 4].map(lichessPartie).join('\n') + '\n', headers: { ...kopf, 'content-type': 'application/x-ndjson' } });
+      const d = new Date(zeit);
+      const monat = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      if (/player\/falsch\//.test(u.pathname)) return json({}, 404);
+      if (u.pathname.endsWith('/games/archives')) return json({ archives: ['https://api.chess.com/pub/player/testcc/games/' + monat] });
+      if (u.hostname === 'api.chess.com') return json({ games: [1, 2, 3, 4].map(ccPartie) });
+      return r.abort();
+    });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(15000);
+    p.fehler = [];
+    p.on('pageerror', (e) => p.fehler.push(e.message));
+    const bild = async (n) => process.env.BILDER && (await p.screenshot({ path: `${process.env.BILDER}/start-${n}.png` }));
+    await p.goto(url);
+    await p.getByRole('button', { name: 'Deutsch' }).click();
+    for (let i = 0; i < 2; i++) await p.locator('.karte .unten .primary').click();
+    const e = p.locator('.karte .einstieg');
+    await e.getByLabel('Benutzername bei Chess.com').fill('falsch');
+    await bild('1-formular');
+    await e.getByRole('button', { name: 'Mit Lichess anmelden' }).click();
+    await bis(async () => /Angemeldet als Test/.test(await e.innerText().catch(() => '')), 'nach der Anmeldung nicht zurück im Willkommen');
+    soll((await e.getByLabel('Benutzername bei Chess.com').inputValue()) === 'falsch', 'Chess.com-Name vergessen');
+    soll(!gefragt.some((x) => x.includes('/api/games/user')), 'lädt schon vor dem Knopf Partien');
+    await bild('2-angemeldet');
+    await e.getByRole('button', { name: 'Partien laden' }).click();
+    await bis(async () => /„falsch“ gibt es auf Chess\.com nicht/.test(await e.innerText()), 'unbekannter Name wird nicht erklärt');
+    soll(await p.locator('.karte .unten .link').last().isEnabled(), 'nach dem Fehler hängt der Ablauf');
+    await e.getByLabel('Benutzername bei Chess.com').fill('TestCC');
+    await e.getByRole('button', { name: 'Partien laden' }).click();
+    await bis(async () => /Aus 8 Partien: 2 Stellungen mit Weiß und 2 mit Schwarz/.test(await e.innerText()), 'nicht beide Plattformen im Repertoire', 30000);
+    soll(!/Mit Lichess anmelden/.test(await e.innerText()), 'bietet die Anmeldung noch einmal an');
+    await bild('3-fertig');
+    await e.getByRole('link', { name: 'Abweichungen ansehen' }).click();
+    await bis(async () => !(await p.locator('.karte').count()), 'Willkommen bleibt offen');
+    await p.reload();
+    await p.waitForTimeout(800);
+    soll(!(await p.locator('.karte').count()), 'Willkommen kommt noch einmal');
+    const d = await profilDaten(p, 'standard');
+    soll(d.dateien.length === 2 && d.partien.length === 8, 'Daten: ' + JSON.stringify(d));
     return p;
   },
   async 'Datenschutz nennt die Google-Funktion und die Statistik'() {

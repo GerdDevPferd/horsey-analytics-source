@@ -1,7 +1,6 @@
 // Längere Stockfish-Rechnungen im Hintergrund (eigene Engine, damit Editor/Analyse frei bleiben):
 //   rateGames  – Bewertung am Repertoire-Ende für Partien ohne Lichess-Analyse
 //   runPrognosis – Prognose „fehlerfreies Repertoire“
-import { schlaf } from './takt.svelte';
 import { opt } from './options.svelte';
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
@@ -9,7 +8,7 @@ import { makeFen, parseFen } from 'chessops/fen';
 import { Engine } from './engine';
 import { get, set } from './db';
 import { lichess } from './lichess.svelte';
-import { run } from './gamesRun.svelte';
+import { run, selectedReps } from './gamesRun.svelte';
 import * as G from './games';
 import * as LC from './lc';
 import * as P from './prognose';
@@ -18,9 +17,10 @@ import * as FA from './traps';
 import * as KR from './critical';
 import * as TK from './tactics';
 import type { Card } from './trainer';
-import { explore, peek, RateLimited, NeedsLogin, type ExplorerResult } from './explorer.svelte';
+import { abwarten, datenbankAbfrage, exploreWarten, peek, NeedsLogin, type ExplorerResult } from './explorer.svelte';
 import { parseUci } from 'chessops/util';
 import { gereiht } from './prozesse.svelte';
+import { parallel } from './parallel';
 
 export const RATE_MS = 1000; // wie lc_analyse_zeit im alten Programm (1 s je Stellung)
 const rateMs = () => Math.max(100, (opt.lc_analyse_zeit || RATE_MS / 1000) * 1000); // Optionen: Partien-Check: Sekunden pro Stellung
@@ -160,26 +160,17 @@ export async function loadProg(): Promise<P.ProgData | null> {
   return (await get<P.ProgData>('prognose')) ?? null;
 }
 
-const sleep = schlaf;
-
-async function fetchStat(fen: string, f: ProgFilter): Promise<P.Stat | null> {
+async function fetchStat(fen: string, f: ProgFilter, abbruch: () => boolean): Promise<P.Stat | null> {
   const params = new URLSearchParams({ variant: 'standard', fen, moves: '30', topGames: '0', recentGames: '0', speeds: f.speeds.join(','), ratings: f.ratings.join(',') });
   if (f.von) params.set('since', f.von);
   if (f.bis) params.set('until', f.bis);
-  for (let tries = 0; ; tries++) {
-    if (job.abort) throw new P.Aborted();
-    if (!lichess.token) throw new Error(t('pg.needLogin'));
-    const res = await fetch(`https://explorer.lichess.ovh/lichess?${params}`, { headers: { Authorization: `Bearer ${lichess.token}` } });
-    if (res.status === 429 && tries < 10) {
-      // Lichess bremst: eine Minute warten, dann weiter
-      job.text = t('pg.wait');
-      for (let s = 0; s < 60 && !job.abort; s++) await sleep(1000);
-      continue;
-    }
-    if (res.status === 401) throw new Error(t('pg.needLogin'));
-    if (!res.ok) throw new Error(`Lichess: ${res.status}`);
-    const d = (await res.json()) as { white: number; draws: number; black: number; moves: { uci: string; white: number; draws: number; black: number }[] };
+  type Antwort = { white: number; draws: number; black: number; moves: { uci: string; white: number; draws: number; black: number }[] };
+  try {
+    const d = await abwarten((o) => datenbankAbfrage<Antwort>(`https://explorer.lichess.ovh/lichess?${params}`, o), abbruch, (an) => an && (job.text = t('pg.wait')));
+    if (!d) throw new P.Aborted();
     return { summe: d.white + d.draws + d.black, zuege: d.moves.map((m) => [m.uci, m.white, m.draws, m.black]) };
+  } catch (e) {
+    throw e instanceof NeedsLogin ? new Error(t('pg.needLogin')) : e;
   }
 }
 
@@ -202,10 +193,11 @@ async function runPrognosis_(filter: ProgFilter, quelle: 'db' | 'sf' = 'db', en 
     const games = Object.values(run.data.partien).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis));
     data.mit_db = quelle === 'db';
     data.filterText = filterText(filter, en);
+    data.reps = selectedReps().map((r) => r.name);
     await P.compute(games, run.index, data, {
       mitDb: quelle === 'db',
       evalOnce: (fen, ms, moves) => e.evalOnce(fen, ms, moves),
-      fetchStat: (fen) => fetchStat(fen, filter),
+      fetchStat: (fen, abbruch) => fetchStat(fen, filter, abbruch),
       progress: (phase, sf, req) => (job.text = t('pg.progress', { phase, sf, req })),
       aborted: () => job.abort,
       save: store,
@@ -286,26 +278,18 @@ async function runTraps_(reps: LoadedRep[], filterSig: string, onSaved: (d: FA.T
   const e = eng();
   await e.whenReady();
   let saved = Date.now();
+  let fertig = 0;
   try {
-    for (let i = 0; i < list.length && !job.abort; i++) {
-      const x = list[i];
-      job.text = t('fa.progress', { i: i + 1, n: list.length });
+    // Stockfish und Datenbank gleichzeitig (Leon 22.12.)
+    await parallel(list, 5, () => job.abort, async (x) => {
+      job.text = t('fa.progress', { i: ++fertig, n: list.length });
       const pos = Chess.fromSetup(parseFen(x.fen).unwrap()).unwrap();
       if (pos.isEnd()) {
         d.stellungen[x.epd] = { n: 0, zuege: {} };
-        continue;
+        return;
       }
-      let st: ExplorerResult | null = null;
-      for (let tries = 0; !st && !job.abort; tries++) {
-        try {
-          st = await explore(x.fen);
-        } catch (err) {
-          if (!(err instanceof RateLimited) || tries > 10) throw err;
-          job.text = t('pg.wait');
-          for (let k = 0; k < 60 && !job.abort; k++) await sleep(1000);
-        }
-      }
-      if (!st) break;
+      const st = await exploreWarten(x.fen, undefined, () => job.abort, (an) => an && (job.text = t('pg.wait')));
+      if (!st) return;
       const sum = st.white + st.draws + st.black;
       const entry: FA.TrapData['stellungen'][string] = { n: sum, zuege: {} };
       const oppWhite = pos.turn === 'white';
@@ -341,7 +325,7 @@ async function runTraps_(reps: LoadedRep[], filterSig: string, onSaved: (d: FA.T
         await FA.saveTraps(d);
         onSaved({ ...d });
       }
-    }
+    });
     d.zeit = Date.now();
   } catch (err) {
     job.error = err instanceof NeedsLogin ? t('fa.needLogin') : String((err as Error).message ?? err);
@@ -361,34 +345,30 @@ async function runCritical_(cards: Card[], onSaved: (d: KR.CriticalData) => void
   // Datenbank-Anteil: nur für Stellungen, in denen dein Zug klar vorn liegt (wenige) – mit Anmeldung von Lichess, sonst aus dem Zwischenspeicher
   const stat = async (fen: string): Promise<ExplorerResult | null> => {
     if (!lichess.token) return peek(fen);
-    for (let tries = 0; tries < 10 && !job.abort; tries++) {
-      try {
-        return await explore(fen);
-      } catch (err) {
-        if (err instanceof NeedsLogin) return peek(fen);
-        if (!(err instanceof RateLimited)) throw err;
-        const before = job.text;
-        job.text = t('pg.wait');
-        for (let k = 0; k < 60 && !job.abort; k++) await sleep(1000);
-        job.text = before;
-      }
+    try {
+      return await exploreWarten(fen, undefined, () => job.abort, (an) => an && (job.text = t('pg.wait')));
+    } catch (err) {
+      if (err instanceof NeedsLogin) return peek(fen);
+      throw err;
     }
-    return null;
   };
   const list = cards.filter((c) => !(KR.sig(c) in d.geprueft)).sort((a, b) => a.weg.length - b.weg.length);
   const e = eng();
   await e.whenReady();
   let saved = Date.now();
   try {
-    for (let i = 0; i < list.length && !job.abort; i++) {
-      job.text = t('kr.progress', { i: i + 1, n: list.length });
-      d.geprueft[KR.sig(list[i])] = await KR.check(list[i], { evalOnce: (...a) => e.evalOnce(...a), stat });
+    let fertig = 0;
+    await parallel(list, 5, () => job.abort, async (c) => {
+      job.text = t('kr.progress', { i: ++fertig, n: list.length });
+      const erg = await KR.check(c, { evalOnce: (...a) => e.evalOnce(...a), stat });
+      if (job.abort) return; // ohne Datenbank-Antwort nicht als geprüft merken
+      d.geprueft[KR.sig(c)] = erg;
       if (Date.now() - saved > 30000) {
         saved = Date.now();
         await KR.saveCritical(d);
         onSaved({ ...d });
       }
-    }
+    });
     if (!job.abort) d.zeit = Date.now();
   } catch (err) {
     job.error = String((err as Error).message ?? err);

@@ -698,6 +698,7 @@
       clearTimeout(tm);
     };
   });
+  const linienZuege = $derived(A.wegIds(N, akt).map((x) => N[x]!.u!));
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -767,7 +768,7 @@
   <div class="ed">
     <div class="mitte">
       <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && planAn} onmove={onBoardMove} inputZiel={steuerEl} gross zeichnung={zeichnung} onzeichnung={zeichnen} />
-      <NavKachel bind:eingabe={steuerEl} {anfang} {zurueck} {vor} {ende} {drehen} {lichess} pfad={zz(A.wegText(N, akt) || t('an.start'))} {meldung}>
+      <NavKachel bind:eingabe={steuerEl} {anfang} {zurueck} {vor} {ende} {drehen} {lichess} pfad={zz(A.wegText(N, akt) || t('an.start'))} zuege={linienZuege} start={N[0]?.f} {meldung}>
         {#snippet extra()}
           <button class="nk-b" onclick={rueckgaengig} title={t('an.undo')} aria-label={t('an.undo')}><Icon name="undo" size={16} /></button>
         {/snippet}
@@ -1022,7 +1023,7 @@
   }
   /* Leon 15.12.: Brett links mit Navigation darunter, rechts Knopfleiste, oben Tabs, unten Züge/Erklärung/Kommentar */
   .ed {
-    --fit: min(var(--brett-fit), calc(var(--vh) - 150px));
+    --fit: min(var(--brett-fit), calc(var(--vh) - 200px));
     --spalten-h: calc(var(--vh) - 110px);
     display: grid;
     grid-template-columns: auto minmax(360px, 1fr);

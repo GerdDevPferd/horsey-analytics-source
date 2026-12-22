@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { schlaf } from '../lib/takt.svelte';
   import { istAktiv } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -7,7 +6,7 @@
   import KeinOrdner from '../lib/KeinOrdner.svelte';
   import NavKachel from '../lib/NavKachel.svelte';
   import { schritt } from '../lib/verlauf.svelte';
-  import { starte } from '../lib/prozesse.svelte';
+  import { einreihen, starte, wartendStreichen } from '../lib/prozesse.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
   // Repertoire › Stellungen wie im alten Programm (seite_stellungen/ST_JS): Kategorien Neue | Seltene | Schwache | Fallen
@@ -32,7 +31,7 @@
   import { ask } from '../lib/dialog.svelte';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
   import { run, ensureLoaded, recheck } from '../lib/gamesRun.svelte';
-  import { explore, NeedsLogin, RateLimited, explorerFilter, SPEEDS, RATINGS } from '../lib/explorer.svelte';
+  import { exploreWarten, peek, NeedsLogin, explorerFilter, SPEEDS, RATINGS } from '../lib/explorer.svelte';
   import { lichess } from '../lib/lichess.svelte';
   import { openInEditor } from '../lib/nav';
   import { openInAnalysis, lichessUrl, lineKnoten, START as A_START } from '../lib/analysis';
@@ -85,7 +84,7 @@
   let drafts = $state<Record<string, Draft>>({});
   let counted = $state.raw(new Map<string, PS.Counted>());
   let ahead = $state.raw(new Map<string, PS.Ahead>());
-  let aheadState = $state<'idle' | 'running' | 'done' | 'login' | 'error'>('idle');
+  let aheadState = $state<'idle' | 'wartet' | 'running' | 'done' | 'login' | 'error'>('idle');
   let aheadText = $state('');
   let gen = 0;
   let started = false;
@@ -93,7 +92,7 @@
   let kat = $state<Kat>('neu');
   let rare = $state.raw<(RA.RareResult & { abfragen?: number }) | null>(null);
   let rareEingabe = $state({ n: 10000, s: '0,69' });
-  let rareState = $state<'idle' | 'running' | 'error'>('idle');
+  let rareState = $state<'idle' | 'wartet' | 'running' | 'error'>('idle');
   let rareText = $state('');
   let rareGen = 0;
   let weak = $state.raw<WK.WeakData>({ zuege: {}, enden: {} });
@@ -700,6 +699,7 @@
   });
   onDestroy(() => {
     gen++;
+    wartendStreichen(t('pr.vorausschau'));
     // Seltene Stellungen laufen weiter (Anzeige unten rechts, dort abbrechbar)
   });
 
@@ -731,76 +731,87 @@
     if (!rbIdx) return;
     counted = PS.countGames(run.data ? Object.values(run.data.partien).filter(imRating) : [], rbIdx, ignoredSet);
   }
-  const sleep = schlaf;
   const conv = (r: { white: number; draws: number; black: number; moves: { uci: string; white: number; draws: number; black: number }[] }) => ({
     total: r.white + r.draws + r.black,
     moves: r.moves.map((m) => ({ uci: m.uci, n: m.white + m.draws + m.black })),
   });
 
+  // Leon 22.12.: Die Vorausschau lief neben anderen Prozessen her. Jetzt zeigt sie sofort, was schon gespeichert ist;
+  // fehlen Datenbank-Antworten, reiht sich der Rest wie alle anderen Läufe ein.
   async function startAhead() {
     if (!rbIdx) return;
     const my = ++gen;
-    if (!lichess.token) {
-      aheadState = 'login';
-      return;
-    }
+    wartendStreichen(t('pr.vorausschau'));
+    const idx = rbIdx;
+    const s = $state.snapshot(settings);
+    const f = $state.snapshot(rbEinst.filter) as RbFilter;
     aheadState = 'running';
-    const pr = starte(t('pr.vorausschau'), () => { gen++; aheadState = 'idle'; });
-    const found = new Map<string, PS.Ahead>();
-    ahead = found;
-    let requests = 0;
-    let lastFlush = 0;
+    aheadText = '';
+    const suchen = async (stat: (fen: string) => Promise<PS.Stat | null>) => {
+      const found = new Map<string, PS.Ahead>();
+      let lastFlush = Date.now();
+      await PS.lookahead(idx, ignoredSet, s, stat, (k, a) => {
+        found.set(k, a);
+        // schon Gezeigtes bleibt stehen, bis der Lauf fertig ist
+        if (Date.now() - lastFlush > 500 && my === gen) {
+          lastFlush = Date.now();
+          ahead = new Map([...ahead, ...found]);
+        }
+      }, () => my !== gen);
+      if (my === gen) ahead = found;
+      return found;
+    };
     try {
-      await PS.lookahead(
-        rbIdx,
-        ignoredSet,
-        $state.snapshot(settings),
-        async (fen) => {
-          for (;;) {
-            try {
-              const r = await explore(fen, $state.snapshot(rbEinst.filter) as RbFilter);
-              requests++;
-              aheadText = t('ps.requests', { n: requests });
-              pr.status(aheadText);
-              return conv(r);
-            } catch (e) {
-              if (e instanceof RateLimited) {
-                aheadText = t('pg.wait');
-                for (let s = 0; s < 60 && my === gen; s++) await sleep(1000);
-                if (my !== gen) return null;
-                continue;
-              }
-              throw e;
-            }
-          }
-        },
-        (k, a) => {
-          found.set(k, a);
-          if (Date.now() - lastFlush > 500) {
-            lastFlush = Date.now();
-            ahead = new Map(found);
-          }
-        },
-        () => my !== gen,
-      );
-      if (my !== gen) {
-        pr.fertig(t('pr.abgebrochen'));
-        return;
-      }
-      ahead = new Map(found);
-      aheadState = 'done';
-      pr.fertig(t('pr.stellungen', { n: found.size, q: requests }));
+      let fehlt = false;
+      ahead = new Map();
+      await suchen(async (fen) => {
+        const r = await peek(fen, f);
+        fehlt ||= !r;
+        return r && conv(r);
+      });
+      if (my !== gen) return;
+      if (fehlt) {
+        if (!lichess.token) {
+          aheadState = 'login';
+          return;
+        }
+        aheadState = 'wartet';
+        await einreihen(t('pr.vorausschau'), () => aheadHolen(my, f, suchen));
+        // im Prozess-Fenster aus der Warteschlange genommen
+        if (my === gen && aheadState === 'wartet') aheadState = 'idle';
+        if (my !== gen || (aheadState as string) !== 'done') return;
+      } else aheadState = 'done';
       // wie im alten Programm nach der Vorausschau – aber nur, wenn sich Repertoire oder Einstellungen geändert haben
       startRare(true);
     } catch (e) {
-      if (my !== gen) {
-        pr.fertig(t('pr.abgebrochen'));
-        return;
-      }
-      pr.fehler(e);
-      ahead = new Map(found);
+      if (my !== gen) return;
       aheadState = e instanceof NeedsLogin ? 'login' : 'error';
       aheadText = String((e as Error).message ?? e);
+    }
+  }
+  async function aheadHolen(my: number, f: RbFilter, suchen: (stat: (fen: string) => Promise<PS.Stat | null>) => Promise<Map<string, PS.Ahead>>) {
+    if (my !== gen) return;
+    aheadState = 'running';
+    const pr = starte(t('pr.vorausschau'), () => { gen++; aheadState = 'idle'; });
+    let requests = 0;
+    try {
+      const found = await suchen(async (fen) => {
+        const da = await peek(fen, f);
+        if (da) return conv(da);
+        const r = await exploreWarten(fen, f, () => my !== gen, (an) => an && (aheadText = t('pg.wait')));
+        if (!r) return null;
+        requests++;
+        aheadText = t('ps.requests', { n: requests });
+        pr.status(aheadText);
+        return conv(r);
+      });
+      if (my !== gen) return pr.fertig(t('pr.abgebrochen'));
+      aheadState = 'done';
+      pr.fertig(t('pr.stellungen', { n: found.size, q: requests }));
+    } catch (e) {
+      if (my !== gen) return pr.fertig(t('pr.abgebrochen'));
+      pr.fehler(e);
+      throw e;
     }
   }
   async function saveSettings(e: Event) {
@@ -822,29 +833,32 @@
       if (alt?.sig === sig) return;
     }
     const my = ++rareGen;
-    rareState = 'running';
+    wartendStreichen(t('pr.selten'));
+    rareState = 'wartet';
     RA.rareLauf.an = true;
+    await einreihen(t('pr.selten'), () => rareRechnen(my, n, s, sig));
+    // im Prozess-Fenster aus der Warteschlange genommen
+    if (my === rareGen && rareState === 'wartet') rareState = 'idle';
+    if (my === rareGen) RA.rareLauf.an = false;
+  }
+  async function rareRechnen(my: number, n: number, s: number, sig: string) {
+    if (my !== rareGen || !rbIdx) return;
+    rareState = 'running';
+    rareText = '';
+    const f = $state.snapshot(rbEinst.filter) as RbFilter;
     const pr = starte(t('pr.selten'), () => { rareGen++; rareState = 'idle'; RA.rareLauf.an = false; });
     let abfragen = 0;
-    const withWait = async (f: () => Promise<PS.Stat | null>) => {
-      for (;;) {
-        try {
-          return await f();
-        } catch (e) {
-          if (!(e instanceof RateLimited)) throw e;
-          rareText = t('pg.wait');
-          for (let i = 0; i < 60 && my === rareGen; i++) await sleep(1000);
-          if (my !== rareGen) return null;
-        }
-      }
+    const holen = async (fen: string, filter: RbFilter) => {
+      const r = await exploreWarten(fen, filter, () => my !== rareGen, (an) => an && (rareText = t('pg.wait')));
+      return r && conv(r);
     };
     try {
       const r = await RA.computeRare(
         rbIdx,
         n,
         s,
-        (fen) => withWait(async () => conv(await explore(fen, $state.snapshot(rbEinst.filter) as RbFilter))),
-        (fen) => withWait(async () => conv(await explore(fen, { db: 'lichess', speeds: [...SPEEDS], ratings: [0, ...RATINGS] }))),
+        (fen) => holen(fen, f),
+        (fen) => holen(fen, { db: 'lichess', speeds: [...SPEEDS], ratings: [0, ...RATINGS], von: '', bis: '' }),
         (q) => {
           abfragen = q;
           rareText = t('ps.requests', { n: q });
@@ -852,24 +866,16 @@
         },
         () => my !== rareGen,
       );
-      if (my !== rareGen || !r) {
-        pr.fertig(t('pr.abgebrochen'));
-        return;
-      }
+      if (my !== rareGen || !r) return pr.fertig(t('pr.abgebrochen'));
       pr.fertig(t('ps.requests', { n: abfragen }));
       rare = { ...r, abfragen, sig };
       await set('rare', rare);
       rareState = 'idle';
     } catch (e) {
-      if (my !== rareGen) {
-        pr.fertig(t('pr.abgebrochen'));
-        return;
-      }
+      if (my !== rareGen) return pr.fertig(t('pr.abgebrochen'));
       pr.fehler(e);
       rareState = 'error';
       rareText = String((e as Error).message ?? e);
-    } finally {
-      if (my === rareGen) RA.rareLauf.an = false;
     }
   }
   async function saveRare(e: Event) {
@@ -947,8 +953,9 @@
         <!-- Optionen links statt in einer eigenen Zeile über dem Brett (Leon 13.12.) -->
     <div class="panel kopf">
         {#if kat === 'neu'}
-          {#if aheadState === 'running'}<button onclick={() => { gen++; aheadState = 'idle'; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startAhead} disabled={!rbIdx}>{t('st.suche')}</button>{/if}
+          {#if aheadState === 'running' || aheadState === 'wartet'}<button onclick={() => { gen++; aheadState = 'idle'; wartendStreichen(t('pr.vorausschau')); }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={startAhead} disabled={!rbIdx}>{t('st.suche')}</button>{/if}
           {#if aheadState === 'running'}<span class="klein">{t('st.vorausschau')}: {aheadText || '…'}</span>
+          {:else if aheadState === 'wartet'}<span class="klein">{t('st.vorausschau')}: {t('st.wartet')}</span>
           {:else if aheadState === 'login'}<span class="klein">{t('ps.login')}</span>
           {:else if aheadState === 'error'}<span class="fehler">{aheadText}</span>{/if}
     <Mehr speicher="st-mehr" abweichend={abw}><div class="weitere">
@@ -992,9 +999,10 @@
           </Menu>
         </div></Mehr>
         {:else if kat === 'selten'}
-          {#if rareState === 'running'}<button onclick={() => { rareGen++; rareState = 'idle'; RA.rareLauf.an = false; }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={() => startRare()} disabled={!rbIdx || !lichess.token}>{t('st.suche')}</button>{/if}
+          {#if rareState === 'running' || rareState === 'wartet'}<button onclick={() => { rareGen++; rareState = 'idle'; RA.rareLauf.an = false; wartendStreichen(t('pr.selten')); }}>{t('pg.cancel')}</button>{:else}<button class="primary" title={t('st.sucheT')} onclick={() => startRare()} disabled={!rbIdx || !lichess.token}>{t('st.suche')}</button>{/if}
           <span class="klein">
             {#if rareState === 'running'}{t('st.rareLaeuft')} {rareText}
+            {:else if rareState === 'wartet'}{t('st.wartet')}
             {:else if rareState === 'error'}<span class="fehler">{rareText}</span>
             {:else if !lichess.token}{t('ps.login')}
             {:else if rare}{t('st.rareStand', { z: zeit(rare.zeit), n: rare.abfragen ?? 0 })}
@@ -1092,7 +1100,7 @@
 
     <div class="mitte">
       <Board {pos} orientation={dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} interactive={!!ein} inputZiel={eingabeEl} />
-      <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} {vor} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => window.open(lichessUrl(lineKnoten(A_START, ucis(akt))), '_blank', 'noopener')} pfad={wegText(akt) || t('ed.grund')} {meldung} {meldungOk}>
+      <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} {vor} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => window.open(lichessUrl(lineKnoten(A_START, ucis(akt))), '_blank', 'noopener')} pfad={wegText(akt) || t('ed.grund')} zuege={ucis(akt)} {meldung} {meldungOk}>
         {#snippet extra()}
           <span></span>
           <button class="nk-b" title={t('st.undoT')} aria-label={t('st.undoT')} onclick={undo}><Icon size={16} name="undo" /></button>
@@ -1165,6 +1173,7 @@
     font-size: 12.5px;
   }
   .kopf > .klein {
+    order: 1; /* Stand unter die Knöpfe, damit das Regler-Symbol neben dem Hauptknopf bleibt */
     flex-basis: 100%;
     white-space: normal;
     overflow: visible;
@@ -1237,7 +1246,7 @@
     color: var(--error, #c62828);
     font-size: 12px;
   }
-  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 195px));
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 200px));
     display: grid;
     grid-template-columns: auto minmax(260px, 320px) minmax(280px, 1fr);
     gap: 10px 26px; /* Leon 15.12.: Brett links, Navigation darunter */

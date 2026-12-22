@@ -5,7 +5,7 @@
   import { onMount } from 'svelte';
   import { t, i18n, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
-  import { run } from '../lib/gamesRun.svelte';
+  import { run, selectedReps } from '../lib/gamesRun.svelte';
   import * as P from '../lib/prognose';
   import * as B from '../lib/batch.svelte';
   import * as LC from '../lib/lc';
@@ -31,6 +31,7 @@
     return f ? `${tp} · ${t(f === 'white' ? 'pq.white' : 'pq.black')}` : label(k);
   };
   const p2 = $derived(data?.spiele && data.version === P.VERSION ? P.part2(p1, data, quelle) : null);
+  const repNamen = $derived(run.reps.length ? selectedReps().map((r) => r.name).join(', ') : '');
   const rapid = $derived(B.rapidRating(games));
 
   onMount(async () => {
@@ -295,6 +296,11 @@
       </select>
     </label>
     {#if data?.zeit && !B.job.busy}<span class="klein">{t('pq.stand', { z: standZeit(data.zeit), f: data.filterText ?? '' })}</span>{/if}
+    {#if repNamen}
+      <!-- Leon 22.12.: sichtbar machen, welche Repertoires zählen -->
+      <span class="klein" title={t('pq.repsT')}>{t('pq.reps', { r: data?.reps?.join(', ') ?? repNamen })}</span>
+      {#if data?.reps && data.reps.join(', ') !== repNamen}<span class="klein">{t('pq.repsNeu', { r: repNamen })}</span>{/if}
+    {/if}
   </div>
   {#if B.job.error}<pre class="fehler">{B.job.error}</pre>{/if}
 

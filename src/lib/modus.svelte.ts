@@ -3,6 +3,8 @@
 // Trainer › Eröffnungen/Endspiele/Spielen, Partien (Abweichungen vom Repertoire).
 // Darauf lassen sich beliebig viele Profile setzen; „Alles“ zeigt jede Funktion.
 // Neue Nutzer starten mit der Basis, wer die App schon benutzt (früher „Voll“), behält „Alles“.
+import { einstiegRest } from './einstiegRest';
+
 const KEY = 'ansicht-profile';
 const ALT = 'ansicht-modus';
 
@@ -18,7 +20,7 @@ export const ersterStart = (() => {
   }
 })();
 /** Willkommens-Ablauf offen (auch von Hand aus den Optionen) */
-export const willkommen = $state({ offen: ersterStart && !(() => { try { return localStorage.getItem('willkommen'); } catch { return '1'; } })() });
+export const willkommen = $state({ offen: !!einstiegRest?.willkommen || (ersterStart && !(() => { try { return localStorage.getItem('willkommen'); } catch { return '1'; } })()) });
 
 function start(): Profil[] {
   try {

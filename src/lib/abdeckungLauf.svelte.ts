@@ -3,10 +3,9 @@
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { get, set } from './db';
-import { schlaf } from './takt.svelte';
 import { t } from './i18n.svelte';
 import { starte, einreihen } from './prozesse.svelte';
-import { explore, peek, NeedsLogin, RateLimited, type ExplorerResult } from './explorer.svelte';
+import { exploreWarten, peek, NeedsLogin, type ExplorerResult } from './explorer.svelte';
 import { rbEinst, rbFarbe, loadBuilder, type RbFilter } from './builder.svelte';
 import { loadAll } from './repertoires';
 import { eigeneZuege } from './eigene';
@@ -33,17 +32,7 @@ async function zahlenHolenInnen(todo: string[], f: RbFilter, zwischendurch?: () 
     for (let i = 0; i < todo.length && my === holen.gen; i++) {
       holen.text = t('rs.fetching', { i: i + 1, n: todo.length });
       pr.status(holen.text);
-      for (;;) {
-        try {
-          await explore(todo[i], f);
-          break;
-        } catch (e) {
-          if (!(e instanceof RateLimited)) throw e;
-          holen.text = t('pg.wait');
-          for (let k = 0; k < 60 && my === holen.gen; k++) await schlaf(1000);
-          if (my !== holen.gen) break;
-        }
-      }
+      await exploreWarten(todo[i], f, () => my !== holen.gen, (an) => an && (holen.text = t('pg.wait')));
       if (i % 25 === 24) zwischendurch?.();
     }
     pr.fertig(my === holen.gen ? t('rs.fetching', { i: todo.length, n: todo.length }) : t('pr.abgebrochen'));

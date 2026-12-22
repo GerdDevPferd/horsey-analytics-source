@@ -243,6 +243,13 @@
     return weg.map((x, i) => zugNr(x.parent!, i === 0) + (x.parent!.pos.turn === 'white' || i === 0 ? ' ' : '') + zeigeSan(x.san!)).join(' ');
   }
   const pfad = $derived(cur ? (cur.parent ? wegText(cur) : `${T.chapterName(games[cur.ci], cur.ci)} · ${t('ed.grund')}`) : '');
+  // Züge der Linie für den Eröffnungsnamen darunter (Leon 22.12.)
+  const namensLinie = $derived.by(() => {
+    const zuege: string[] = [];
+    let e = cur;
+    for (; e?.parent; e = e.parent) zuege.unshift(e.uci!);
+    return { zuege, start: e?.fen };
+  });
   function zugText(e: E) {
     const p = e.parent!;
     return (p.pos.turn === 'white' ? `${p.pos.fullmoves}.` : `${p.pos.fullmoves}...`) + zeigeSan(e.san!);
@@ -1048,7 +1055,7 @@
       {#if cur}
         <Board pos={cur.pos} {orientation} {lastMove} {shapes} {felder} blass={planAn && !!planVorschau} onmove={onBoardMove} inputZiel={steuerEl} gross />
       {/if}
-      <NavKachel bind:eingabe={steuerEl} {anfang} zurueck={() => waehle(cur?.parent)} vor={() => waehle(cur?.kids[0])} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} lichess={aufLichess} pfad={pfad} {meldung}>
+      <NavKachel bind:eingabe={steuerEl} {anfang} zurueck={() => waehle(cur?.parent)} vor={() => waehle(cur?.kids[0])} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} lichess={aufLichess} pfad={pfad} zuege={namensLinie.zuege} start={namensLinie.start} {meldung}>
         {#snippet extra()}
           {#if trans && cur}<button class="nk-b" title={t('ed.transT')} onclick={() => naechsteUmstellung()}><Icon name="trans" size={14} /> {trans.indexOf(cur) + 1}/{trans.length}</button>{/if}
         {/snippet}
@@ -1303,7 +1310,7 @@
     font-size: 12px;
   }
   /* Leon 15.12.: Brett links mit Navigation darunter, rechts oben Tabs (Züge, Stockfish, Pläne), darunter Züge/Erklärung/Kommentar */
-  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 110px));
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 200px));
     display: grid;
     grid-template-columns: auto minmax(360px, 1fr);
     gap: 10px 30px;

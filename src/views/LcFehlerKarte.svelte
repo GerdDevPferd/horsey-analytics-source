@@ -146,6 +146,7 @@
       <button class:akt={f.seite === 'eigen'} onclick={() => (f.seite = 'eigen')}>{t('fk.eigen')}</button>
       <button class:akt={f.seite === 'gegner'} onclick={() => (f.seite = 'gegner')}>{t('fk.gegner')}</button>
     </span>
+    <div class="fk-zeile">
     <span class="seg" title={t('gm.color')}>
       <button class:akt={f.farbe === ''} onclick={() => (f.farbe = '')}>{t('gm.both')}</button>
       <button class:akt={f.farbe === 'white'} title={t('ed.white')} onclick={() => (f.farbe = 'white')}>♔</button>
@@ -183,6 +184,7 @@
     </span>
     </div>
     </Mehr>
+    </div>
     {#if alle.length}
       <p class="muted klein">{t('fk.summe', { z: auswahl.length.toLocaleString(), f: fehlerGesamt.toLocaleString(), q: auswahl.length ? pz(fehlerGesamt / auswahl.length) : '–' })}</p>
     {/if}
@@ -238,6 +240,12 @@
     flex-direction: column;
     gap: 10px;
     align-items: flex-start;
+  }
+  .fk-zeile {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
   }
   .optionen label {
     display: flex;
