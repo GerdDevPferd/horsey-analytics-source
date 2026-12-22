@@ -342,6 +342,30 @@ const ABLAEUFE = {
     soll((await p.evaluate(() => JSON.parse(localStorage.getItem('ansicht-profile')).length)) === 1, 'Profil nicht dazugeschaltet');
     return p;
   },
+  async 'Spielen: Selteneres steckt hinter „Mehr Einstellungen“ und wirkt trotzdem'() {
+    const p = await seite();
+    await gehe(p, 'trainer/spielen');
+    const links = p.locator('.ed-l');
+    const mehr = links.getByRole('button', { name: 'Mehr Einstellungen' });
+    const fen = links.getByPlaceholder(/Startstellung als FEN/);
+    soll((await links.locator('select').count()) === 3 && !(await fen.count()), 'zugeklappt sind nicht nur Gegner, Stufe und Farbe zu sehen');
+    await mehr.click();
+    for (const s of ['Repertoire', 'Startstellung', 'Regel-Check']) soll(await links.getByText(s).first().isVisible(), `${s} fehlt`);
+    soll((await links.locator('input[type=checkbox]').count()) === 2, 'Häkchen fehlen');
+    await fen.fill('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1');
+    await links.locator('input[type=checkbox]').last().uncheck();
+    await mehr.click();
+    soll(/FEN.*ohne Regel-Check/.test(await links.innerText()), 'Abweichungen stehen nicht da');
+    await links.getByRole('button', { name: 'Neue Partie' }).click();
+    await bis(async () => (await p.locator('.ed-m piece:not(.ghost)').count()) === 3, 'FEN wirkt zugeklappt nicht');
+    soll(await p.locator('.ed-r').getByRole('button', { name: 'Aufgeben' }).isVisible(), 'Knöpfe zur Partie fehlen');
+    await links.getByRole('button', { name: 'Regelblatt' }).click();
+    soll((await links.locator('.b-zeile').count()) > 3, 'Regelblatt klappt nicht auf');
+    await links.locator('select').first().selectOption('stockfish');
+    await mehr.click();
+    soll((await links.locator('select').count()) === 6, 'Stufe für den Regel-Check fehlt bei Stockfish');
+    return p;
+  },
   async 'Bildschirm bleibt an, solange ein Prozess läuft'() {
     const p = await seite({
       kv: generator({ anzahl: 500 }),

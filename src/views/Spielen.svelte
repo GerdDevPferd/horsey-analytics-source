@@ -346,6 +346,17 @@
   });
   const blattZeilen = $derived(RG.blattFuerStufe(stufeNr));
   let erklOffen = $state(false);
+  // Leon 22.12.: Selteneres hinter „Mehr Einstellungen“, Regelblatt zuklappbar; beides bleibt gemerkt
+  let mehr = $state(LS('mehr') === '1');
+  let blattAuf = $state(LS('blatt') === '1');
+  $effect(() => { LS('mehr', mehr ? '1' : '0'); LS('blatt', blattAuf ? '1' : '0'); });
+  /** Was hinter „Mehr Einstellungen“ vom Üblichen abweicht, steht auch zugeklappt da */
+  const abweichend = $derived([
+    repModus !== 'aus' && t('rg.rep') + ': ' + t(repModus === 'spielen' ? 'rg.repSpielen' : 'rg.repAbfragen'),
+    fenEingabe.trim() && t('rg.start') + ': ' + (stellungWahl || 'FEN'),
+    !zufall && t('rg.ohneZufall'),
+    !check && t('rg.ohneCheck'),
+  ].filter(Boolean) as string[]);
   let zuegeEl = $state<HTMLDivElement | null>(null);
   $effect(() => { void zuege.length; if (zuegeEl) zuegeEl.scrollTop = zuegeEl.scrollHeight; });
 </script>
@@ -361,12 +372,14 @@
           <option value="stockfish">Stockfish</option>
         </select>
       </div>
+      {#if art === 'regeln'}
       <div class="zeile">
-        <span class="lbl">{art === 'regeln' ? t('rg.level') : t('rg.levelCheck')}</span>
+        <span class="lbl">{t('rg.level')}</span>
         <select bind:value={stufeNr}>
           {#each RG.STUFEN as s}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)} (≈{s.elo})</option>{/each}
         </select>
       </div>
+      {/if}
       {#if art === 'maia'}
         <div class="zeile">
           <span class="lbl">{t('rg.staerke')}</span>
@@ -386,6 +399,21 @@
           <option value="zufall">{t('rg.zufallFarbe')}</option>
         </select>
       </div>
+      <div class="start"><button class="primary" onclick={neu}>{t('rg.neu')}</button></div>
+      <div class="mehrzeile">
+        <button class="auf" aria-expanded={mehr} onclick={() => (mehr = !mehr)}><span class="pf" class:offen={mehr}><Icon name="next" /></span>{t('rg.mehr')}</button>
+        <span class="rechts"><Help text={t('rg.hilfe')} /></span>
+      </div>
+      {#if !mehr && abweichend.length}<div class="klein abw">{abweichend.join(' · ')}</div>{/if}
+      {#if mehr}
+      {#if art !== 'regeln'}
+      <div class="zeile">
+        <span class="lbl">{t('rg.levelCheck')}</span>
+        <select bind:value={stufeNr}>
+          {#each RG.STUFEN as s}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)} (≈{s.elo})</option>{/each}
+        </select>
+      </div>
+      {/if}
       <div class="zeile">
         <span class="lbl" title={t('rg.repT')}>{t('rg.rep')}</span>
         <select bind:value={repModus} title={t('rg.repT')}>
@@ -409,15 +437,15 @@
       </div>
       <label class="haken"><input type="checkbox" bind:checked={zufall} /> {t('rg.zufall')}</label>
       <label class="haken"><input type="checkbox" bind:checked={check} /> {t('rg.check')}</label>
-      <div class="zeile"><button class="primary" onclick={neu}>{t('rg.neu')}</button><span class="rechts"><Help text={t('rg.hilfe')} /></span></div>
+      {/if}
     </div>
     <!-- Leon 14.12.: Regelblatt nur beim Rule-Bot -->
     {#if art === 'regeln'}
     <div class="kasten blatt">
-      <div class="b-titel">{t('rg.blatt')} <button class="link" onclick={() => (erklOffen = true)}>{t('rg.alle')}</button></div>
-      {#each blattZeilen as b (b.id)}
+      <div class="b-titel"><button class="auf" aria-expanded={blattAuf} onclick={() => (blattAuf = !blattAuf)}><span class="pf" class:offen={blattAuf}><Icon name="next" /></span>{t('rg.blatt')}</button> <button class="link" onclick={() => (erklOffen = true)}>{t('rg.alle')}</button></div>
+      {#if blattAuf}{#each blattZeilen as b (b.id)}
         <div class="b-zeile lv{b.level}" class:an={leuchtet === b.id}><span class="b-lv">{b.ab}</span>{RG.blattText(b.id, sp)}</div>
-      {/each}
+      {/each}{/if}
     </div>
     {/if}
   </div>
@@ -450,13 +478,13 @@
         {/if}
       {/if}
     </div>
-    <div class="kasten sp-knoepfe">
+    {#if laeuft}<div class="kasten sp-knoepfe">
       <button class="ikon" title={t('rg.zurueck')} aria-label={t('rg.zurueck')} disabled={!laeuft || !zuege.some((z) => z.wer === 'ich')} onclick={zurueck}><Icon name="undo" /></button>
       <button title={t('rg.hinweisT')} disabled={!laeuft || !dranIch || denkt || !!ergebnis} onclick={blattHinweis}>{t('rg.hinweis')}</button>
       <button disabled={!laeuft || !!ergebnis} onclick={aufgeben}>{t('rg.aufgeben')}</button>
       <button class="ikon" title={t('rg.analyse')} aria-label={t('rg.analyse')} disabled={!zuege.length} onclick={zurAnalyse}><Icon name="brett" /></button>
-    </div>
-    <div class="kasten sp-zuege" bind:this={zuegeEl}>
+    </div>{/if}
+    <div class="kasten sp-zuege" class:leer={!zuege.length} bind:this={zuegeEl}>
       {#each zugZeilen as zl}
         <div class="zz">
           <span class="nr">{zl.nr}</span>
@@ -499,7 +527,15 @@
   .zeile { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 13px; }
   .zeile .lbl { width: 78px; color: var(--muted); flex: none; }
   .zeile select { flex: 1; font: inherit; font-size: 13px; min-width: 0; }
-  .zeile .rechts { margin-left: auto; }
+  .start { margin: 12px 0 10px; }
+  .start button { width: 100%; padding: 9px; font-size: 15px; }
+  .mehrzeile { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .mehrzeile .rechts { margin-left: auto; }
+  .abw { margin: -4px 0 6px 18px; }
+  .auf { white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; background: none; border: none; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 600; color: inherit; cursor: pointer; }
+  .pf { display: inline-flex; transition: transform 0.12s; }
+  .pf.offen { transform: rotate(90deg); }
+  .pf :global(svg) { width: 14px; height: 14px; }
   .fen { width: 100%; font-size: 12px; }
   .haken { display: flex; gap: 6px; align-items: center; font-size: 13px; margin-bottom: 4px; }
   .b-titel .link { background: none; border: none; padding: 0; color: #2f6fd6; cursor: pointer; font-size: 12.5px; font-weight: 400; margin-left: 6px; text-decoration: underline; }
@@ -543,5 +579,5 @@
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l, .ed-r { height: auto; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
   /* Handy (Leon 15.12.): Brett zuerst, dann Partie, Einstellungen und Regelblatt darunter */
-  @media (max-width: 700px) { .ed { gap: 8px; align-items: stretch; } .ed-m { order: -2; align-items: center; } .ed-r { order: -1; min-width: 0; } .sp-zuege { flex: none; max-height: 30vh; } .brett { width: var(--brett-fit); min-width: 0; } }
+  @media (max-width: 700px) { .sp-zuege.leer { display: none; } .ed { gap: 8px; align-items: stretch; } .ed-m { order: -2; align-items: center; } .ed-r { order: -1; min-width: 0; } .sp-zuege { flex: none; max-height: 30vh; } .brett { width: var(--brett-fit); min-width: 0; } }
 </style>

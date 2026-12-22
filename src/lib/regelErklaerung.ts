@@ -72,12 +72,12 @@ const de = `
 
 <h3>Lernhilfen</h3>
 <ul>
-<li><b>Regelblatt</b> links: alle Regeln, die auf der gewählten Stufe gelten, farbig nach Stufe; die Zahl davor nennt die Stufe, ab der die Zeile in dieser Fassung gilt. Die Regel des letzten Gegnerzugs leuchtet auf.</li>
+<li><b>Regelblatt</b> (aufklappen): alle Regeln, die auf der gewählten Stufe gelten, farbig nach Stufe; die Zahl davor nennt die Stufe, ab der die Zeile in dieser Fassung gilt. Die Regel des letzten Gegnerzugs leuchtet auf.</li>
 <li><b>Zugliste</b>: bei jedem Gegnerzug der Name der Regel, beim Darüberfahren die Begründung.</li>
 <li><b>Was würde das Blatt ziehen?</b> zeigt für deine Stellung den Regelzug der gewählten Stufe als Pfeil mit Begründung.</li>
 <li><b>Regel-Check</b>: nach deinem Zug ✓, wenn er zur Regel passt, und ?, wenn der Gegner danach Material gewinnen oder matt setzen kann (mit Feld). Darunter steht, was sich durch deinen Zug geändert hat, z. B. „Läufer auf c4 ist jetzt ungedeckt“, „Dein König hat weniger Bauernschutz“, „Springer auf dem Vorposten d5“ oder „Doppelbauer auf der c-Linie“ (höchstens drei, Schlechtes zuerst). Beim Spiel gegen Maia oder Stockfish gilt die eingestellte Regel-Stufe.</li>
 <li><b>Repertoire</b> (für alle Gegner): „Gegner spielt mein Repertoire“ – der Gegner folgt den vorbereiteten Gegnerzügen aus deinen Repertoire-Dateien deiner Farbe (bei mehreren zufällig) und zieht erst danach selbst. „Nur meine Züge abfragen“ – der Gegner spielt wie gewohnt. In beiden Fällen steht bei deinen Zügen „Repertoire ✓“ oder „✗“ mit dem Zug aus dem Repertoire, solange die Stellung darin vorkommt.</li>
-<li><b>Startstellung</b>: eine FEN eingeben oder die Stellung auf dem Brett unter einem Namen speichern; gespeicherte Stellungen stehen in der Auswahl „Startstellung“ (im Browser gespeichert).</li>
+<li><b>Startstellung</b> (unter „Mehr Einstellungen“): eine FEN eingeben oder die Stellung auf dem Brett unter einem Namen speichern; gespeicherte Stellungen stehen in der Auswahl „Startstellung“ (im Browser gespeichert).</li>
 </ul>
 `;
 
@@ -149,12 +149,12 @@ const en = `
 
 <h3>Learning aids</h3>
 <ul>
-<li><b>Rule sheet</b> on the left: all rules that apply on the chosen level, colored by level; the number in front is the level from which the line applies in this form. The rule behind the bot’s last move lights up.</li>
+<li><b>Rule sheet</b> (click to open): all rules that apply on the chosen level, colored by level; the number in front is the level from which the line applies in this form. The rule behind the bot’s last move lights up.</li>
 <li><b>Move list</b>: the name of the rule for each bot move, the reason when you hover over it.</li>
 <li><b>What would the sheet play?</b> shows the rule move of the chosen level for your position as an arrow with the reason.</li>
 <li><b>Rule check</b>: after your move ✓ if it matches the rule, and ? if the opponent can then win material or mate (with the square). Below that it shows what your move changed, e.g. “Bishop on c4 is now undefended”, “Your king has less pawn cover”, “Knight on the outpost d5” or “Doubled pawns on the c-file” (at most three, bad things first). When playing Maia or Stockfish, the selected rule level is used.</li>
 <li><b>Repertoire</b> (for all opponents): “opponent plays my repertoire” – the opponent follows the prepared opponent moves from your repertoire files of your color (a random one if there are several) and only then plays on its own. “Only quiz my moves” – the opponent plays as usual. In both modes your moves get “Repertoire ✓” or “✗” with the repertoire move, as long as the position is in it.</li>
-<li><b>Start position</b>: enter a FEN or save the position on the board under a name; saved positions appear in the “Start position” list (stored in the browser).</li>
+<li><b>Start position</b> (under “More settings”): enter a FEN or save the position on the board under a name; saved positions appear in the “Start position” list (stored in the browser).</li>
 </ul>
 `;
 
