@@ -19,6 +19,8 @@
   import ProfilWahl from './lib/ProfilWahl.svelte';
   import Willkommen from './lib/Willkommen.svelte';
   import HandyHinweis from './lib/HandyHinweis.svelte';
+  import Rundgang from './lib/Rundgang.svelte';
+  import { istBeispiel } from './lib/beispiel';
   import DriveHinweis from './lib/DriveHinweis.svelte';
   import Feedback from './views/Feedback.svelte';
   import { drive } from './lib/drive.svelte';
@@ -136,9 +138,9 @@
     <button class="brand" onclick={() => goTo('start')} title={labels.start()}>
       <img src="./icons/logo.svg" alt="Horsey Analytics" />
     </button>
-    <a class="beta" href="#hilfe/ueber" title={t('app.betaT')}>Beta</a>
+    {#if istBeispiel}<a class="beta demo" href="#start" title={t('bs.demoT')}>Demo</a>{:else}<a class="beta" href="#hilfe/ueber" title={t('app.betaT')}>Beta</a>{/if}
     {#each views as v, i (v)}
-      <button class="nav" class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`} aria-label={labels[v]()}>
+      <button class="nav" data-nav={v} class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={22} stroke={1.75} />
       </button>
     {/each}
@@ -194,7 +196,7 @@
 <Dialog />
 <Prozesse />
 <PlanMeldung />
-{#if !druck}<Willkommen /><HandyHinweis /><DriveHinweis />{/if}
+{#if !druck}<Willkommen /><Rundgang /><HandyHinweis /><DriveHinweis />{/if}
 {#if drive.abgelaufen && !drive.neuLaden && !druck}
   <!-- Leon 21.12.: nach einer Stunde läuft die Google-Anmeldung ab; dann pausiert der automatische Abgleich bis zum Klick -->
   <div class="sync-meldung panel" role="status">
@@ -239,6 +241,12 @@
     text-decoration: none;
     margin: -4px 0 4px;
     text-align: center;
+  }
+  .beta.demo {
+    color: #fff;
+    background: #b26a00;
+    border-radius: 4px;
+    padding: 1px 4px;
   }
   .beta:hover {
     color: var(--accent);

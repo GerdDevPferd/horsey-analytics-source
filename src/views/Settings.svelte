@@ -24,23 +24,10 @@
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
   import { loadData, saveData, mergeImport, type TrainerData } from '../lib/trainer';
 
+  import { inst, installieren, installiert, browser } from '../lib/installieren.svelte';
+  import { STAERKEN, staerkeLesen, staerkeMerken } from '../lib/staerke';
   import { loadGames, saveGames, importOld } from '../lib/games';
 
-  // Als App installieren (Chromium bietet das über dieses Ereignis an)
-  let installEvent = $state<(Event & { prompt: () => Promise<void> }) | null>(null);
-  const standalone = matchMedia('(display-mode: standalone)').matches;
-  onMount(() => {
-    const h = (e: Event) => {
-      e.preventDefault();
-      installEvent = e as Event & { prompt: () => Promise<void> };
-    };
-    window.addEventListener('beforeinstallprompt', h);
-    return () => window.removeEventListener('beforeinstallprompt', h);
-  });
-  async function install() {
-    await installEvent?.prompt();
-    installEvent = null;
-  }
 
   let lichessName = $state('');
   let wochenStart = $state('montag');
@@ -560,6 +547,15 @@
   <section class="gruppe" id="g-tr" hidden={gruppe !== 'tr'}>
     <h2>{t('op.g.tr')}</h2>
     <div class="zeile">
+      <span class="lab">{t('op.staerke')}<Help text={t('wk.staerke')} /></span>
+      <span class="feld">
+        <select value={String(staerkeLesen() ?? '')} onchange={(e) => staerkeMerken(+e.currentTarget.value || null, true)}>
+          <option value="">{t('wk.stWeissNicht')}</option>
+          {#each STAERKEN as [s, k] (s)}<option value={String(s)}>{t(k as never)}</option>{/each}
+        </select>
+      </span>
+    </div>
+    <div class="zeile">
       <span class="lab">{t('op.neuProTag')}<Help text={t('op.neuProTagH')} /></span>
       <span class="feld">
         <input class="zahl" type="number" min="0" max="500" bind:value={neuProTag} disabled={neuOhneGrenze} />
@@ -848,12 +844,12 @@
     <div class="zeile">
       <span class="lab">{t('start.install')}</span>
       <span class="feld">
-        {#if standalone}
+        {#if installiert}
           {t('start.installed')}
-        {:else if installEvent}
-          <button type="button" onclick={install}>{t('start.install')}</button>
+        {:else if inst.event}
+          <button type="button" onclick={installieren}>{t('start.install')}</button>
         {:else}
-          <span class="muted">{t('start.installHint')}</span>
+          <span class="muted">{t(('wk.inst_' + browser) as never)}</span>
         {/if}
       </span>
     </div>

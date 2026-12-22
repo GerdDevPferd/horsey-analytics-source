@@ -353,7 +353,7 @@
               <td>{c.rep}</td>
               <td>
                 {c.played.map(([m, n]) => m + (n > 1 ? ` (${n}×)` : '')).join(', ')}<br />
-                <span class="klein">{#each c.games as g, i}{i ? ' ' : ''}<a href={sichereUrl(g.link)} target="_blank" rel="noreferrer">{zz(g.san)}</a>{/each}</span>
+                <span class="klein">{#each c.games as g, i}{i ? ' ' : ''}<a href={sichereUrl(g.link) || undefined} target="_blank" rel="noreferrer">{zz(g.san)}</a>{/each}</span>
               </td>
               <td>{c.n}</td>
               <td>{s1(c.d)}</td>

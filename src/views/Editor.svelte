@@ -1030,7 +1030,7 @@
 {#if !folder.supported}
   <div class="panel narrow"><p>{t('ed.noSupport')}</p></div>
 {:else if folder.status === 'none'}
-  <KeinOrdner />
+  <KeinOrdner bereich="editor" />
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow">
     <button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button>

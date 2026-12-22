@@ -5,6 +5,9 @@
   import { folder, chooseFolder, importieren } from './files.svelte';
   import Einstieg from './Einstieg.svelte';
 
+  /** sagt neuen Nutzern, was dieser Reiter kann, solange er leer ist (Leon 22.12.) */
+  let { bereich }: { bereich?: 'trainer' | 'editor' | 'games' } = $props();
+
   async function laden(e: Event) {
     const inp = e.target as HTMLInputElement;
     const fs = [...(inp.files ?? [])];
@@ -14,6 +17,7 @@
 </script>
 
 <div class="kein-ordner">
+  {#if bereich}<p class="wozu">{t(('ko.' + bereich) as never)}</p>{/if}
   <Einstieg kompakt />
   <div class="panel oder">
     <h3>{t('ko.oder')}</h3>
@@ -31,6 +35,11 @@
 </div>
 
 <style>
+  .wozu {
+    font-size: 17px;
+    line-height: 1.45;
+    margin: 0 0 14px;
+  }
   .kein-ordner {
     max-width: 760px;
     margin: 0 auto;

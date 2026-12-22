@@ -86,7 +86,119 @@ const dialogOk = (p, name) => p.locator('.dlg button', { hasText: name }).click(
 const GENERATOR = { v: 2, farbe: 'white', start: '', modus: 'anzahl', anzahl: 6, sfMs: 50, vorausschau: 1, kandidaten: 2 };
 const generator = (e, mehr = {}) => ({ 'generator-einst': { e: { ...GENERATOR, ...e }, filter: { db: 'lichess', speeds: ['blitz'], ratings: [1800] }, vorgabe: 'solide', mitRep: false, ...mehr } });
 
+/** vom Beispiel darf nach dem Entfernen nichts übrig sein */
+async function beispielWeg(p) {
+  await bis(() => p.evaluate(async () => {
+    const ordner = [];
+    for await (const n of (await navigator.storage.getDirectory()).keys()) ordner.push(n);
+    const dbs = (await indexedDB.databases()).map((d) => d.name);
+    return !ordner.some((n) => n.includes('beispiel')) && !dbs.some((n) => n.includes('beispiel')) && !/beispiel/.test(localStorage.getItem('profile') ?? '');
+  }), 'Reste vom Beispiel');
+}
+async function rundgang(geraet, locale) {
+  const en = locale.startsWith('en');
+  const ctx = await browser.newContext({ ...geraet, locale, serviceWorkers: 'block' });
+  const fremd = [];
+  await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => (fremd.push(r.request().url()), r.abort()));
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(15000);
+  p.fehler = [];
+  p.on('pageerror', (e) => p.fehler.push(e.message));
+  const bild = async (n) => process.env.BILDER && (await p.screenshot({ path: `${process.env.BILDER}/${en ? 'en' : 'de'}-${n}.png` }));
+  await p.goto(url);
+  await p.locator('.karte').waitFor();
+  await p.getByRole('button', { name: en ? 'English' : 'Deutsch' }).click();
+  await bild('1-willkommen');
+  await p.locator('.karte .unten .primary').click();
+  await bild('2-zweck');
+  await p.locator('.karte .unten .primary').click();
+  await bild('3-daten');
+  soll((await p.locator('.punkte span').count()) === 3, 'nicht drei Schritte');
+  await Promise.all([p.waitForEvent('load'), p.locator('.karte').getByRole('button', { name: en ? 'Take the tour' : 'Rundgang mitmachen' }).click()]);
+  const karte = p.locator('.rg');
+  await karte.waitFor();
+  const st = (n) => bis(async () => (await karte.innerText()).includes(n < 5 ? (en ? `${n} of 4` : `${n} von 4`) : en ? 'cycle' : 'Kreislauf'), `Station ${n} nicht erreicht`);
+  await st(1);
+  await p.locator('.ring').waitFor();
+  await p.waitForTimeout(700);
+  await bild('5-finden');
+  await p.locator('[data-k="beispiel-1"] [data-rg="ed"]').click();
+  await st(2);
+  await p.locator('.ring').waitFor();
+  await p.waitForTimeout(700);
+  await bild('6-antworten');
+  const ziehen = async (von, nach) => {
+    const b = await p.locator('main cg-board').filter({ visible: true }).first().boundingBox();
+    const f = (q) => [b.x + (b.width * (q.charCodeAt(0) - 96.5)) / 8, b.y + (b.height * (8.5 - +q[1])) / 8];
+    await p.mouse.click(...f(von));
+    await p.mouse.click(...f(nach));
+  };
+  await ziehen('c6', 'd4');
+  await p.waitForTimeout(400);
+  await ziehen('f3', 'd4');
+  await st(3);
+  await karte.locator('.primary').click();
+  await p.locator('.ring').waitFor();
+  await p.waitForTimeout(3000); // Züge davor laufen ab
+  await bild('7-trainieren');
+  await ziehen('f3', 'd4');
+  await p.waitForTimeout(300);
+  if (await p.locator('.note3').count()) await p.locator('.note3').click();
+  await st(4);
+  await karte.locator('.primary').click();
+  await p.locator('.ring').waitFor();
+  await bild('8-analysieren');
+  await p.locator('[data-k="beispiel-1"] [data-rg="an"]').click();
+  await st(5);
+  await p.waitForTimeout(700);
+  await bild('9-fertig');
+  soll(await p.evaluate(() => location.hash.startsWith('#analysis')), 'Analyse nicht offen');
+  await Promise.all([p.waitForEvent('load'), karte.locator('.primary').click()]);
+  await p.locator('.einstieg form').waitFor();
+  soll(!(await p.locator('.karte').count()), 'Willkommen kommt noch einmal');
+  await p.waitForTimeout(400);
+  await bild('10-danach');
+  await beispielWeg(p);
+  // Wikibooks (Erklärungen) ist normal; Partien und Abgleich dürfen im Beispiel nichts abfragen
+  soll(!fremd.some((u) => /lichess|chess\.com|google/.test(u)), 'fremde Dienste abgefragt: ' + fremd.slice(0, 3).join(' '));
+  return p;
+}
+
 const ABLAEUFE = {
+  async 'Willkommen: drei Schritte, Rundgang mit Beispiel, danach alles wieder weg'() {
+    return rundgang(PC, 'de-DE');
+  },
+  async 'Handy, Englisch: Willkommen und Rundgang'() {
+    return rundgang(IPHONE, 'en-US');
+  },
+  async 'Profil: das gerade offene löschen'() {
+    const p = await seite({ ls: { profile: JSON.stringify({ aktiv: 'x1', liste: [{ id: 'standard', name: 'Eins' }, { id: 'x1', name: 'Zwei' }] }) } });
+    await p.locator('.gruss .sum').click();
+    await p.locator('.pf li.akt button').last().click();
+    await Promise.all([p.waitForEvent('load'), p.locator('.dlg .primary').click()]);
+    await bis(async () => /Eins/.test(await p.locator('.gruss').innerText()), 'nicht zum Standardprofil gewechselt');
+    await bis(() => p.evaluate(async () => !(await indexedDB.databases()).some((d) => d.name.endsWith('x1'))), 'Datenbank noch da');
+    return p;
+  },
+  async 'Beispiel lässt vorhandene Daten in Ruhe'() {
+    const p = await seite();
+    const vorher = await datei(p, 'Weiß.pgn');
+    await gehe(p, 'hilfe/start');
+    await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: 'Mit Beispiel ausprobieren' }).click()]);
+    await p.locator('.bsp').waitFor();
+    await bis(async () => /Beispielgegner/.test(await p.locator('main').innerText()), 'keine Beispielpartien');
+    // das Zahnrad „Prüfen“ darf im Beispiel nichts laden wollen
+    await gehe(p, 'games/tab-partien');
+    await p.locator('.pruefen').click();
+    await p.waitForTimeout(500);
+    soll(!(await p.locator('.log .error').count()), 'Prüfen meldet einen Fehler');
+    await gehe(p, 'start');
+    await Promise.all([p.waitForEvent('load'), p.locator('.bsp .primary').click()]);
+    await bis(async () => /fällig|neu/.test(await p.locator('main').innerText()), 'eigene Daten fehlen');
+    soll((await datei(p, 'Weiß.pgn')) === vorher, 'eigene Datei verändert');
+    await beispielWeg(p);
+    return p;
+  },
   async 'Generator: neues Repertoire erzeugen und speichern'() {
     const p = await seite({ kv: generator({}) });
     await gehe(p, 'generator');

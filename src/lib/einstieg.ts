@@ -4,7 +4,8 @@ import { set } from './db';
 import { lichess } from './lichess.svelte';
 import * as D from './derive';
 import { folder, browserSpeicher, dateienSchreiben } from './files.svelte';
-import { pruefen } from './gamesRun.svelte';
+import { pruefen, run } from './gamesRun.svelte';
+import { staerkeAusPartien } from './staerke';
 import * as PF from './profile';
 
 export type Plattform = 'lichess' | 'chesscom';
@@ -61,6 +62,7 @@ export async function schnellstart(name: string, plattform: Plattform, en: boole
   if (dateien.length) await dateienSchreiben(dateien, true);
   stand({ schritt: 'pruefen', partien: acc.spiele.length });
   await pruefen('voll');
+  staerkeAusPartien(Object.values(run.data?.partien ?? {}));
   stand({ schritt: 'fertig', partien: acc.spiele.length });
   return { partien: acc.spiele.length, ...zahl };
 }

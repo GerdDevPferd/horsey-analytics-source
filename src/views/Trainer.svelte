@@ -654,7 +654,7 @@
 {:else if modus === 'buch'}
   <BuchLeser />
 {:else if folder.status === 'none'}
-  <KeinOrdner />
+  <KeinOrdner bereich="trainer" />
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else if modus === 'taktik'}

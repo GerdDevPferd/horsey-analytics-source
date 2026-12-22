@@ -51,9 +51,26 @@ export async function profilLoeschen(id: string) {
   if (id === STANDARD_ID) return;
   const s = lesen();
   s.liste = s.liste.filter((p) => p.id !== id);
-  if (s.aktiv === id) s.aktiv = STANDARD_ID;
+  const offen = s.aktiv === id;
+  if (offen) s.aktiv = STANDARD_ID;
   schreiben(s);
-  await deleteDB(dbName(id));
+  // Die Datenbank des aktiven Profils ist noch offen, das Löschen würde ewig warten: beim nächsten Start nachholen
+  if (offen) localStorage.setItem(LS_WEG, JSON.stringify([...wegListe(), id]));
+  else await deleteDB(dbName(id));
+}
+const LS_WEG = 'profile-weg';
+const wegListe = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(LS_WEG) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+};
+/** beim Start: Datenbanken gelöschter Profile wirklich entfernen */
+export async function profileAufraeumen() {
+  const weg = wegListe().filter((id) => id !== aktivesProfil().id && id !== STANDARD_ID);
+  for (const id of weg) await deleteDB(dbName(id));
+  if (weg.length) localStorage.removeItem(LS_WEG);
 }
 /** Wechselt das Profil; die App lädt danach neu */
 export function profilWechseln(id: string) {
@@ -63,4 +80,20 @@ export function profilWechseln(id: string) {
   schreiben(s);
   location.hash = '#start';
   location.reload();
+}
+/** Profil mit fester Kennung anlegen (falls nötig) und aktiv setzen; neu laden muss der Aufrufer (Beispiel) */
+export function profilMitId(id: string, name: string) {
+  const s = lesen();
+  const p = s.liste.find((x) => x.id === id);
+  if (p) p.name = name;
+  else s.liste.push({ id, name });
+  s.aktiv = id;
+  schreiben(s);
+}
+/** Profil aus der Liste nehmen, ohne die Datenbank zu löschen (die ist noch offen); danach gilt `dann` */
+export function profilAbmelden(id: string, dann: string) {
+  const s = lesen();
+  s.liste = s.liste.filter((p) => p.id !== id);
+  if (s.aktiv === id) s.aktiv = s.liste.some((p) => p.id === dann) ? dann : STANDARD_ID;
+  schreiben(s);
 }

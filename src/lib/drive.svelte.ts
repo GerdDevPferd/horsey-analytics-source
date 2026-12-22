@@ -6,6 +6,7 @@
 // danach selbst (dauerhaft angemeldet, Leon 21.12.).
 //
 // Ablauf eines Abgleichs: Paket aus Drive holen → hier zusammenführen → neues Paket bauen → hochladen.
+import { istBeispiel } from './beispiel';
 import { GOOGLE_CLIENT_ID } from './googleConfig';
 import { paketBauen, paketAlsDatei, paketLesen, paketAnwenden, type Bericht } from './abgleich';
 
@@ -21,7 +22,8 @@ const SS = 'drive-oauth'; // { state, hash, still, code? }
 const LS_REFRESH = 'drive-refresh';
 const TAUSCH = '/api/google-token';
 
-export const driveMoeglich = !!GOOGLE_CLIENT_ID;
+/** im Beispiel aus: die erfundenen Partien dürfen nicht in den Abgleich geraten */
+export const driveMoeglich = !!GOOGLE_CLIENT_ID && !istBeispiel;
 
 interface Einst {
   an: boolean;

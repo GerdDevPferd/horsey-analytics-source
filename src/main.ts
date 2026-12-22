@@ -12,6 +12,9 @@ import { loadTheme } from './lib/theme.svelte';
 import { loadBrett } from './lib/brettGroesse.svelte';
 import { initLichess } from './lib/lichess.svelte';
 import { requestPersistence } from './lib/db';
+import { profileAufraeumen } from './lib/profile';
+import { beispielAufraeumen } from './lib/beispiel';
+import './lib/installieren.svelte'; // merkt sich das Angebot des Browsers, bevor eine Ansicht offen ist
 import { initFolder, loadExtraOrdner, sichernAlle } from './lib/files.svelte';
 import { loadExplorerFilter } from './lib/explorer.svelte';
 import { loadTrSettings } from './lib/trainerSettings.svelte';
@@ -42,6 +45,8 @@ async function start() {
   // Rückkehr von der Google-Anmeldung: vor dem Einhängen, sonst hielte die App #access_token=… für einen Reiter
   rueckkehrAuswerten();
   await loeschenBeimStart();
+  await beispielAufraeumen();
+  await profileAufraeumen();
   await Promise.all([loadLang(), loadTheme(), loadBrett(), loadExplorerFilter(), loadTrSettings(), loadOptionen(), loadTasten()]);
   const ordner = initFolder();
   mount(App, { target: document.getElementById('app')! });

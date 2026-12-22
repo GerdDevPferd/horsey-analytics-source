@@ -2,6 +2,9 @@
   // Reiter Hilfe: links das Inhaltsverzeichnis nach Bereichen wie die Seitenleiste, rechts immer nur EIN Abschnitt
   // (Leon 13.12.: alle untereinander war unübersichtlich). Suche über alle Abschnitte. Anker als #hilfe/<abschnitt>.
   import { onMount, tick } from 'svelte';
+  import BeispielKnopf from '../lib/BeispielKnopf.svelte';
+  import { istBeispiel } from '../lib/beispiel';
+  import { rundgangStarten } from '../lib/rundgang.svelte';
   import { HILFE } from '../lib/hilfe';
   import { i18n, t } from '../lib/i18n.svelte';
 
@@ -93,6 +96,9 @@
     {:else if akt}
       <section id={'hl-' + akt.a}>
         <h2>{akt.t}</h2>
+        {#if akt.a === 'start' || akt.a === 'ueberblick'}
+          <div class="rundgang"><span>{t('hl.rundgang')}</span>{#if istBeispiel}<button onclick={() => rundgangStarten(i18n.lang === 'en')}>{t('bs.rundgang')}</button>{:else}<BeispielKnopf />{/if}</div>
+        {/if}
         {@html akt.h}
         <div class="blaettern">
           {#if vorher}<a href={'#hilfe/' + vorher.a}>‹ {vorher.t}</a>{:else}<span></span>{/if}
@@ -104,6 +110,20 @@
 </div>
 
 <style>
+  .rundgang {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border: 1px solid var(--line);
+    border-left: 3px solid #f0b400;
+    border-radius: 8px;
+  }
+  .rundgang span {
+    flex: 1 1 240px;
+  }
   /* Leon 13.12.: Platz links nutzen, Überschriften deutlicher */
   .hw {
     display: flex;

@@ -2,6 +2,7 @@
   // Startseite › Profil ▾ (Leons Liste 26): Profile anlegen, wechseln, umbenennen, löschen
   import Menu from './Menu.svelte';
   import * as PF from './profile';
+  import { BEISPIEL_ID, beispielEntfernen } from './beispiel';
   import { ordnerUebernehmen } from './db';
   import { ask, promptText, message } from './dialog.svelte';
   import { t } from './i18n.svelte';
@@ -34,6 +35,7 @@
   }
   async function loeschen(p: PF.Profil) {
     open = false;
+    if (p.id === BEISPIEL_ID) return beispielEntfernen();
     if (p.id === PF.STANDARD_ID) return message(t('pf.standardBleibt'));
     if (!(await ask(t('pf.loeschenFrage', { p: nameVon(p) }), t('pf.loeschen'), undefined, undefined, true))) return;
     const warAktiv = p.id === aktiv.id;

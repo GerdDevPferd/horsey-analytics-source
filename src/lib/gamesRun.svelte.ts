@@ -4,6 +4,7 @@
 import { einreihen } from './prozesse.svelte';
 import { eroeffnungenErgaenzen } from './eroeffnungsTabelle';
 import { get, set } from './db';
+import { istBeispiel } from './beispiel';
 import { lichess } from './lichess.svelte';
 import { folder } from './files.svelte';
 import { loadAll, type LoadedRep } from './repertoires';
@@ -158,7 +159,7 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<boolean> {
   try {
     for (const g of Object.values(data.partien)) g.vorher = undefined;
     const changed = folder.status === 'ready' ? await recheck() : 0;
-    if (mode === 'voll' && !opt.offline) {
+    if (mode === 'voll' && !opt.offline && !istBeispiel) {
       for (const g of Object.values(data.partien)) g.neu = false;
       const konten = await kontoNamen();
       const ln = konten.lichess[0] ?? '';

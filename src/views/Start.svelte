@@ -39,6 +39,9 @@
   import { opt } from '../lib/options.svelte';
   import { trSettings, loadTrSettings } from '../lib/trainerSettings.svelte';
   import { openInAnalysis } from '../lib/analysis';
+  import { istBeispiel, beispielEntfernen } from '../lib/beispiel';
+  import { rundgangStarten } from '../lib/rundgang.svelte';
+  import { inst, installieren, hinweisZeigen, hinweisWeg, browser } from '../lib/installieren.svelte';
   import * as FIDE from '../lib/fideSchaetzung';
 
   const en = $derived(i18n.lang === 'en');
@@ -139,6 +142,7 @@
       newestBackup().then((x) => (z.ordner = x));
     }
   });
+  let hinweisAn = $state(hinweisZeigen);
   // alle Minute: Alter neu einfärben
   $effect(() => {
     const id = setInterval(() => (jetzt = Date.now()), 60_000);
@@ -175,6 +179,9 @@
     void run.version;
     return run.data ? Object.values(run.data.partien) : [];
   });
+  // Leon 22.12.: ganz am Anfang erklären die Spalten, wozu sie da sind; Rating, Daten und Sicherungen kommen erst mit
+  // den ersten eigenen Daten (vorher stand dort überall ein rotes „nie“)
+  const neuling = $derived(!folder.files.length && !partien.length && folder.status !== 'needs-permission');
   const offen = $derived.by(() => {
     if (offenGespeichert !== null) return offenGespeichert;
     if (!run.index) return null;
@@ -322,14 +329,15 @@
     return l;
   });
   function alter(ms: number): { text: string; kl: string } {
-    if (!ms) return { text: t('st.nie'), kl: 'rot' };
+    if (!ms) return { text: t('st.nie'), kl: '' };
     const d = (jetzt - ms) / 1000;
     const text =
       d < 3600 ? t('sx.minAgo', { n: Math.max(1, Math.floor(d / 60)) }) : d < 86400 ? t('sx.hAgo', { n: Math.floor(d / 3600) }) : d < 2 * 86400 ? t('sx.yesterday') : t('sx.dAgo', { n: Math.floor(d / 86400) });
     return { text, kl: '' };
   }
+  const frisch = Date.now() - (Number(localStorage.getItem('willkommen')) || 0) < 7 * TAG;
   const farbe = (r: Zeile) => {
-    if (!r.zeit) return 'rot';
+    if (!r.zeit) return frisch ? 'grau' : 'rot'; // in der ersten Woche ist „nie“ noch kein Versäumnis
     const tage = (jetzt - r.zeit) / TAG;
     return tage <= r.gruen ? 'gruen' : tage <= r.orange ? 'orange' : 'rot';
   };
@@ -369,7 +377,7 @@
   async function alleAktualisieren() {
     if (laeuft) return;
     // Leon 20.12.: erst die roten, dann die orangen, zuletzt die grünen
-    const rang = { rot: 0, orange: 1, gruen: 2 } as const;
+    const rang = { rot: 0, grau: 0, orange: 1, gruen: 2 } as const;
     const liste = zeilen.filter((x) => x.inAlle && x.tun).map((r, i) => ({ r, i, k: rang[farbe(r) as keyof typeof rang] }));
     liste.sort((a, b) => a.k - b.k || a.i - b.i);
     for (const { r } of liste) {
@@ -390,11 +398,24 @@
 <div class="seite">
 <div class="sw">
   <h1 class="gruss">
-    {gruss},
-    <span class="profil"><ProfilMenu schlicht anzeige={anzeigeName} stand={profilStand} onumbenannt={(id, n) => id === PF.aktivesProfil().id && (profilName = n)} /></span>
+    {gruss}{#if anzeigeName},{/if}
+    <span class="profil" class:ohne={!anzeigeName}><ProfilMenu schlicht anzeige={anzeigeName || t('st.profil')} stand={profilStand} onumbenannt={(id, n) => id === PF.aktivesProfil().id && (profilName = n)} /></span>
   </h1>
 
-  {#if einstiegAn}<Einstieg onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{/if}
+  {#if istBeispiel}
+    <div class="bsp">
+      <span>{t('bs.leiste')}</span>
+      <button onclick={() => rundgangStarten(en)}>{t('bs.rundgang')}</button>
+      <button class="primary" onclick={beispielEntfernen}>{t('bs.eigene')}</button>
+    </div>
+  {:else if hinweisAn}
+    <div class="bsp">
+      <span>{t('st.instText')}{#if !inst.event}{' '}{t(('wk.inst_' + browser) as never)}{/if}</span>
+      {#if inst.event}<button class="primary" onclick={() => (installieren(), (hinweisAn = false))}>{t('wk.instKnopf')}</button>{/if}
+      <button onclick={() => (hinweisWeg(), (hinweisAn = false))}>{t('st.instNein')}</button>
+    </div>
+  {/if}
+  {#if einstiegAn}<p class="satz">{t('wk.satz')}</p><Einstieg onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{/if}
 
   <div class="spalten">
     <!-- Trainer -->
@@ -415,7 +436,7 @@
           <div class="klein ok">{t('st.allesErledigt')}</div>
         {/if}
       {:else}
-        <p class="klein">{t('sx.trainLeer')}</p>
+        <p class="klein">{t(neuling ? 'st.wozuTrainer' : 'sx.trainLeer')}</p>
       {/if}
     </section>
 
@@ -436,7 +457,7 @@
           {/if}
         </a>
       {:else}
-        <p class="klein">{t('sx.noFiles')}</p>
+        <p class="klein">{t(neuling ? 'st.wozuRep' : 'sx.noFiles')}</p>
       {/if}
     </section>
 
@@ -460,13 +481,14 @@
           {/each}
         </ul>
       {:else}
-        <p class="klein">{t('st.keinePartien')}</p>
+        <p class="klein">{t(neuling ? 'st.wozuGames' : 'st.keinePartien')}</p>
       {/if}
     </section>
 
     <!-- Leon 20.12.: Rating als Tabelle je Format (Lichess | Chess.com | FIDE), darunter (unten in der Spalte) Daten und Sicherungen -->
+    {#if !neuling}
     <section class="sp rechts">
-    {#if ratings.length || !lichess.token}
+    {#if ratings.length || (!lichess.token && !istBeispiel)}
       <div class="block rating">
         <h2>{t('sx.rating')}</h2>
         {#if ratingTabelle.length}
@@ -500,6 +522,7 @@
         {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
       </div>
     {/if}
+    {#if !istBeispiel}
     <div class="block daten">
       <h2>
         {t('st.daten')}
@@ -523,7 +546,9 @@
       </table>
       {#if !opt.sich_aktiv && folder.status === 'ready'}<p class="klein">{t('sx.backupAt', { z: '' })}{t('sx.autoOff')}</p>{/if}
     </div>
+    {/if}
     </section>
+    {/if}
   </div>
 
 </div>
@@ -548,6 +573,31 @@
   .daten {
     margin-top: auto;
     padding-top: 16px;
+  }
+  .bsp {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 14px;
+    margin: -2vh 0 4vh;
+    border: 1px solid var(--line);
+    border-left: 3px solid #f0b400;
+    border-radius: 8px;
+  }
+  .bsp span {
+    flex: 1 1 260px;
+  }
+  .satz {
+    font-size: 19px;
+    line-height: 1.45;
+    max-width: 760px;
+    margin: -2vh 0 18px;
+  }
+  .profil.ohne :global(.sum) {
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--muted);
   }
   .zlink {
     color: inherit;

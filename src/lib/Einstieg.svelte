@@ -5,10 +5,12 @@
   import { get } from './db';
   import { folder } from './files.svelte';
   import { schnellstart, type Plattform, type EinstiegStand, type EinstiegErgebnis } from './einstieg';
+  import BeispielKnopf from './BeispielKnopf.svelte';
+  import { istBeispiel } from './beispiel';
   import LichessLogo from './LichessLogo.svelte';
   import ChesscomLogo from './ChesscomLogo.svelte';
 
-  let { kompakt = false, onstart, onfertig }: { kompakt?: boolean; onstart?: () => void; onfertig?: () => void } = $props();
+  let { kompakt = false, onstart, onfertig, onbeispiel }: { onbeispiel?: () => void; kompakt?: boolean; onstart?: () => void; onfertig?: () => void } = $props();
 
   let plattform = $state<Plattform>('lichess');
   let name = $state('');
@@ -96,10 +98,18 @@
     {#if stand}<p class="stand"><span class="spin"></span> {schrittText}</p>{/if}
     {#if fehler}<p class="fehler">{fehler}</p>{/if}
     <p class="klein">{t('ei.hinweis')}</p>
+    {#if !stand && !istBeispiel}
+      <div class="beispiel"><p>{t('bs.text')}</p><BeispielKnopf vorher={onbeispiel} /></div>
+    {/if}
   {/if}
 </section>
 
 <style>
+  .beispiel {
+    border-top: 1px solid var(--line);
+    margin-top: 12px;
+    padding-top: 8px;
+  }
   .einstieg {
     background: var(--panel);
     border: 1px solid var(--border);

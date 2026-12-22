@@ -427,7 +427,7 @@
 <svelte:window onhashchange={hashSprung} />
 
 {#if folder.status === 'none'}
-  <KeinOrdner />
+  <KeinOrdner bereich="games" />
 {:else if folder.status === 'needs-permission'}
   <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
 {:else}
@@ -598,7 +598,7 @@
         {@const hasBild = st !== 'nicht_im_rep' && !!c}
         <div class="partie {st}" data-k={g.id}>
           {#if hasBild}
-            <a class="bild" href={sichereUrl(link(g, c))} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })} use:lazy={g.id}>
+            <a class="bild" href={sichereUrl(link(g, c)) || undefined} target="_blank" rel="noopener" title={g.link ? t('gm.onSite', { p: PLATTFORM(g) }) : undefined} use:lazy={g.id}>
               {#if visible.has(g.id)}
                 {@const b = diagram(g, c!)}
                 <Board pos={b.pos} orientation={g.farbe} lastMove={b.last} shapes={b.shapes} interactive={false} keyinput={false} coords={false} />
@@ -613,14 +613,14 @@
               {#if vm.neu}<span class="badge neu">{t('gm.new')}</span>{/if}
               {#if vm.vorher}<span class="badge geaendert">{t('gm.changed', { s: statusName(vm.vorher) })}</span>{/if}
               <span class="pk">
-                <button title={t('gm.anT')} onclick={() => toAnalysis(g)} aria-label={t('gm.anT')}>
+                <button data-rg="an" title={t('gm.anT')} onclick={() => toAnalysis(g)} aria-label={t('gm.anT')}>
                   <Icon name="brett" size={17} />
                 </button>
-                <button title={t('gm.edT')} onclick={() => toEditor(g)} aria-label={t('gm.edT')}>
+                <button data-rg="ed" title={t('gm.edT')} onclick={() => toEditor(g)} aria-label={t('gm.edT')}>
                   <Icon name="baum" size={17} />
                 </button>
-                {#if !hasBild}
-                  <a class="li" href={sichereUrl(link(g, c))} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })}>
+                {#if !hasBild && g.link}
+                  <a class="li" href={sichereUrl(link(g, c)) || undefined} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })}>
                     {#if g.plattform === 'lichess'}<LichessLogo size={14} />{:else}<Icon name="ext" size={14} />{/if}
                   </a>
                 {/if}
