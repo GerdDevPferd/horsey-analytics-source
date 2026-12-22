@@ -1,20 +1,23 @@
 <script lang="ts">
-  // Auswertung › Fehlerkarte (Leon 19.12.): Heatmap der Fehler je Feld und Fehlerquote je Zug
+  // Auswertung › Fehler (Leon 19.12., bis 22.12. „Fehlerkarte“): Heatmap der Fehler je Feld, Fehlerquote je Zug,
+  // darunter die häufigsten Fehler je Repertoire
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
   import Mehr from '../lib/Mehr.svelte';
   import { run, ensureLoaded } from '../lib/gamesRun.svelte';
+  import LcFehlerListe from './LcFehlerListe.svelte';
   import * as FK from '../lib/fehlerKarte';
   import * as LC from '../lib/lc';
   import type { Role } from 'chessops/types';
 
   ensureLoaded().catch(() => {});
-  const alle = $derived.by(() => {
+  const partien = $derived.by(() => {
     void run.version;
     // Leon 20.12.: Filter der Auswertung (Zeitraum, Konten, Gegner-Rating) gelten auch hier
     void run.lc.konten?.length, run.lc.ratingVon, run.lc.ratingBis;
-    return FK.zuegeSammeln(Object.values(run.data?.partien ?? {}).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis)));
+    return Object.values(run.data?.partien ?? {}).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis));
   });
+  const alle = $derived(FK.zuegeSammeln(partien));
 
   const gespeichert = (() => {
     try {
@@ -188,6 +191,7 @@
     {#if alle.length}
       <p class="muted klein">{t('fk.summe', { z: auswahl.length.toLocaleString(), f: fehlerGesamt.toLocaleString(), q: auswahl.length ? pz(fehlerGesamt / auswahl.length) : '–' })}</p>
     {/if}
+    <button class="zur-liste" onclick={() => document.getElementById('fehler-je-repertoire')?.scrollIntoView({ behavior: 'smooth' })}>{t('fl.titel')} ↓</button>
   </div>
 
   <div class="zuege">
@@ -220,6 +224,7 @@
     {/if}
   </div>
 </div>
+<LcFehlerListe {partien} stufe={f.stufe} farbe={f.farbe} />
 
 <style>
   .fk {
@@ -253,6 +258,9 @@
     gap: 2px;
     font-size: 12.5px;
     color: var(--muted);
+  }
+  .zur-liste {
+    text-align: left;
   }
   .optionen .kopf {
     display: flex;

@@ -441,7 +441,7 @@ const ABLAEUFE = {
       soll(da === n, `${ziel}: ${da} statt ${n} Bedienfelder unter „Mehr Einstellungen“`);
     }
     await p.locator('div.mehr:visible select').first().selectOption('knight');
-    await abw(/Springer/, 'Fehlerkarte');
+    await abw(/Springer/, 'Fehler');
     await gehe(p, 'positions/schwach');
     if ((await mehr.getAttribute('aria-expanded')) !== 'true') await mehr.click();
     await p.locator('div.mehr:visible select').nth(1).selectOption('20');
@@ -667,6 +667,36 @@ const ABLAEUFE = {
     await gehe(p, 'games/tab-prog');
     await bis(async () => /Calculated with: Weiß(?! 2)/.test(await p.locator('main').innerText()), 'Prognose nennt die Repertoires nicht');
     return p;
+  },
+  async 'Fehler: häufigste Fehler je Repertoire, auch ohne bewertete Partien'() {
+    const partie = (id, moves, x) => ({ id, link: 'https://lichess.org/' + id, zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: id, ergebnis: '0-1', tempo: 'Blitz', plattform: 'lichess', moves, ...x });
+    const zug = 'e4 e5 Nf3 Nc6 Bc4 Nf6'; // im Repertoire steht 3.Bb5
+    const dame = 'e4 c5 Nf3 d6 d4 cxd4 Qxd4 Nc6 Qa4'; // nach dem Repertoire-Ende, zweimal bewertet
+    const evals = [20, 20, 20, 20, 20, 20, 20, 20, -200];
+    const partien = { a: partie('a', zug), b: partie('b', zug), c: partie('c', 'e4 e5 Nf3 Nc6 Bb5'), d: partie('d', dame, { evals }), e: partie('e', dame, { evals }) };
+    const daten = { kv: { games: { partien }, 'lc-autostart': false } };
+    for (const geraet of [PC, IPHONE]) {
+      const p = await seite({ ...daten, geraet });
+      await gehe(p, 'games/tab-fehler');
+      const l = p.locator('#fehler-je-repertoire');
+      await l.locator('li').first().waitFor();
+      const text = flach(await l.innerText());
+      soll(/3\.Lc4 2× in 3 Partien Repertoire: 3\.Lb5/.test(text), 'Abweichung fehlt: ' + text);
+      soll(/5\.Da4 2× in 2 Partien Gewinnchance im Schnitt −\d+/.test(text), 'schlechter Zug fehlt: ' + text);
+      soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'Seite ist zu breit');
+      if (process.env.BILDER) {
+        await p.screenshot({ path: `${process.env.BILDER}/fehler-oben-${geraet === PC ? 'pc' : 'handy'}.png` });
+        await l.scrollIntoViewIfNeeded();
+        await l.screenshot({ path: `${process.env.BILDER}/fehler-liste-${geraet === PC ? 'pc' : 'handy'}.png` });
+      }
+      await l.getByRole('button', { name: 'Schlechte Züge' }).click();
+      soll((await l.locator('li').count()) === 1, 'Auswahl wirkt nicht');
+      if (geraet === IPHONE) return p;
+      await l.locator('.bild').first().click();
+      await bis(() => p.evaluate(() => location.hash.startsWith('#analy')), 'Bild öffnet das Analysebrett nicht');
+      soll(!p.fehler.length, p.fehler.join());
+      await p.context().close();
+    }
   },
   async 'Eröffnungsname unter der Linie: Editor, Analyse, Stellungen, Trainer'() {
     const p = await seite({

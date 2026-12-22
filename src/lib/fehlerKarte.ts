@@ -27,7 +27,7 @@ export type Stufe = keyof typeof STUFEN;
 
 const WERT: Partial<Record<Role, number>> = { queen: 9, rook: 5, bishop: 3, knight: 3 };
 
-function cpNach(g: GameEntry, ply: number): number | null {
+export function cpNach(g: GameEntry, ply: number): number | null {
   if (ply === 0) return 20;
   const k = g.evals;
   if (k && ply <= k.length && k[ply - 1] !== null && k[ply - 1] !== undefined) return k[ply - 1]!;
