@@ -25,6 +25,7 @@
   import Feedback from './views/Feedback.svelte';
   import { drive } from './lib/drive.svelte';
   import * as GDJ from './lib/drive.svelte';
+  import DriveWahl from './lib/DriveWahl.svelte';
   import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
   import { verlauf, schritt, zurueck, vor } from './lib/verlauf.svelte';
@@ -205,6 +206,18 @@
     <button onclick={() => GDJ.ablaufAusblenden()} aria-label="✕">✕</button>
   </div>
 {/if}
+{#if drive.wahl && !drive.abgelaufen && !drive.neuLaden && !druck}
+  <!-- Leon 22.12.: jedes Profil hat einen eigenen Stand; auf einem neuen Gerät weiß die App nicht, welcher gemeint ist -->
+  <div class="sync-meldung wahl panel" role="status">
+    <span>{t('gd.wahl')}</span>
+    <DriveWahl staende={drive.wahl} />
+  </div>
+{:else if drive.gemischt && !drive.abgelaufen && !drive.neuLaden && !druck}
+  <div class="sync-meldung panel" role="status">
+    <span>{t('gd.gemischt')}</span>
+    <button class="primary" onclick={() => GDJ.gemischtGelesen()}>OK</button>
+  </div>
+{/if}
 {#if drive.neuLaden && !druck}
   <div class="sync-meldung panel" role="status">
     <span>{t('gd.meldung')}</span>
@@ -219,10 +232,15 @@
     right: 16px;
     bottom: 16px;
     z-index: 180;
+    max-width: 560px;
     display: flex;
     align-items: center;
     gap: 12px;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+  }
+  .sync-meldung.wahl {
+    flex-direction: column;
+    align-items: flex-start;
   }
   @media (max-width: 700px) {
     .sync-meldung {

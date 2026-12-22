@@ -17,3 +17,61 @@ export const LADEN = async ({ pgn, kv, dateien = {} }) => {
     };
   });
 };
+
+/** Nachgebautes Google Drive (nur der App-Ordner), von mehreren Seiten gemeinsam nutzbar */
+export class DriveAttrappe {
+  dateien = []; // { id, name, description, modifiedTime, inhalt }
+  hochgeladen = 0;
+  uhr = Date.now();
+  async antworten(r) {
+    const q = r.request();
+    const u = new URL(q.url());
+    const kopf = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: kopf });
+    const json = (body, status = 200) => r.fulfill({ status, json: body, headers: kopf });
+    if (process.env.LAUT) console.log(q.method(), u.pathname, q.postDataBuffer()?.length);
+    const id = /\/files\/([^/]+)$/.exec(u.pathname)?.[1];
+    const d = this.dateien.find((x) => x.id === id);
+    const jetzt = () => new Date((this.uhr += 1000)).toISOString();
+    if (id && !d) return json({}, 404);
+    if (q.method() === 'GET' && !id) {
+      const name = /name='([^']+)'/.exec(u.searchParams.get('q') ?? '')?.[1];
+      const files = this.dateien.filter((x) => !name || x.name === name).map(({ inhalt, ...x }) => ({ ...x, size: String(inhalt?.length ?? 0) }));
+      return json({ files: files.sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime)) });
+    }
+    if (q.method() === 'GET') return r.fulfill({ body: d.inhalt ?? Buffer.alloc(0), headers: { ...kopf, 'content-type': 'application/gzip' } });
+    if (q.method() === 'POST') {
+      const neu = { ...q.postDataJSON(), id: 'f' + (this.uhr += 1), modifiedTime: jetzt() };
+      this.dateien.push(neu);
+      return json({ id: neu.id });
+    }
+    if (q.method() === 'DELETE') {
+      this.dateien = this.dateien.filter((x) => x !== d);
+      return r.fulfill({ status: 204, headers: kopf });
+    }
+    d.modifiedTime = jetzt();
+    if (u.pathname.startsWith('/upload/')) {
+      d.inhalt = q.postDataBuffer();
+      this.hochgeladen++;
+    } else Object.assign(d, q.postDataJSON());
+    return json({ id });
+  }
+}
+
+/** Was in einem Profil steht: Trainer-Karten, Partien und Repertoire-Dateien */
+export const profilDaten = (p, id) =>
+  p.evaluate(async (id) => {
+    const kv = (k) =>
+      new Promise((ok, nein) => {
+        const r = indexedDB.open(id === 'standard' ? 'horsey-analytics' : 'horsey-analytics-p-' + id);
+        r.onerror = nein;
+        r.onsuccess = () => {
+          const g = r.result.transaction('kv').objectStore('kv').get(k);
+          g.onsuccess = () => (r.result.close(), ok(g.result));
+        };
+      });
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle((await kv('repertoire-intern')) ?? 'Repertoires');
+    const dateien = [];
+    for await (const [n, h] of dir) if (h.kind === 'file') dateien.push(n);
+    return { karten: Object.keys((await kv('trainer'))?.karten ?? {}), partien: Object.keys((await kv('games'))?.partien ?? {}), dateien: dateien.sort() };
+  }, id);

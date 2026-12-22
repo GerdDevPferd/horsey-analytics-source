@@ -27,10 +27,13 @@ function schreiben(s: Stand) {
 }
 
 export const profile = (): Profil[] => lesen().liste;
-export const aktivesProfil = (): Profil => {
+/** Das Profil dieser Seite steht beim Laden fest. Sonst griffe ein noch laufender Vorgang (Abgleich, Partien-Check) beim
+ *  Wechsel oder nach einem Wechsel in einem zweiten Fenster auf die Datenbank des anderen Profils zu (Leon 22.12.). */
+const GELADEN = (() => {
   const s = lesen();
-  return s.liste.find((p) => p.id === s.aktiv) ?? s.liste[0];
-};
+  return (s.liste.find((p) => p.id === s.aktiv) ?? s.liste[0]).id;
+})();
+export const aktivesProfil = (): Profil => lesen().liste.find((p) => p.id === GELADEN) ?? { id: GELADEN, name: '' };
 /** Name der Browser-Datenbank eines Profils */
 export const dbName = (id: string) => (id === STANDARD_ID ? 'horsey-analytics' : 'horsey-analytics-p-' + id);
 
@@ -51,8 +54,8 @@ export async function profilLoeschen(id: string) {
   if (id === STANDARD_ID) return;
   const s = lesen();
   s.liste = s.liste.filter((p) => p.id !== id);
-  const offen = s.aktiv === id;
-  if (offen) s.aktiv = STANDARD_ID;
+  const offen = GELADEN === id;
+  if (s.aktiv === id) s.aktiv = STANDARD_ID;
   schreiben(s);
   // Die Datenbank des aktiven Profils ist noch offen, das Löschen würde ewig warten: beim nächsten Start nachholen
   if (offen) localStorage.setItem(LS_WEG, JSON.stringify([...wegListe(), id]));

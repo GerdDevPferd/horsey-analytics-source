@@ -4,6 +4,7 @@
   import * as PF from './profile';
   import { BEISPIEL_ID, beispielEntfernen } from './beispiel';
   import { ordnerUebernehmen } from './db';
+  import * as GD from './drive.svelte';
   import { ask, promptText, message } from './dialog.svelte';
   import { t } from './i18n.svelte';
 
@@ -37,7 +38,14 @@
     open = false;
     if (p.id === BEISPIEL_ID) return beispielEntfernen();
     if (p.id === PF.STANDARD_ID) return message(t('pf.standardBleibt'));
-    if (!(await ask(t('pf.loeschenFrage', { p: nameVon(p) }), t('pf.loeschen'), undefined, undefined, true))) return;
+    const frage = t('pf.loeschenFrage', { p: nameVon(p) });
+    const r = GD.hatStand(p.id) ? await ask(frage + ' ' + t('pf.driveFrage'), t('pf.loeschen'), undefined, t('pf.loeschenDrive'), true) : await ask(frage, t('pf.loeschen'), undefined, undefined, true);
+    if (!r) return;
+    try {
+      await GD.profilVergessen(p.id, r === 2);
+    } catch {
+      return message(t('pf.driveFehler'));
+    }
     const warAktiv = p.id === aktiv.id;
     await PF.profilLoeschen(p.id);
     if (warAktiv) PF.profilWechseln(PF.STANDARD_ID);

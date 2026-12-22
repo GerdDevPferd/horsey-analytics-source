@@ -9,7 +9,7 @@
 //   Gelöschte Dateien werden nicht übertragen.
 // - Geräte-Einstellungen (Ordner, Brettgröße, Tasten, Design, Lichess-Anmeldung) und Zwischenspeicher nie;
 //   übrige Einträge nur, wenn sie hier fehlen oder (mit Zeitstempel) neuer sind.
-import { entries, get, set } from './db';
+import { entries, get, set, del, profilWert } from './db';
 import { folder, alleDateien, dateiAbgleichen, andereFassungSichern, repertoireLoeschen } from './files.svelte';
 import { ersetzer, wiederbeleber, speicherbar, packen, lesen } from './komplettSicherung';
 import type { TrainerData, CardState } from './trainer';
@@ -82,6 +82,14 @@ function grabsteineSetzen(basis: Record<string, string>, grab: Grab, lokal: Map<
     }
   for (const pfad of Object.keys(grab)) if (lokal.has(pfad)) delete grab[pfad]; // wieder angelegt
 }
+
+/** Dieses Profil gleicht ab jetzt mit einem anderen Stand ab: gemeinsamer Stand und Löschliste des bisherigen gelten nicht mehr */
+export async function abgleichVergessen(): Promise<void> {
+  await del(BASIS);
+  await del(GRAB);
+}
+/** Hat dieses Profil schon einmal abgeglichen? */
+export const warAbgeglichen = async (profil: string) => !!Object.keys((await profilWert<object>(profil, BASIS)) ?? {}).length;
 
 export async function paketBauen(): Promise<Paket> {
   const db: [string, unknown][] = [];

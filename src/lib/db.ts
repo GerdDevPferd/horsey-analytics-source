@@ -44,6 +44,17 @@ export interface StorageInfo {
   quota: number;
 }
 
+/** Ein Eintrag aus einem anderen Profil; die Datenbank wird gleich wieder geschlossen, damit das Profil löschbar bleibt */
+export async function profilWert<T>(id: string, key: string): Promise<T | undefined> {
+  if (id === aktivesProfil().id) return (await profilDb(id)).get('kv', key) as Promise<T | undefined>;
+  const d = await openDB(dbName(id), DB_VERSION, { upgrade: (x) => void x.createObjectStore('kv') });
+  try {
+    return (await d.get('kv', key)) as T | undefined;
+  } finally {
+    d.close();
+  }
+}
+
 /** Bittet den Browser, die Daten nicht von selbst zu löschen. */
 export async function requestPersistence(): Promise<boolean> {
   if (!navigator.storage?.persist) return false;

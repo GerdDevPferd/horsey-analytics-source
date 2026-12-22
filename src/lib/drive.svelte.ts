@@ -5,17 +5,22 @@
 // Ist bei Cloudflare das Client-Secret hinterlegt, holt die App einmal einen Refresh-Token und erneuert das Token
 // danach selbst (dauerhaft angemeldet, Leon 21.12.).
 //
+// Jedes Profil hat seine eigene Datei (lib/driveProfile.ts), Anmeldung und „automatisch“ gelten für alle zusammen.
+//
 // Ablauf eines Abgleichs: Paket aus Drive holen → hier zusammenführen → neues Paket bauen → hochladen.
-import { istBeispiel } from './beispiel';
+import { istBeispiel, BEISPIEL_ID } from './beispiel';
 import { GOOGLE_CLIENT_ID } from './googleConfig';
-import { paketBauen, paketAlsDatei, paketLesen, paketAnwenden, type Bericht } from './abgleich';
+import { paketBauen, paketAlsDatei, paketLesen, paketAnwenden, abgleichVergessen, warAbgeglichen, type Bericht } from './abgleich';
+import { aktivesProfil, profile, STANDARD_ID } from './profile';
+import {
+  freieStaende, istStand, neuerName, uebernehmen, zielDatei, zuordnungAendern, zuordnungLoeschen, zuordnungen, zuordnungenSetzen, type Stand,
+} from './driveProfile';
 
 const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
-const DATEI = 'horsey-analytics-abgleich.json.gz';
-const LS = 'drive-abgleich'; // { an, auto, email?, zuletzt? }
+const LS = 'drive-abgleich'; // { an, auto, stillFehler?, zuletzt? (bis 22.12., seitdem je Profil) }
 const LS_TOKEN = 'drive-token'; // { token, ablauf }
 const SS = 'drive-oauth'; // { state, hash, still, code? }
 // Leon 21.12.: dauerhafte Anmeldung über die Cloudflare-Funktion /api/google-token (functions/api/google-token.ts)
@@ -39,8 +44,18 @@ const lesenLS = <T,>(k: string, std: T): T => {
   }
 };
 
+const PROFIL = aktivesProfil().id;
+const hier = () => zuordnungen()?.[PROFIL];
+
 export const drive = $state({
   ...lesenLS<Einst>(LS, { an: false, auto: true }),
+  ...(zuordnungen() ? { zuletzt: hier()?.zuletzt } : {}),
+  /** dieses Profil gleicht nicht ab */
+  aus: !!hier()?.aus,
+  /** dieses Profil teilte sich früher die Datei mit anderen Profilen */
+  gemischt: !!hier()?.gemischt,
+  /** in Drive liegen Stände, die hier keinem Profil gehören: Nutzer muss wählen */
+  wahl: null as Stand[] | null,
   laeuft: false,
   fehler: '',
   /** Daten vom anderen Gerät übernommen: Ansichten zeigen noch den alten Stand */
@@ -52,7 +67,7 @@ export const drive = $state({
 /** einmal je Minute: abgelaufene Anmeldung bei eingeschaltetem Auto-Abgleich melden (Banner mit „Neu anmelden“) */
 let ablaufWeg = false;
 export function ablaufPruefen() {
-  const ab = driveMoeglich && drive.an && drive.auto && !!drive.zuletzt && !zugang();
+  const ab = driveMoeglich && drive.an && !drive.aus && drive.auto && !!drive.zuletzt && !zugang();
   if (!ab) ablaufWeg = false;
   drive.abgelaufen = ab && !ablaufWeg;
 }
@@ -62,7 +77,7 @@ export function ablaufAusblenden() {
 }
 
 function merken() {
-  localStorage.setItem(LS, JSON.stringify({ an: drive.an, auto: drive.auto, zuletzt: drive.zuletzt, stillFehler: drive.stillFehler }));
+  localStorage.setItem(LS, JSON.stringify({ an: drive.an, auto: drive.auto, stillFehler: drive.stillFehler }));
 }
 
 function token(): string {
@@ -215,10 +230,77 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
   return r;
 }
 
-async function dateiId(): Promise<string | null> {
-  const q = new URLSearchParams({ spaces: 'appDataFolder', q: `name='${DATEI}' and trashed=false`, fields: 'files(id,modifiedTime)', orderBy: 'modifiedTime desc' });
-  const j = (await (await api(`${API}?${q}`)).json()) as { files?: { id: string }[] };
-  return j.files?.[0]?.id ?? null;
+/** alle Stände in Drive, neueste zuerst */
+async function staendeHolen(): Promise<Stand[]> {
+  const q = new URLSearchParams({
+    spaces: 'appDataFolder', q: 'trashed=false', fields: 'files(id,name,description,modifiedTime,size)', orderBy: 'modifiedTime desc', pageSize: '1000',
+  });
+  const j = (await (await api(`${API}?${q}`)).json()) as { files?: Stand[] };
+  return (j.files ?? []).filter((s) => istStand(s.name));
+}
+
+/** Einmal je Gerät: Bis zum 22.12. nutzten alle Profile dieselbe Datei. Das Standardprofil behält sie; hat es nie
+ *  abgeglichen, das offene, sonst ein anderes. */
+async function vonFrueher() {
+  if (zuordnungen()) return;
+  const alt = lesenLS<Einst>(LS, { an: false, auto: true }).zuletzt;
+  const abgeglichen: string[] = [];
+  if (alt)
+    for (const id of new Set([STANDARD_ID, PROFIL, ...profile().map((p) => p.id)])) if (id !== BEISPIEL_ID && (await warAbgeglichen(id))) abgeglichen.push(id);
+  zuordnungenSetzen(uebernehmen(abgeglichen, alt));
+  drive.zuletzt = hier()?.zuletzt;
+  drive.gemischt = !!hier()?.gemischt;
+}
+
+/** Hinweis „Profile waren vermischt“ gelesen */
+export function gemischtGelesen() {
+  drive.gemischt = false;
+  zuordnungAendern(PROFIL, { gemischt: undefined });
+}
+
+/** Stände zur Auswahl für dieses Profil (Optionen › Abgleich); null = nicht angemeldet */
+export async function auswahl(): Promise<Stand[] | null> {
+  if (!(await frischesToken())) return null;
+  await vonFrueher();
+  const eigener = hier()?.aus ? undefined : hier()?.datei; // ausgeschaltet: den alten wieder anbieten
+  return freieStaende(zuordnungen()!, await staendeHolen(), PROFIL).filter((s) => s.name !== eigener);
+}
+
+/** Dieses Profil mit einem bestimmten Stand abgleichen, mit einem neuen eigenen oder gar nicht */
+export async function standWaehlen(ziel: string | 'neu' | 'aus') {
+  await laufend;
+  drive.wahl = null;
+  drive.fehler = '';
+  if (ziel === 'aus') {
+    drive.aus = true;
+    drive.abgelaufen = false;
+    return zuordnungAendern(PROFIL, { aus: true });
+  }
+  try {
+    const datei = ziel === 'neu' ? neuerName(zuordnungen() ?? {}, await staendeHolen(), PROFIL) : ziel;
+    await abgleichVergessen();
+    zuordnungAendern(PROFIL, { datei, aus: undefined, zuletzt: undefined });
+    drive.aus = false;
+    drive.zuletzt = undefined;
+  } catch (e) {
+    const m = (e as Error).message;
+    if (m !== 'anmelden') drive.fehler = m;
+    return;
+  }
+  await jetztAbgleichen().catch(() => {}); // der Fehler steht in drive.fehler
+}
+
+/** Gibt es zu diesem Profil einen Stand in Drive, den man mit dem Profil löschen kann? */
+export const hatStand = (profil: string) => driveMoeglich && drive.an && !!zuordnungen()?.[profil]?.datei;
+/** Profil gelöscht: Zuordnung vergessen, auf Wunsch vorher seinen Stand in Drive löschen */
+export async function profilVergessen(profil: string, standLoeschen: boolean) {
+  const datei = zuordnungen()?.[profil]?.datei;
+  if (standLoeschen && datei) {
+    await laufend;
+    if (!(await frischesToken())) throw new Error('anmelden');
+    for (const s of await staendeHolen()) if (s.name === datei) await api(`${API}/${s.id}`, { method: 'DELETE' });
+  }
+  zuordnungLoeschen(profil);
 }
 
 let laufend: Promise<Bericht | null> | null = null;
@@ -230,15 +312,32 @@ export function abgleichen(): Promise<Bericht | null> {
   return laufend;
 }
 async function abgleichenInnen(): Promise<Bericht | null> {
-  if (!driveMoeglich || !drive.an || !(await frischesToken())) return null;
+  if (!driveMoeglich || !drive.an || drive.aus || !(await frischesToken())) return null;
   drive.laeuft = true;
   drive.fehler = '';
   try {
-    let id = await dateiId();
+    await vonFrueher();
+    const staende = await staendeHolen();
+    const z = zuordnungen()!;
+    const datei = zielDatei(z, staende, PROFIL);
+    if (!datei) {
+      drive.wahl = freieStaende(z, staende, PROFIL);
+      return null;
+    }
+    drive.wahl = null;
+    if (!z[PROFIL]?.datei) {
+      if (z[PROFIL]?.gemischt) await abgleichVergessen(); // bisher galt der Stand der gemeinsamen Datei
+      zuordnungAendern(PROFIL, { datei });
+    }
+    const stand = staende.find((s) => s.name === datei);
+    let id = stand?.id;
     let bericht: Bericht | null = null;
     if (id) {
-      const blob = await (await api(`${API}/${id}?alt=media`)).blob();
-      bericht = await paketAnwenden(await paketLesen(new File([blob], DATEI)));
+      // leer = das allererste Hochladen wurde unterbrochen; dann gibt es noch nichts zu übernehmen
+      const blob = stand?.size === '0' ? null : await (await api(`${API}/${id}?alt=media`)).blob();
+      if (blob?.size) bericht = await paketAnwenden(await paketLesen(new File([blob], datei)));
+    }
+    if (bericht) {
       const geaendert = bericht.karten + bericht.eintraege + bericht.dateienNeu + bericht.dateienAktualisiert + bericht.dateienGeloescht + bericht.konflikte.length;
       if (geaendert) {
         drive.neuLaden = true;
@@ -246,18 +345,17 @@ async function abgleichenInnen(): Promise<Bericht | null> {
       }
     }
     const f = await paketAlsDatei(await paketBauen());
+    // der Profilname steht dabei, damit man den Stand auf einem anderen Gerät wiedererkennt
+    const description = aktivesProfil().name;
+    const json = { 'Content-Type': 'application/json' };
     if (!id) {
-      const meta = await api(API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: DATEI, parents: ['appDataFolder'] }),
-      });
+      const meta = await api(API, { method: 'POST', headers: json, body: JSON.stringify({ name: datei, description, parents: ['appDataFolder'] }) });
       id = ((await meta.json()) as { id: string }).id;
-    }
+    } else if (description && !stand?.description) await api(`${API}/${id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ description }) });
     await api(`${UPLOAD}/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/gzip' }, body: f });
     drive.zuletzt = Date.now();
     drive.abgelaufen = false;
-    merken();
+    zuordnungAendern(PROFIL, { zuletzt: drive.zuletzt });
     return bericht ?? { karten: 0, eintraege: 0, dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] };
   } catch (e) {
     const m = (e as Error).message;
@@ -272,7 +370,7 @@ async function abgleichenInnen(): Promise<Bericht | null> {
  *  das Token gilt nur 1 Stunde, danach tat der Knopf auf der Startseite einfach nichts. Nach der Rückkehr von Google
  *  gleicht beimStart() ab. */
 export async function jetztAbgleichen(): Promise<Bericht | null> {
-  if (!driveMoeglich) return null;
+  if (!driveMoeglich || drive.aus) return null;
   if (!(await frischesToken())) {
     drive.an = true;
     merken();
@@ -290,7 +388,7 @@ export async function jetztAbgleichen(): Promise<Bericht | null> {
 export async function beimStart() {
   const jetzt = !!sessionStorage.getItem('drive-jetzt');
   sessionStorage.removeItem('drive-jetzt');
-  if (!driveMoeglich || !drive.an || (!drive.auto && !jetzt)) return;
+  if (!driveMoeglich || !drive.an || drive.aus || (!drive.auto && !jetzt)) return;
   if (await frischesToken()) {
     await abgleichen();
     return;
@@ -318,12 +416,11 @@ export function setAuto(an: boolean) {
   merken();
 }
 
-/** Verbindung trennen; auf Wunsch die Datei in Drive löschen */
+/** Verbindung trennen (für alle Profile); auf Wunsch alle Stände in Drive löschen */
 export async function trennen(dateiLoeschen: boolean) {
   try {
     if (dateiLoeschen && (await frischesToken())) {
-      const id = await dateiId();
-      if (id) await api(`${API}/${id}`, { method: 'DELETE' });
+      for (const s of await staendeHolen()) await api(`${API}/${s.id}`, { method: 'DELETE' });
     }
     // Refresh-Token widerrufen beendet auch alle Zugangs-Tokens
     const t = refreshToken() || token();
@@ -332,7 +429,8 @@ export async function trennen(dateiLoeschen: boolean) {
     localStorage.removeItem(LS_TOKEN);
     localStorage.removeItem(LS_REFRESH);
     drive.an = false;
-    drive.zuletzt = undefined;
+    drive.wahl = null;
+    drive.abgelaufen = false;
     drive.stillFehler = false;
     merken();
   }

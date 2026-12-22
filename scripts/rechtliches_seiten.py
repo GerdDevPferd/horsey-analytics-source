@@ -45,12 +45,12 @@ privacy_en = f"""<h1>Privacy policy</h1>
 </ul>
 <p>These services receive your IP address and the request itself, like any website you visit.</p>
 <h2>Sync via Google Drive (optional)</h2>
-<p>If you choose <i>Connect with Google</i>, you sign in with Google and allow the app the permission <code>drive.appdata</code>. With it the app can only read and write its own file in a hidden app folder of <b>your own</b> Google Drive. It cannot see, read or change any other file in your Drive, and it does not receive your name, e-mail address or contacts.</p>
+<p>If you choose <i>Connect with Google</i>, you sign in with Google and allow the app the permission <code>drive.appdata</code>. With it the app can only read and write its own files (one per profile) in a hidden app folder of <b>your own</b> Google Drive. It cannot see, read or change any other file in your Drive, and it does not receive your name, e-mail address or contacts.</p>
 <ul>
 <li><b>What is stored there:</b> one file with your learning progress, games, analyses and repertoires, so that your other devices can merge it.</li>
 <li><b>How it is used:</b> only to sync your own data between your own devices. The synced file is transferred directly between your browser and Google. It is never sent to us or to anyone else, never used for advertising, and never read by humans.</li>
 <li><b>Sign-in and tokens:</b> Google gives the app an access token that is valid for one hour and, for a lasting sign-in, a refresh token. Both are kept only in your browser. To obtain and renew the access token, your browser sends the sign-in code or the refresh token to a function of this app at Cloudflare (<code>/api/google-token</code>), which passes it on to Google and returns the answer. The function stores and logs none of this, and your synced data never passes through it.</li>
-<li><b>Stop and delete:</b> <i>Settings › Web app › Automatically via Google Drive › Disconnect</i> can also delete the file. You can remove the app's access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+<li><b>Stop and delete:</b> <i>Settings › Web app › Automatically via Google Drive › Disconnect</i> can also delete these files. You can remove the app's access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
 </ul>
 <p>Horsey Analytics' use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <h2>Your rights</h2>
@@ -78,12 +78,12 @@ privacy_de = f"""<h1>Datenschutzerklärung</h1>
 </ul>
 <p>Diese Dienste erhalten wie jede Website deine IP-Adresse und die Anfrage selbst.</p>
 <h2>Abgleich über Google Drive (freiwillig)</h2>
-<p>Wählst du <i>Mit Google verbinden</i>, meldest du dich bei Google an und erlaubst der App die Berechtigung <code>drive.appdata</code>. Damit kann die App nur ihre eigene Datei in einem versteckten App-Ordner <b>deines eigenen</b> Google Drive lesen und schreiben. Andere Dateien in deinem Drive kann sie weder sehen noch lesen oder ändern, und sie erhält weder deinen Namen noch deine E-Mail-Adresse oder Kontakte.</p>
+<p>Wählst du <i>Mit Google verbinden</i>, meldest du dich bei Google an und erlaubst der App die Berechtigung <code>drive.appdata</code>. Damit kann die App nur ihre eigenen Dateien (eine je Profil) in einem versteckten App-Ordner <b>deines eigenen</b> Google Drive lesen und schreiben. Andere Dateien in deinem Drive kann sie weder sehen noch lesen oder ändern, und sie erhält weder deinen Namen noch deine E-Mail-Adresse oder Kontakte.</p>
 <ul>
 <li><b>Was dort liegt:</b> eine Datei mit deinen Lernständen, Partien, Analysen und Repertoires, damit deine anderen Geräte sie zusammenführen können.</li>
 <li><b>Wofür:</b> nur zum Abgleich deiner eigenen Daten zwischen deinen eigenen Geräten (Art. 6 Abs. 1 lit. a DSGVO, deine Einwilligung). Die Abgleichdatei geht direkt zwischen deinem Browser und Google hin und her, nie an uns oder Dritte, nie für Werbung, und kein Mensch liest sie.</li>
 <li><b>Anmeldung und Tokens:</b> Google gibt der App ein Zugangs-Token, das eine Stunde gilt, und für die dauerhafte Anmeldung ein Refresh-Token. Beide liegen nur in deinem Browser. Um das Zugangs-Token zu holen und zu erneuern, schickt dein Browser den Anmeldecode oder das Refresh-Token an eine Funktion dieser App bei Cloudflare (<code>/api/google-token</code>). Sie reicht es an Google weiter und gibt die Antwort zurück. Die Funktion speichert und protokolliert davon nichts, und deine abgeglichenen Daten laufen nie über sie.</li>
-<li><b>Beenden und löschen:</b> <i>Optionen › Web-App › Automatisch über Google Drive › Trennen</i> kann die Datei auch löschen. Den Zugriff der App kannst du jederzeit unter <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> entziehen.</li>
+<li><b>Beenden und löschen:</b> <i>Optionen › Web-App › Automatisch über Google Drive › Trennen</i> kann diese Dateien auch löschen. Den Zugriff der App kannst du jederzeit unter <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> entziehen.</li>
 </ul>
 <p>Die Nutzung und Weitergabe von Informationen, die Horsey Analytics über Google-APIs erhält, entspricht der <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a> einschließlich der Anforderungen zur eingeschränkten Nutzung (Limited Use).</p>
 <h2>Deine Rechte</h2>

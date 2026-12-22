@@ -6,7 +6,7 @@ import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
-import { LADEN } from './testhelfer.mjs';
+import { LADEN, DriveAttrappe, profilDaten } from './testhelfer.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
@@ -34,7 +34,7 @@ function datenbank(fen) {
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: process.env.RAUCHTEST_BROWSER || undefined });
 
-async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, dateien, vorher } = {}) {
+async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, dateien, vorher, drive } = {}) {
   const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: 'block' });
   await ctx.addInitScript(([p, x]) => {
     if (localStorage.getItem('init')) return;
@@ -46,6 +46,7 @@ async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, datei
     const u = new URL(r.request().url());
     const json = (body) => r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+    if (drive && u.hostname === 'www.googleapis.com') return drive.antworten(r);
     if (u.hostname === 'explorer.lichess.ovh') return json(datenbank(u.searchParams.get('fen')));
     if (u.pathname === '/api/account') return json({ id: 'test', username: 'Test' });
     return r.abort();
@@ -162,6 +163,54 @@ async function rundgang(geraet, locale) {
   // Wikibooks (Erklärungen) ist normal; Partien und Abgleich dürfen im Beispiel nichts abfragen
   soll(!fremd.some((u) => /lichess|chess\.com|google/.test(u)), 'fremde Dienste abgefragt: ' + fremd.slice(0, 3).join(' '));
   return p;
+}
+
+const HAUPTSTAND = 'horsey-analytics-abgleich.json.gz';
+const DRIVE_LS = { 'drive-abgleich': JSON.stringify({ an: true, auto: true }), 'drive-token': JSON.stringify({ token: 'x', ablauf: 9e12 }) };
+const karte = (zuletzt) => ({ intervall: 3, ease: 2.5, richtig: 1, falsch: 0, faellig: 9e9, zuletzt });
+const lernDaten = (n, zeit = 1000) => ({ trainer: { karten: { ['white|' + n]: karte(zeit) } }, games: { partien: { ['p' + n]: { id: 'p' + n, zeit_ms: 1, farbe: 'white', gegner: n, ergebnis: '1-0', tempo: 'Blitz', plattform: 'lichess', moves: 'e4 e5' } } }, 'lc-autostart': false });
+/** Standard (A) und ein Profil B mit eigenen Daten; der Standard ist schon einmal abgeglichen */
+async function zweiProfile(drive, mehr = {}) {
+  const p = await seite({ drive, ls: DRIVE_LS, kv: lernDaten('a'), ...mehr });
+  await bis(() => drive.dateien.some((d) => d.inhalt), 'kein erster Abgleich');
+  await profilDazu(p, 'b', 'Verein');
+  return p;
+}
+const profilDazu = (p, id, name) =>
+  p.evaluate(async ([id, name, kv]) => {
+    const s = JSON.parse(localStorage.getItem('profile') ?? 'null') ?? { aktiv: 'standard', liste: [{ id: 'standard', name: 'Leon' }] };
+    s.liste.push({ id, name });
+    localStorage.setItem('profile', JSON.stringify(s));
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Repertoires ' + id, { create: true });
+    const w = await (await dir.getFileHandle(id.toUpperCase() + '.pgn', { create: true })).createWritable();
+    await w.write('[Event "B"]\n[Orientation "black"]\n\n1. d4 d5 *\n');
+    await w.close();
+    await new Promise((ok, nein) => {
+      const r = indexedDB.open('horsey-analytics-p-' + id, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('kv');
+      r.onerror = nein;
+      r.onsuccess = () => {
+        const tx = r.result.transaction('kv', 'readwrite');
+        for (const [k, v] of Object.entries({ 'repertoire-intern': 'Repertoires ' + id, ...kv })) tx.objectStore('kv').put(v, k);
+        tx.oncomplete = () => (r.result.close(), ok());
+      };
+    });
+  }, [id, name, lernDaten(id)]);
+/** wechselt wie das Profil-Menü auf der Startseite */
+async function wechseln(p, id) {
+  await gehe(p, 'start');
+  await p.reload();
+  const name = await p.evaluate((i) => JSON.parse(localStorage.getItem('profile')).liste.find((x) => x.id === i).name, id);
+  await p.locator('main .profil .sum').first().click();
+  await Promise.all([p.waitForEvent('load'), p.locator('.pf .name', { hasText: name }).click()]);
+}
+/** wartet auf den Abgleich beim Start */
+async function gleicheAb(p, drive) {
+  const vorher = drive.hochgeladen;
+  await gehe(p, 'start');
+  await p.reload();
+  await bis(() => drive.hochgeladen > vorher, 'kein Abgleich');
+  await p.waitForTimeout(500);
 }
 
 const ABLAEUFE = {
@@ -433,6 +482,113 @@ const ABLAEUFE = {
     await bis(() => p.evaluate(() => window.sperren === 1), 'keine Bildschirmsperre');
     await p.getByRole('button', { name: 'Beenden und verwenden' }).click();
     await bis(() => p.evaluate(() => window.sperren === 0), 'Sperre bleibt nach dem Ende');
+    return p;
+  },
+  async 'Drive: jedes Profil hat seinen eigenen Stand'() {
+    const drive = new DriveAttrappe();
+    const p = await zweiProfile(drive);
+    await wechseln(p, 'b');
+    await gleicheAb(p, drive);
+    const a = await profilDaten(p, 'standard');
+    const b = await profilDaten(p, 'b');
+    soll(!a.karten.includes('white|b') && !a.partien.includes('pb'), 'Standard enthält Daten von B: ' + JSON.stringify(a));
+    soll(b.karten.join() === 'white|b' && b.partien.join() === 'pb' && b.dateien.join() === 'B.pgn', 'B enthält fremde Daten: ' + JSON.stringify(b));
+    // zurück: auch der Standard bleibt sauber
+    await wechseln(p, 'standard');
+    await gleicheAb(p, drive);
+    const a2 = await profilDaten(p, 'standard');
+    soll(a2.karten.join() === 'white|a' && a2.partien.join() === 'pa' && !a2.dateien.includes('B.pgn'), 'Standard enthält Daten von B: ' + JSON.stringify(a2));
+    soll(drive.dateien.length === 2 && drive.dateien[0].name === HAUPTSTAND, 'Dateien in Drive: ' + drive.dateien.map((d) => d.name));
+    return p;
+  },
+  async 'Drive: bestehender gemeinsamer Stand bleibt beim Standard'() {
+    const drive = new DriveAttrappe();
+    const p = await zweiProfile(drive);
+    // Stand wie vor der Trennung: beide Profile haben über die eine Datei abgeglichen, keine Zuordnung
+    await gehe(p, 'start');
+    await p.evaluate(async () => {
+      const zuletzt = JSON.parse(localStorage.getItem('drive-profile')).standard.zuletzt;
+      localStorage.setItem('drive-abgleich', JSON.stringify({ an: true, auto: true, zuletzt }));
+      localStorage.removeItem('drive-profile');
+      await new Promise((ok) => {
+        const r = indexedDB.open('horsey-analytics-p-b');
+        r.onsuccess = () => {
+          const tx = r.result.transaction('kv', 'readwrite');
+          tx.objectStore('kv').put({ 'B.pgn': 'x', 'weg.pgn': 'y' }, 'sync-basis');
+          tx.oncomplete = () => (r.result.close(), ok());
+        };
+      });
+    });
+    await wechseln(p, 'b');
+    await gleicheAb(p, drive);
+    const z = await p.evaluate(() => JSON.parse(localStorage.getItem('drive-profile')));
+    soll(z.standard.datei === HAUPTSTAND && z.b.datei && z.b.datei !== HAUPTSTAND, 'Zuordnung falsch: ' + JSON.stringify(z));
+    soll((await profilDaten(p, 'b')).partien.join() === 'pb', 'B übernimmt noch vom gemeinsamen Stand');
+    await p.locator('.sync-meldung', { hasText: 'eigenen Abgleich' }).getByRole('button', { name: 'OK' }).click();
+    await p.reload();
+    await p.waitForTimeout(800);
+    soll(!(await p.getByText('eigenen Abgleich').count()), 'Hinweis kommt wieder');
+    return p;
+  },
+  async 'Drive: anderes Gerät wählt den Stand und beide gleichen ab'() {
+    const drive = new DriveAttrappe();
+    const pc = await zweiProfile(drive);
+    await wechseln(pc, 'b');
+    await gleicheAb(pc, drive);
+    // Handy: Standard findet den bisherigen Stand von selbst
+    const h = await seite({ geraet: IPHONE, drive, ls: DRIVE_LS, kv: lernDaten('h') });
+    await bis(async () => (await profilDaten(h, 'standard')).partien.includes('pa'), 'Standard auf dem Handy übernimmt nichts');
+    soll(!(await profilDaten(h, 'standard')).partien.includes('pb'), 'Standard auf dem Handy bekommt B');
+    soll((await h.locator('.sync-meldung.wahl').count()) === 0, 'Standard fragt unnötig');
+    // Profil mit anderer Kennung: fragt, welcher Stand gemeint ist, und lädt vorher nichts
+    await profilDazu(h, 'handyb', 'Club');
+    await wechseln(h, 'handyb');
+    const wahl = h.locator('.sync-meldung.wahl');
+    await wahl.waitFor();
+    soll((await profilDaten(h, 'handyb')).partien.join() === 'phandyb', 'ohne Wahl übernommen');
+    soll((await wahl.getByRole('button').count()) === 3, 'Auswahl: ' + (await wahl.innerText()));
+    if (process.env.BILDER) await h.screenshot({ path: process.env.BILDER + '/drive-wahl-handy.png' });
+    await wahl.getByRole('button', { name: 'Verein' }).click();
+    await bis(async () => (await profilDaten(h, 'handyb')).partien.includes('pb'), 'gewählter Stand kommt nicht an');
+    await h.waitForTimeout(500);
+    await gleicheAb(pc, drive);
+    const b = await profilDaten(pc, 'b');
+    soll(b.partien.sort().join() === 'pb,phandyb' && !b.karten.includes('white|h'), 'PC: ' + JSON.stringify(b));
+    soll(drive.dateien.length === 2, 'überzählige Dateien');
+    await h.context().close();
+    return pc;
+  },
+  async 'Drive: Stand ändern, Profil samt Stand löschen, alles trennen'() {
+    const drive = new DriveAttrappe();
+    const p = await zweiProfile(drive);
+    await wechseln(p, 'b');
+    await gleicheAb(p, drive);
+    await p.evaluate(() => localStorage.setItem('op-gruppe', 'web'));
+    await gehe(p, 'settings');
+    const g = p.locator('#google-drive');
+    await g.getByRole('button', { name: 'Ändern …' }).click();
+    await g.locator('.wahl').waitFor();
+    if (process.env.BILDER) await p.screenshot({ path: process.env.BILDER + '/drive-optionen.png' });
+    await g.getByRole('button', { name: 'nicht abgleichen' }).click();
+    await g.getByText('wird nicht abgeglichen').waitFor();
+    const n = drive.hochgeladen;
+    await p.reload();
+    await p.waitForTimeout(1200);
+    soll(drive.hochgeladen === n, 'gleicht trotz Ausschalten ab');
+    await g.getByRole('button', { name: 'Ändern …' }).click();
+    await g.getByRole('button', { name: 'Verein' }).click();
+    await bis(() => drive.hochgeladen > n, 'lässt sich nicht wieder einschalten');
+    await wechseln(p, 'standard');
+    await gleicheAb(p, drive);
+    await p.locator('main .profil .sum').first().click();
+    await p.locator('.pf li', { hasText: 'Verein' }).getByTitle('Löschen').click();
+    await dialogOk(p, 'Löschen, auch in Drive');
+    await bis(() => drive.dateien.length === 1 && drive.dateien[0].name === HAUPTSTAND, 'falscher Stand gelöscht');
+    await bis(() => p.evaluate(async () => !(await indexedDB.databases()).some((d) => d.name.endsWith('-p-b')) && !JSON.parse(localStorage.getItem('drive-profile')).b), 'Profil bleibt');
+    await gehe(p, 'settings');
+    await p.locator('#google-drive').getByRole('button', { name: 'Trennen …' }).click();
+    await dialogOk(p, 'alles in Drive löschen');
+    await bis(() => !drive.dateien.length, 'Datei bleibt in Drive');
     return p;
   },
   async 'Datenschutz nennt die Google-Funktion und die Statistik'() {

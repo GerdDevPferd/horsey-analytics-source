@@ -6,6 +6,9 @@
   import * as KS from '../lib/komplettSicherung';
   import * as AB from '../lib/abgleich';
   import * as GD from '../lib/drive.svelte';
+  import DriveWahl from '../lib/DriveWahl.svelte';
+  import { aktivesProfil } from '../lib/profile';
+  import type { Stand } from '../lib/driveProfile';
   import { ask } from '../lib/dialog.svelte';
   import { lernstandZuruecksetzen } from '../lib/trainer';
   import { allesLoeschen } from '../lib/datenLoeschen';
@@ -122,6 +125,15 @@
     }
   }
   // Abgleich über Google Drive (lib/drive.svelte.ts)
+  let gdStaende = $state<Stand[] | null>(null);
+  async function gdAendern() {
+    try {
+      gdStaende = await GD.auswahl();
+      if (!gdStaende) GD.anmelden();
+    } catch (e) {
+      GD.drive.fehler = (e as Error).message;
+    }
+  }
   async function gdJetzt() {
     if (!GD.angemeldet()) return GD.anmelden();
     const b = await GD.abgleichen();
@@ -778,11 +790,13 @@
           <span class="klein">{t('gd.klein')}</span>
         {:else}
           <span class="reihe">
-            <button type="button" class="primary" disabled={GD.drive.laeuft} onclick={gdJetzt}>{GD.drive.laeuft ? t('gd.laeuft') : t('gd.jetzt')}</button>
+            <button type="button" class="primary" disabled={GD.drive.laeuft || GD.drive.aus} onclick={gdJetzt}>{GD.drive.laeuft ? t('gd.laeuft') : t('gd.jetzt')}</button>
             <label><input type="checkbox" checked={GD.drive.auto} onchange={(e) => GD.setAuto(e.currentTarget.checked)} /> {t('gd.auto')}</label>
             <button type="button" onclick={gdTrennen}>{t('gd.trennen')}</button>
           </span>
           <span class="klein">{GD.drive.zuletzt ? t('gd.zuletzt', { d: new Date(GD.drive.zuletzt).toLocaleString(i18n.lang === 'en' ? 'en-GB' : 'de-DE') }) : t('gd.nochNie')}{GD.angemeldet() ? '' : ' · ' + t('gd.abgelaufen')}</span>
+          <span class="reihe klein">{t(GD.drive.aus ? 'gd.profilAus' : 'gd.profil', { p: aktivesProfil().name || t('pf.standard') })} <button type="button" class="link" onclick={gdAendern}>{t('gd.aendern')}</button></span>
+          {#if gdStaende}<span class="klein">{t('gd.wahlOpt')}</span><DriveWahl staende={gdStaende} onfertig={() => (gdStaende = null)} />{/if}
         {/if}
         {#if GD.drive.fehler}<span class="error">{GD.drive.fehler === 'abgelehnt' ? t('gd.abgelehnt') : GD.drive.fehler}</span>{/if}
       </span>

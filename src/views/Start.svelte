@@ -302,7 +302,7 @@
   let laeuft = $state('');
   const zeilen = $derived.by((): Zeile[] => {
     const l: Zeile[] = [];
-    if (GD.driveMoeglich && GD.drive.an) l.push({ key: 'drive', name: t('st.dDrive'), zeit: GD.drive.zuletzt ?? 0, gruen: 1, orange: 7, tun: () => GD.jetztAbgleichen(), inAlle: GD.angemeldet() });
+    if (GD.driveMoeglich && GD.drive.an && !GD.drive.aus) l.push({ key: 'drive', name: t('st.dDrive'), zeit: GD.drive.zuletzt ?? 0, gruen: 1, orange: 7, tun: () => GD.jetztAbgleichen(), inAlle: GD.angemeldet() });
     l.push({ key: 'partien', name: t('st.dPartien'), zeit: run.data?.lauf?.zeit ?? run.data?.zuletzt_geladen ?? 0, gruen: 1, orange: 7, tun: () => fetchNew(), inAlle: true });
     if (hat('eroeffnungen', 'vorbereiten')) {
       // Leon 20.12.: direkt hier prüfbar (Link zur Seite steht am Namen)
