@@ -252,16 +252,28 @@ export const LABEL_FARBE: Record<Label, string> = {
 /** In Zugliste und Verlaufskurve nur diese (Leon 21.12.); Buch nur der letzte Buchzug */
 export const IN_LISTE: Record<Label, boolean> = { buch: true, brillant: true, grossartig: true, bester: false, exzellent: false, gut: false, ungenau: true, fehler: true, patzer: true };
 export const LABEL_ZEICHEN: Record<Label, string> = { buch: '', brillant: '!!', grossartig: '!', bester: '★', exzellent: '+', gut: '✓', ungenau: '?!', fehler: '?', patzer: '??' };
-/** kleines aufgeschlagenes Buch (Tabler „book“) im 24er-Raster */
-const BUCH_PFAD = 'M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6v13M12 6v13M21 6v13';
+// Zeichen der Plaketten als Formen statt als Schrift (Leon 23.12.): Schriftzeichen sitzen je nach Gerät und Schriftart
+// anders und waren nicht mittig. Mittelpunkt (0, 0) = Kreismitte; weiß, Linien in der angegebenen Stärke.
+const strich = (d: string, w: number) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const punkt = (x: number, y: number, r: number) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/>`;
+const ausruf = (x: number) => strich(`M${x} -8.6V1.8`, 4.4) + punkt(x, 8.2, 2.6);
+const frage = (x: number, b: number, w: number) => strich(`M${x - b} -5.2A${b} ${b} 0 1 1 ${x + b * 0.55} ${-5.2 + b * 0.84}C${x + b * 0.17} ${-5.2 + b * 1.09} ${x} .2 ${x} 2.4`, w) + punkt(x, 8.4, w * 0.6);
+const mass = (k: number, x: number, y: number, form: string) => `<g transform="translate(${x} ${y}) scale(${k})">${form}</g>`;
+const LABEL_FORM: Record<Label, string> = {
+  // aufgeschlagenes Buch (Tabler „book“)
+  buch: `<g transform="translate(-12 -11.9)">${strich('M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0M3 6v13M12 6v13M21 6v13', 2.4)}</g>`,
+  brillant: ausruf(-4.3) + ausruf(4.3),
+  grossartig: ausruf(0),
+  bester: mass(0.88, 0, 0.4, '<path d="M0 -12.5L3.2 -4.4L11.9 -3.9L5.2 1.7L7.3 10.1L0 5.4L-7.3 10.1L-5.2 1.7L-11.9 -3.9L-3.2 -4.4Z" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>'),
+  exzellent: strich('M-7.5 0H7.5M0 -7.5V7.5', 4.4),
+  gut: strich('M-7.8 .6L-2.6 5.8L7.8 -5.6', 4.4),
+  ungenau: mass(0.92, 0.2, 0, frage(-4.6, 3.9, 3.8) + ausruf(6.6)),
+  fehler: mass(0.92, 0, 0.7, frage(0, 5, 4.4)),
+  patzer: mass(0.92, 0, 0, frage(-6, 3.6, 3.7) + frage(6, 3.6, 3.7)),
+};
 /** SVG-Plakette für Chessground (customSvg, Feld = 100 × 100), oben rechts im Zielfeld */
 export function plakette(l: Label): string {
-  const f = LABEL_FARBE[l];
-  const innen =
-    l === 'buch'
-      ? `<g transform="translate(71 11) scale(0.75)"><path d="${BUCH_PFAD}" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>`
-      : `<text x="80" y="${l === 'bester' ? 28 : 27.5}" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="700" font-size="${LABEL_ZEICHEN[l].length > 1 ? 15 : 19}" fill="#fff">${LABEL_ZEICHEN[l]}</text>`;
-  return `<g><circle cx="80" cy="20" r="17" fill="${f}" stroke="#fff" stroke-width="2.5"/>${innen}</g>`;
+  return `<g transform="translate(80 20)"><circle r="17" fill="${LABEL_FARBE[l]}" stroke="#fff" stroke-width="2.5"/>${LABEL_FORM[l]}</g>`;
 }
 
 // ---- Klartext-Erklärung des aktuellen Zugs mit Pfeilen (Leon 20.12., eigene Umsetzung)

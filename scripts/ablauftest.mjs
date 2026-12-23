@@ -796,6 +796,11 @@ const ABLAEUFE = {
       await bild('5-abschluss');
       await e.getByRole('button', { name: 'Zur Review' }).click();
       await p.locator('.review svg.kurve').waitFor();
+      // Plakette des Fehlers sitzt auf dem Brett und besteht aus Formen, nicht aus Schrift
+      await p.locator('.review .pk').last().click();
+      await p.locator('.cg-custom-svgs circle').first().waitFor({ state: 'attached' });
+      soll((await p.locator('.cg-custom-svgs text').count()) === 0, 'Plakette nutzt Schriftzeichen');
+      await bild('6-plakette');
       soll((await p.locator('.baum').innerText()).includes('Dame nicht einstellen') || geraet === IPHONE, 'Merksatz fehlt in der Notation');
       const kv = (k) => p.evaluate((k) => new Promise((ok) => {
         const r = indexedDB.open('horsey-analytics');
