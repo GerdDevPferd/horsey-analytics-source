@@ -10,7 +10,7 @@ import { get, set } from './db';
 import { clampCp, type CheckResult, type GameEntry } from './games';
 import { hauptlinie, type ReviewDaten } from './review';
 
-export const SCHRITTE = ['abweichung', 'blunder', 'besser'] as const;
+export const SCHRITTE = ['abweichung', 'blunder', 'besser', 'taktik', 'endspiel'] as const;
 export type Schritt = (typeof SCHRITTE)[number];
 export interface Ergebnis {
   richtig: number;

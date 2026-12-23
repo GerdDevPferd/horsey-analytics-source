@@ -42,7 +42,7 @@ export class Engine {
   private fertigListener: ((fen: string) => void) | null = null;
   /** laufende Suche wurde abgebrochen (bestmove danach ist kein fertiges Ergebnis) */
   private abgebrochen = false;
-  private once: { resolve: (r: EvalResult) => void; lines: EngineLine[] } | null = null;
+  private once: { resolve: (r: EvalResult) => void; lines: EngineLine[]; jeZug: Map<string, EngineLine>; moves?: string[] } | null = null;
   private onceChain: Promise<unknown> = Promise.resolve();
   readonly info: EngineInfo;
   multiPv = 3;
@@ -102,7 +102,7 @@ export class Engine {
     const job = this.onceChain.then(
       () =>
         new Promise<EvalResult>((resolve) => {
-          this.once = { resolve, lines: [] };
+          this.once = { resolve, lines: [], jeZug: new Map(), moves };
           this.currentFen = fen;
           this.searching = true;
           const mpv = moves?.length ? moves.length : multipv;
@@ -161,11 +161,8 @@ export class Engine {
         const o = this.once;
         this.once = null;
         const best = line.split(' ')[1];
-        const byMove: Record<string, number> = {};
-        for (const l of o.lines) if (l?.pv[0]) byMove[l.pv[0]] = toCp(l);
         const top = o.lines[0];
-        const lines = o.lines.filter((l) => l?.pv[0]).map((l) => ({ u: l.pv[0], cp: toCp(l), mate: l.mate, wdl: l.wdl }));
-        o.resolve({ cp: top ? toCp(top) : 0, best: best && best !== '(none)' ? best : null, byMove, lines });
+        o.resolve({ cp: top ? toCp(top) : 0, best: best && best !== '(none)' ? best : null, ...linienErgebnis(o.lines, o.jeZug, !!o.moves?.length) });
         return;
       }
       const fertig = !this.abgebrochen && !this.pending;
@@ -179,6 +176,7 @@ export class Engine {
     if (!parsed) return;
     if (this.once) {
       this.once.lines[parsed.multipv - 1] = parsed;
+      this.once.jeZug.set(parsed.pv[0], parsed);
       return;
     }
     this.lines[parsed.multipv - 1] = parsed;
@@ -194,6 +192,24 @@ export interface EvalResult {
   byMove: Record<string, number>;
   /** alle Linien (MultiPV), beste zuerst: erster Zug, Bewertung (Sicht Weiß), Matt, WDL (Sicht Weiß) */
   lines: { u: string; cp: number; mate?: number; wdl?: [number, number, number] }[];
+}
+
+/**
+ * Endstand einer Rechnung mit mehreren Linien. Endet sie mitten in einer Tiefe (oder kam ein Zug dort nur als
+ * Teilergebnis), steht nach einem Platztausch derselbe Zug auf zwei Plätzen und ein anderer fehlt. Der fehlende
+ * bekommt dann seinen letzten vollständigen Wert.
+ * alle: auch Züge nennen, die auf keinem Platz mehr stehen (wenn nach bestimmten Zügen gefragt war)
+ */
+export function linienErgebnis(plaetze: (EngineLine | undefined)[], jeZug: Map<string, EngineLine>, alle: boolean): Pick<EvalResult, 'byMove' | 'lines'> {
+  const da = plaetze.filter((l): l is EngineLine => !!l?.pv[0]);
+  const je = new Map<string, EngineLine>();
+  for (const l of da) if (!je.has(l.pv[0])) je.set(l.pv[0], l);
+  const fehlend = [...jeZug].filter(([u]) => !je.has(u)).sort((a, b) => b[1].depth - a[1].depth || a[1].multipv - b[1].multipv);
+  for (const [u, l] of alle ? fehlend : fehlend.slice(0, da.length - je.size)) je.set(u, l);
+  return {
+    byMove: Object.fromEntries([...je].map(([u, l]) => [u, toCp(l)])),
+    lines: [...je].map(([u, l]) => ({ u, cp: toCp(l), mate: l.mate, wdl: l.wdl })),
+  };
 }
 
 function toCp(l: EngineLine): number {

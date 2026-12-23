@@ -22,6 +22,7 @@
   import { names } from '../lib/gamesRun.svelte';
   import { Engine } from '../lib/engine';
   import * as ES from '../lib/endgames';
+  import { esGrund } from '../lib/esText';
   import * as FP from '../lib/fremdePartien';
   import * as B from '../lib/batch.svelte';
   import * as TK from '../lib/tactics';
@@ -87,16 +88,6 @@
   });
   const akt = $derived(st ? (alle.find((x) => x.id === st!.endspiel) ?? null) : null);
   const stufen = $derived(en ? ['very easy', 'easy', 'fairly easy', 'medium', 'fairly hard', 'hard', 'very hard'] : ['sehr leicht', 'leicht', 'eher leicht', 'mittel', 'eher schwer', 'schwer', 'sehr schwer']);
-  const GRUND = $derived<Record<string, string>>({
-    matt: t('es.g.matt'),
-    patt: t('es.g.patt'),
-    wiederholung: t('es.g.wdh'),
-    '50': t('es.g.f50'),
-    '20': t('es.g.f20'),
-    material: t('es.g.mat'),
-    aufgegeben: t('es.g.auf'),
-    koenig_allein: t('es.g.allein'),
-  });
 
   async function laden() {
     d = await ES.loadEndgames();
@@ -391,7 +382,7 @@
     if (!st) return { txt: t('es.start'), kl: '' };
     if (st.ergebnis) {
       const p = st.ergebnis === '1/2-1/2' ? 0.5 : (st.ergebnis === '1-0') === (st.ich === 'w') ? 1 : 0;
-      let txt = (p === 1 ? t('es.sieg') : p === 0.5 ? t('es.remis') : t('es.verl')) + ' (' + st.ergebnis.replace('1/2-1/2', '½–½') + (GRUND[st.grund] ? ', ' + GRUND[st.grund] : '') + ')';
+      let txt = (p === 1 ? t('es.sieg') : p === 0.5 ? t('es.remis') : t('es.verl')) + ' (' + st.ergebnis.replace('1/2-1/2', '½–½') + (esGrund(st.grund) ? ', ' + esGrund(st.grund) : '') + ')';
       const kl = (st.ziel !== undefined ? p < st.ziel : p === 0) ? 'verloren' : 'ende';
       if (st.ziel !== undefined) txt += ' · ' + (p >= st.ziel ? t('es.ok') : t('es.nein'));
       return { txt, kl };

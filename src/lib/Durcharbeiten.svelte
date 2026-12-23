@@ -11,11 +11,14 @@
   import { lineKnoten, START, type Knoten } from './analysis';
   import type { GameEntry } from './games';
   import { run } from './gamesRun.svelte';
-  import { bewertungenSichern } from './durchSpeicher.svelte';
+  import { bewertungenSichern, lernstandGeaendert } from './durchSpeicher.svelte';
   import { t } from './i18n.svelte';
   import DwAbweichung from './DwAbweichung.svelte';
   import DwBlunder from './DwBlunder.svelte';
   import DwBesser from './DwBesser.svelte';
+  import DwTaktik from './DwTaktik.svelte';
+  import DwEndspiel from './DwEndspiel.svelte';
+  import { aufgabenHolen, type PartieAufgaben } from './durchAufgaben';
 
   interface Props {
     g: GameEntry;
@@ -40,6 +43,7 @@
   let schritt = $state(-1);
   let erg = $state.raw<DW.Ergebnisse>({});
   let gute = $state.raw<BL.Fall[]>([]);
+  let mehr = $state.raw<PartieAufgaben | null>(null);
   let notiz = $state('');
   let notizDa = $state(false);
 
@@ -50,7 +54,7 @@
   let rechnet = $state({ n: 0, von: 0, fertig: false, fehler: '' });
   let hinten: Engine | null = null;
   let vorn: Engine | null = null;
-  const ev: BL.Ev = async (...a) => {
+  const ev: Engine['evalOnce'] = async (...a) => {
     vorn ??= new Engine();
     await vorn.whenReady();
     return vorn.evalOnce(...a);
@@ -80,12 +84,18 @@
       if (r) await bewertungenSichern(g.id, N, r);
       if (!ganz) return;
       rechnet = { ...rechnet, fertig: true };
-      for (const f of DW.faelleDerPartie(gl).besser) {
-        if (abbruch) return;
+      const { blunder, besser } = DW.faelleDerPartie(gl);
+      // Vorrechnen lohnt nur, solange „Besserer Zug“ noch kommt
+      const vorbei = () => abbruch || schritt > DW.SCHRITTE.indexOf('besser');
+      for (const f of besser) {
+        if (vorbei()) break;
         await BL.vorbereiten(f, hev, menschlich);
       }
       // bis zu zwei Stellungen, in denen du richtig lagst: Dein Zug ist sonst immer der falsche
-      gute = await BL.guteSuchen(gl, hev, menschlich, 2, 6, () => abbruch);
+      gute = await BL.guteSuchen(gl, hev, menschlich, 2, 6, vorbei);
+      if (abbruch) return;
+      mehr = await aufgabenHolen(gl, v.uci.length, new Set([...blunder, ...besser].map((f) => f.ply)), hev, () => abbruch);
+      if (mehr?.neu) lernstandGeaendert();
     } catch (e) {
       rechnet = { ...rechnet, fehler: String((e as Error).message ?? e) };
     } finally {
@@ -102,6 +112,7 @@
   const aktuell = $derived<DW.Schritt | null>(DW.SCHRITTE[schritt] ?? null);
   const leer = (s: DW.Schritt): boolean | null => {
     if (s === 'abweichung') return !DW.hatRepertoire(g);
+    if (s === 'taktik' || s === 'endspiel') return mehr ? !mehr[s].length : null;
     return faelle ? !faelle[s].length : null;
   };
   function weiter(e: DW.Ergebnis | null) {
@@ -155,7 +166,7 @@
 
   {#if aktuell === 'abweichung' && !leer('abweichung')}
     <DwAbweichung {g} {v} onfertig={weiter} />
-  {:else if aktuell && aktuell !== 'abweichung' && !faelle}
+  {:else if aktuell && leer(aktuell) === null}
     <div class="warten">
       {#if rechnet.fehler}
         <p class="error">{rechnet.fehler}</p>
@@ -163,14 +174,18 @@
       {:else if abbruch}
         <button type="button" onclick={rechnen}>{t('dw.nochmalRechnen')}</button>
       {:else}
-        <p>{t('dw.warten', { n: rechnet.n, m: rechnet.von })}</p>
-        <progress value={rechnet.n} max={rechnet.von || 1}></progress>
+        <p>{rechnet.fertig ? t('dw.sucht') : t('dw.warten', { n: rechnet.n, m: rechnet.von })}</p>
+        <progress value={rechnet.fertig ? undefined : rechnet.n} max={rechnet.von || 1}></progress>
       {/if}
     </div>
   {:else if aktuell === 'blunder' && faelle?.blunder.length}
     <DwBlunder {g} {v} faelle={faelle.blunder} {ev} onfertig={weiter} />
   {:else if aktuell === 'besser' && faelle?.besser.length}
     <DwBesser {g} {v} faelle={faelle.besser} {gute} {ev} onfertig={weiter} />
+  {:else if aktuell === 'taktik' && mehr?.taktik.length}
+    <DwTaktik aufgaben={mehr.taktik} onfertig={weiter} />
+  {:else if aktuell === 'endspiel' && mehr?.endspiel.length}
+    <DwEndspiel aufgaben={mehr.endspiel} {ev} onfertig={weiter} />
   {:else if schritt >= DW.SCHRITTE.length}
     <div class="abschluss">
       <h2>{t('dw.abschluss')}</h2>

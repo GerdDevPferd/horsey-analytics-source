@@ -10,6 +10,9 @@ import { abweichungRichtig, bewertet, faelleDerPartie, hatRepertoire, nachspiele
 import { lineKnoten, START } from '../src/lib/analysis';
 import { bewerten, type ReviewDaten } from '../src/lib/review';
 import { vorbereiten, wahl, type Fall, type Vorbereitet } from '../src/lib/blunder';
+import { aufgabenHolen, mitWerten, taktikenWaehlen } from '../src/lib/durchAufgaben';
+import { loadTactics, saveTactics, TK_DEFAULTS, type Aufgabe } from '../src/lib/tactics';
+import { loadEndgames } from '../src/lib/endgames';
 import type { GameEntry } from '../src/lib/games';
 
 const partie = (x: Partial<GameEntry> = {}): GameEntry => ({ id: 'p', link: '', zeit_ms: 0, farbe: 'white', gegner: 'x', ergebnis: '0-1', tempo: 'Blitz', plattform: 'chesscom', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 O-O Nxe4 Re1 Nd6 Bb3 Be7', ...x });
@@ -94,5 +97,36 @@ describe('Besserer Zug mit Fallen', () => {
     const x = await vorbereiten(f, ev, m);
     expect(x).toMatchObject({ v: 2, auchGut: 'b1c3', falle: { u: 'f3e5', p: 0.2 } });
     expect(x.werte).not.toHaveProperty('a2a3');
+  });
+});
+
+describe('Taktiken und Endspiele der Partie', () => {
+  const matt2 = { partie: 'p', art: 'verpasst', farbe: 'white', matt: true, wert0: 1000, fen: '2r3k1/5ppp/8/nn6/8/8/4RPPP/4R1K1 w - - 0 1', loesung: ['e2e8', 'c8e8', 'e1e8'] };
+  const auf = (id: string, halbzug: number, x = {}) => ({ ...matt2, id, halbzug, ...x }) as unknown as Aufgabe;
+  it('zeigt alle Taktiken der Partie der Reihe nach, aber keine doppelten Einzüger', () => {
+    const einzug = { fen: '6k1/5ppp/8/nn6/8/8/4RPPP/4R1K1 w - - 0 1', loesung: ['e2e8'] };
+    const l = [auf('c', 30), auf('a', 10), auf('b', 20, einzug), auf('d', 40, einzug), auf('x', 5, { partie: 'andere' }), auf('g', 50, { art: 'gegner' })];
+    const d = { partien: {}, aufgaben: Object.fromEntries(l.map((a) => [a.id, a])), geloescht: {} };
+    const ids = (s = TK_DEFAULTS) => taktikenWaehlen(d, s, 'p', new Set([10, 20])).map((a) => a.id);
+    expect(ids()).toEqual(['a', 'c', 'd', 'g']);
+    expect(ids({ ...TK_DEFAULTS, arten: ['gegner'] })).toEqual(['g']);
+  });
+  it('nimmt die Werte der Review nur, wenn keiner fehlt', () => {
+    expect(mitWerten(partie({ evals_lokal: { 1: 5, 2: 6 } }), 2).evals).toEqual([5, 6]);
+    expect(mitWerten(partie({ evals_lokal: { 1: 5 } }), 2).evals).toBeUndefined();
+  });
+  it('sucht jede Partie nur einmal, behält Fremdes und speichert bei Abbruch nichts', async () => {
+    const lokal = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, 0]));
+    let n = 0;
+    const ev = async () => (n++, { cp: 0, best: null, byMove: {}, lines: [] }) as never;
+    await saveTactics({ partien: { andere: 1 }, aufgaben: { x: auf('x', 5, { partie: 'andere' }) }, geloescht: {} });
+    expect(await aufgabenHolen(partie({ evals_lokal: lokal }), 12, new Set(), ev, () => true)).toBeNull();
+    expect((await loadTactics()).partien).toEqual({ andere: 1 });
+    expect(await aufgabenHolen(partie({ evals_lokal: lokal }), 12, new Set(), ev, () => false)).toEqual({ taktik: [], endspiel: [], neu: true });
+    expect(Object.keys((await loadTactics()).partien).sort()).toEqual(['andere', 'p']);
+    expect((await loadTactics()).aufgaben.x).toBeTruthy();
+    expect('p' in (await loadEndgames()).partien).toBe(true);
+    expect((await aufgabenHolen(partie({ evals_lokal: lokal }), 12, new Set(), ev, () => false))!.neu).toBe(false);
+    expect(n).toBe(0); // alle Werte kamen aus der Review
   });
 });

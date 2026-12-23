@@ -707,6 +707,10 @@ const ABLAEUFE = {
     // 5.Sxe5 kostet etwa 20 cp → −150 (kleinerer Fehler), 6.Dh5 stellt die Dame ein
     const evals = [20, 20, 20, 20, 20, 20, 20, 20, -130, -130, -900, -900];
     const partie = (id, x) => ({ id, link: 'https://lichess.org/' + id, zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: 'Gegnerin', ergebnis: '0-1', tempo: 'Blitz', plattform: 'lichess', moves, ...x });
+    const aufgabe = { partie: 'a', link: '', gegner: 'Gegnerin', zeit: 0, tempo: 'Blitz', farbe: 'white' };
+    const taktik = { ...aufgabe, id: 'a:40', art: 'verpasst', gegner_fand: null, gespielt: 'h3', gespielt_uci: 'h2h3', fen0: 'r5k1/5ppp/8/nn6/8/8/4RPPP/4R1K1 b - - 0 20', letzter: 'a8c8', fen: '2r3k1/5ppp/8/nn6/8/8/4RPPP/4R1K1 w - - 1 21', loesung: ['e2e8', 'c8e8', 'e1e8'], loesung_san: [], matt: true, wert: null, wert0: 1000, halbzug: 40, motive: ['matt'] };
+    const endspiel = { ...aufgabe, id: 'a:80', ergebnis: '0-1', fen: '7k/8/6K1/8/8/p7/8/3Q4 w - - 0 41', halbzug: 80, cp: 1000, erwartet: 1, punkte: 0, gespielt: 'Kf6', gespielt_uci: 'g6f6', vorher: [], start: '' };
+    const trainer = { tactics: { partien: { a: 1 }, aufgaben: { 'a:40': taktik }, geloescht: {} }, endgames: { partien: { a: 1 }, aufgaben: { 'a:80': endspiel }, geloescht: [] } };
     for (const geraet of [PC, IPHONE]) {
       // 5.Lxf7+ ist hier der Zug, auf den viele hereinfallen
       const netz = (u) => {
@@ -715,7 +719,7 @@ const ABLAEUFE = {
         const moves = da ? [['c4f7', 'Bxf7+', 400], ['e1h1', 'O-O', 300], ['f3e5', 'Nxe5', 300]].map(([uci, san, n]) => ({ uci, san, white: n, draws: 0, black: 0, averageRating: 1500 })) : [];
         return { white: da ? 500 : 0, draws: 0, black: da ? 500 : 0, topGames: [], recentGames: [], opening: null, moves };
       };
-      const p = await seite({ geraet, netz, kv: { games: { partien: { a: partie('a', { evals }) } }, 'lc-autostart': false } });
+      const p = await seite({ geraet, netz, kv: { ...trainer, games: { partien: { a: partie('a', { evals }) } }, 'lc-autostart': false } });
       await p.evaluate(() => (location.hash = '#games/tab-partien'));
       await p.locator('.partie [data-rg="an"], .partie button[title*="Analyse"]').first().click();
       await bis(() => p.evaluate(() => location.hash.startsWith('#analy')), 'Analysebrett öffnet nicht');
@@ -757,10 +761,28 @@ const ABLAEUFE = {
       await d.getByText(/Die Falle war Lxf7.*40 % \(Lichess-Datenbank\)\. Darauf kommt Kxf7/).waitFor();
       await bild('4b-aufgeloest');
       await d.getByRole('button', { name: 'Weiter' }).click();
+      await d.getByText('Finde den besten Zug für Weiß').waitFor();
+      await d.getByRole('button', { name: 'Lösung zeigen', disabled: false }).waitFor();
+      await ziehen('g1', 'f1');
+      await d.getByText(/Nicht die Lösung/).waitFor();
+      await p.waitForTimeout(700); // die Figur springt zurück
+      await ziehen('e2', 'e8');
+      await d.getByText('Richtig – weiter.').waitFor();
+      await p.waitForTimeout(700);
+      await ziehen('e1', 'e8');
+      await d.getByText('Lösung: Te8+ Txe8 Txe8#').waitFor();
+      await bild('4c-taktik');
+      await d.getByRole('button', { name: 'Weiter' }).click();
+      await d.getByText('Gewinne dieses Endspiel gegen Stockfish.').waitFor();
+      await d.getByText('Du bist am Zug').waitFor();
+      await ziehen('d1', 'd8');
+      await d.getByText('Gewonnen (Matt). Geschafft! ✓').waitFor();
+      await bild('4d-endspiel');
+      await d.getByRole('button', { name: 'Weiter' }).click();
       const e = p.locator('.abschluss');
       await e.waitFor();
       const text = flach(await e.innerText());
-      soll(/Repertoire 2 von 2 richtig/.test(text) && /Blunder finden 1 von 1 richtig/.test(text) && /Besserer Zug 1 von 1 richtig/.test(text), 'Ergebnis stimmt nicht: ' + text);
+      soll(/Repertoire 2 von 2 richtig/.test(text) && /Blunder finden 1 von 1 richtig/.test(text) && /Besserer Zug 1 von 1 richtig/.test(text) && /Taktiken 0 von 1 richtig/.test(text) && /Endspiel 1 von 1 richtig/.test(text), 'Ergebnis stimmt nicht: ' + text);
       await bis(async () => /Genauigkeit in der Partie \d/.test(flach(await e.innerText())), 'Genauigkeit fehlt', 25000);
       await e.locator('textarea').fill('Dame nicht einstellen');
       await e.getByRole('button', { name: 'Als Kommentar' }).click();
@@ -775,6 +797,8 @@ const ABLAEUFE = {
       const st = await kv('blunder-stand');
       soll(st['finden|a:10']?.ok && st['besser|a:8']?.ok, 'Trainer-Stand fehlt: ' + JSON.stringify(st));
       soll(Object.values((await kv('trainer')).karten).some((k) => k.richtig), 'Karte im Eröffnungstrainer fehlt');
+      soll((await kv('trainer')).karten['taktik|a:40']?.falsch === 1, 'Taktik zählt im Trainer nicht');
+      soll((await kv('endgames')).aufgaben['a:80'].geschafft === 1, 'Endspiel zählt im Trainer nicht');
       if (geraet === IPHONE) return p;
       soll(!p.fehler.length, p.fehler.join());
       await p.context().close();
@@ -795,6 +819,17 @@ const ABLAEUFE = {
     await p.reload();
     await auf();
     await p.getByText('In dieser Partie hast du einen Blunder gemacht.').waitFor();
+    // weiter bis zu den Taktiken: Die Partie wird jetzt erst durchsucht
+    const kv = (k) => p.evaluate((k) => new Promise((ok) => {
+      const r = indexedDB.open('horsey-analytics');
+      r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').get(k); g.onsuccess = () => (r.result.close(), ok(g.result)); };
+    }), k);
+    for (let i = 0; i < 4 && !(await p.locator('.abschluss').isVisible()); i++) {
+      await p.getByRole('button', { name: 'Schritt überspringen' }).click({ timeout: 2000 }).catch(() => {});
+      await p.waitForTimeout(200);
+    }
+    await p.locator('.abschluss').waitFor();
+    await bis(async () => (await kv('tactics'))?.partien.c !== undefined && (await kv('endgames'))?.partien.c !== undefined, 'Partie wurde nicht nach Taktiken und Endspielen durchsucht', 40000);
     return p;
   },
   async 'Eröffnungsname unter der Linie: Editor, Analyse, Stellungen, Trainer'() {
