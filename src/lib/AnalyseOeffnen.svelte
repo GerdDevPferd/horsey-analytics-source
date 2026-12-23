@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import { FILTER_LEER, type AnalyseFilter } from './analyseFilter';
+  // bleibt, bis die App neu lädt: Man öffnet oft mehrere Analysen aus derselben Auswahl
+  const merk = $state<{ f: AnalyseFilter; offen: boolean }>({ f: { ...FILTER_LEER }, offen: false });
+</script>
+
 <script lang="ts">
   // Analyse › Öffnen (Leon 14.12.): gespeicherte Analysen in einem Fenster statt in einer Kachel,
   // nach jeder Spalte sortierbar und durchsuchbar; Stift = Ändern (Name und Partiedaten), Papierkorb = Löschen.
@@ -5,6 +11,8 @@
   import { tagListe } from './analysis';
   import { t } from './i18n.svelte';
   import Icon from './Icon.svelte';
+  import * as AF from './analyseFilter';
+  import * as FZ from './fazit.svelte';
 
   interface Props {
     saved: Saved[];
@@ -29,6 +37,21 @@
   let sortNach = $state<Spalte>((localStorage.getItem('an-oeffnen-sort') as Spalte) || 'zeit');
   let ab = $state(localStorage.getItem('an-oeffnen-ab') !== '0');
   let suche = $state('');
+  FZ.fazitLaden();
+  const f = $derived(merk.f);
+  const satz = (a: Saved) => (a.partie ? FZ.satzVon(a.partie) : undefined);
+  const wahl = $derived({
+    eroeffnung: AF.werte(saved, (a) => [AF.familie(a)]),
+    event: AF.werte(saved, (a) => [a.meta?.event?.trim() ?? '']),
+    tag: AF.werte(saved, (a) => tagListe(a.meta)),
+    label: FZ.labelListe(),
+  });
+  // Label oder Eröffnung gibt es nicht mehr: Der Filter liefe sonst unsichtbar weiter
+  $effect(() => {
+    for (const k of ['eroeffnung', 'event', 'tag'] as const) if (f[k] && !wahl[k].some(([x]) => x === f[k])) f[k] = '';
+    if (f.label && FZ.fazit.geladen && !wahl.label.some((l) => l.id === f.label)) f.label = '';
+  });
+  const nFilter = $derived(Object.values(f).filter(Boolean).length);
   let sucheEl = $state<HTMLInputElement>();
   $effect(() => {
     setTimeout(() => sucheEl?.focus(), 60);
@@ -49,9 +72,10 @@
   const liste = $derived.by(() => {
     const q = suche.trim().toLowerCase();
     const l = saved.filter((a) => {
+      if (!AF.passt(a, f, satz(a)?.labels ?? null)) return false;
       if (!q) return true;
       const m = a.meta ?? {};
-      return [a.name, m.event, m.white, m.black, m.site, m.date, m.round, m.notiz, m.eco, m.opening, m.tags].some((x) => x?.toLowerCase().includes(q));
+      return [a.name, m.event, m.white, m.black, m.site, m.date, m.round, m.notiz, m.eco, m.opening, m.tags, satz(a)?.text].some((x) => x?.toLowerCase().includes(q));
     });
     return l.sort((a, b) => {
       const x = wert(a, sortNach);
@@ -100,13 +124,56 @@
       <h3>{t('ao.titel')}</h3>
       <input bind:this={sucheEl} class="suche" type="search" bind:value={suche} placeholder={t('ao.suche')} />
       <span class="muted small">{liste.length} / {saved.length}</span>
+      <button class:an={nFilter > 0} aria-expanded={merk.offen} disabled={!saved.length} onclick={() => (merk.offen = !merk.offen)}>{t('ao.filter')}{nFilter ? ` (${nFilter})` : ''} {merk.offen ? '▴' : '▾'}</button>
       {#if onheft}
         <button disabled={!gewaehlt.size} title={t('ao.heftT')} onclick={() => onheft(liste.filter((a) => gewaehlt.has(a.id)))}><Icon name="printer" size={14} /> {t('ao.heft')}{gewaehlt.size ? ` (${gewaehlt.size})` : ''}</button>
       {/if}
       <button class="x" onclick={onzu} aria-label={t('dlg.cancel')}>×</button>
     </div>
+    {#if merk.offen && saved.length}
+      <div class="filter">
+        <select bind:value={f.farbe} aria-label={t('ao.farbe')}>
+          <option value="">{t('ao.farbe')}: {t('ao.alle')}</option>
+          <option value="white">{t('am.weiss')}</option>
+          <option value="black">{t('am.schwarz')}</option>
+        </select>
+        <select bind:value={f.ergebnis} aria-label={t('am.result')} title={t('ao.ergebnisT')}>
+          <option value="">{t('am.result')}: {t('ao.alle')}</option>
+          <option value="S">{t('fz.S')}</option>
+          <option value="R">{t('fz.R')}</option>
+          <option value="N">{t('fz.N')}</option>
+        </select>
+        {#each [['eroeffnung', t('ao.opening')], ['event', t('ao.event')], ['tag', t('am.tags')]] as [k, name] (k)}
+          {@const l = wahl[k as 'tag']}
+          {#if l.length}
+            <select bind:value={f[k as 'tag']} aria-label={name}>
+              <option value="">{name}: {t('ao.alle')}</option>
+              {#each l as [x, n] (x)}<option value={x}>{x} ({n})</option>{/each}
+            </select>
+          {/if}
+        {/each}
+        {#if wahl.label.length}
+          <select bind:value={f.label} aria-label={t('ao.fazitLabel')}>
+            <option value="">{t('ao.fazitLabel')}: {t('ao.alle')}</option>
+            {#each wahl.label as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
+          </select>
+        {/if}
+        <select bind:value={f.tage} aria-label={t('ao.zeitraum')}>
+          <option value={0}>{t('ao.zeitraum')}: {t('ao.alle')}</option>
+          {#each [30, 90, 365] as d (d)}<option value={d}>{t('ao.tage', { n: d })}</option>{/each}
+        </select>
+        <select bind:value={f.nur} aria-label={t('ao.inhalt')}>
+          <option value="">{t('ao.inhalt')}: {t('ao.alle')}</option>
+          <option value="review">{t('ao.mitReview')}</option>
+          <option value="fazit">{t('ao.mitFazit')}</option>
+        </select>
+        {#if nFilter}<button onclick={() => (merk.f = { ...FILTER_LEER })}>{t('ao.zuruecksetzen')}</button>{/if}
+      </div>
+    {/if}
     {#if !saved.length}
       <p class="muted">{t('an.noSaved')}</p>
+    {:else if !liste.length}
+      <p class="muted">{t('ao.nichts')}</p>
     {:else}
       <div class="tab-wrap">
         <table>
@@ -122,7 +189,7 @@
           <tbody>
             {#each liste as a (a.id)}
               {@const m = a.meta ?? {}}
-              <tr class:akt={a.id === aktiv} onclick={() => onoeffne(a)} title={m.notiz ?? ''}>
+              <tr class:akt={a.id === aktiv} onclick={() => onoeffne(a)} title={[satz(a)?.text, m.notiz].filter(Boolean).join('\n')}>
                 {#if onheft}<td class="wahl"><input type="checkbox" checked={gewaehlt.has(a.id)} onclick={(e) => e.stopPropagation()} onchange={() => umschalten(a.id)} /></td>{/if}
                 <td class="nm">{a.name}{#each tagListe(m) as tg (tg)}<button class="tag" title={t('ao.suche')} onclick={(e) => { e.stopPropagation(); suche = tg; }}>{tg}</button>{/each}</td>
                 <td>{m.event ?? ''}{m.round ? ' · ' + m.round : ''}</td>
@@ -167,6 +234,22 @@
     display: flex;
     gap: 10px;
     align-items: center;
+  }
+  .kopf {
+    flex-wrap: wrap;
+  }
+  .kopf .an {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .filter select {
+    max-width: 220px;
+    min-width: 0;
   }
   h3 {
     margin: 0;

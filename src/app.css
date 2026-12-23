@@ -682,3 +682,50 @@ main .kasten.kasten:not(.dlg) { background: transparent; border: none; border-to
     --ios-kopf: calc(12px + env(safe-area-inset-top, 0px));
   }
 }
+
+/* Fazit-Labels (Leon 23.12.): feste Farbreihe, der Name steht immer daneben */
+:root {
+  --fz-0: #257de0;
+  --fz-1: #f47230;
+  --fz-2: #00b894;
+  --fz-3: #f2a600;
+  --fz-4: #ee7fac;
+  --fz-5: #008a17;
+  --fz-6: #6a4ce2;
+  --fz-7: #ec4647;
+}
+:root.dark {
+  --fz-0: #338ced;
+  --fz-1: #e76624;
+  --fz-2: #00a888;
+  --fz-3: #d28e05;
+  --fz-4: #e24d8b;
+  --fz-5: #0aac23;
+  --fz-6: #9887ef;
+  --fz-7: #eb6263;
+}
+i[class^='fz-'] {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.fz-0 { background: var(--fz-0); }
+.fz-1 { background: var(--fz-1); }
+.fz-2 { background: var(--fz-2); }
+.fz-3 { background: var(--fz-3); }
+.fz-4 { background: var(--fz-4); }
+.fz-5 { background: var(--fz-5); }
+.fz-6 { background: var(--fz-6); }
+.fz-7 { background: var(--fz-7); }
+.fz-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}

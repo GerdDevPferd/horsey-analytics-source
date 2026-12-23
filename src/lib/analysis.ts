@@ -111,6 +111,8 @@ export interface Saved {
   meta?: Meta;
   /** Partie-Review (für PDF und Turnierheft) */
   review?: import('./review').ReviewDaten;
+  /** eigene Partie (ID aus der Auswertung) */
+  partie?: string;
 }
 
 export const START = INITIAL_FEN;
@@ -368,13 +370,52 @@ export function lichessUrl(N: (Knoten | null)[]): string {
   return 'https://lichess.org/analysis/pgn/' + encodeURIComponent(pgnText(N));
 }
 
+export const tabAus = (a: Saved): Tab => ({
+  name: a.name,
+  id: a.id,
+  knoten: JSON.parse(JSON.stringify(a.knoten)),
+  akt: a.akt,
+  dreh: a.dreh,
+  geaendert: false,
+  ...(a.meta ? { meta: { ...a.meta } } : {}),
+  ...(a.review ? { review: JSON.parse(JSON.stringify(a.review)) } : {}),
+  ...(a.partie ? { partie: a.partie } : {}),
+});
+/** Gespeicherte Analyse aus einem anderen Reiter öffnen, auf Wunsch nach einem Halbzug der Hauptlinie. */
+export async function openSaved(a: Saved, ply?: number) {
+  const { tabs } = await loadTabs();
+  let i = tabs.findIndex((t) => t.id === a.id);
+  if (i < 0) i = tabs.push(tabAus(a)) - 1;
+  if (ply !== undefined) {
+    let id = 0;
+    for (let n = 0; n < ply && tabs[i].knoten[id]!.k.length; n++) id = tabs[i].knoten[id]!.k[0];
+    tabs[i].akt = id;
+  }
+  await saveTabs(tabs, i);
+  location.hash = '#analysis';
+}
+/** Beginnt die Hauptlinie mit diesen Zügen? */
+const hatLinie = (N: (Knoten | null)[], ucis: string[]) => {
+  let id = 0;
+  for (const u of ucis) {
+    id = N[id]?.k[0] ?? -1;
+    if (id < 0 || N[id]!.u !== u) return false;
+  }
+  return true;
+};
 /**
  * Aus anderen Reitern (Trainer, Partien …): öffnet die Linie in einem neuen Tab des Analysebretts.
  * Ist eine gespeicherte Analyse schon offen, wird nur ihr Tab aktiv.
  */
 export async function openInAnalysis(startFen: string, ucis: string[], cursor = ucis.length, name = '', dreh = false, neben: Record<number, string[]> = {}, partie?: string) {
-  const { tabs } = await loadTabs();
   const kn = lineKnoten(startFen, ucis, neben);
+  // schon gespeicherte eigene Partie: dort weitermachen statt eine zweite Fassung anzulegen (Leon 23.12.)
+  if (partie && !Object.keys(neben).length) {
+    const zuege = kn.slice(1).map((n) => n.u!);
+    const da = (await loadSaved()).filter((a) => a.partie === partie && a.knoten[0]?.f === startFen && hatLinie(a.knoten, zuege)).sort((a, b) => b.zeit - a.zeit)[0];
+    if (da) return openSaved(da, cursor);
+  }
+  const { tabs } = await loadTabs();
   const t: Tab = { ...newTab(startFen), name, knoten: kn, akt: Math.min(cursor, kn.length - 1), dreh, partie };
   const neu = [...tabs, t];
   await saveTabs(neu, neu.length - 1);

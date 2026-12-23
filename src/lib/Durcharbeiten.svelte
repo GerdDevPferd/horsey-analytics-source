@@ -18,6 +18,7 @@
   import DwBesser from './DwBesser.svelte';
   import DwTaktik from './DwTaktik.svelte';
   import DwEndspiel from './DwEndspiel.svelte';
+  import FazitFeld from './FazitFeld.svelte';
   import { aufgabenHolen, type PartieAufgaben } from './durchAufgaben';
 
   interface Props {
@@ -25,10 +26,13 @@
     knoten: (Knoten | null)[];
     review: RV.ReviewDaten | undefined;
     onreview: (r: RV.ReviewDaten) => void;
-    onnotiz: (text: string) => void;
+    /** Satz „Das nehme ich mit“: speichert die ganze Review */
+    onfazit: (partie: string, text: string) => Promise<void>;
+    /** alle Stellungen sind bewertet */
+    onbewertet: () => void;
     onzu: () => void;
   }
-  let { g, knoten, review, onreview, onnotiz, onzu }: Props = $props();
+  let { g, knoten, review, onreview, onfazit, onbewertet, onzu }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const v = DW.nachspielen(g.moves);
@@ -44,8 +48,6 @@
   let erg = $state.raw<DW.Ergebnisse>({});
   let gute = $state.raw<BL.Fall[]>([]);
   let mehr = $state.raw<PartieAufgaben | null>(null);
-  let notiz = $state('');
-  let notizDa = $state(false);
 
   // ---------- Stockfish: einer im Hintergrund (Review, Vorrechnen), einer für die Antworten
   let abbruch = $state(false);
@@ -83,6 +85,7 @@
       });
       if (r) await bewertungenSichern(g.id, N, r);
       if (!ganz) return;
+      if (gleich) onbewertet();
       rechnet = { ...rechnet, fertig: true };
       const { blunder, besser } = DW.faelleDerPartie(gl);
       // Vorrechnen lohnt nur, solange „Besserer Zug“ noch kommt
@@ -143,12 +146,6 @@
     const e = erg[s];
     return !e ? t('dw.uebersprungen') : !e.von ? t(s === 'abweichung' ? 'dw.keinRep' : 'dw.nichts') : t('dw.nVonM', { n: e.richtig, m: e.von });
   };
-  function notizSichern() {
-    const x = notiz.trim();
-    if (!x) return;
-    onnotiz(x);
-    notizDa = true;
-  }
 </script>
 
 <div class="durch">
@@ -195,10 +192,8 @@
           <tr><td>{t('dw.genau')}</td><td>{genau === null ? t('dw.rechnetNoch', { n: rechnet.n, m: rechnet.von }) : genau.toFixed(1).replace('.', t('rv.komma')) + ' %'}</td></tr>
         </tbody>
       </table>
-      <label for="dw-notiz">{t('dw.notiz')}</label>
-      <textarea id="dw-notiz" rows="3" bind:value={notiz} disabled={notizDa} placeholder={t('dw.notizPh')}></textarea>
+      <FazitFeld partie={g.id} onsichern={onfazit} />
       <div class="knoepfe">
-        <button type="button" onclick={notizSichern} disabled={!notiz.trim() || notizDa}>{notizDa ? t('dw.notizDa') : t('dw.notizSichern')}</button>
         <button type="button" class="primary" onclick={onzu}>{t('dw.zurReview')}</button>
         <button type="button" onclick={vonVorn}>{t('dw.vonVorn')}</button>
       </div>
@@ -255,19 +250,10 @@
   .abschluss td {
     padding: 3px 18px 3px 0;
   }
-  .abschluss label {
-    display: block;
-    margin: 14px 0 4px;
-    font-weight: 600;
-  }
-  .abschluss textarea {
-    width: 100%;
-    box-sizing: border-box;
-  }
   .knoepfe {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 8px;
+    margin-top: 14px;
   }
 </style>

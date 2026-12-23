@@ -26,7 +26,7 @@ type Grab = Record<string, { h: string; z: number }>;
 
 const NIE = new Set([
   'lichess-token', 'repertoire-dir', 'repertoire-intern', 'haupt-ordner', 'sich-ordner', 'brett-px', 'tasten', 'theme', 'lang',
-  'optionen', 'notation-en', 'state', 'editor-goto', 'editor-place', 'an-tabs', 'es-spiel', BASIS, 'sync-zuletzt',
+  'optionen', 'notation-en', 'state', 'editor-goto', 'editor-place', 'an-tabs', 'es-spiel', 'fazit-nachgeholt', BASIS, 'sync-zuletzt',
   // unterbrochener Lauf und Ergebnis des Generators: kämen sonst nach dem Löschen über Drive zurück
   'generator-lauf', 'generator-erg',
 ]);
@@ -61,7 +61,7 @@ export const berichtLeer = (): Bericht => ({ karten: 0, eintraege: 0, partien: 0
 const LISTEN: Record<string, Key> = {
   tactics: 'ab.taktik', endgames: 'ab.endspiele', 'es-schule': 'ab.lektionen', analyses: 'ab.analysen', plan: 'ab.plan', 'plan-log': 'ab.plan',
   'stellungs-labels': 'ab.labels', critical: 'ab.stellungen', traps: 'ab.stellungen', weak: 'ab.stellungen', positions: 'ab.stellungen', rare: 'ab.stellungen',
-  prognose: 'ab.prognose', opponents: 'ab.gegner',
+  fazits: 'ab.fazits', prognose: 'ab.prognose', opponents: 'ab.gegner',
 };
 /** Was vom anderen Gerät kam, in Worten (Leon 22.12.: „Welche Daten übernimmt der PC vom Smartphone?“) */
 export function berichtText(b: Bericht): string {
@@ -303,6 +303,11 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
     }
     if (zeitVon(fremd) > zeitVon(lokal)) out.zeit = fremd.zeit;
     return [out, n];
+  }
+  if (k === 'fazits' && istObj(lokal) && istObj(fremd)) {
+    const [saetze, n] = mapZusammen(lokal.saetze as Obj, fremd.saetze as Obj);
+    const [labels, m] = mapZusammen(lokal.labels as Obj, fremd.labels as Obj);
+    return [{ saetze, labels }, n + m];
   }
   if (k === 'games' && istObj(lokal) && istObj(fremd)) {
     const [partien, n] = partienZusammen(lokal.partien as Obj, fremd.partien as Obj);

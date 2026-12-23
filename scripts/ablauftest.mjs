@@ -4,9 +4,9 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { preview } from 'vite';
 import { Chess } from 'chessops/chess';
-import { parseFen } from 'chessops/fen';
+import { makeFen, parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
-import { makeUci } from 'chessops/util';
+import { makeUci, parseUci } from 'chessops/util';
 import { LADEN, DriveAttrappe, profilDaten } from './testhelfer.mjs';
 
 const require = createRequire(import.meta.url);
@@ -647,7 +647,7 @@ const ABLAEUFE = {
         await p.locator('.partie').first().waitFor();
       }
       const h = await p.locator('.lc-tabs').evaluate((e) => [e.offsetHeight, e.querySelector('button').offsetHeight, e.scrollWidth - e.clientWidth, e.querySelectorAll(':scope > button').length]);
-      soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 10, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
+      soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 11, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
       if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/auswertung-${breite}${en ? '-en' : ''}.png` });
     }
     await p.locator('.leiste .menu .sum').first().click();
@@ -785,7 +785,14 @@ const ABLAEUFE = {
       soll(/Repertoire 2 von 2 richtig/.test(text) && /Blunder finden 1 von 1 richtig/.test(text) && /Besserer Zug 1 von 1 richtig/.test(text) && /Taktiken 0 von 1 richtig/.test(text) && /Endspiel 1 von 1 richtig/.test(text), 'Ergebnis stimmt nicht: ' + text);
       await bis(async () => /Genauigkeit in der Partie \d/.test(flach(await e.innerText())), 'Genauigkeit fehlt', 25000);
       await e.locator('textarea').fill('Dame nicht einstellen');
-      await e.getByRole('button', { name: 'Als Kommentar' }).click();
+      // Feld verlassen genügt: Die ganze Review wird mit Partiedaten gespeichert
+      await e.locator('h2').click();
+      await e.getByText('Mit der Review gespeichert ✓').waitFor();
+      await e.getByRole('button', { name: 'Labels setzen' }).click();
+      await e.getByPlaceholder('Neues Label').fill('Damenverlust');
+      await e.getByRole('button', { name: 'Label anlegen' }).click();
+      await e.locator('.fz-chip', { hasText: 'Damenverlust' }).waitFor();
+      await e.locator('h2').click();
       await bild('5-abschluss');
       await e.getByRole('button', { name: 'Zur Review' }).click();
       await p.locator('.review svg.kurve').waitFor();
@@ -794,12 +801,108 @@ const ABLAEUFE = {
         const r = indexedDB.open('horsey-analytics');
         r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').get(k); g.onsuccess = () => (r.result.close(), ok(g.result)); };
       }), k);
+      const an = await kv('analyses');
+      soll(an?.length === 1, 'nicht genau eine Analyse gespeichert: ' + an?.length);
+      const { white, black, result, date, farbe } = an[0].meta;
+      soll(white === 'Test' && black === 'Gegnerin' && result === '0-1' && date === '2026-11-05' && farbe === 'white', 'Partiedaten fehlen: ' + JSON.stringify(an[0].meta));
+      soll(Object.keys(an[0].review.cp).length === 13 && an[0].partie === 'a' && an[0].knoten[0].c === 'Dame nicht einstellen', 'Review ist nicht ganz gespeichert');
+      soll((await kv('fazits')).saetze.a.analyse === an[0].id, 'Satz kennt seine Analyse nicht');
       const st = await kv('blunder-stand');
       soll(st['finden|a:10']?.ok && st['besser|a:8']?.ok, 'Trainer-Stand fehlt: ' + JSON.stringify(st));
       soll(Object.values((await kv('trainer')).karten).some((k) => k.richtig), 'Karte im Eröffnungstrainer fehlt');
       soll((await kv('trainer')).karten['taktik|a:40']?.falsch === 1, 'Taktik zählt im Trainer nicht');
       soll((await kv('endgames')).aufgaben['a:80'].geschafft === 1, 'Endspiel zählt im Trainer nicht');
       if (geraet === IPHONE) return p;
+      soll(!p.fehler.length, p.fehler.join());
+      await p.context().close();
+    }
+  },
+  async 'Fazit: Sätze labeln, Diagramme, Tabelle; Filter in den gespeicherten Analysen'() {
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    const KNOTEN = [{ f: START, k: [1] }];
+    const pos = Chess.default();
+    for (const [u, san] of [['e2e4', 'e4'], ['e7e5', 'e5'], ['g1f3', 'Nf3']]) {
+      pos.play(parseUci(u));
+      KNOTEN.push({ f: makeFen(pos.toSetup()), u, s: san, p: KNOTEN.length - 1, k: KNOTEN.length < 3 ? [KNOTEN.length + 1] : [] });
+    }
+    const partien = {}, saetze = {}, analyses = [];
+    const LABELS = { l1: { name: 'Zeitnot', farbe: 0, zeit: 1 }, l2: { name: 'Endspiel', farbe: 1, zeit: 1 }, l3: { name: 'Königssicherheit vernachlässigt', farbe: 2, zeit: 1 } };
+    for (let i = 0; i < 9; i++) {
+      const id = 'g' + i, farbe = i % 2 ? 'black' : 'white', ergebnis = ['1-0', '0-1', '1/2-1/2'][i % 3], zeit = Date.UTC(2026, 8 + (i % 4), 5 + i, 12);
+      partien[id] = { id, link: 'https://lichess.org/' + id, zeit_ms: zeit, farbe, gegner: 'Gegner' + i, ergebnis, tempo: i % 4 ? 'Blitz' : 'Rapid', plattform: 'lichess', moves: 'e4 e5 Nf3', opening: i % 2 ? 'Sizilianisch: Najdorf' : 'Italienisch' };
+      saetze[id] = { text: `Satz ${i}: Bei knapper Zeit lieber den einfachen Zug spielen und die Figuren gedeckt halten.`, zeit, seit: zeit, labels: [['l1'], ['l1', 'l2'], ['l3'], []][i % 4], analyse: 'a' + i };
+      analyses.push({ id: 'a' + i, name: 'Analyse ' + i, partie: id, akt: 0, dreh: false, zeit: zeit / 1000, knoten: KNOTEN, meta: { white: 'Test', black: 'x', farbe, result: ergebnis, opening: partien[id].opening, event: 'Blitz' } });
+    }
+    for (const geraet of [PC, IPHONE]) {
+      const p = await seite({ geraet, kv: { games: { partien }, fazits: { saetze, labels: LABELS }, analyses, 'lc-autostart': false } });
+      const bild = async (n) => {
+        soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, n + ': Seite ist zu breit');
+        if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/fazit-${n}-${geraet === PC ? 'pc' : 'handy'}.png`, fullPage: true });
+      };
+      await gehe(p, 'games/tab-fazit');
+      const f = p.locator('.fz');
+      const saetzeDa = (n, was) => bis(async () => (await f.locator('.saetze tbody tr').count()) === n, `${was}: nicht ${n} Sätze`);
+      await saetzeDa(9, 'Anfang');
+      soll(/^Zeitnot 5 /.test(flach(await f.locator('.wahl').first().innerText()).trim()), 'häufigstes Label steht nicht oben');
+      await bild('1-tab');
+      await f.locator('.wahl', { hasText: 'Endspiel' }).click();
+      await saetzeDa(2, 'Label Endspiel');
+      await f.locator('.wahl', { hasText: 'Endspiel' }).click();
+      await f.locator('.wahl', { hasText: 'ohne Label' }).click();
+      await saetzeDa(2, 'ohne Label');
+      // dem ersten Satz ohne Label ein vorhandenes geben: Er verschwindet aus dieser Auswahl
+      await f.locator('.saetze tbody tr').first().getByRole('button', { name: 'Labels setzen' }).click();
+      await bild('2-labeln');
+      await f.locator('.pop label', { hasText: 'Endspiel' }).click();
+      await saetzeDa(1, 'nach dem Labeln');
+      await f.getByRole('button', { name: 'ohne Label ✕' }).click();
+      await f.getByRole('button', { name: 'Schwarz' }).click();
+      await saetzeDa(9 >> 1, 'Schwarz');
+      await f.getByRole('button', { name: 'Tabelle' }).click();
+      await bild('3-tabelle');
+      await f.getByRole('button', { name: 'Grafik' }).click();
+      await f.getByRole('button', { name: 'beide' }).click();
+      await f.locator('input[type=search]').fill('gegner3');
+      await saetzeDa(1, 'Suche');
+      await f.locator('.saetze .link').click();
+      await bis(() => p.evaluate(() => location.hash === '#analysis'), 'Analyse öffnet nicht');
+      await p.locator('.tabs .tab.akt', { hasText: 'Analyse 3' }).waitFor();
+      if (geraet === IPHONE) return p;
+      await p.locator('[data-reiter="engine"]:visible').click();
+      soll((await p.locator('.review textarea').inputValue()).startsWith('Satz 3'), 'Satz fehlt unter der Review');
+      await bild('4-review');
+      // zweiter Satz, während die Analyse schon offen war: springt zum richtigen Tab
+      await gehe(p, 'games/tab-fazit');
+      await f.locator('input[type=search]').fill('gegner5');
+      await saetzeDa(1, 'Suche');
+      await f.locator('.saetze .link').click();
+      await p.locator('.tabs .tab.akt', { hasText: 'Analyse 5' }).waitFor();
+      await gehe(p, 'games/tab-fazit');
+      await f.locator('input[type=search]').fill('gegner3');
+      await saetzeDa(1, 'Suche');
+      await f.locator('.saetze .link').click();
+      await p.locator('.tabs .tab.akt', { hasText: 'Analyse 3' }).waitFor();
+      // dieselbe Partie aus der Partienliste: die gespeicherte Fassung statt einer zweiten
+      const tabs = await p.locator('.tabs .tab').count();
+      await gehe(p, 'games/tab-partien');
+      await p.locator('[data-k="g3"] [data-rg="an"], [data-k="g3"] button[title*="Analyse"]').first().click();
+      await bis(() => p.evaluate(() => location.hash === '#analysis'), 'Analyse öffnet nicht');
+      await p.locator('.tabs .tab.akt', { hasText: 'Analyse 3' }).waitFor();
+      soll((await p.locator('.tabs .tab').count()) === tabs, 'zweite Fassung derselben Partie geöffnet');
+      // Filter
+      await p.getByRole('button', { name: 'Gespeicherte Analysen' }).click();
+      const o = p.locator('.dlg');
+      const zeilen = (n, was) => bis(async () => (await o.locator('tbody tr').count()) === n, `${was}: nicht ${n} Analysen`);
+      await zeilen(9, 'Öffnen');
+      await o.getByRole('button', { name: /^Filter/ }).click();
+      await o.getByLabel('Ergebnis').selectOption('S');
+      await zeilen(4, 'Siege');
+      await o.getByLabel('Eröffnung').selectOption('Italienisch');
+      await zeilen(2, 'Siege mit Italienisch');
+      await bild('5-filter');
+      await o.getByRole('button', { name: 'Zurücksetzen' }).click();
+      await o.getByLabel('Fazit-Label').selectOption('l3');
+      await zeilen(2, 'Fazit-Label');
       soll(!p.fehler.length, p.fehler.join());
       await p.context().close();
     }

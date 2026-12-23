@@ -7,6 +7,7 @@
   import * as R from './review';
   import { bewertungenSichern } from './durchSpeicher.svelte';
   import { t } from './i18n.svelte';
+  import FazitFeld from './FazitFeld.svelte';
 
   interface Props {
     N: (Knoten | null)[];
@@ -21,8 +22,12 @@
     partieId?: string;
     /** „Partie durcharbeiten“ starten (nur bei eigenen Partien) */
     ondurch?: () => void;
+    /** Satz „Das nehme ich mit“ (nur bei eigenen Partien) */
+    onfazit?: (partie: string, text: string) => Promise<void>;
+    /** Durchlauf beendet */
+    onbewertet?: (partie: string) => void;
   }
-  let { N, akt, review, erg, onwaehle, onaendern, punkte = [], partieId, ondurch }: Props = $props();
+  let { N, akt, review, erg, onwaehle, onaendern, punkte = [], partieId, ondurch, onfazit, onbewertet }: Props = $props();
 
   let sek = $state(Number(localStorage.getItem('rv-sek') ?? 1) || 1);
   let laeuft = $state(false);
@@ -54,6 +59,7 @@
     pr.fertig(abbruch ? t('pr.abgebrochen') : `${fortschritt.n}/${fortschritt.von}`);
     laeuft = false;
     if (letzte) await bewertungenSichern(partie, linie, letzte);
+    if (letzte && partie) onbewertet?.(partie);
   }
 
   // Kurve
@@ -153,6 +159,9 @@
     {#if !erg.vollstaendig && !laeuft}<p class="muted small">{t('rv.unvollst')}</p>{/if}
   {:else if !laeuft}
     <p class="muted small">{t('rv.leer')}</p>
+  {/if}
+  {#if partieId && onfazit}
+    {#key partieId}<FazitFeld partie={partieId} onsichern={onfazit} zeilen={2} />{/key}
   {/if}
 </section>
 

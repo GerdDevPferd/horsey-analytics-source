@@ -49,6 +49,10 @@
   import Durcharbeiten from '../lib/Durcharbeiten.svelte';
   import { ensureLoaded } from '../lib/gamesRun.svelte';
   import type { GameEntry } from '../lib/games';
+  import { standLaden, SCHRITTE } from '../lib/durcharbeiten';
+  import * as FZ from '../lib/fazit.svelte';
+  import { metaZurPartie } from '../lib/partieMeta';
+  import { get, set } from '../lib/db';
   import { t, i18n, zeigeSan, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { ask, promptText } from '../lib/dialog.svelte';
   import { sfArrows, hoverArrow } from '../lib/arrows';
@@ -92,17 +96,54 @@
     const id = tab.partie;
     const d = await ensureLoaded().catch(() => null);
     const g = id ? d?.partien[id] : undefined;
-    if (g) durchPartie = g;
+    if (g) {
+      // gelöschte Züge jetzt entfernen: Beim Speichern mittendrin änderten sich sonst die Nummern der Züge
+      verdichten(tab, A.kompakt(tab.knoten, tab.akt));
+      durchPartie = g;
+    }
     else meldung = t('dw.fehlt');
   }
   function durchZu() {
     durchPartie = null;
     obenSetzen('engine');
   }
-  function notizSpeichern(text: string) {
-    const w = N[0]!;
-    w.c = w.c ? w.c + '\n' + text : text;
-    geaendert();
+  /** Ein Fazitsatz speichert gleich die ganze Review mit Partiedaten (Leon 23.12.). */
+  async function fazitSichern(partie: string, text: string) {
+    const tt = tab.partie === partie ? tab : tabs.find((x) => x.partie === partie);
+    if (!tt) return;
+    await FZ.fazitLaden();
+    const c = FZ.imKommentar(tt.knoten[0]!.c, FZ.satzVon(partie)?.text, text);
+    if (c) tt.knoten[0]!.c = c;
+    else delete tt.knoten[0]!.c;
+    await FZ.satzSetzen(partie, text);
+    await partieSichern(tt);
+  }
+  async function partieSichern(tt: A.Tab) {
+    await speichernAls(tt.name, await metaFuer(tt), tt);
+    if (tt.partie && FZ.satzVon(tt.partie)) await FZ.analyseMerken(tt.partie, tt.id);
+  }
+  /** Die Review ist fertig gerechnet: gehört sie zu einer Partie mit Fazitsatz, die gespeicherte Fassung nachziehen */
+  async function reviewFertig(partie: string) {
+    await FZ.fazitLaden();
+    if (tab.partie === partie && tab.id && FZ.satzVon(partie)) await partieSichern(tab);
+  }
+  /** Partiedaten eines Tabs; bei eigenen Partien ergänzt aus der Auswertung */
+  async function metaFuer(tt: A.Tab): Promise<A.Meta> {
+    if (!tt.partie || (tt.id && Object.keys(tt.meta ?? {}).length)) return tt.meta ?? {};
+    const g = (await ensureLoaded().catch(() => null))?.partien[tt.partie];
+    return g ? { ...(await metaZurPartie(g, tt.knoten)), ...tt.meta } : (tt.meta ?? {});
+  }
+  // Bis 23.12. standen die Sätze nur als Kommentar im offenen Tab: einmal übernehmen
+  async function fazitNachholen() {
+    if (await get('fazit-nachgeholt')) return;
+    await FZ.fazitLaden();
+    for (const tt of tabs) {
+      const c = tt.knoten[0]?.c;
+      if (!tt.partie || !c || FZ.satzVon(tt.partie) || ((await standLaden(tt.partie))?.schritt ?? 0) < SCHRITTE.length) continue;
+      await FZ.satzSetzen(tt.partie, c);
+      await partieSichern(tt);
+    }
+    await set('fazit-nachgeholt', true);
   }
   const akt = $derived(N[tab.akt] ? tab.akt : 0);
   const node = $derived(N[akt]!);
@@ -166,6 +207,7 @@
       if (s !== null) engineOn = s === '1';
     } catch { /* egal */ }
     ready = true;
+    void fazitNachholen();
   });
 
   let saveT: ReturnType<typeof setTimeout> | undefined;
@@ -182,7 +224,12 @@
       if (d.tabs.length > tabs.length) {
         tabs.push(...d.tabs.slice(tabs.length));
         tabWahl(d.aktiv < tabs.length ? d.aktiv : tabs.length - 1);
+      } else if (d.tabs.length === tabs.length && (d.aktiv !== ti || d.tabs[d.aktiv].akt !== tabs[d.aktiv].akt)) {
+        // eine schon offene Analyse wurde von außen gewählt
+        tabs[d.aktiv].akt = d.tabs[d.aktiv].akt;
+        tabWahl(d.aktiv);
       }
+      saved = await A.loadSaved();
     },
     () => {
       if (!ready) return;
@@ -352,51 +399,67 @@
   });
 
   async function speichern() {
-    if (tab.id) return speichernAls(tab.name, tab.meta ?? {});
+    const tt = tab;
+    const meta = await metaFuer(tt);
+    if (tt.id) return speichernAls(tt.name, meta, tt);
     metaDlg = {
       titel: t('am.speichernT'),
-      name: tab.name,
-      meta: tab.meta ?? {},
-      knoten: N,
-      fertig: (nm, meta) => speichernAls(nm, meta),
+      name: tt.name,
+      meta,
+      knoten: tt.knoten,
+      fertig: (nm, meta) => speichernAls(nm, meta, tt),
     };
   }
-  async function speichernAls(nm: string, meta: A.Meta) {
+  /** gelöschte Züge aus dem Tab entfernen; die Bewertungen der Review ziehen mit um */
+  function verdichten(tt: A.Tab, k: ReturnType<typeof A.kompakt>) {
+    if (tt.review) {
+      const cp: Record<number, number> = {};
+      for (const [i, v] of Object.entries(tt.review.cp)) if (k.map[+i] !== undefined) cp[k.map[+i]] = v;
+      tt.review = { sek: tt.review.sek, cp };
+    }
+    tt.knoten = k.knoten;
+    tt.akt = k.akt;
+    tt.neu = [];
+  }
+  // nacheinander: Zwei Speichervorgänge zugleich legten sonst zwei Analysen an
+  let speicherKette: Promise<unknown> = Promise.resolve();
+  function speichernAls(nm: string, meta: A.Meta, tt: A.Tab): Promise<void> {
+    const p = speicherKette.then(() => speichernJetzt(nm, meta, tt));
+    speicherKette = p.catch(() => {});
+    return p;
+  }
+  async function speichernJetzt(nm: string, meta: A.Meta, tt: A.Tab) {
     if (!meta.eco && !meta.opening) {
-      const e = await ecoVon(A.hauptEpds(N));
+      const e = await ecoVon(A.hauptEpds(tt.knoten));
       if (e) meta = { ...meta, eco: e.eco, opening: e.name };
     }
-    const k = A.kompakt(N, akt);
+    const k = A.kompakt(tt.knoten, tt.knoten[tt.akt] ? tt.akt : 0);
     if (k.knoten.length < 1) return;
-    let a = tab.id ? saved.find((x) => x.id === tab.id) : undefined;
+    let a = tt.id ? saved.find((x) => x.id === tt.id) : undefined;
     if (!a) {
       a = { id: crypto.randomUUID().replace(/-/g, '').slice(0, 10), name: '', knoten: [], akt: 0, dreh: false, zeit: 0 };
       saved.push(a);
     }
     const datum = new Date();
-    a.name = nm.trim().slice(0, 120) || A.tabName(tab, '') || `${datum.toLocaleDateString('de-DE')} ${datum.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+    a.name = nm.trim().slice(0, 120) || A.tabName(tt, '') || `${datum.toLocaleDateString('de-DE')} ${datum.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
     a.knoten = k.knoten;
     a.akt = k.akt;
-    a.dreh = tab.dreh;
+    a.dreh = tt.dreh;
+    if (tt.partie) a.partie = tt.partie;
     a.zeit = Date.now() / 1000;
     if (Object.keys(meta).length) a.meta = meta;
     else delete a.meta;
-    if (tab.review) {
-      const cp: Record<number, number> = {};
-      for (const [i, v] of Object.entries(tab.review.cp)) if (k.map[+i] !== undefined) cp[k.map[+i]] = v;
-      tab.review = { sek: tab.review.sek, cp };
-      a.review = $state.snapshot(tab.review);
-    } else delete a.review;
+    // Tab sofort umstellen: Was während des Schreibens dazukommt, gilt als neue Änderung
+    verdichten(tt, k);
+    if (tt.review) a.review = $state.snapshot(tt.review);
+    else delete a.review;
+    tt.id = a.id;
+    tt.name = a.name;
+    tt.meta = a.meta;
+    tt.geaendert = false;
+    sichern();
     await A.anPgnSchreiben(a, saved);
     await A.storeSaved(saved);
-    tab.knoten = k.knoten;
-    tab.akt = k.akt;
-    tab.neu = [];
-    tab.id = a.id;
-    tab.name = a.name;
-    tab.meta = a.meta;
-    tab.geaendert = false;
-    sichern();
   }
   /** Stift: Name und Partiedaten einer gespeicherten Analyse ändern */
   function aendern(a: A.Saved) {
@@ -454,7 +517,7 @@
       tabWahl(i);
       return;
     }
-    tabs.push({ name: a.name, id: a.id, knoten: JSON.parse(JSON.stringify(a.knoten)), akt: a.akt, dreh: a.dreh, geaendert: false, ...(a.meta ? { meta: { ...a.meta } } : {}), ...(a.review ? { review: JSON.parse(JSON.stringify(a.review)) } : {}) });
+    tabs.push(A.tabAus(a));
     tabWahl(tabs.length - 1);
   }
   // ---------------- Export (PGN) und PDF
@@ -789,7 +852,7 @@
 
   {#if durch}
     {#key durch.id}
-      <Durcharbeiten g={durch} knoten={tab.knoten} review={tab.review} onreview={(r) => { tab.review = r; sichern(); }} onnotiz={notizSpeichern} onzu={durchZu} />
+      <Durcharbeiten g={durch} knoten={tab.knoten} review={tab.review} onreview={(r) => { tab.review = r; sichern(); }} onfazit={fazitSichern} onbewertet={() => reviewFertig(durch.id)} onzu={durchZu} />
     {/key}
   {:else}
   <div class="ed">
@@ -848,7 +911,7 @@
             <div hidden={obenTab !== 'engine'}>
               <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
               {#if darf('review')}
-                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} punkte={kurvenPunkte} onwaehle={waehle} partieId={tab.partie} ondurch={tab.partie ? durchStarten : undefined} onaendern={(r) => { tab.review = r; sichern(); }} />
+                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} punkte={kurvenPunkte} onwaehle={waehle} partieId={tab.partie} ondurch={tab.partie ? durchStarten : undefined} onfazit={fazitSichern} onbewertet={reviewFertig} onaendern={(r) => { tab.review = r; sichern(); }} />
               {/if}
             </div>
             {#if obenTab === 'zuege'}
