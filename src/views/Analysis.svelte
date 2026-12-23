@@ -435,9 +435,8 @@
   /** gelöschte Züge aus dem Tab entfernen; die Bewertungen der Review ziehen mit um */
   function verdichten(tt: A.Tab, k: ReturnType<typeof A.kompakt>) {
     if (tt.review) {
-      const cp: Record<number, number> = {};
-      for (const [i, v] of Object.entries(tt.review.cp)) if (k.map[+i] !== undefined) cp[k.map[+i]] = v;
-      tt.review = { sek: tt.review.sek, cp };
+      const um = <T,>(x: Record<number, T> = {}) => Object.fromEntries(Object.entries(x).flatMap(([i, v]) => (k.map[+i] !== undefined ? [[k.map[+i], v]] : []))) as Record<number, T>;
+      tt.review = { sek: tt.review.sek, cp: um(tt.review.cp), best: um(tt.review.best), zweit: um(tt.review.zweit) };
     }
     tt.knoten = k.knoten;
     tt.akt = k.akt;
@@ -479,9 +478,11 @@
     tt.name = a.name;
     tt.meta = a.meta;
     tt.geaendert = false;
-    sichern();
     await A.anPgnSchreiben(a, saved);
     await A.storeSaved(saved);
+    // gleich, nicht erst nach der Tipp-Pause: Nach einem Neuladen wüsste der Tab sonst nichts von seiner Analyse
+    clearTimeout(saveT);
+    await A.saveTabs(tabs, ti);
   }
   /** Stift: Name und Partiedaten einer gespeicherten Analyse ändern */
   function aendern(a: A.Saved) {
@@ -700,28 +701,9 @@
   $effect(() => {
     if (tab.review && !buchTab) eroeffnungsTabelle().then((x) => (buchTab = x)).catch(() => {});
   });
-  const epdVon = (f: string) => f.split(' ').slice(0, 4).join(' ');
-  const labels = $derived.by(() => {
-    const m = new Map<number, RV.Label>();
-    for (const z of rvErg.zuege) m.set(z.id, RV.labelVon(z));
-    if (buchTab && N[0]!.f === A.START)
-      for (const id of rvErg.ids.slice(1)) {
-        if (!buchTab[epdVon(N[id]!.f)]) break;
-        if (m.has(id)) m.set(id, 'buch');
-      }
-    return m;
-  });
-  // Leon 21.12.: in Zugliste und Kurve nur der letzte Buchzug, keine guten/exzellenten/besten Züge (Brett zeigt alle)
-  const letzterBuch = $derived.by(() => {
-    let b = -1;
-    for (const id of rvErg.ids) if (labels.get(id) === 'buch') b = id;
-    return b;
-  });
-  const listenLabel = (id: number): RV.Label | undefined => {
-    const l = labels.get(id);
-    if (!l || !RV.IN_LISTE[l] || (l === 'buch' && id !== letzterBuch)) return undefined;
-    return l;
-  };
+  const plabels = $derived(RV.partieLabels(N, rvErg, buchTab));
+  const labels = $derived(plabels.alle);
+  const listenLabel = (id: number): RV.Label | undefined => plabels.liste.get(id);
   // Zugliste in Spalten wie auf Lichess (Leon 21.12.): Hauptlinie Zeile für Zeile, Kommentare und Varianten dazwischen
   const spalten = $derived(
     spaltenZeilen(0, {
@@ -731,13 +713,8 @@
       kom: (i) => N[i]?.c ?? '',
     }),
   );
-  // Punkte auf der Verlaufskurve: außer dem letzten Buchzug nur eigene Züge (eigene Seite = Brett unten)
-  const kurvenPunkte = $derived(
-    rvErg.zuege.flatMap((z) => {
-      const l = listenLabel(z.id);
-      return l && (z.id === letzterBuch || z.weiss === (orientation === 'white')) ? [{ id: z.id, label: l }] : [];
-    }),
-  );
+  // eigene Seite = Brett unten
+  const kurvenPunkte = $derived(RV.kurvenPunkte(rvErg, plabels, orientation === 'white'));
   // Leon 21.12.: Nebenvarianten einklappbar (die Variante mit dem aktuellen Zug bleibt offen)
   let zuVar = $state(new Set<number>());
   const aktPfad = $derived.by(() => {

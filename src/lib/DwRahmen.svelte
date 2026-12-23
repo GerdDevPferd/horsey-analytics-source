@@ -12,6 +12,8 @@
   import { istAktiv } from './ansicht.svelte';
   import { stellung } from './durcharbeiten';
   import { einKlickZug } from './einKlick';
+  import { LABEL_FARBE, LABEL_ZEICHEN, type Label } from './review';
+  import Icon from './Icon.svelte';
   import { trSettings } from './trainerSettings.svelte';
 
   interface Props {
@@ -28,9 +30,15 @@
     onply?: (n: number) => void;
     /** Zeichen hinter Zügen (Halbzug-Index → „??“) */
     marken?: Record<number, string>;
+    /** Halbzug der Partie, bei dem die Zugliste beginnt (für die Zugnummern) */
+    ab?: number;
+    /** Zeichen und Farben der Review in der Zugliste (Halbzug-Index) */
+    labels?: Record<number, Label>;
     children: Snippet;
+    /** unter der Zugliste */
+    danach?: Snippet;
   }
-  let { fen, seite, letzter, shapes = [], onzug, san = [], ply = 0, onply, marken = {}, children }: Props = $props();
+  let { fen, seite, letzter, shapes = [], onzug, san = [], ply = 0, onply, marken = {}, ab = 0, labels = {}, children, danach }: Props = $props();
   const ansichtAktiv = istAktiv();
   let kasten = $state<HTMLElement>();
   const pos = $derived(stellung(fen));
@@ -88,9 +96,10 @@
     {@render children()}
     {#if onply}
       <div class="zuege">
-        {#each san as s, i (i)}<button type="button" class="z" class:akt={i === ply - 1} class:mk={!!marken[i]} onclick={() => setzen(i + 1)}>{#if i % 2 === 0}<span class="nr">{i / 2 + 1}.</span>{/if}{zeigeSan(s)}{marken[i] ?? ''}</button>{' '}{/each}
+        {#each san as s, i (i)}<button type="button" class="z" class:akt={i === ply - 1} class:mk={!!marken[i]} style:color={labels[i] && labels[i] !== 'buch' && i !== ply - 1 ? LABEL_FARBE[labels[i]] : null} onclick={() => setzen(i + 1)}>{#if (i + ab) % 2 === 0 || !i}<span class="nr">{Math.floor((i + ab) / 2) + 1}{(i + ab) % 2 ? '…' : '.'}</span>{/if}{zeigeSan(s)}{#if labels[i] === 'buch'}<span title={t('rv.l.buch')}><Icon name="buch" size={11} stroke={2.2} /></span>{:else if labels[i]}<span title={t(('rv.l.' + labels[i]) as never)}>{LABEL_ZEICHEN[labels[i]]}</span>{/if}{marken[i] ?? ''}</button>{' '}{/each}
       </div>
     {/if}
+    {@render danach?.()}
   </div>
 </div>
 

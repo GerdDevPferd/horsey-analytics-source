@@ -1,5 +1,5 @@
 <script lang="ts">
-  // „Welcher Zug ist besser?“: zwei oder drei Züge zur Wahl, danach Bewertung und Erklärung (Trainer und Review).
+  // „Welcher Zug ist besser?“: drei Züge zur Wahl, danach Bewertung und Erklärung (Trainer und Review).
   import { makeSan } from 'chessops/san';
   import { parseUci } from 'chessops/util';
   import * as BL from './blunder';
@@ -8,6 +8,7 @@
   import { tippt } from './tippen';
   import { istAktiv } from './ansicht.svelte';
   import { bewText } from './bewText';
+  import { wahlSaetze } from './wahlText';
 
   interface Props {
     fall: BL.Fall;
@@ -21,27 +22,10 @@
   const fen = $derived(fall.fens[fall.ply]);
   const dein = $derived(fall.uci[fall.ply]);
   const farbe = $derived(fall.partie.farbe);
-  const san = (u: string, f = fen) => zeigeSan(makeSan(stellung(f), parseUci(u)!));
+  const san = (u: string) => zeigeSan(makeSan(stellung(fen), parseUci(u)!));
   const w = (u: string) => bewText(vor.werte[u], farbe);
   const nr = $derived(Math.floor(fall.ply / 2) + 1 + (fall.ply % 2 ? '…' : '.'));
-  const pct = (x: number) => Math.round(x) + ' %';
-  const antwort = (u: string, a: string) => {
-    const p = stellung(fen);
-    p.play(parseUci(u)!);
-    return zeigeSan(makeSan(p, parseUci(a)!));
-  };
-  const saetze = $derived.by(() => {
-    const out: string[] = [];
-    if (wahl.richtig === dein) out.push(t('bl.warRichtig', { z: san(dein), w: w(dein) }));
-    else out.push(t('bl.inPartie', { e: san(dein), we: w(dein), b: san(wahl.richtig), wb: w(wahl.richtig), vor: pct(fall.vor), nach: pct(fall.nach) }));
-    if (vor.best && vor.best !== wahl.richtig && vor.best in vor.werte) out.push(t('bl.auch', { z: san(vor.best), w: w(vor.best) }));
-    const f = vor.falle;
-    if (f) {
-      const x = { z: san(f.u), p: pct(f.p * 100), w: w(f.u) };
-      out.push(t(f.quelle === 'db' ? 'bl.falleDb' : 'bl.falleMaia', x) + (f.antwort ? ' ' + t('bl.falleAntwort', { a: antwort(f.u, f.antwort) }) : ''));
-    }
-    return out;
-  });
+  const saetze = $derived(wahlSaetze(fall, vor, wahl));
   function taste(e: KeyboardEvent) {
     if (!ansichtAktiv() || gewaehlt || tippt(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = ['a', 'b', 'c'].indexOf(e.key.toLowerCase());
@@ -54,7 +38,7 @@
 
 <svelte:window onkeydown={taste} />
 
-<p class="aufgabe">{t(wahl.optionen.length > 2 ? 'bl.besserAufgabe3' : 'bl.besserAufgabe', { z: nr })}</p>
+<p class="aufgabe">{t('bl.besserAufgabe3', { z: nr })}</p>
 <div class="kand">
   {#each wahl.optionen as k, i (k)}
     <button type="button" class="k{i}" class:richtig={gewaehlt && k === wahl.richtig} class:falsch={gewaehlt === k && k !== wahl.richtig} disabled={!!gewaehlt} onclick={() => onwahl(k)}>

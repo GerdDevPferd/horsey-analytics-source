@@ -12,7 +12,7 @@
   import { lernstandGeaendert } from './durchSpeicher.svelte';
   import { t, zeigeSan } from './i18n.svelte';
 
-  let { g, v, onfertig }: { g: GameEntry; v: DW.Verlauf; onfertig: (e: DW.Ergebnis) => void } = $props();
+  let { g, v, onfertig }: { g: GameEntry; v: DW.Verlauf; onfertig: (e: DW.Ergebnis, r: DW.Rueck[]) => void } = $props();
   // Die Prüfung gegen das Repertoire kann währenddessen neu laufen; die Aufgabe bleibt, wie sie begonnen hat
   // svelte-ignore state_referenced_locally
   const c = g.check!;
@@ -61,6 +61,22 @@
       : [],
   );
   const ergebnis = (): DW.Ergebnis => (c.status === 'abweichung' && erwartet.length ? { richtig: +geraten + +!!zugOk, von: 2 } : { richtig: +geraten, von: 1 });
+  // eine Quelle für Auflösung und Rückschau
+  const aufloesung = $derived(
+    t(geraten ? 'dw.richtig' : 'dw.falsch') +
+      ' ' +
+      (c.status === 'abweichung' ? t('dw.abWarIch', { z: zug(c.halbzuege) }) : c.status === 'neuerung' ? t('dw.abWarGegner', { z: zug(c.halbzuege), e: erwText }) : t('dw.abWarNiemand', { n: Math.ceil(c.halbzuege / 2) })),
+  );
+  const zugText = $derived(zugOk === null ? '' : t(zugOk ? 'dw.abZugOk' : 'dw.abZugNein', { e: erwText }));
+  const rueck = (): DW.Rueck[] => [
+    {
+      name: c.status === 'ende' ? t('dw.s.abweichung') : zug(c.halbzuege),
+      ok: geraten && zugOk !== false,
+      texte: [aufloesung, ...(zugText ? [zugText] : [])],
+      ply: c.halbzuege,
+      pfeile: c.status === 'ende' ? [] : [...(gespielt && !zugOk ? ([[gespielt, 'blue']] as DW.Rueck['pfeile']) : []), ...erwartet.map((u): [string, 'green'] => [u, 'green'])],
+    },
+  ];
 </script>
 
 <DwRahmen {fen} seite={g.farbe} {letzter} shapes={pfeile} onzug={phase === 'spielen' ? spielen : undefined} san={v.san} {ply} onply={phase === 'spielen' ? undefined : (n) => (ply = n)} marken={phase === 'raten' || c.status === 'ende' ? {} : { [c.halbzuege]: ' ✗' }}>
@@ -73,16 +89,13 @@
     </div>
   {:else}
     <p class="meldung" class:ok={geraten} class:nein={!geraten}>
-      {t(geraten ? 'dw.richtig' : 'dw.falsch')}
-      {#if c.status === 'abweichung'}{t('dw.abWarIch', { z: zug(c.halbzuege) })}
-      {:else if c.status === 'neuerung'}{t('dw.abWarGegner', { z: zug(c.halbzuege), e: erwText })}
-      {:else}{t('dw.abWarNiemand', { n: Math.ceil(c.halbzuege / 2) })}{/if}
+      {aufloesung}
     </p>
     {#if phase === 'spielen'}
       <p class="aufgabe">{t('dw.abSpielen')}</p>
     {:else}
-      {#if zugOk !== null}<p class="meldung" class:ok={zugOk} class:nein={!zugOk}>{t(zugOk ? 'dw.abZugOk' : 'dw.abZugNein', { e: erwText })}</p>{/if}
-      <div class="knoepfe"><button type="button" class="primary" onclick={() => onfertig(ergebnis())}>{t('dw.weiter')}</button></div>
+      {#if zugOk !== null}<p class="meldung" class:ok={zugOk} class:nein={!zugOk}>{zugText}</p>{/if}
+      <div class="knoepfe"><button type="button" class="primary" onclick={() => onfertig(ergebnis(), rueck())}>{t('dw.weiter')}</button></div>
     {/if}
   {/if}
 </DwRahmen>

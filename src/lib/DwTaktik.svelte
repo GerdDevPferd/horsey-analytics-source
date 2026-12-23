@@ -9,10 +9,11 @@
   import { lernstandGeaendert } from './durchSpeicher.svelte';
   import { t, zeigeSan } from './i18n.svelte';
 
-  let { aufgaben, onfertig }: { aufgaben: TK.Aufgabe[]; onfertig: (e: DW.Ergebnis) => void } = $props();
+  let { aufgaben, onfertig }: { aufgaben: TK.Aufgabe[]; onfertig: (e: DW.Ergebnis, r: DW.Rueck[]) => void } = $props();
 
   let i = $state(0);
   let richtig = $state(0);
+  let rueck: DW.Rueck[] = [];
   /** gespielte Züge der Lösung; −1 = Stellung vor dem letzten Zug des Gegners */
   let schritt = $state(-1);
   let fertig = $state(false);
@@ -108,10 +109,19 @@
     };
     vor();
   }
+  const ausgang = $derived(t(a.art === 'gefunden' || a.gegner_fand ? 'dw.tkGefunden' : 'dw.tkVerpasst', { z: partiezug }));
   function weiter() {
+    rueck.push({
+      name: t('dw.tkName', { i: i + 1 }),
+      ok: !fehler,
+      texte: [t('tk.loes') + loesung, (a.art === 'gegner' ? t('dw.tkGegnerSatz') + ' ' : '') + ausgang],
+      ply: 0,
+      pfeile: [[a.loesung[0], 'green']],
+      linie: { fen: a.fen, zuege: [...a.loesung], letzter: a.letzter, ab: a.halbzug, seite: a.farbe },
+    });
     uhren.forEach(clearTimeout);
     uhren.clear();
-    if (i + 1 >= aufgaben.length) return onfertig({ richtig, von: aufgaben.length });
+    if (i + 1 >= aufgaben.length) return onfertig({ richtig, von: aufgaben.length }, rueck);
     i++;
     beginnen();
   }
@@ -125,7 +135,7 @@
   {#if meldung}<p class="meldung" class:ok={ok === true} class:nein={ok === false}>{meldung}</p>{/if}
   {#if fertig}
     <p class="meldung">{t('tk.loes')}<b>{loesung}</b></p>
-    <p class="erkl">{t(a.art === 'gefunden' || a.gegner_fand ? 'dw.tkGefunden' : 'dw.tkVerpasst', { z: partiezug })}</p>
+    <p class="erkl">{ausgang}</p>
     <div class="knoepfe"><button type="button" class="primary" onclick={weiter}>{t(i + 1 < aufgaben.length ? 'dw.tkNaechste' : 'dw.weiter')}</button></div>
   {:else}
     <div class="knoepfe"><button type="button" disabled={!dran} onclick={zeigen}>{t('tr.loesZeigen')}</button></div>

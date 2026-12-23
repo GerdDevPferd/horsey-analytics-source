@@ -7,12 +7,16 @@
   import type { GameEntry } from './games';
   import { lernstandGeaendert } from './durchSpeicher.svelte';
   import { menschlich } from './verlockend';
-  import { t } from './i18n.svelte';
+  import { t, zeigeSan } from './i18n.svelte';
+  import { wahlSaetze } from './wahlText';
+  import { makeSan } from 'chessops/san';
+  import { parseUci } from 'chessops/util';
 
-  let { g, v, faelle, gute, ev, onfertig }: { g: GameEntry; v: DW.Verlauf; faelle: BL.Fall[]; gute: BL.Fall[]; ev: BL.Ev; onfertig: (e: DW.Ergebnis) => void } = $props();
+  let { g, v, faelle, gute, ev, onfertig }: { g: GameEntry; v: DW.Verlauf; faelle: BL.Fall[]; gute: BL.Fall[]; ev: BL.Ev; onfertig: (e: DW.Ergebnis, r: DW.Rueck[]) => void } = $props();
 
   let erledigt = $state.raw<string[]>([]);
   let von = 0;
+  let rueck: DW.Rueck[] = [];
   let richtig = 0;
   let fall = $state.raw<BL.Fall | null>(null);
   let vor = $state.raw<BL.Vorbereitet | null>(null);
@@ -26,7 +30,7 @@
   $effect(() => () => void (weg = true));
   async function laden() {
     const f = offen[0];
-    if (!f) return onfertig({ richtig, von });
+    if (!f) return onfertig({ richtig, von }, rueck);
     wahl = vor = gewaehlt = null;
     fall = f;
     ply = f.ply;
@@ -51,6 +55,14 @@
     const ok = u === wahl.richtig;
     von++;
     if (ok) richtig++;
+    const san = (x: string) => zeigeSan(makeSan(DW.stellung(v.fens[fall!.ply]), parseUci(x)!));
+    rueck.push({
+      name: Math.floor(fall.ply / 2) + 1 + (fall.ply % 2 ? '…' : '.') + ' ' + san(v.uci[fall.ply]),
+      ok,
+      texte: [t(ok ? 'bl.besserRichtig' : 'bl.besserFalsch', { z: san(wahl.richtig) }), ...(ok ? [] : [t('bl.gewaehlt', { z: san(u) })]), ...wahlSaetze(fall, vor!, wahl)],
+      ply: fall.ply,
+      pfeile: wahl.optionen.map((x) => [x, x === wahl!.richtig ? 'green' : 'red']),
+    });
     await BL.ergebnisMerken(await BL.staendeLaden(), 'besser', fall.id, ok);
     lernstandGeaendert();
   }

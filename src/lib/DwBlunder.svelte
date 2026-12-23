@@ -11,7 +11,7 @@
   import { t, zeigeSan } from './i18n.svelte';
   import { bewText } from './bewText';
 
-  let { g, v, faelle, ev, onfertig }: { g: GameEntry; v: DW.Verlauf; faelle: BL.Fall[]; ev: BL.Ev; onfertig: (e: DW.Ergebnis) => void } = $props();
+  let { g, v, faelle, ev, onfertig }: { g: GameEntry; v: DW.Verlauf; faelle: BL.Fall[]; ev: BL.Ev; onfertig: (e: DW.Ergebnis, r: DW.Rueck[]) => void } = $props();
 
   let ply = $state(0);
   let phase = $state<'suchen' | 'spielen' | 'geloest'>('suchen');
@@ -25,6 +25,7 @@
   let best = $state<string | null>(null);
   let rechnet = $state(false);
 
+  let rueck: DW.Rueck[] = [];
   const offen = $derived(faelle.filter((f) => !(f.ply in erledigt)));
   const eigener = $derived(ply > 0 && (ply % 2 === 1) === (g.farbe === 'white'));
   const nr = (i: number) => Math.floor(i / 2) + 1 + (i % 2 ? '…' : '.');
@@ -59,15 +60,23 @@
     rechnet = false;
     best = r.best;
     ok = r.ok;
+    const gefunden = meldung;
     meldung = '';
     const w = (cp: number) => bewText(cp, g.farbe);
     erklaerung = r.ok
       ? t('bl.zugGut', { z: san(fen, u), w: w(r.cp) }) + (u !== r.best ? ' ' + t('bl.auch', { z: san(fen, r.best), w: w(r.cpBest) }) : '')
       : t('bl.zugSchwach', { z: san(fen, u), w: w(r.cp), b: san(fen, r.best), wb: w(r.cpBest) });
+    rueck.push({
+      name: zug(fall.ply),
+      ok: erledigt[fall.ply],
+      texte: [gefunden, erklaerung],
+      ply: fall.ply,
+      pfeile: [...(u !== r.best ? ([[u, 'blue']] as DW.Rueck['pfeile']) : []), [v.uci[fall.ply], 'red'], [r.best, 'green']],
+    });
     phase = 'geloest';
   }
   function weiter() {
-    if (!offen.length) return onfertig({ richtig: Object.values(erledigt).filter(Boolean).length, von: faelle.length });
+    if (!offen.length) return onfertig({ richtig: Object.values(erledigt).filter(Boolean).length, von: faelle.length }, rueck.sort((a, b) => a.ply - b.ply));
     phase = 'suchen';
     fall = null;
     gespielt = null;

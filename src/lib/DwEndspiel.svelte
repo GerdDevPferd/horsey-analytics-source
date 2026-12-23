@@ -8,11 +8,12 @@
   import { lernstandGeaendert } from './durchSpeicher.svelte';
   import { t, zeigeSan } from './i18n.svelte';
 
-  let { aufgaben, ev, onfertig }: { aufgaben: ES.EsAufgabe[]; ev: ES.Ev; onfertig: (e: DW.Ergebnis) => void } = $props();
+  let { aufgaben, ev, onfertig }: { aufgaben: ES.EsAufgabe[]; ev: ES.Ev; onfertig: (e: DW.Ergebnis, r: DW.Rueck[]) => void } = $props();
 
   let i = $state(0);
   /** je Endspiel zählt der erste Versuch */
   let erg = $state.raw<boolean[]>([]);
+  let rueck: DW.Rueck[] = [];
   let spiel = $state.raw<ES.Spiel | null>(null);
   let st = $state.raw<ES.Stand | null>(null);
   let ziel = $state(1);
@@ -55,7 +56,17 @@
     if (gilt() && z.best) await stellen({ ...s, zuege: [...s.zuege, z.best] }, gilt);
   }
   async function vermerken(s: ES.Spiel) {
-    if (erg[i] === undefined) erg = [...erg, geschafft(s)];
+    if (erg[i] === undefined) {
+      erg = [...erg, geschafft(s)];
+      rueck.push({
+        name: t('dw.esName', { i: i + 1 }),
+        ok: geschafft(s),
+        texte: [endText, t(ziel === 1 ? 'dw.esGewinn' : 'dw.esRemis'), woher],
+        ply: 0,
+        pfeile: [],
+        linie: { fen: a.fen, zuege: [...s.zuege], letzter: a.vorher.at(-1), ab: a.halbzug, seite: a.farbe },
+      });
+    }
     const z = ziel;
     const d = await ES.loadEndgames();
     if (!d.aufgaben[s.endspiel]) return;
@@ -82,7 +93,7 @@
     if (s) tun((gilt) => stellen({ ...s, ergebnis: s.ich === 'w' ? '0-1' : '1-0', grund: 'aufgegeben' }, gilt));
   }
   function weiter() {
-    if (i + 1 >= aufgaben.length) return onfertig({ richtig: erg.filter(Boolean).length, von: aufgaben.length });
+    if (i + 1 >= aufgaben.length) return onfertig({ richtig: erg.filter(Boolean).length, von: aufgaben.length }, rueck);
     i++;
     starten();
   }
@@ -92,12 +103,13 @@
     const grund = esGrund(st.grund);
     return `${t(p === 1 ? 'es.sieg' : p === 0.5 ? 'es.remis' : 'es.verl')}${grund ? ` (${grund})` : ''}. ${t(p >= ziel ? 'es.ok' : 'es.nein')}`;
   });
+  const woher = $derived(t(a.punkte === 0.5 ? 'dw.esWarRemis' : 'dw.esWarVerl', { z: Math.floor(a.halbzug / 2) + 1 }));
   const gut = $derived(!!st?.ergebnis && punkte(st) >= ziel);
 </script>
 
 <DwRahmen fen={st?.fen ?? a.fen} seite={a.farbe} letzter={st?.letzter || a.vorher.at(-1)} onzug={st?.dranIch ? spielen : undefined}>
   <p class="aufgabe">{t(ziel === 1 ? 'dw.esGewinn' : 'dw.esRemis')}</p>
-  <p class="erkl muted">{#if aufgaben.length > 1}{t('dw.esNr', { i: i + 1, n: aufgaben.length })}{' '}{/if}{t(a.punkte === 0.5 ? 'dw.esWarRemis' : 'dw.esWarVerl', { z: Math.floor(a.halbzug / 2) + 1 })}</p>
+  <p class="erkl muted">{#if aufgaben.length > 1}{t('dw.esNr', { i: i + 1, n: aufgaben.length })}{' '}{/if}{woher}</p>
   {#if fehler}<p class="error">{fehler}</p>{/if}
   {#if st?.ergebnis}
     <p class="meldung" class:ok={gut} class:nein={!gut}>{endText}</p>

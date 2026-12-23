@@ -736,7 +736,10 @@ const ABLAEUFE = {
       await d.getByRole('button', { name: 'Hier bin ich abgewichen: 3. Lc4' }).click();
       await d.getByText('Richtig. Du bist mit 3. Lc4 abgewichen.').waitFor();
       const ziehen = async (von, nach) => {
-        const b = await p.locator('.dw cg-board').boundingBox();
+        // am Handy scrollt das Brett erst ins Bild
+        const lage = () => p.locator('.dw:visible cg-board').boundingBox();
+        let b = await lage();
+        await bis(async () => { await p.waitForTimeout(80); const a = b; b = await lage(); return a.y === b.y; }, 'Brett kommt nicht zur Ruhe');
         for (const q of [von, nach]) await p.mouse.click(b.x + (b.width * (q.charCodeAt(0) - 96.5)) / 8, b.y + (b.height * (8.5 - +q[1])) / 8);
       };
       await ziehen('f1', 'b5');
@@ -758,7 +761,7 @@ const ABLAEUFE = {
       soll((await d.locator('.kand button').count()) === 3, 'keine drei Züge zur Wahl');
       await d.locator('.kand button', { hasNotText: /Sxe5|Lxf7/ }).click();
       await d.getByText(/^Richtig, .* ist besser/).waitFor();
-      await d.getByText(/Die Falle war Lxf7.*40 % \(Lichess-Datenbank\)\. Darauf kommt Kxf7/).waitFor();
+      await d.getByText(/Lxf7\+ .* ist eine Falle: .*40 % \(Lichess-Datenbank\)\. Darauf kommt Kxf7/).waitFor();
       await bild('4b-aufgeloest');
       await d.getByRole('button', { name: 'Weiter' }).click();
       await d.getByText('Finde den besten Zug für Weiß').waitFor();
@@ -783,7 +786,13 @@ const ABLAEUFE = {
       await e.waitFor();
       const text = flach(await e.innerText());
       soll(/Repertoire 2 von 2 richtig/.test(text) && /Blunder finden 1 von 1 richtig/.test(text) && /Besserer Zug 1 von 1 richtig/.test(text) && /Taktiken 0 von 1 richtig/.test(text) && /Endspiel 1 von 1 richtig/.test(text), 'Ergebnis stimmt nicht: ' + text);
-      await bis(async () => /Genauigkeit in der Partie \d/.test(flach(await e.innerText())), 'Genauigkeit fehlt', 25000);
+      // ganze Review: Kurve, Genauigkeit, Zeichen in der Zugliste, Plakette auf dem Brett
+      await bis(async () => /Genauigkeit \d/.test(flach(await e.innerText())), 'Genauigkeit fehlt', 25000);
+      await e.locator('svg.kurve').waitFor();
+      await e.locator('.pk').last().click();
+      await e.locator('.cg-custom-svgs circle').first().waitFor({ state: 'attached' });
+      soll(/Dh5\?\?/.test(flach(await e.locator('.zuege').innerText())), 'Zeichen fehlen in der Zugliste');
+      await bild('5a-review');
       await e.locator('textarea').fill('Dame nicht einstellen');
       // Feld verlassen genügt: Die ganze Review wird mit Partiedaten gespeichert
       await e.locator('h2').click();
@@ -794,7 +803,29 @@ const ABLAEUFE = {
       await e.locator('.fz-chip', { hasText: 'Damenverlust' }).waitFor();
       await e.locator('h2').click();
       await bild('5-abschluss');
-      await e.getByRole('button', { name: 'Zur Review' }).click();
+      // durch die bearbeiteten Abschnitte klicken, auch nach dem Neuladen
+      const abschnitt = (n) => p.locator('.durch .kopf li button', { hasText: n });
+      const ansehen = async () => {
+        await abschnitt('Besserer Zug').click();
+        await p.getByText(/Lxf7\+ .* ist eine Falle/).waitFor();
+        await bild('7-rueckschau');
+        await abschnitt('Taktiken').click();
+        await p.getByText('Lösung: Te8+ Txe8 Txe8#').waitFor();
+        await p.keyboard.press('ArrowRight');
+        await p.locator('.zuege .z.akt', { hasText: 'Te8+' }).waitFor();
+        await p.getByRole('button', { name: 'Weiter mit „Review“' }).click();
+        await e.waitFor();
+      };
+      await ansehen();
+      await p.reload();
+      // am Handy schließt ein Klick auf den offenen Tab ihn wieder
+      await p.locator('[data-reiter="engine"]:visible').waitFor();
+      const knopf = p.getByRole('button', { name: /Partie durcharbeiten/ });
+      if (!(await knopf.isVisible())) await p.locator('[data-reiter="engine"]:visible').click();
+      await knopf.click();
+      await e.waitFor();
+      await ansehen();
+      await e.getByRole('button', { name: 'Zum Analysebrett' }).click();
       await p.locator('.review svg.kurve').waitFor();
       // Plakette des Fehlers sitzt auf dem Brett und besteht aus Formen, nicht aus Schrift
       await p.locator('.review .pk').last().click();
@@ -953,6 +984,14 @@ const ABLAEUFE = {
     await p.reload();
     await auf();
     await p.getByText('In dieser Partie hast du einen Blunder gemacht.').waitFor();
+    // zurück zum übersprungenen Abschnitt: die halbe Blunder-Aufgabe bleibt, wie sie war
+    await p.locator('.durch .zuege:visible .z').nth(4).click();
+    if (await p.locator('.durch .kopf li button', { hasText: 'Repertoire' }).count()) {
+      await p.locator('.durch .kopf li button', { hasText: 'Repertoire' }).click();
+      await p.getByText('Wo hat diese Partie dein Repertoire verlassen?').waitFor();
+      await p.locator('.durch .kopf li button', { hasText: 'Blunder finden' }).click();
+    } else throw new Error('übersprungener Abschnitt lässt sich nicht anklicken');
+    soll(await p.locator('.durch .zuege:visible .z').nth(4).evaluate((x) => x.classList.contains('akt')), 'Stellung im offenen Abschnitt verloren');
     // weiter bis zu den Taktiken: Die Partie wird jetzt erst durchsucht
     const kv = (k) => p.evaluate((k) => new Promise((ok) => {
       const r = indexedDB.open('horsey-analytics');

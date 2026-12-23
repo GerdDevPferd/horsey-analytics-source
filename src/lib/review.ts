@@ -1,7 +1,7 @@
 // Partie-Review (Idee aus Ruru): Stockfish bewertet jede Stellung der Hauptlinie; daraus Gewinnchance-Kurve,
 // Genauigkeit je Zug und je Seite sowie Ungenauigkeiten/Fehler/Patzer – nach den Formeln von Lichess
 // (lila AccuracyPercent / WinPercent, Advice-Schwellen 5/10/15 Prozentpunkte Gewinnchance).
-import type { Knoten } from './analysis';
+import { START, type Knoten } from './analysis';
 import { Chess, type Position } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { parseUci, opposite } from 'chessops/util';
@@ -344,3 +344,26 @@ export function erklaeren(N: (Knoten | null)[], erg: ReviewErgebnis, r: ReviewDa
   if (bester && besterU) pfeile.push([besterU.slice(0, 2), besterU.slice(2, 4), 'green']);
   return { label, text: teile.join(' '), pfeile };
 }
+
+// ---- Labels der ganzen Partie (Analysebrett und „Partie durcharbeiten“)
+export interface PartieLabels {
+  /** je Zug, für das Brett */
+  alle: Map<number, Label>;
+  /** Zugliste und Kurve (Leon 21.12.): nur der letzte Buchzug, keine guten, exzellenten und besten Züge */
+  liste: Map<number, Label>;
+  letzterBuch: number;
+}
+export function partieLabels(N: (Knoten | null)[], erg: ReviewErgebnis, buch: Record<string, string> | null): PartieLabels {
+  const alle = new Map(erg.zuege.map((z) => [z.id, labelVon(z)]));
+  let letzterBuch = -1;
+  if (buch && N[0]!.f === START)
+    for (const id of erg.ids.slice(1)) {
+      if (!buch[N[id]!.f.split(' ').slice(0, 4).join(' ')]) break;
+      if (alle.has(id)) (alle.set(id, 'buch'), (letzterBuch = id));
+    }
+  const liste = new Map([...alle].filter(([id, l]) => IN_LISTE[l] && (l !== 'buch' || id === letzterBuch)));
+  return { alle, liste, letzterBuch };
+}
+/** Punkte auf der Verlaufskurve: außer dem letzten Buchzug nur die Züge einer Seite */
+export const kurvenPunkte = (erg: ReviewErgebnis, l: PartieLabels, weiss: boolean) =>
+  erg.zuege.flatMap((z) => (l.liste.has(z.id) && (z.id === l.letzterBuch || z.weiss === weiss) ? [{ id: z.id, label: l.liste.get(z.id)! }] : []));

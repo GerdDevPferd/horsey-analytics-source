@@ -2,7 +2,7 @@
 // raten, Blunder finden, besseren Zug wählen, Taktiken, Endspiel. Hier das Rechnen, die Ansicht ist Durcharbeiten.svelte.
 import { Chess, normalizeMove, type Position } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
-import { parseSan } from 'chessops/san';
+import { makeSanAndPlay, parseSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import type { Knoten } from './analysis';
 import { faelleSuchen, type Fall } from './blunder';
@@ -47,6 +47,32 @@ export function nachZug(fen: string, uci: string): string {
   return makeFen(p.toSetup());
 }
 
+/** Zugfolge aus einer beliebigen Stellung (Taktik, Endspiel) */
+export function linieSpielen(fen: string, uci: string[]): Verlauf {
+  const pos = stellung(fen);
+  const v: Verlauf = { uci, san: [], fens: [fen] };
+  for (const u of uci) {
+    v.san.push(makeSanAndPlay(pos, parseUci(u)!));
+    v.fens.push(makeFen(pos.toSetup()));
+  }
+  return v;
+}
+
+/** Bearbeitete Aufgabe zum späteren Ansehen */
+export interface Rueck {
+  name: string;
+  ok: boolean;
+  /** erster Satz = Ergebnis */
+  texte: string[];
+  /** Stellung der Aufgabe: gespielte Halbzüge der Partie oder der eigenen Linie */
+  ply: number;
+  /** Zug (UCI) und Farbe */
+  pfeile: [string, 'green' | 'red' | 'blue'][];
+  /** eigene Zugfolge statt der Partie; ab = Halbzug der Partie, bei dem sie beginnt */
+  linie?: { fen: string; zuege: string[]; letzter?: string; ab: number; seite: 'white' | 'black' };
+}
+export type Rueckschau = Partial<Record<Schritt, Rueck[]>>;
+
 // ---------- Bewertungen
 /** Review-Werte je Halbzug, soweit die Hauptlinie des Analysebretts die Partie ist */
 export function werteDerPartie(g: GameEntry, N: (Knoten | null)[], r: ReviewDaten): Record<number, number> {
@@ -88,6 +114,7 @@ export interface Stand {
   /** Index des offenen Schritts; SCHRITTE.length = Abschluss */
   schritt: number;
   erg: Ergebnisse;
+  rueck?: Rueckschau;
   zeit: number;
 }
 const KEY = 'durch-stand';

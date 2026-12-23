@@ -172,16 +172,22 @@ export interface Menschlich {
 export interface Vorbereitet {
   /** bester Zug laut Stockfish */
   best: string | null;
-  /** Bewertung (cp aus Sicht von Weiß) für Partiezug, besten Zug, Falle und zweiten guten Zug */
+  /** Bewertung (cp aus Sicht von Weiß) für Partiezug, besten Zug, falsche Züge und zweiten guten Zug */
   werte: Record<string, number>;
-  /** Seit 23.12. mit Fallen gerechnet (2); ältere Einträge kennen nur Partiezug und besten Zug */
-  v?: 2;
-  /** verlockender, aber falscher Zug und die Antwort des Gegners darauf */
-  falle?: Menschlich & { antwort: string | null };
-  /** zweiter falscher Zug: War der Partiezug gut, stehen damit trotzdem drei zur Wahl */
-  falle2?: string;
+  /** mit den Zügen gerechnet, die Menschen spielen; fehlt = ohne Maia und Datenbank, später noch einmal versuchen */
+  v?: 3;
+  /** bis zu zwei falsche Züge neben dem Partiezug, die verlockenden zuerst; ältere Einträge haben keine */
+  falsch?: Falsch[];
   /** weiterer guter Zug, den Menschen eher finden als Stockfishs ersten */
   auchGut?: string;
+}
+export interface Falsch {
+  u: string;
+  /** nur bei Fallen: So viele auf deinem Level spielen das */
+  p?: number;
+  quelle?: Menschlich['quelle'];
+  /** Antwort des Gegners */
+  antwort: string | null;
 }
 /** liefert die Züge, die Menschen hier spielen, häufigste zuerst; null = gerade nicht verfügbar */
 export type Menschen = (f: Fall) => Promise<Menschlich[] | null>;
@@ -219,12 +225,15 @@ const GUT = 3;
 /** seltenere Züge verlocken niemanden */
 const HAEUFIG = 0.05;
 
+/** War der Partiezug gut? Dann ist er die richtige Antwort und braucht zwei falsche Züge neben sich, sonst einen. */
+const partiezugGut = (f: Fall, v: Vorbereitet) => v.best === f.uci[f.ply] || verlust(f, v.werte, f.uci[f.ply]) < 5;
+
 /** Stockfish rechnet die Züge zur Auswahl einmal; danach liegt das Ergebnis im Browser. */
 export async function vorbereiten(f: Fall, ev: Ev, menschen?: Menschen): Promise<Vorbereitet> {
   const da = await vorbereitet(f.id);
-  if (da?.v || (da && !menschen)) return da;
+  if (da?.v === 3) return da;
   const m = (await menschen?.(f)) ?? null;
-  if (da && !m) return da;
+  if (da?.falsch && !m) return da;
   const fen = f.fens[f.ply];
   const gespielt = f.uci[f.ply];
   const best = da?.best ?? (await ev(fen, 1500, undefined, 1)).best;
@@ -232,22 +241,58 @@ export async function vorbereiten(f: Fall, ev: Ev, menschen?: Menschen): Promise
   const v: Vorbereitet = { best, werte: {} };
   const zuege = [...new Set([gespielt, ...(best ? [best] : []), ...haeufig.map((x) => x.u)])];
   if (zuege.length > 1) v.werte = (await ev(fen, m ? 2000 : 1500, zuege)).byMove;
-  if (m) {
-    v.v = 2;
-    // zusammen gerechnet liegt manchmal ein anderer Zug knapp vorn: ein Bester, zu dem die Zahlen passen
-    v.best = Object.keys(v.werte).find((u) => verlust(f, v.werte, u) === 0) ?? best;
-    const andere = haeufig.filter((x) => x.u !== gespielt && x.u in v.werte);
-    const [falle, falle2] = andere.filter((x) => verlust(f, v.werte, x.u) >= FALSCH);
-    if (falle) v.falle = { ...falle, antwort: await antwortAuf(fen, falle.u, ev) };
-    if (falle2) v.falle2 = falle2.u;
-    const gut = andere.find((x) => x.u !== v.best && verlust(f, v.werte, x.u) <= GUT);
-    if (gut) v.auchGut = gut.u;
-    const behalten = new Set([gespielt, v.best, falle?.u, falle2?.u, gut?.u]);
-    v.werte = Object.fromEntries(Object.entries(v.werte).filter(([u]) => behalten.has(u)));
+  if (m) v.v = 3;
+  // zusammen gerechnet liegt manchmal ein anderer Zug knapp vorn: ein Bester, zu dem die Zahlen passen
+  v.best = Object.keys(v.werte).find((u) => verlust(f, v.werte, u) === 0) ?? best;
+  const andere = haeufig.filter((x) => x.u !== gespielt && x.u in v.werte);
+  const falsch: Omit<Falsch, 'antwort'>[] = andere.filter((x) => verlust(f, v.werte, x.u) >= FALSCH).slice(0, 2);
+  const gut = andere.find((x) => x.u !== v.best && verlust(f, v.werte, x.u) <= GUT);
+  if (gut) v.auchGut = gut.u;
+  const behalten = new Set([gespielt, v.best, gut?.u, ...falsch.map((x) => x.u)]);
+  const fehlen = v.best ? (partiezugGut(f, v) ? (falsch.length ? 2 : 0) : 1) - falsch.length : 0;
+  if (fehlen > 0) {
+    const mehr = await falscheSuchen(f, v, ev, new Set(zuege), (m ?? []).map((x) => x.u), fehlen);
+    for (const [u, cp] of mehr) (v.werte[u] = cp), behalten.add(u), falsch.push({ u });
   }
+  v.werte = Object.fromEntries(Object.entries(v.werte).filter(([u]) => behalten.has(u)));
+  v.falsch = [];
+  for (const x of falsch) v.falsch.push({ ...x, antwort: await antwortAuf(fen, x.u, ev) });
   (await vorLaden())[f.id] = v;
   await vorSichern();
   return v;
+}
+/** Es stehen immer drei Züge zur Wahl. Gibt es zu wenige Fallen, füllen andere falsche Züge auf: erst was Menschen ab
+ *  und zu spielen, dann Schläge und Schachgebote, dann der Rest. */
+async function falscheSuchen(f: Fall, v: Vorbereitet, ev: Ev, schon: Set<string>, menschlich: string[], n: number): Promise<[string, number][]> {
+  const fen = f.fens[f.ply];
+  const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+  const alle: string[] = [];
+  for (const [from, ziele] of pos.allDests())
+    for (const to of ziele) {
+      const umwandlung = pos.board.get(from)?.role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0);
+      alle.push(makeUci({ from, to, ...(umwandlung ? { promotion: 'queen' as const } : {}) }));
+    }
+  const auffaellig = (u: string) => {
+    const p = pos.clone();
+    p.play(parseUci(u)!);
+    return p.isCheck() || p.board.occupied.size() < pos.board.occupied.size();
+  };
+  const rang = (u: string) => (menschlich.includes(u) ? menschlich.indexOf(u) - 1000 : auffaellig(u) ? 0 : 1);
+  const kand = alle.filter((u) => !schon.has(u)).map((u) => ({ u, r: rang(u) })).sort((a, b) => a.r - b.r).map((x) => x.u);
+  const out: [string, number][] = [];
+  const knapp: { u: string; cp: number; weniger: number }[] = [];
+  for (let i = 0; i < Math.min(kand.length, 24) && out.length < n; i += 8) {
+    const teil = kand.slice(i, i + 8);
+    const werte = { ...v.werte, ...(await ev(fen, 1200, teil)).byMove };
+    for (const u of teil) {
+      if (!(u in werte)) continue;
+      const weniger = verlust(f, werte, u);
+      if (weniger >= FALSCH) out.push([u, werte[u]]);
+      else if (weniger >= 5) knapp.push({ u, cp: werte[u], weniger });
+    }
+  }
+  knapp.sort((a, b) => b.weniger - a.weniger);
+  return [...out, ...knapp.map((x): [string, number] => [x.u, x.cp])].slice(0, n);
 }
 async function antwortAuf(fen: string, u: string, ev: Ev): Promise<string | null> {
   const p = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
@@ -256,7 +301,7 @@ async function antwortAuf(fen: string, u: string, ev: Ev): Promise<string | null
 }
 
 export interface Wahl {
-  /** zwei oder drei Züge in zufälliger Reihenfolge */
+  /** immer drei Züge in zufälliger Reihenfolge: Die Anzahl soll nichts verraten (Leon 23.12.) */
   optionen: string[];
   richtig: string;
 }
@@ -264,17 +309,19 @@ export interface Wahl {
 export function wahl(f: Fall, v: Vorbereitet, zufall: () => number = Math.random): Wahl | null {
   const gespielt = f.uci[f.ply];
   if (!v.best) return null;
+  const falsch = v.falsch ?? [];
   let richtig: string;
   let falsche: string[];
-  if (v.best === gespielt || verlust(f, v.werte, gespielt) < 5) {
-    if (!v.falle) return null;
+  if (partiezugGut(f, v)) {
+    if (!falsch.some((x) => x.quelle)) return null;
     richtig = gespielt;
-    falsche = v.falle2 ? [v.falle.u, v.falle2] : [v.falle.u];
+    falsche = falsch.slice(0, 2).map((x) => x.u);
   } else {
     // nicht immer Stockfishs erste Wahl anbieten, sonst verrät sich der Computerzug
     richtig = v.auchGut && zufall() < 0.5 ? v.auchGut : v.best;
-    falsche = v.falle ? [gespielt, v.falle.u] : [gespielt];
+    falsche = [gespielt, ...falsch.slice(0, 1).map((x) => x.u)];
   }
+  if (falsche.length < 2) return null;
   const optionen = [richtig, ...falsche];
   for (let i = optionen.length - 1; i > 0; i--) {
     const j = Math.floor(zufall() * (i + 1));
@@ -295,8 +342,8 @@ export function guteZuege(g: GameEntry): Fall[] {
 }
 /** schon geprüfte gute Züge, zu denen es eine Falle gibt */
 export function guteMitFalle(partien: GameEntry[], vor: Record<string, Vorbereitet>): Fall[] {
-  const je = new Set(Object.entries(vor).filter(([, v]) => v.falle).map(([id]) => id.slice(0, id.lastIndexOf(':'))));
-  return partien.filter((g) => je.has(g.id)).flatMap((g) => guteZuege(g).filter((f) => vor[f.id]?.falle && wahl(f, vor[f.id])?.richtig === f.uci[f.ply]));
+  const je = new Set(Object.entries(vor).filter(([, v]) => v.falsch?.some((x) => x.quelle)).map(([id]) => id.slice(0, id.lastIndexOf(':'))));
+  return partien.filter((g) => je.has(g.id)).flatMap((g) => guteZuege(g).filter((f) => vor[f.id] && wahl(f, vor[f.id])?.richtig === f.uci[f.ply]));
 }
 /** Höchstens `versuche` gute Züge dieser Partie prüfen, bis `ziel` mit Falle gefunden sind */
 export async function guteSuchen(g: GameEntry, ev: Ev, menschen: Menschen, ziel: number, versuche: number, abbruch: () => boolean = () => false): Promise<Fall[]> {
@@ -305,7 +352,7 @@ export async function guteSuchen(g: GameEntry, ev: Ev, menschen: Menschen, ziel:
   for (const f of guteZuege(g)) {
     if (out.length >= ziel || n >= versuche || abbruch()) break;
     let v = await vorbereitet(f.id);
-    if (!v?.v) {
+    if (v?.v !== 3) {
       const m = await menschen(f);
       if (!m) break;
       // ohne zweiten Zug, den viele spielen würden, lohnt das Rechnen nicht
@@ -313,7 +360,7 @@ export async function guteSuchen(g: GameEntry, ev: Ev, menschen: Menschen, ziel:
       n++;
       v = await vorbereiten(f, ev, async () => m);
     }
-    if (v.falle && wahl(f, v)?.richtig === f.uci[f.ply]) out.push(f);
+    if (wahl(f, v)?.richtig === f.uci[f.ply]) out.push(f);
   }
   return out;
 }
@@ -321,7 +368,7 @@ export async function guteSuchen(g: GameEntry, ev: Ev, menschen: Menschen, ziel:
 /** Für die neuesten Partien vorrechnen (nach dem Partien-Check und im Hintergrund des Trainers). */
 export async function neuesteVorbereiten(faelle: Fall[], ev: Ev, menschen: Menschen, max = 30, abbruch: () => boolean = () => false, fortschritt?: (i: number, n: number) => void) {
   const c = await vorLaden();
-  const todo = [...faelle].filter((f) => !c[f.id]).sort((a, b) => b.partie.zeit_ms - a.partie.zeit_ms).slice(0, max);
+  const todo = [...faelle].filter((f) => !c[f.id]?.falsch).sort((a, b) => b.partie.zeit_ms - a.partie.zeit_ms).slice(0, max);
   for (const [i, f] of todo.entries()) {
     if (abbruch()) return;
     fortschritt?.(i + 1, todo.length);

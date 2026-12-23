@@ -13,6 +13,7 @@ import { vorbereiten, wahl, type Fall, type Vorbereitet } from '../src/lib/blund
 import { aufgabenHolen, mitWerten, taktikenWaehlen } from '../src/lib/durchAufgaben';
 import { loadTactics, saveTactics, TK_DEFAULTS, type Aufgabe } from '../src/lib/tactics';
 import { loadEndgames } from '../src/lib/endgames';
+import { wahlSaetze } from '../src/lib/wahlText';
 import type { GameEntry } from '../src/lib/games';
 
 const partie = (x: Partial<GameEntry> = {}): GameEntry => ({ id: 'p', link: '', zeit_ms: 0, farbe: 'white', gegner: 'x', ergebnis: '0-1', tempo: 'Blitz', plattform: 'chesscom', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 O-O Nxe4 Re1 Nd6 Bb3 Be7', ...x });
@@ -69,34 +70,60 @@ describe('Besserer Zug mit Fallen', () => {
     return { id: g.id + ':' + ply, partie: g, ply, uci: v.uci, san: v.san, fens: v.fens, vor: 50, nach: 30 };
   };
   // Stellung nach 1.e4 e5 2.Sf3 Sc6 3.Lc4 Sf6, gespielt 0-0 (e1h1)
-  const v = (werte: Record<string, number>, x: Partial<Vorbereitet> = {}): Vorbereitet => ({ v: 2, best: 'd2d3', werte, ...x });
+  const v = (werte: Record<string, number>, x: Partial<Vorbereitet> = {}): Vorbereitet => ({ v: 3, best: 'd2d3', werte, ...x });
   const falle = { u: 'f3e5', p: 0.2, quelle: 'maia' as const, antwort: 'c6e5' };
+  const auch = { u: 'a2a3', antwort: null };
 
   it('stellt guten Zug, Partiezug und Falle zur Wahl, auch einmal den zweitbesten', () => {
-    const x = v({ d2d3: 50, e1h1: -150, f3e5: -200, b1c3: 45 }, { falle, auchGut: 'b1c3' });
+    const x = v({ d2d3: 50, e1h1: -150, f3e5: -200, b1c3: 45 }, { falsch: [falle], auchGut: 'b1c3' });
     expect([...wahl(fall(6), x, () => 0.9)!.optionen].sort()).toEqual(['d2d3', 'e1h1', 'f3e5']);
     expect(wahl(fall(6), x, () => 0.9)!.richtig).toBe('d2d3');
     expect(wahl(fall(6), x, () => 0.1)!.richtig).toBe('b1c3');
   });
-  it('war der Partiezug gut, ist er die richtige Antwort; ohne Falle keine Aufgabe', () => {
-    const w = { d2d3: 50, e1h1: 45, f3e5: -200 };
-    expect(wahl(fall(6), v(w, { falle }))).toMatchObject({ richtig: 'e1h1' });
-    expect(wahl(fall(6), v({ ...w, a2a3: -400 }, { falle, falle2: 'a2a3' }))!.optionen).toHaveLength(3);
-    expect(wahl(fall(6), v(w))).toBeNull();
+  it('hat immer drei Züge zur Wahl, ob der Partiezug gut war oder nicht', () => {
+    const w = { d2d3: 50, e1h1: 45, f3e5: -200, a2a3: -400 };
+    expect(wahl(fall(6), v(w, { falsch: [falle, auch] }))).toMatchObject({ richtig: 'e1h1' });
+    expect(wahl(fall(6), v(w, { falsch: [falle, auch] }))!.optionen).toHaveLength(3);
+    expect(wahl(fall(6), v({ ...w, e1h1: -300 }, { falsch: [falle, auch] }))!.optionen).toHaveLength(3);
+    // zu wenige Züge oder keine Falle neben dem guten Partiezug: keine Aufgabe
+    expect(wahl(fall(6), v(w, { falsch: [falle] }))).toBeNull();
+    expect(wahl(fall(6), v(w, { falsch: [auch, { ...auch, u: 'h2h3' }] }))).toBeNull();
+    expect(wahl(fall(6), v({ ...w, e1h1: -300 }))).toBeNull();
+  });
+  it('erklärt jeden falschen Zug zur Wahl, nicht nur den ersten', () => {
+    const x = v({ d2d3: 50, e1h1: 45, f3e5: -200, a2a3: -400 }, { falsch: [falle, { ...falle, u: 'a2a3', antwort: 'f6e4' }] });
+    const text = wahlSaetze(fall(6), x, wahl(fall(6), x)!).join(' ');
+    expect(text).toMatch(/xe5/);
+    expect(text).toMatch(/a3 \(/);
   });
   it('rechnet Bewertungen für Schwarz aus dessen Sicht', () => {
     const f = fall(7, partie({ farbe: 'black' })); // gespielt Sxe4
-    expect(wahl(f, { v: 2, best: 'f8c5', werte: { f8c5: -50, f6e4: 200 } })!.richtig).toBe('f8c5');
+    expect(wahl(f, { v: 3, best: 'f8c5', werte: { f8c5: -50, f6e4: 200, a7a6: 300 }, falsch: [{ u: 'a7a6', antwort: null }] })!.richtig).toBe('f8c5');
   });
-  it('sucht Falle und zweiten guten Zug unter den Zügen, die Menschen spielen, und ergänzt alte Einträge', async () => {
-    const cp: Record<string, number> = { d2d3: 50, e1h1: -150, f3e5: -200, b1c3: 45, a2a3: -400 };
-    const ev = async (_: string, __: number, moves?: string[]) => (moves ? { best: moves[0], cp: 0, byMove: Object.fromEntries(moves.map((u) => [u, cp[u]])) } : { best: 'd2d3', cp: 50, byMove: {} });
+  const cp: Record<string, number> = { d2d3: 50, e1h1: -150, f3e5: -200, b1c3: 45, a2a3: -400 };
+  const ev = async (_: string, __: number, moves?: string[]) => (moves ? { best: moves[0], cp: 0, byMove: Object.fromEntries(moves.map((u) => [u, cp[u] ?? 40])) } : { best: 'd2d3', cp: 50, byMove: {} });
+  const menschen = (l: [string, number][]) => async () => l.map(([u, p]) => ({ u, p, quelle: 'maia' as const }));
+  it('füllt ohne Maia mit einem anderen falschen Zug auf und holt Fallen später nach', async () => {
     const f = fall(6);
-    expect((await vorbereiten(f, ev)).falle).toBeUndefined();
-    const m = async () => [{ u: 'e1h1', p: 0.4 }, { u: 'b1c3', p: 0.3 }, { u: 'f3e5', p: 0.2 }, { u: 'a2a3', p: 0.01 }].map((x) => ({ ...x, quelle: 'maia' as const }));
-    const x = await vorbereiten(f, ev, m);
-    expect(x).toMatchObject({ v: 2, auchGut: 'b1c3', falle: { u: 'f3e5', p: 0.2 } });
+    const ohne = await vorbereiten(f, ev);
+    expect(ohne.v).toBeUndefined();
+    expect(ohne.falsch).toHaveLength(1);
+    expect(ohne.falsch![0].quelle).toBeUndefined();
+    expect(wahl(f, ohne)!.optionen).toHaveLength(3);
+    const x = await vorbereiten(f, ev, menschen([['e1h1', 0.4], ['b1c3', 0.3], ['f3e5', 0.2], ['a2a3', 0.01]]));
+    expect(x).toMatchObject({ v: 3, auchGut: 'b1c3', falsch: [{ u: 'f3e5', p: 0.2 }] });
     expect(x.werte).not.toHaveProperty('a2a3');
+  });
+  it('ergänzt neben einem guten Partiezug mit nur einer Falle einen zweiten falschen Zug', async () => {
+    const f = fall(6, partie({ id: 'gut' }));
+    const gut: typeof ev = async (a, b, moves) => {
+      const r = await ev(a, b, moves);
+      if (moves?.includes('e1h1')) r.byMove.e1h1 = 48;
+      return r;
+    };
+    const x = await vorbereiten(f, gut, menschen([['e1h1', 0.4], ['f3e5', 0.2], ['a2a3', 0.01]]));
+    expect(x.falsch!.map((y) => [y.u, !!y.quelle])).toEqual([['f3e5', true], ['a2a3', false]]);
+    expect(wahl(f, x)).toMatchObject({ richtig: 'e1h1' });
   });
 });
 
