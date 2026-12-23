@@ -17,6 +17,7 @@
   import { run, ensureLoaded } from '../lib/gamesRun.svelte';
   import { Engine } from '../lib/engine';
   import * as BL from '../lib/blunder';
+  import { beiLernstandWechsel } from '../lib/durchSpeicher.svelte';
   import Icon from '../lib/Icon.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
   import ChesscomLogo from '../lib/ChesscomLogo.svelte';
@@ -50,6 +51,8 @@
     geladen = true;
     naechste();
   })();
+  // „Partie durcharbeiten“ schreibt in denselben Lernstand
+  beiLernstandWechsel(async () => (st = await BL.staendeLaden()));
   const zahl = $derived(BL.zaehlen(st, modus));
   // „Neueste zuerst“: Auswahlliste aller Übungen, neueste Partie oben
   const liste = $derived(reihe === 'neueste' ? BL.offeneFaelle(faelle, st, modus).sort((a, b) => b.partie.zeit_ms - a.partie.zeit_ms || a.ply - b.ply).slice(0, 300) : []);
@@ -223,20 +226,15 @@
     eigenerZug = u;
     zeigePly = f.ply + 1;
     rechnet = true;
-    const fen = f.fens[f.ply];
-    if (!besterZug) besterZug = (await sf().evalOnce(fen, 1200, undefined, 1)).best;
-    const best = besterZug!;
-    const r = await sf().evalOnce(fen, 1200, [...new Set([u, best])]);
+    const r = await BL.zugPruefen((...a) => sf().evalOnce(...a), f.fens[f.ply], u, besterZug);
     if (meinLauf !== lauf) return;
+    besterZug = r.best;
     rechnet = false;
     const p = posVor(f, f.ply);
-    const wDu = BL.wp(eigeneSicht(r.byMove[u] ?? r.cp));
-    const wBest = BL.wp(eigeneSicht(r.byMove[best] ?? r.cp));
-    const ok = u === best || wDu >= wBest - 5;
-    meldungOk = ok && gefunden !== false ? true : ok ? null : false;
-    erklaerung = ok
-      ? t('bl.zugGut', { z: zeigeSan(sanVon(p, u)), w: bewText(r.byMove[u] ?? r.cp) }) + (u !== best ? ' ' + t('bl.auch', { z: zeigeSan(sanVon(p, best)), w: bewText(r.byMove[best]) }) : '')
-      : t('bl.zugSchwach', { z: zeigeSan(sanVon(p, u)), w: bewText(r.byMove[u] ?? r.cp), b: zeigeSan(sanVon(p, best)), wb: bewText(r.byMove[best]) });
+    meldungOk = r.ok && gefunden !== false ? true : r.ok ? null : false;
+    erklaerung = r.ok
+      ? t('bl.zugGut', { z: zeigeSan(sanVon(p, u)), w: bewText(r.cp) }) + (u !== r.best ? ' ' + t('bl.auch', { z: zeigeSan(sanVon(p, r.best)), w: bewText(r.cpBest) }) : '')
+      : t('bl.zugSchwach', { z: zeigeSan(sanVon(p, u)), w: bewText(r.cp), b: zeigeSan(sanVon(p, r.best)), wb: bewText(r.cpBest) });
     phase = 'fertig';
   }
 

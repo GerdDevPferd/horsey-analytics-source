@@ -702,6 +702,91 @@ const ABLAEUFE = {
       await p.context().close();
     }
   },
+  async 'Partie durcharbeiten: Abweichung raten, Blunder und besserer Zug, Abschluss mit Merksatz'() {
+    const moves = 'e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 Nxe5 Nxe5 Qh5 Nxh5';
+    // 5.Sxe5 kostet etwa 20 cp → −150 (kleinerer Fehler), 6.Dh5 stellt die Dame ein
+    const evals = [20, 20, 20, 20, 20, 20, 20, 20, -130, -130, -900, -900];
+    const partie = (id, x) => ({ id, link: 'https://lichess.org/' + id, zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: 'Gegnerin', ergebnis: '0-1', tempo: 'Blitz', plattform: 'lichess', moves, ...x });
+    for (const geraet of [PC, IPHONE]) {
+      const p = await seite({ geraet, kv: { games: { partien: { a: partie('a', { evals }) } }, 'lc-autostart': false } });
+      await p.evaluate(() => (location.hash = '#games/tab-partien'));
+      await p.locator('.partie [data-rg="an"], .partie button[title*="Analyse"]').first().click();
+      await bis(() => p.evaluate(() => location.hash.startsWith('#analy')), 'Analysebrett öffnet nicht');
+      await p.locator('[data-reiter="engine"]:visible').click();
+      await p.getByRole('button', { name: /Partie durcharbeiten/ }).click();
+      const d = p.locator('.durch .rechts').last();
+      const bild = async (n) => {
+        soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, n + ': Seite ist zu breit');
+        if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/durch-${n}-${geraet === PC ? 'pc' : 'handy'}.png` });
+      };
+      await p.getByText('Wo hat diese Partie dein Repertoire verlassen?').waitFor();
+      await bild('1-raten');
+      await d.locator('.zuege .z').nth(4).click();
+      await d.getByRole('button', { name: 'Hier bin ich abgewichen: 3. Lc4' }).click();
+      await d.getByText('Richtig. Du bist mit 3. Lc4 abgewichen.').waitFor();
+      const ziehen = async (von, nach) => {
+        const b = await p.locator('.dw cg-board').boundingBox();
+        for (const q of [von, nach]) await p.mouse.click(b.x + (b.width * (q.charCodeAt(0) - 96.5)) / 8, b.y + (b.height * (8.5 - +q[1])) / 8);
+      };
+      await ziehen('f1', 'b5');
+      await d.getByText('Genau, im Repertoire steht Lb5.').waitFor();
+      await bild('2-repertoire');
+      await d.getByRole('button', { name: 'Weiter' }).click();
+      await d.getByText('In dieser Partie hast du einen Blunder gemacht.').waitFor();
+      await d.locator('.zuege .z').nth(4).click();
+      await d.getByRole('button', { name: 'Das war ein Blunder: 3. Lc4' }).click();
+      await d.getByText('3. Lc4 ist keiner der gesuchten Züge.').waitFor();
+      await d.locator('.zuege .z').nth(10).click();
+      await d.getByRole('button', { name: 'Das war ein Blunder: 6. Dh5' }).click();
+      await ziehen('d3', 'd4');
+      await d.getByText(/d4 (\(|hält)/).waitFor();
+      await bild('3-blunder');
+      await d.getByRole('button', { name: 'Weiter' }).click();
+      await d.locator('.kand button').first().waitFor();
+      await bild('4-besser');
+      await d.locator('.kand button', { hasNotText: 'Sxe5' }).click();
+      await d.getByText(/ist besser/).waitFor();
+      await d.getByRole('button', { name: 'Weiter' }).click();
+      const e = p.locator('.abschluss');
+      await e.waitFor();
+      const text = flach(await e.innerText());
+      soll(/Repertoire 2 von 2 richtig/.test(text) && /Blunder finden 1 von 1 richtig/.test(text) && /Besserer Zug 1 von 1 richtig/.test(text), 'Ergebnis stimmt nicht: ' + text);
+      await bis(async () => /Genauigkeit in der Partie \d/.test(flach(await e.innerText())), 'Genauigkeit fehlt', 25000);
+      await e.locator('textarea').fill('Dame nicht einstellen');
+      await e.getByRole('button', { name: 'Als Kommentar' }).click();
+      await bild('5-abschluss');
+      await e.getByRole('button', { name: 'Zur Review' }).click();
+      await p.locator('.review svg.kurve').waitFor();
+      soll((await p.locator('.baum').innerText()).includes('Dame nicht einstellen') || geraet === IPHONE, 'Merksatz fehlt in der Notation');
+      const kv = (k) => p.evaluate((k) => new Promise((ok) => {
+        const r = indexedDB.open('horsey-analytics');
+        r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').get(k); g.onsuccess = () => (r.result.close(), ok(g.result)); };
+      }), k);
+      const st = await kv('blunder-stand');
+      soll(st['finden|a:10']?.ok && st['besser|a:8']?.ok, 'Trainer-Stand fehlt: ' + JSON.stringify(st));
+      soll(Object.values((await kv('trainer')).karten).some((k) => k.richtig), 'Karte im Eröffnungstrainer fehlt');
+      if (geraet === IPHONE) return p;
+      soll(!p.fehler.length, p.fehler.join());
+      await p.context().close();
+    }
+  },
+  async 'Partie durcharbeiten: Partie ohne Lichess-Analyse bekommt Bewertungen und geht nach dem Neuladen weiter'() {
+    const p = await seite({ kv: { games: { partien: { c: { id: 'c', link: 'https://www.chess.com/game/live/1', zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: 'x', ergebnis: '0-1', tempo: 'Blitz', plattform: 'chesscom', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 Ng5 O-O Qh5 Nxh5' } } }, 'lc-autostart': false } });
+    await gehe(p, 'games/tab-partien');
+    await p.locator('.partie [data-rg="an"], .partie button[title*="Analyse"]').first().click();
+    const auf = async () => {
+      await p.locator('[data-reiter="engine"]:visible').click();
+      await p.getByRole('button', { name: /Partie durcharbeiten/ }).click();
+    };
+    await auf();
+    await p.getByRole('button', { name: 'Schritt überspringen' }).click();
+    await p.getByText('In dieser Partie hast du einen Blunder gemacht.').waitFor({ timeout: 30000 });
+    await p.waitForTimeout(1500);
+    await p.reload();
+    await auf();
+    await p.getByText('In dieser Partie hast du einen Blunder gemacht.').waitFor();
+    return p;
+  },
   async 'Eröffnungsname unter der Linie: Editor, Analyse, Stellungen, Trainer'() {
     const p = await seite({
       kv: { 'lc-autostart': false },

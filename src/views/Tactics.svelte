@@ -21,6 +21,7 @@
   import Icon from '../lib/Icon.svelte';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { openInAnalysis } from '../lib/analysis';
+  import { beiLernstandWechsel } from '../lib/durchSpeicher.svelte';
   import { names } from '../lib/gamesRun.svelte';
   import { loadGames } from '../lib/games';
   import * as TR from '../lib/trainer';
@@ -88,6 +89,12 @@
     naechste();
   }
   laden();
+
+  beiLernstandWechsel(async () => {
+    if (!tr) return;
+    d = await TK.loadTactics();
+    tr = await TR.loadData();
+  });
 
   const saveTr = () => tr && TR.saveData($state.snapshot(tr) as TR.TrainerData);
   const tageText = (n: number) => (n === 0 ? t('tr.jetzt') : t('tr.inTagen', { n, t: n === 1 ? t('tr.tag') : t('tr.tageDat') }));

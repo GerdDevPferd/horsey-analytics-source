@@ -51,6 +51,36 @@ function stdAbw(x: number[]) {
   return Math.sqrt(mittel(x.map((v) => (v - m) ** 2)));
 }
 
+const endstellung = (fen: string | undefined) => (fen ? (posVon(fen)?.isEnd() ?? true) : true);
+/** Endstellung ohne legalen Zug: Matt (die Seite am Zug verliert) oder Patt; Stockfish liefert dann 0 bzw. mate 0 */
+function mattWert(fen: string): number {
+  const p = posVon(fen);
+  if (!p?.isCheckmate()) return 0;
+  return p.turn === 'white' ? -10000 : 10000;
+}
+type Rechner = (fen: string, movetime: number, moves?: string[], multipv?: number) => Promise<{ cp: number; best: string | null; lines: { cp: number }[] }>;
+
+/** Alle noch offenen Stellungen der Hauptlinie bewerten. Bei gleicher Rechenzeit bleibt schon Bewertetes stehen.
+ *  schritt läuft vor der ersten und nach jeder Stellung. false = abgebrochen */
+export async function bewerten(N: (Knoten | null)[], alt: ReviewDaten | undefined, sek: number, ev: Rechner, abbruch: () => boolean, schritt: (d: ReviewDaten, n: number, von: number) => void): Promise<boolean> {
+  const d: ReviewDaten = alt && alt.sek === sek ? { sek, cp: { ...alt.cp }, best: { ...(alt.best ?? {}) }, zweit: { ...(alt.zweit ?? {}) } } : { sek, cp: {}, best: {}, zweit: {} };
+  // ab 20.12. auch bester Zug und zweitbeste Fortsetzung (für Brillant/Großartig und die Erklärungen)
+  const offen = hauptlinie(N).filter((id) => d.cp[id] === undefined || (d.best![id] === undefined && !endstellung(N[id]?.f)));
+  const stand = (): ReviewDaten => ({ sek, cp: { ...d.cp }, best: { ...d.best }, zweit: { ...d.zweit } });
+  schritt(stand(), 0, offen.length);
+  for (const [i, id] of offen.entries()) {
+    if (abbruch()) return false;
+    const fen = N[id]!.f;
+    const r = await ev(fen, Math.round(sek * 1000), undefined, 2);
+    if (abbruch()) return false;
+    d.cp[id] = r.best ? r.cp : mattWert(fen);
+    if (r.best) d.best![id] = r.best;
+    if (r.lines[1]) d.zweit![id] = r.lines[1].cp;
+    schritt(stand(), i + 1, offen.length);
+  }
+  return true;
+}
+
 export type Urteil = 'ungenau' | 'fehler' | 'patzer' | null;
 export interface ZugReview {
   id: number;

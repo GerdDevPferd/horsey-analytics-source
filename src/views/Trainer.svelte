@@ -1,5 +1,6 @@
 <script lang="ts">
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
+  import { beiLernstandWechsel } from '../lib/durchSpeicher.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
   import KeinOrdner from '../lib/KeinOrdner.svelte';
@@ -153,6 +154,11 @@
     if (folder.status !== 'ready' || gebautBei === dateiStand.n) return;
     if (modus !== 'fortschritt' && modus !== 'taktik' && modus !== 'endspiele' && modus !== 'spielen' && modus !== 'plan' && modus !== 'blunder' && modus !== 'besser' && modus !== 'woodpecker' && modus !== 'buch') rebuild();
     else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData()), (gebautBei = dateiStand.n)));
+  });
+
+  // „Partie durcharbeiten“ (Analyse) hat Karten beantwortet: sonst schriebe der nächste Zug hier den alten Stand zurück
+  beiLernstandWechsel(async () => {
+    if (data) data = await TR.loadData();
   });
 
   async function rebuild() {

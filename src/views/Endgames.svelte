@@ -18,6 +18,7 @@
   import Mehr from '../lib/Mehr.svelte';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { openInAnalysis } from '../lib/analysis';
+  import { beiLernstandWechsel } from '../lib/durchSpeicher.svelte';
   import { names } from '../lib/gamesRun.svelte';
   import { Engine } from '../lib/engine';
   import * as ES from '../lib/endgames';
@@ -107,6 +108,8 @@
     weiter();
   }
   laden();
+
+  beiLernstandWechsel(async () => (d = await ES.loadEndgames()));
 
   async function speichernD() {
     const x = { ...d };

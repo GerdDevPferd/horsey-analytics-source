@@ -165,7 +165,16 @@ export interface Vorbereitet {
   /** Bewertung (cp aus Sicht von Weiß) für Partiezug und besten Zug */
   werte: Record<string, number>;
 }
-type Ev = (fen: string, movetime: number, moves?: string[], multipv?: number) => Promise<{ best: string | null; byMove: Record<string, number>; cp: number }>;
+export type Ev = (fen: string, movetime: number, moves?: string[], multipv?: number) => Promise<{ best: string | null; byMove: Record<string, number>; cp: number }>;
+/** Eigenen Zug mit dem besten vergleichen: gut ist, was höchstens 5 Prozentpunkte Gewinnchance kostet. */
+export async function zugPruefen(ev: Ev, fen: string, u: string, best: string | null, ms = 1200): Promise<{ ok: boolean; best: string; cp: number; cpBest: number }> {
+  const b = best ?? (await ev(fen, ms, undefined, 1)).best ?? u;
+  const r = await ev(fen, ms, [...new Set([u, b])]);
+  const vz = fen.split(' ')[1] === 'w' ? 1 : -1;
+  const cp = r.byMove[u] ?? r.cp;
+  const cpBest = r.byMove[b] ?? r.cp;
+  return { ok: u === b || wp(vz * cp) >= wp(vz * cpBest) - 5, best: b, cp, cpBest };
+}
 const VOR = 'blunder-vor';
 let vorCache: Record<string, Vorbereitet> | null = null;
 

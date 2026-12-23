@@ -46,6 +46,9 @@
   import ReviewPanel from '../lib/ReviewPanel.svelte';
   import { spaltenZeilen } from '../lib/notation';
   import * as RV from '../lib/review';
+  import Durcharbeiten from '../lib/Durcharbeiten.svelte';
+  import { ensureLoaded } from '../lib/gamesRun.svelte';
+  import type { GameEntry } from '../lib/games';
   import { t, i18n, zeigeSan, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { ask, promptText } from '../lib/dialog.svelte';
   import { sfArrows, hoverArrow } from '../lib/arrows';
@@ -82,6 +85,25 @@
   const rvErg = $derived(RV.auswerten(tab.knoten, tab.review));
   const rvUrteil = $derived(new Map(rvErg.zuege.filter((z) => z.urteil).map((z) => [z.id, z.urteil!])));
   const N = $derived(tab.knoten);
+  // „Partie durcharbeiten“ (Leon 23.12.): ersetzt Brett, Kurve und Notation, solange es läuft, sonst wären die Lösungen zu sehen
+  let durchPartie = $state.raw<GameEntry | null>(null);
+  const durch = $derived(durchPartie && tab.partie === durchPartie.id ? durchPartie : null);
+  async function durchStarten() {
+    const id = tab.partie;
+    const d = await ensureLoaded().catch(() => null);
+    const g = id ? d?.partien[id] : undefined;
+    if (g) durchPartie = g;
+    else meldung = t('dw.fehlt');
+  }
+  function durchZu() {
+    durchPartie = null;
+    obenSetzen('engine');
+  }
+  function notizSpeichern(text: string) {
+    const w = N[0]!;
+    w.c = w.c ? w.c + '\n' + text : text;
+    geaendert();
+  }
   const akt = $derived(N[tab.akt] ? tab.akt : 0);
   const node = $derived(N[akt]!);
   const pos = $derived.by((): Position => Chess.fromSetup(parseFen(node.f).unwrap()).unwrap());
@@ -505,7 +527,7 @@
   // ---------------- Tasten
   function onKey(e: KeyboardEvent) {
     if (!ansichtAktiv()) return;
-    if (!ready || tippt(e.target)) return;
+    if (!ready || durch || tippt(e.target)) return;
     const a = TB.welche(e, ['speichern', 'tabNeu', 'tabZu', 'reiterVor', 'reiterZurueck', 'rueckgaengig', 'besterZug', 'stockfish', 'zurueck', 'vor', 'anfang', 'ende', 'drehen', 'loeschen', 'varHoch', 'varRunter']);
     if (!a) return;
     e.preventDefault();
@@ -765,6 +787,11 @@
     </div>
   {/if}
 
+  {#if durch}
+    {#key durch.id}
+      <Durcharbeiten g={durch} knoten={tab.knoten} review={tab.review} onreview={(r) => { tab.review = r; sichern(); }} onnotiz={notizSpeichern} onzu={durchZu} />
+    {/key}
+  {:else}
   <div class="ed">
     <div class="mitte">
       <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && planAn} onmove={onBoardMove} inputZiel={steuerEl} gross zeichnung={zeichnung} onzeichnung={zeichnen} />
@@ -821,7 +848,7 @@
             <div hidden={obenTab !== 'engine'}>
               <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
               {#if darf('review')}
-                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} punkte={kurvenPunkte} onwaehle={waehle} onaendern={(r) => { tab.review = r; sichern(); }} />
+                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} punkte={kurvenPunkte} onwaehle={waehle} partieId={tab.partie} ondurch={tab.partie ? durchStarten : undefined} onaendern={(r) => { tab.review = r; sichern(); }} />
               {/if}
             </div>
             {#if obenTab === 'zuege'}
@@ -886,6 +913,7 @@
       </section>
     </div>
   </div>
+  {/if}
 </div>
 
 {#if aufbauOffen}

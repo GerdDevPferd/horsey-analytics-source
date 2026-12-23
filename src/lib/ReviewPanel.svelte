@@ -3,10 +3,9 @@
   // Partie-Review (Idee aus Ruru): Gewinnchance-Kurve, Genauigkeit je Seite, Ungenauigkeiten/Fehler/Patzer.
   import { onDestroy } from 'svelte';
   import { Engine } from './engine';
-  import { Chess } from 'chessops/chess';
-  import { parseFen } from 'chessops/fen';
   import type { Knoten } from './analysis';
   import * as R from './review';
+  import { bewertungenSichern } from './durchSpeicher.svelte';
   import { t } from './i18n.svelte';
 
   interface Props {
@@ -18,8 +17,12 @@
     onaendern: (r: R.ReviewDaten | undefined) => void;
     /** Punkte auf der Kurve (Leon 21.12.: letzter Buchzug und eigene Züge mit Bewertung) */
     punkte?: { id: number; label: R.Label }[];
+    /** eigene Partie: Die Bewertungen kommen auch an die Partie (für Trainer und Auswertung) */
+    partieId?: string;
+    /** „Partie durcharbeiten“ starten (nur bei eigenen Partien) */
+    ondurch?: () => void;
   }
-  let { N, akt, review, erg, onwaehle, onaendern, punkte = [] }: Props = $props();
+  let { N, akt, review, erg, onwaehle, onaendern, punkte = [], partieId, ondurch }: Props = $props();
 
   let sek = $state(Number(localStorage.getItem('rv-sek') ?? 1) || 1);
   let laeuft = $state(false);
@@ -33,43 +36,24 @@
 
   async function starten() {
     localStorage.setItem('rv-sek', String(sek));
-    const ids = R.hauptlinie(N);
-    // gleiche Rechenzeit: schon bewertete Stellungen behalten
-    const d: R.ReviewDaten = review && review.sek === sek ? { sek, cp: { ...review.cp }, best: { ...(review.best ?? {}) }, zweit: { ...(review.zweit ?? {}) } } : { sek, cp: {}, best: {}, zweit: {} };
-    // ab 20.12. auch bester Zug und zweitbeste Fortsetzung (für Brillant/Großartig und die Erklärungen)
-    const offen = ids.filter((id) => d.cp[id] === undefined || (d.best![id] === undefined && !endstellung(N[id]?.f)));
     laeuft = true;
     abbruch = false;
-    fortschritt = { n: 0, von: offen.length };
+    fortschritt = { n: 0, von: 0 };
     const pr = starte(t('rv.titel'), () => (abbruch = true));
     eng ??= new Engine();
     await eng.whenReady();
-    for (const id of offen) {
-      if (abbruch) break;
-      pr.status(`${fortschritt.n}/${fortschritt.von}`);
-      const kn = N[id];
-      if (!kn) continue;
-      const r = await eng.evalOnce(kn.f, Math.round(sek * 1000), undefined, 2);
-      // Matt/Patt ohne Zug: Stockfish meldet keinen besten Zug
-      d.cp[id] = r.best ? r.cp : matt(kn.f);
-      if (r.best) d.best![id] = r.best;
-      if (r.lines[1]) d.zweit![id] = r.lines[1].cp;
-      fortschritt.n++;
-      onaendern({ sek, cp: { ...d.cp }, best: { ...d.best }, zweit: { ...d.zweit } });
-    }
+    const partie = partieId;
+    const linie = N;
+    let letzte: R.ReviewDaten | undefined;
+    await R.bewerten(N, review, sek, (...a) => eng!.evalOnce(...a), () => abbruch, (d, n, von) => {
+      fortschritt = { n, von };
+      pr.status(`${n}/${von}`);
+      letzte = d;
+      if (n) onaendern(d);
+    });
     pr.fertig(abbruch ? t('pr.abgebrochen') : `${fortschritt.n}/${fortschritt.von}`);
     laeuft = false;
-  }
-  function endstellung(fen: string | undefined): boolean {
-    if (!fen) return true;
-    const p = Chess.fromSetup(parseFen(fen).unwrap());
-    return p.isOk ? p.value.isEnd() : true;
-  }
-  // Endstellung ohne legalen Zug: Matt (Seite am Zug verliert) oder Patt (0); Stockfish liefert dann 0 bzw. mate 0
-  function matt(fen: string): number {
-    const p = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
-    if (!p.isCheckmate()) return 0;
-    return p.turn === 'white' ? -10000 : 10000;
+    if (letzte) await bewertungenSichern(partie, linie, letzte);
   }
 
   // Kurve
@@ -113,6 +97,9 @@
       {#if hatDaten}<button type="button" class="small" title={t('rv.wegT')} onclick={() => onaendern(undefined)}>×</button>{/if}
     {/if}
   </header>
+  {#if ondurch}
+    <button type="button" class="durch" onclick={ondurch} title={t('dw.startT')}><b>{t('dw.start')}</b><span>{t('dw.startU')}</span></button>
+  {/if}
   {#if hatDaten}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <svg viewBox="0 0 {B} {H}" preserveAspectRatio="none" class="kurve" onclick={klick}>
@@ -175,6 +162,22 @@
     gap: 8px;
     align-items: center;
     flex-wrap: wrap;
+  }
+  .durch {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    width: 100%;
+    margin-top: 8px;
+    padding: 7px 10px;
+    text-align: left;
+    border-color: var(--accent);
+  }
+  .durch span {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: normal;
   }
   h2 {
     font-size: 15px;
