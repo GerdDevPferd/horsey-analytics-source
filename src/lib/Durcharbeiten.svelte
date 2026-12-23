@@ -6,6 +6,7 @@
   import { starte } from './prozesse.svelte';
   import * as DW from './durcharbeiten';
   import * as BL from './blunder';
+  import { menschlich } from './verlockend';
   import * as RV from './review';
   import { lineKnoten, START, type Knoten } from './analysis';
   import type { GameEntry } from './games';
@@ -38,6 +39,7 @@
 
   let schritt = $state(-1);
   let erg = $state.raw<DW.Ergebnisse>({});
+  let gute = $state.raw<BL.Fall[]>([]);
   let notiz = $state('');
   let notizDa = $state(false);
 
@@ -80,8 +82,10 @@
       rechnet = { ...rechnet, fertig: true };
       for (const f of DW.faelleDerPartie(gl).besser) {
         if (abbruch) return;
-        await BL.vorbereiten(f, hev);
+        await BL.vorbereiten(f, hev, menschlich);
       }
+      // bis zu zwei Stellungen, in denen du richtig lagst: Dein Zug ist sonst immer der falsche
+      gute = await BL.guteSuchen(gl, hev, menschlich, 2, 6, () => abbruch);
     } catch (e) {
       rechnet = { ...rechnet, fehler: String((e as Error).message ?? e) };
     } finally {
@@ -166,7 +170,7 @@
   {:else if aktuell === 'blunder' && faelle?.blunder.length}
     <DwBlunder {g} {v} faelle={faelle.blunder} {ev} onfertig={weiter} />
   {:else if aktuell === 'besser' && faelle?.besser.length}
-    <DwBesser {g} {v} faelle={faelle.besser} {ev} onfertig={weiter} />
+    <DwBesser {g} {v} faelle={faelle.besser} {gute} {ev} onfertig={weiter} />
   {:else if schritt >= DW.SCHRITTE.length}
     <div class="abschluss">
       <h2>{t('dw.abschluss')}</h2>

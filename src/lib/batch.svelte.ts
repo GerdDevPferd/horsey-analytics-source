@@ -455,6 +455,7 @@ async function runEndgames_(onSaved: (d: ES.EsData) => void, fremde?: G.GameEntr
 
 // ---------------------------------------------------------------- Blunder/Besserer Zug vorrechnen (Leon 20.12.)
 import * as BL from './blunder';
+import { menschlichWennDa } from './verlockend';
 
 /** Nach dem Partien-Check: für die neuesten Fehler den besten Zug und die Bewertungen schon einmal rechnen. */
 async function runBlunderVor_(max = 30) {
@@ -466,7 +467,7 @@ async function runBlunderVor_(max = 30) {
   const e = eng();
   try {
     await e.whenReady();
-    await BL.neuesteVorbereiten(faelle, (...a) => e.evalOnce(...a), max, () => job.abort, (i, n) => (job.text = t('bl.vorN', { i, n })));
+    await BL.neuesteVorbereiten(faelle, (...a) => e.evalOnce(...a), menschlichWennDa, max, () => job.abort, (i, n) => (job.text = t('bl.vorN', { i, n })));
   } catch (err) {
     job.error = String((err as Error).message ?? err);
   } finally {

@@ -1,9 +1,10 @@
 // „Blunder finden“ und „Welcher Zug ist besser?“ (Leon 19./20.12., Idee nach bitochess):
 // Übungen aus den eigenen, schon bewerteten Partien (Lichess-Analyse oder eigener Stockfish im Partien-Check).
 import { Chess } from 'chessops/chess';
-import { makeFen } from 'chessops/fen';
+import { makeFen, parseFen } from 'chessops/fen';
 import { parseSan } from 'chessops/san';
-import { makeUci } from 'chessops/util';
+import { makeUci, parseUci } from 'chessops/util';
+import type { Key } from '@lichess-org/chessground/types';
 import type { GameEntry } from './games';
 import { get, set } from './db';
 
@@ -38,7 +39,10 @@ function cpNach(g: GameEntry, ply: number): number | null {
  * Eigene Fehler aus allen bewerteten Partien.
  * minAbfall: Verlust an Gewinnchance in Prozentpunkten (Blunder 20, Fehler 10); vorher nicht schon klar verloren.
  */
-export function faelleSuchen(partien: GameEntry[], minAbfall: number): Fall[] {
+export const faelleSuchen = (partien: GameEntry[], minAbfall: number): Fall[] => zuegeMit(partien, (vor, nach) => vor >= 30 && vor - nach >= minAbfall);
+
+/** eigene Züge ab dem 4. Zug, deren Gewinnchance davor und danach passt */
+function zuegeMit(partien: GameEntry[], passt: (vor: number, nach: number) => boolean): Fall[] {
   const out: Fall[] = [];
   for (const g of partien) {
     if (!g.id || (!g.evals?.length && !g.evals_lokal)) continue;
@@ -63,7 +67,7 @@ export function faelleSuchen(partien: GameEntry[], minAbfall: number): Fall[] {
       if (a === null || b === null) continue;
       const vor = wp(vz * a);
       const nach = wp(vz * b);
-      if (vor < 30 || vor - nach < minAbfall) continue;
+      if (!passt(vor, nach)) continue;
       out.push({ id: `${g.id}:${ply}`, partie: g, ply, uci, san, fens, vor, nach });
     }
   }
@@ -159,12 +163,28 @@ export const anzahlFaellig = (faelle: Fall[], st: Staende, modus: Art) => offene
 
 // ---------- Vorberechnung (Leon 20.12.: Pfeile bei „Welcher Zug ist besser?“ nicht jedes Mal neu rechnen) ----------
 
+export interface Menschlich {
+  u: string;
+  /** Anteil der Spieler auf deinem Level, 0..1 */
+  p: number;
+  quelle: 'maia' | 'db';
+}
 export interface Vorbereitet {
   /** bester Zug laut Stockfish */
   best: string | null;
-  /** Bewertung (cp aus Sicht von Weiß) für Partiezug und besten Zug */
+  /** Bewertung (cp aus Sicht von Weiß) für Partiezug, besten Zug, Falle und zweiten guten Zug */
   werte: Record<string, number>;
+  /** Seit 23.12. mit Fallen gerechnet (2); ältere Einträge kennen nur Partiezug und besten Zug */
+  v?: 2;
+  /** verlockender, aber falscher Zug und die Antwort des Gegners darauf */
+  falle?: Menschlich & { antwort: string | null };
+  /** zweiter falscher Zug: War der Partiezug gut, stehen damit trotzdem drei zur Wahl */
+  falle2?: string;
+  /** weiterer guter Zug, den Menschen eher finden als Stockfishs ersten */
+  auchGut?: string;
 }
+/** liefert die Züge, die Menschen hier spielen, häufigste zuerst; null = gerade nicht verfügbar */
+export type Menschen = (f: Fall) => Promise<Menschlich[] | null>;
 export type Ev = (fen: string, movetime: number, moves?: string[], multipv?: number) => Promise<{ best: string | null; byMove: Record<string, number>; cp: number }>;
 /** Eigenen Zug mit dem besten vergleichen: gut ist, was höchstens 5 Prozentpunkte Gewinnchance kostet. */
 export async function zugPruefen(ev: Ev, fen: string, u: string, best: string | null, ms = 1200): Promise<{ ok: boolean; best: string; cp: number; cpBest: number }> {
@@ -186,30 +206,125 @@ export async function vorbereitet(id: string): Promise<Vorbereitet | null> {
   return (await vorLaden())[id] ?? null;
 }
 
-/** Stockfish rechnet beide Züge einmal; danach liegt das Ergebnis im Browser. */
-export async function vorbereiten(f: Fall, ev: Ev): Promise<Vorbereitet> {
+const vorSichern = () => set(VOR, JSON.parse(JSON.stringify(vorCache)));
+/** Verlust an Gewinnchance gegenüber dem besten der gerechneten Züge (Prozentpunkte, eigene Sicht) */
+function verlust(f: Fall, werte: Record<string, number>, u: string): number {
+  const vz = f.partie.farbe === 'white' ? 1 : -1;
+  const eigen = (x: string) => wp(vz * werte[x]);
+  return Math.max(...Object.keys(werte).map(eigen)) - eigen(u);
+}
+/** So viel muss ein falscher Zug kosten; so wenig darf ein guter kosten (Prozentpunkte) */
+const FALSCH = 10;
+const GUT = 3;
+/** seltenere Züge verlocken niemanden */
+const HAEUFIG = 0.05;
+
+/** Stockfish rechnet die Züge zur Auswahl einmal; danach liegt das Ergebnis im Browser. */
+export async function vorbereiten(f: Fall, ev: Ev, menschen?: Menschen): Promise<Vorbereitet> {
   const da = await vorbereitet(f.id);
-  if (da) return da;
+  if (da?.v || (da && !menschen)) return da;
+  const m = (await menschen?.(f)) ?? null;
+  if (da && !m) return da;
   const fen = f.fens[f.ply];
   const gespielt = f.uci[f.ply];
-  const r1 = await ev(fen, 1500, undefined, 1);
-  const best = r1.best;
-  const werte: Record<string, number> = {};
-  if (best && best !== gespielt) Object.assign(werte, (await ev(fen, 1500, [gespielt, best])).byMove);
-  const v = { best, werte };
-  const c = await vorLaden();
-  c[f.id] = v;
-  await set(VOR, JSON.parse(JSON.stringify(c)));
+  const best = da?.best ?? (await ev(fen, 1500, undefined, 1)).best;
+  const haeufig = (m ?? []).filter((x) => x.p >= HAEUFIG).slice(0, 6);
+  const v: Vorbereitet = { best, werte: {} };
+  const zuege = [...new Set([gespielt, ...(best ? [best] : []), ...haeufig.map((x) => x.u)])];
+  if (zuege.length > 1) v.werte = (await ev(fen, m ? 2000 : 1500, zuege)).byMove;
+  if (m) {
+    v.v = 2;
+    // zusammen gerechnet liegt manchmal ein anderer Zug knapp vorn: ein Bester, zu dem die Zahlen passen
+    v.best = Object.keys(v.werte).find((u) => verlust(f, v.werte, u) === 0) ?? best;
+    const andere = haeufig.filter((x) => x.u !== gespielt && x.u in v.werte);
+    const [falle, falle2] = andere.filter((x) => verlust(f, v.werte, x.u) >= FALSCH);
+    if (falle) v.falle = { ...falle, antwort: await antwortAuf(fen, falle.u, ev) };
+    if (falle2) v.falle2 = falle2.u;
+    const gut = andere.find((x) => x.u !== v.best && verlust(f, v.werte, x.u) <= GUT);
+    if (gut) v.auchGut = gut.u;
+    const behalten = new Set([gespielt, v.best, falle?.u, falle2?.u, gut?.u]);
+    v.werte = Object.fromEntries(Object.entries(v.werte).filter(([u]) => behalten.has(u)));
+  }
+  (await vorLaden())[f.id] = v;
+  await vorSichern();
   return v;
+}
+async function antwortAuf(fen: string, u: string, ev: Ev): Promise<string | null> {
+  const p = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+  p.play(parseUci(u)!);
+  return p.isEnd() ? null : (await ev(makeFen(p.toSetup()), 500, undefined, 1)).best;
+}
+
+export interface Wahl {
+  /** zwei oder drei Züge in zufälliger Reihenfolge */
+  optionen: string[];
+  richtig: string;
+}
+/** Züge zur Auswahl; null = keine brauchbare Aufgabe (der Partiezug war gut, und es gibt keine Falle) */
+export function wahl(f: Fall, v: Vorbereitet, zufall: () => number = Math.random): Wahl | null {
+  const gespielt = f.uci[f.ply];
+  if (!v.best) return null;
+  let richtig: string;
+  let falsche: string[];
+  if (v.best === gespielt || verlust(f, v.werte, gespielt) < 5) {
+    if (!v.falle) return null;
+    richtig = gespielt;
+    falsche = v.falle2 ? [v.falle.u, v.falle2] : [v.falle.u];
+  } else {
+    // nicht immer Stockfishs erste Wahl anbieten, sonst verrät sich der Computerzug
+    richtig = v.auchGut && zufall() < 0.5 ? v.auchGut : v.best;
+    falsche = v.falle ? [gespielt, v.falle.u] : [gespielt];
+  }
+  const optionen = [richtig, ...falsche];
+  for (let i = optionen.length - 1; i > 0; i--) {
+    const j = Math.floor(zufall() * (i + 1));
+    [optionen[i], optionen[j]] = [optionen[j], optionen[i]];
+  }
+  return { optionen, richtig };
+}
+
+const PINSEL = ['blue', 'purple', 'yellow'];
+export const wahlPfeile = (w: Wahl, geloest: boolean) =>
+  w.optionen.map((u, i) => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: !geloest ? PINSEL[i] : u === w.richtig ? 'green' : 'red' }));
+
+// ---------- Richtig gespielte Stellungen mit Falle: sonst wäre der eigene Zug immer der falsche
+/** eigene gute Züge in umkämpften Stellungen, je Partie in fester zufälliger Reihenfolge */
+export function guteZuege(g: GameEntry): Fall[] {
+  const mische = (id: string) => [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7) * 2654435761 % 4294967296;
+  return zuegeMit([g], (vor, nach) => vor >= 30 && vor <= 85 && vor - nach <= 2).sort((a, b) => mische(a.id) - mische(b.id));
+}
+/** schon geprüfte gute Züge, zu denen es eine Falle gibt */
+export function guteMitFalle(partien: GameEntry[], vor: Record<string, Vorbereitet>): Fall[] {
+  const je = new Set(Object.entries(vor).filter(([, v]) => v.falle).map(([id]) => id.slice(0, id.lastIndexOf(':'))));
+  return partien.filter((g) => je.has(g.id)).flatMap((g) => guteZuege(g).filter((f) => vor[f.id]?.falle && wahl(f, vor[f.id])?.richtig === f.uci[f.ply]));
+}
+/** Höchstens `versuche` gute Züge dieser Partie prüfen, bis `ziel` mit Falle gefunden sind */
+export async function guteSuchen(g: GameEntry, ev: Ev, menschen: Menschen, ziel: number, versuche: number, abbruch: () => boolean = () => false): Promise<Fall[]> {
+  const out: Fall[] = [];
+  let n = 0;
+  for (const f of guteZuege(g)) {
+    if (out.length >= ziel || n >= versuche || abbruch()) break;
+    let v = await vorbereitet(f.id);
+    if (!v?.v) {
+      const m = await menschen(f);
+      if (!m) break;
+      // ohne zweiten Zug, den viele spielen würden, lohnt das Rechnen nicht
+      if (!m.some((x) => x.u !== f.uci[f.ply] && x.p >= 2 * HAEUFIG)) continue;
+      n++;
+      v = await vorbereiten(f, ev, async () => m);
+    }
+    if (v.falle && wahl(f, v)?.richtig === f.uci[f.ply]) out.push(f);
+  }
+  return out;
 }
 
 /** Für die neuesten Partien vorrechnen (nach dem Partien-Check und im Hintergrund des Trainers). */
-export async function neuesteVorbereiten(faelle: Fall[], ev: Ev, max = 30, abbruch: () => boolean = () => false, fortschritt?: (i: number, n: number) => void) {
+export async function neuesteVorbereiten(faelle: Fall[], ev: Ev, menschen: Menschen, max = 30, abbruch: () => boolean = () => false, fortschritt?: (i: number, n: number) => void) {
   const c = await vorLaden();
   const todo = [...faelle].filter((f) => !c[f.id]).sort((a, b) => b.partie.zeit_ms - a.partie.zeit_ms).slice(0, max);
   for (const [i, f] of todo.entries()) {
     if (abbruch()) return;
     fortschritt?.(i + 1, todo.length);
-    await vorbereiten(f, ev);
+    await vorbereiten(f, ev, menschen);
   }
 }

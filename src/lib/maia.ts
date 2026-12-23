@@ -29,6 +29,9 @@ export function laden(fortschritt?: (x: number) => void): Promise<InferenceSessi
   return sitzung;
 }
 
+/** liegt das Modell schon auf dem Gerät? */
+export const geladen = async () => !!sitzung || ('caches' in globalThis && !!(await (await caches.open(CACHE)).match(MODELL_URL)));
+
 async function modellBytes(fortschritt?: (x: number) => void): Promise<Uint8Array> {
   const cache = 'caches' in globalThis ? await caches.open(CACHE) : null;
   const alt = await cache?.match(MODELL_URL);

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Trainer › Blunder finden (Leon 20.12.): zwei Übungen aus den eigenen bewerteten Partien.
   // „Blunder finden“: Zugfolge durchgehen, den Zug markieren, der die Partie gekippt hat, dann den besseren Zug spielen.
-  // „Welcher Zug ist besser?“: dein Partiezug gegen den Stockfish-Zug, du wählst, die App erklärt.
+  // „Welcher Zug ist besser?“: guter Zug, dein Partiezug und ein Zug, auf den Spieler deines Levels hereinfallen.
   import { onDestroy } from 'svelte';
   import { Chess, normalizeMove, type Position } from 'chessops/chess';
   import { parseFen } from 'chessops/fen';
@@ -17,6 +17,8 @@
   import { run, ensureLoaded } from '../lib/gamesRun.svelte';
   import { Engine } from '../lib/engine';
   import * as BL from '../lib/blunder';
+  import { menschlich } from '../lib/verlockend';
+  import KandidatenWahl from '../lib/KandidatenWahl.svelte';
   import { beiLernstandWechsel } from '../lib/durchSpeicher.svelte';
   import Icon from '../lib/Icon.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
@@ -40,14 +42,15 @@
 
   let st = $state<BL.Staende>({});
   let geladen = $state(false);
-  const faelle = $derived.by(() => {
-    void run.version;
-    const ps = Object.values(run.data?.partien ?? {});
-    return BL.faelleSuchen(ps, modus === 'finden' ? 20 : 10);
-  });
+  const partien = $derived((void run.version, Object.values(run.data?.partien ?? {})));
+  const fehlzuege = $derived(BL.faelleSuchen(partien, modus === 'finden' ? 20 : 10));
+  // Besserer Zug: dazwischen Stellungen, die du richtig gespielt hast (Leon 23.12.), sonst wäre dein Zug immer falsch
+  let gute = $state.raw<BL.Fall[]>([]);
+  const faelle = $derived(gute.length ? [...fehlzuege, ...gute] : fehlzuege);
   (async () => {
     await ensureLoaded().catch(() => {});
     st = await BL.staendeLaden();
+    if (modus === 'besser') gute = BL.guteMitFalle(partien, await BL.vorLaden());
     geladen = true;
     naechste();
   })();
@@ -68,6 +71,8 @@
   let vorEngine: Engine | null = null;
   let vorAus = false;
   let vorLaeuft = false;
+  /** hier schon gesucht */
+  const ohneGute = new Set<string>();
   async function vorrechnen() {
     if (vorLaeuft || vorAus || !geladen) return;
     vorLaeuft = true;
@@ -86,7 +91,17 @@
       }
       for (const f of naechste) {
         if (vorAus) break;
-        await BL.vorbereiten(f, (...a) => vorEngine!.evalOnce(...a));
+        await BL.vorbereiten(f, (...a) => vorEngine!.evalOnce(...a), menschlich);
+      }
+      // auf drei Fehler etwa eine richtig gespielte Stellung, neueste Partien zuerst
+      const da = new Set(gute.map((f) => f.partie.id));
+      const suche = [...partien].filter((g) => !da.has(g.id) && !ohneGute.has(g.id)).sort((a, b) => b.zeit_ms - a.zeit_ms);
+      for (const g of suche) {
+        if (vorAus || gute.length >= Math.min(40, fehlzuege.length / 3)) break;
+        ohneGute.add(g.id);
+        if (!BL.guteZuege(g).length) continue;
+        const neu = await BL.guteSuchen(g, (...a) => vorEngine!.evalOnce(...a), menschlich, 1, 3, () => vorAus);
+        if (neu.length) gute = [...gute, ...neu];
       }
     } finally {
       vorLaeuft = false;
@@ -115,7 +130,8 @@
   let gefunden = $state<boolean | null>(null);
   let eigenerZug = $state<string | null>(null);
   let besterZug = $state<string | null>(null);
-  let kandidaten = $state<string[]>([]); // Reihenfolge A/B
+  let vor = $state.raw<BL.Vorbereitet | null>(null);
+  let auswahl = $state.raw<BL.Wahl | null>(null);
   let gewaehlt = $state<string | null>(null);
   let rechnet = $state(false);
   let lauf = 0;
@@ -159,9 +175,8 @@
     eigenerZug = null;
     besterZug = null;
     gewaehlt = null;
-    kandidaten = [];
+    vor = auswahl = null;
     rechnet = false;
-    widerlegung = null;
     fall = f;
     if (!f) return;
     if (modus === 'finden') {
@@ -239,60 +254,31 @@
   }
 
   // ---------- Welcher Zug ist besser?
-  let werte = $state<Record<string, number>>({});
-  let widerlegung = $state<string | null>(null);
   async function vergleichVorbereiten(f: BL.Fall) {
     const meinLauf = lauf;
     rechnet = true;
-    const gespielt = f.uci[f.ply];
     // vorgerechnet (Partien-Check oder Hintergrund) → sofort; sonst jetzt rechnen und für später merken
-    const v = await BL.vorbereiten(f, (...a) => sf().evalOnce(...a));
+    const v = await BL.vorbereiten(f, (...a) => sf().evalOnce(...a), menschlich);
     if (meinLauf !== lauf) return;
-    const best = v.best;
-    if (!best || best === gespielt) {
-      // Stockfish hält den Partiezug doch für den besten: überspringen
+    const w = BL.wahl(f, v);
+    if (!w) {
+      // Stockfish hält den Partiezug doch für gut, und es gibt keine Falle: überspringen
       await BL.weglegen(st, 'besser', f.id);
       st = { ...st };
       naechste();
       return;
     }
-    werte = v.werte;
-    besterZug = best;
-    eigenerZug = gespielt;
-    kandidaten = Math.random() < 0.5 ? [gespielt, best] : [best, gespielt];
+    vor = v;
+    auswahl = w;
     rechnet = false;
     phase = 'waehlen';
   }
   async function waehlen(u: string) {
-    if (!fall || phase !== 'waehlen' || !besterZug || !eigenerZug) return;
-    const f = fall;
+    if (!fall || phase !== 'waehlen' || !auswahl) return;
     gewaehlt = u;
-    const ok = u === besterZug;
-    await BL.ergebnisMerken(st, 'besser', f.id, ok);
-    st = { ...st };
-    meldungOk = ok;
-    const p = posVor(f, f.ply);
-    const sB = zeigeSan(sanVon(p, besterZug));
-    const sE = zeigeSan(sanVon(p, eigenerZug));
-    meldung = ok ? t('bl.besserRichtig', { z: sB }) : t('bl.besserFalsch', { z: sB });
-    // Erklärung: was nach deinem Partiezug droht
-    const nach = posVor(f, f.ply + 1);
-    const meinLauf = lauf;
-    rechnet = true;
-    const r = await sf().evalOnce(f.fens[f.ply + 1] ?? '', 1000, undefined, 1);
-    if (meinLauf !== lauf) return;
-    rechnet = false;
-    widerlegung = r.best;
-    erklaerung = t('bl.besserErkl', {
-      e: sE,
-      we: bewText(werte[eigenerZug]),
-      b: sB,
-      wb: bewText(werte[besterZug]),
-      a: r.best ? zeigeSan(sanVon(nach, r.best)) : '–',
-      vor: pct(f.vor),
-      nach: pct(f.nach),
-    });
     phase = 'fertig';
+    await BL.ergebnisMerken(st, 'besser', fall.id, u === auswahl.richtig);
+    st = { ...st };
   }
   // Nach der Auflösung durch die ganze Partie blättern (Leon 20.12.)
   function blaettern(d: number) {
@@ -318,11 +304,7 @@
   const shapes = $derived.by<DrawShape[]>(() => {
     if (!fall) return [];
     const pfeil = (u: string | null, brush: string): DrawShape[] => (u ? [{ orig: u.slice(0, 2) as never, dest: u.slice(2, 4) as never, brush }] : []);
-    if (modus === 'besser' && zeigePly === fall.ply) {
-      if (phase === 'waehlen') return [...pfeil(kandidaten[0], 'blue'), ...pfeil(kandidaten[1], 'purple')];
-      if (phase === 'fertig') return [...pfeil(besterZug, 'green'), ...pfeil(eigenerZug, 'red')];
-    }
-    if (modus === 'besser' && phase === 'fertig' && zeigePly === fall.ply + 1) return pfeil(widerlegung, 'red');
+    if (modus === 'besser') return auswahl && zeigePly === fall.ply ? BL.wahlPfeile(auswahl, phase === 'fertig') : [];
     if (modus === 'finden' && phase === 'fertig' && zeigePly === fall.ply + 1 && besterZug && eigenerZug !== besterZug) return [];
     if (modus === 'finden' && (phase === 'fertig') && zeigePly === fall.ply) return pfeil(besterZug, 'green');
     return [];
@@ -334,9 +316,6 @@
       if (e.key === 'ArrowRight') (e.preventDefault(), schritt(1));
       else if (e.key === 'ArrowLeft') (e.preventDefault(), schritt(-1));
       else if (e.key === '?' || e.key === 'Enter') (e.preventDefault(), markieren());
-    } else if (modus === 'besser' && phase === 'waehlen' && (e.key === 'a' || e.key === 'b' || e.key === '1' || e.key === '2')) {
-      e.preventDefault();
-      waehlen(kandidaten[e.key === 'a' || e.key === '1' ? 0 : 1]);
     } else if (phase === 'fertig' && (e.key === ' ' || e.key === 'Enter')) {
       e.preventDefault();
       naechste();
@@ -346,7 +325,6 @@
     }
   }
 
-  const sanKand = (u: string) => (fall ? zeigeSan(sanVon(posVor(fall, fall.ply), u)) : '');
   const gegner = $derived(fall ? `${fall.partie.gegner}${fall.partie.gegnerElo ? ' (' + fall.partie.gegnerElo + ')' : ''}` : '');
   const datum = $derived(fall ? new Date(fall.partie.zeit_ms).toLocaleDateString() : '');
   const zugNr = (ply: number) => Math.floor(ply / 2) + 1 + (ply % 2 ? '…' : '.');
@@ -367,9 +345,9 @@
   <span
     class="vz"
     class:klickbar={fertigBlaettern}
-    class:markiert={phase !== 'suchen' && v.ply === fall?.ply}
+    class:markiert={phase !== 'suchen' && v.ply === fall?.ply && (modus === 'finden' || auswahl?.richtig !== fall?.uci[fall.ply])}
     class:aktuell={phase === 'suchen' ? v.ply === start + idx - 1 : fertigBlaettern && v.ply === zeigePly - 1}
-    onclick={() => fertigBlaettern && (zeigePly = v.ply + 1)}>{v.text}{phase !== 'suchen' && v.ply === fall?.ply ? '??' : ''}</span>
+    onclick={() => fertigBlaettern && (zeigePly = v.ply + 1)}>{v.text}{phase !== 'suchen' && v.ply === fall?.ply && (modus === 'finden' || auswahl?.richtig !== fall?.uci[fall.ply]) ? '??' : ''}</span>
 {/snippet}
 
 <svelte:window onkeydown={taste} />
@@ -426,16 +404,8 @@
           {/if}
         {:else if phase === 'rechnen'}
           <p class="muted">{t('bl.rechnet')}</p>
-        {:else}
-          <p class="aufgabe">{t('bl.besserAufgabe', { z: zugNr(fall.ply) })}</p>
-          <div class="kand">
-            {#each kandidaten as k, i (k)}
-              <button type="button" class="k{i}" class:gewaehlt={gewaehlt === k} class:richtig={phase === 'fertig' && k === besterZug} class:falsch={phase === 'fertig' && k === eigenerZug} onclick={() => waehlen(k)} disabled={phase !== 'waehlen'}>
-                <span class="bu">{i === 0 ? 'A' : 'B'}</span> {sanKand(k)}
-                {#if phase === 'fertig'}<span class="w">{bewText(werte[k])}{k === eigenerZug ? ' · ' + t('bl.deinZug') : ' · Stockfish'}</span>{/if}
-              </button>
-            {/each}
-          </div>
+        {:else if vor && auswahl}
+          <KandidatenWahl {fall} {vor} wahl={auswahl} {gewaehlt} onwahl={waehlen} />
         {/if}
 
         {#if meldung}<p class="meldung" class:ok={meldungOk === true} class:nein={meldungOk === false}>{meldung}</p>{/if}
@@ -567,45 +537,6 @@
     gap: 8px;
     flex-wrap: wrap;
     margin: 6px 0;
-  }
-  .kand {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .kand button {
-    min-width: 150px;
-    padding: 8px 14px;
-    font-size: 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    border-width: 2px;
-  }
-  .kand .k0 {
-    border-color: #003088;
-  }
-  .kand .k1 {
-    border-color: #68217a;
-  }
-  .bu {
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .kand .w {
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .kand button.richtig {
-    background: color-mix(in srgb, #2e7d32 14%, transparent);
-  }
-  .kand button.gewaehlt.falsch {
-    background: color-mix(in srgb, #c62828 12%, transparent);
-  }
-  .kand button:disabled {
-    opacity: 1;
-    cursor: default;
   }
   .meldung {
     font-size: 15px;

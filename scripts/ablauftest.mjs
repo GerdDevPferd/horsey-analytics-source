@@ -708,7 +708,14 @@ const ABLAEUFE = {
     const evals = [20, 20, 20, 20, 20, 20, 20, 20, -130, -130, -900, -900];
     const partie = (id, x) => ({ id, link: 'https://lichess.org/' + id, zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: 'Gegnerin', ergebnis: '0-1', tempo: 'Blitz', plattform: 'lichess', moves, ...x });
     for (const geraet of [PC, IPHONE]) {
-      const p = await seite({ geraet, kv: { games: { partien: { a: partie('a', { evals }) } }, 'lc-autostart': false } });
+      // 5.Lxf7+ ist hier der Zug, auf den viele hereinfallen
+      const netz = (u) => {
+        if (u.hostname !== 'explorer.lichess.ovh') return false;
+        const da = u.searchParams.get('fen').startsWith('r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w');
+        const moves = da ? [['c4f7', 'Bxf7+', 400], ['e1h1', 'O-O', 300], ['f3e5', 'Nxe5', 300]].map(([uci, san, n]) => ({ uci, san, white: n, draws: 0, black: 0, averageRating: 1500 })) : [];
+        return { white: da ? 500 : 0, draws: 0, black: da ? 500 : 0, topGames: [], recentGames: [], opening: null, moves };
+      };
+      const p = await seite({ geraet, netz, kv: { games: { partien: { a: partie('a', { evals }) } }, 'lc-autostart': false } });
       await p.evaluate(() => (location.hash = '#games/tab-partien'));
       await p.locator('.partie [data-rg="an"], .partie button[title*="Analyse"]').first().click();
       await bis(() => p.evaluate(() => location.hash.startsWith('#analy')), 'Analysebrett öffnet nicht');
@@ -744,8 +751,11 @@ const ABLAEUFE = {
       await d.getByRole('button', { name: 'Weiter' }).click();
       await d.locator('.kand button').first().waitFor();
       await bild('4-besser');
-      await d.locator('.kand button', { hasNotText: 'Sxe5' }).click();
-      await d.getByText(/ist besser/).waitFor();
+      soll((await d.locator('.kand button').count()) === 3, 'keine drei Züge zur Wahl');
+      await d.locator('.kand button', { hasNotText: /Sxe5|Lxf7/ }).click();
+      await d.getByText(/^Richtig, .* ist besser/).waitFor();
+      await d.getByText(/Die Falle war Lxf7.*40 % \(Lichess-Datenbank\)\. Darauf kommt Kxf7/).waitFor();
+      await bild('4b-aufgeloest');
       await d.getByRole('button', { name: 'Weiter' }).click();
       const e = p.locator('.abschluss');
       await e.waitFor();
