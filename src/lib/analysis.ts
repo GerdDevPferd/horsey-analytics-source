@@ -422,6 +422,14 @@ export async function openInAnalysis(startFen: string, ucis: string[], cursor = 
   location.hash = '#analysis';
 }
 
+/** Einen fertigen Variantenbaum als neuen Analyse-Tab öffnen (Brett neben dem Buch) */
+export async function openBaumInAnalysis(N: (Knoten | null)[], akt: number, name: string, dreh: boolean) {
+  const { tabs } = await loadTabs();
+  const k = kompakt(N, akt);
+  await saveTabs([...tabs, { ...newTab(), name, knoten: k.knoten, akt: k.akt, dreh }], tabs.length);
+  location.hash = '#analysis';
+}
+
 export { makeUci };
 
 /** PGN-Text (eine oder mehrere Partien, mit Varianten) als Analyse-Tabs; ein reiner FEN-Text öffnet die Stellung. */

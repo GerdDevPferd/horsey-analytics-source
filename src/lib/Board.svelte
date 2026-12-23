@@ -59,6 +59,8 @@
     ontarget?: (square: string) => void;
     /** Zugtöne auch, wenn das Brett gerade nicht bedienbar ist (Trainer: Vorspielen, eigener Zug; Leon 19.12.) */
     toene?: boolean;
+    /** Griff zum Ziehen der gemeinsamen Brettgröße (aus, wenn das Brett eine eigene Größe hat) */
+    griff?: boolean;
     /** Feld „Zug eingeben (Z) …“ unter dem Brett (Standard: an, wenn man ziehen kann) */
     keyinput?: boolean;
     /** Zug-Eingabefeld woanders hinsetzen (Leon: Steuerfelder links unter den anderen Elementen) */
@@ -74,7 +76,7 @@
     /** Rückmeldung, wenn Pfeile/Kreise gezeichnet oder gelöscht werden */
     onzeichnung?: (s: DrawShape[]) => void;
   }
-  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false, felder, blass = false, zeichnung, onzeichnung, toene }: Props = $props();
+  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false, felder, blass = false, zeichnung, onzeichnung, toene, griff = true }: Props = $props();
   // Eingabefeld per „Portal“ ins Ziel verschieben
   function portal(node: HTMLElement, ziel: HTMLElement | null) {
     const setzen = (z: HTMLElement | null) => z && z.appendChild(node);
@@ -87,23 +89,23 @@
 
   // Größe am Eck unten rechts ziehen (wie Lichess), gilt für alle Bretter; Doppelklick = Standard.
   // Vorschau-Bretter ohne Koordinaten (Listen, Karten) haben keinen Griff.
-  const ziehbar = $derived(coords);
+  const ziehbar = $derived(coords && griff);
   function griffDown(e: PointerEvent) {
     e.preventDefault();
     const start = wrapEl.getBoundingClientRect().width;
     const [x0, y0] = [e.clientX, e.clientY];
-    const griff = e.currentTarget as HTMLElement;
-    griff.setPointerCapture(e.pointerId);
+    const eck = e.currentTarget as HTMLElement;
+    eck.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => setBrett(start + Math.max(ev.clientX - x0, ev.clientY - y0));
     const up = () => {
-      griff.removeEventListener('pointermove', move);
-      griff.removeEventListener('pointerup', up);
-      griff.removeEventListener('pointercancel', up);
+      eck.removeEventListener('pointermove', move);
+      eck.removeEventListener('pointerup', up);
+      eck.removeEventListener('pointercancel', up);
       setBrett(brett.px, true);
     };
-    griff.addEventListener('pointermove', move);
-    griff.addEventListener('pointerup', up);
-    griff.addEventListener('pointercancel', up);
+    eck.addEventListener('pointermove', move);
+    eck.addEventListener('pointerup', up);
+    eck.addEventListener('pointercancel', up);
   }
   let cg: Api | undefined;
   let promo = $state<{ orig: string; dest: string; color: 'white' | 'black'; file: number } | null>(null);

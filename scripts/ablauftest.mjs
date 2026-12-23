@@ -1242,6 +1242,67 @@ const ABLAEUFE = {
     soll(/Cloudflare/.test(text) && /Web Analytics/.test(text) && /Google Drive/.test(text), 'Angaben fehlen');
     return p;
   },
+  'Buch: Diagramm daneben analysieren': async () => {
+    // Buchseite mit einem Diagramm selbst drucken
+    const q = await browser.newPage();
+    const felder = Array.from({ length: 64 }, (_, i) => `<i style="background:${(i + (i >> 3)) % 2 ? '#bbb' : '#fff'}"></i>`).join('');
+    await q.setContent(`<style>.b{width:240px;height:240px;border:2px solid #000;display:grid;grid-template-columns:repeat(8,1fr);margin:120px auto}</style><p>Diagramm 1</p><div class="b">${felder}</div><div style="break-before:page">Seite 2</div>`);
+    const buffer = await q.pdf({ printBackground: true });
+    await q.close();
+    const p = await seite();
+    await gehe(p, 'trainer/buch');
+    await p.locator('.liste input[type=file]').setInputFiles({ name: 'Buch.pdf', mimeType: 'application/pdf', buffer });
+    const blatt = p.locator('.blatt canvas');
+    await blatt.waitFor();
+    await bis(async () => ((await blatt.boundingBox())?.width ?? 0) > 500 && !(await p.locator('.zeichnet').count()), 'Seite nicht gezeichnet');
+    const diagramm = async () => {
+      await bis(async () => !(await p.locator('.zeichnet').count()), 'Seite nicht gezeichnet');
+      const b = await blatt.boundingBox();
+      await blatt.dblclick({ position: { x: b.width / 2, y: (b.width / 816) * 300 } });
+      await p.locator('.neben .dlg').waitFor();
+      await p.locator('.neben .fen').fill('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1');
+      await p.locator('.neben .fen').press('Enter');
+    };
+    await diagramm();
+    await p.waitForTimeout(300);
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-pruefen.png` });
+    const m = await p.evaluate(() => {
+      const d = document.querySelector('.neben .dlg');
+      return { rollt: d.scrollHeight - d.clientHeight, links: d.getBoundingClientRect().left, seite: document.querySelector('.rahmen').getBoundingClientRect().right, brett: document.querySelector('.neben cg-board').getBoundingClientRect().width };
+    });
+    soll(m.rollt <= 1, `Prüfen-Fenster scrollt um ${m.rollt} px`);
+    soll(m.links > m.seite, 'Prüfen-Fenster verdeckt das Diagramm');
+    soll(m.brett > 200, `Brett nur ${m.brett} px breit`);
+    await p.getByRole('button', { name: 'Neben dem Buch öffnen' }).click();
+    const zug = async (z) => {
+      await p.locator('.bb .brett-tasten').fill(z);
+      await p.waitForTimeout(100);
+    };
+    const zuege = async () => flach(await p.locator('.bb .zuege').innerText()).trim();
+    await zug('e2e4');
+    await p.locator('.bb .brett-tasten').blur();
+    await p.keyboard.press('ArrowLeft');
+    await zug('e2e3');
+    await zug('e8e7');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-brett.png` });
+    const erwartet = '1.e4 1.e3 Ke7';
+    soll((await zuege()) === erwartet, 'Variante fehlt: ' + (await zuege()));
+    await p.locator('.bb .brett-tasten').blur();
+    const nr = p.locator('.kopf input[type=number]');
+    await p.keyboard.press('ArrowLeft');
+    soll((await nr.inputValue()) === '1', '← blättert trotz offenem Brett');
+    await p.keyboard.press('PageDown');
+    soll((await nr.inputValue()) === '2', 'Bild↓ blättert nicht');
+    await p.keyboard.press('PageUp');
+    // schließen und dasselbe Diagramm wieder öffnen: die Züge sind noch da
+    await p.locator('.bb').getByRole('button', { name: /^Brett schließen/ }).click();
+    await diagramm();
+    await p.getByRole('button', { name: 'Neben dem Buch öffnen' }).click();
+    soll((await zuege()) === erwartet, 'Züge nicht gespeichert: ' + (await zuege()));
+    await p.locator('.bb').getByRole('button', { name: 'In der Analyse öffnen' }).click();
+    await bis(async () => /e4/.test(await p.locator('.an .baum').innerText().catch(() => '')) && /e3/.test(await p.locator('.an .baum').innerText()), 'Züge nicht in der Analyse');
+    return p;
+  },
 };
 
 const nur = process.argv.slice(2).join(' ').toLowerCase();

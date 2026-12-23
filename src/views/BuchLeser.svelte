@@ -1,6 +1,7 @@
 <script lang="ts">
   // Trainer › Bücher (Leon 19.12., Punkt 30, wie foliochess): Schachbuch als PDF lesen, ein Diagramm mit der Maus
-  // umrahmen (oder doppelt antippen), erkannte Stellung prüfen/korrigieren und im Analysebrett mit Stockfish öffnen.
+  // umrahmen (oder doppelt antippen), erkannte Stellung prüfen/korrigieren und rechts neben der Seite (Leon 23.12.)
+  // oder im Analysebrett mit Stockfish öffnen.
   // Die Erkennung lernt aus jeder Korrektur (Vorlagen je Buch).
   import { onDestroy, tick } from 'svelte';
   import { t } from '../lib/i18n.svelte';
@@ -8,7 +9,10 @@
   import Icon from '../lib/Icon.svelte';
   import { get, set, del } from '../lib/db';
   import { ask, message } from '../lib/dialog.svelte';
-  import { openInAnalysis } from '../lib/analysis';
+  import { openInAnalysis, openBaumInAnalysis } from '../lib/analysis';
+  import { istAktiv } from '../lib/ansicht.svelte';
+  import { tippt } from '../lib/tippen';
+  import BuchBrett, { type BuchStand } from '../lib/BuchBrett.svelte';
   import StellungAufbauen from '../lib/StellungAufbauen.svelte';
   import * as D from '../lib/diagramm';
   import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
@@ -38,12 +42,67 @@
   let auswahl = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   let ziehen = false;
   let seiteEl = $state<HTMLDivElement>();
-  let pruefen = $state<{ fen: string; zellen: D.Zelle[]; erg: D.Ergebnis; bild?: string } | null>(null);
+  let pruefen = $state<{ fen: string; zellen: D.Zelle[]; erg: D.Ergebnis; bild?: string; seite: number } | null>(null);
+  const ansichtAktiv = istAktiv();
   let renderTask: RenderTask | null = null;
   let zeichnet = $state(false);
+  let zeichenLauf = 0;
   /** gelernte Brettkante als Anteil der Seitenbreite (0 = noch nichts gelernt) und die der zuletzt erkannten Auswahl */
   let rahmenRel = 0;
   let letzteKante = 0;
+
+  // ---- Brett neben dem Buch: je Buch die Züge zu jedem Diagramm (Schlüssel = FEN), damit nichts verloren geht
+  let stand = $state<BuchStand | null>(null);
+  let bretter: { offen: string | null; liste: Record<string, BuchStand> } = { offen: null, liste: {} };
+  function brettSichern() {
+    if (!buch) return;
+    if (stand) {
+      bretter.offen = stand.knoten[0]!.f;
+      bretter.liste[bretter.offen] = $state.snapshot(stand) as BuchStand;
+    }
+    // Bretter ohne Züge nur behalten, solange sie offen sind
+    for (const [f, s] of Object.entries(bretter.liste)) if (f !== bretter.offen && !s.knoten[0]!.k.length) delete bretter.liste[f];
+    set('buch-brett|' + buch.id, bretter);
+  }
+  function brettOeffnen(fen: string, von: number) {
+    stand = bretter.liste[fen] ? structuredClone(bretter.liste[fen]) : { knoten: [{ f: fen, k: [] }], akt: 0, dreh, seite: von };
+    brettSichern();
+    // am Handy steht das Brett unter der Seite: beides ins Bild holen
+    if (matchMedia('(max-width: 700px)').matches) tick().then(() => arbeitEl?.scrollIntoView({ block: 'start' }));
+  }
+  function brettZu() {
+    stand = null;
+    bretter.offen = null;
+    brettSichern();
+  }
+
+  // ---- rechte Spalte: Stellung prüfen oder Brett. Solange sie offen ist, passt sich die Seite in den Rest ein.
+  const spalte = $derived(!!pruefen || !!stand);
+  let arbeitB = $state(0);
+  let arbeitEl = $state<HTMLDivElement>();
+  let fensterH = $state(innerHeight);
+  /** gezogene Breite der Spalte; 0 = so breit, wie neben der Seite und unter der Fensterhöhe für das Brett Platz ist */
+  let spalteWahl = $state(Number(localStorage.getItem('bl-spalte')) || 0);
+  let seiteB = $state(0);
+  /** Breite der gezeichneten Seite in CSS-Pixeln */
+  let blattB = $state(0);
+  const spalteB = $derived(spalteWahl || Math.max(400, Math.min(arbeitB - blattB - 30, fensterH - 320)));
+  let einpassen = $state(true);
+  const faktor = $derived(spalte && einpassen && blattB && seiteB ? Math.min(1, seiteB / blattB) : 1);
+  $effect(() => {
+    if (!spalte) einpassen = true;
+  });
+  function spalteZiehen(e: PointerEvent) {
+    const g = e.currentTarget as HTMLElement;
+    const x0 = e.clientX;
+    const b0 = spalteB;
+    g.setPointerCapture(e.pointerId);
+    g.onpointermove = (ev) => (spalteWahl = Math.round(Math.max(300, Math.min(innerWidth * 0.6, b0 + x0 - ev.clientX))));
+    g.onpointerup = g.onpointercancel = () => {
+      g.onpointermove = g.onpointerup = g.onpointercancel = null;
+      localStorage.setItem('bl-spalte', String(spalteWahl));
+    };
+  }
 
   get<Buch[]>('buecher').then((b) => (buecher = b ?? []));
   const listeSpeichern = () => set('buecher', JSON.parse(JSON.stringify(buecher)));
@@ -91,6 +150,8 @@
       b.seiten = doc.numPages;
       buch = b;
       rahmenRel = D.rahmenGroesse(await get<D.RahmenWissen>('buch-rahmen|' + b.id));
+      bretter = (await get<typeof bretter>('buch-brett|' + b.id)) ?? { offen: null, liste: {} };
+      stand = bretter.offen ? (bretter.liste[bretter.offen] ?? null) : null;
       seite = Math.min(Math.max(1, b.seite), doc.numPages);
       buecher = [{ ...b, zeit: Date.now() }, ...buecher.filter((x) => x.id !== b.id)];
       await listeSpeichern();
@@ -106,6 +167,7 @@
     if (!(await ask(t('bu.wegF', { name: b.name }), t('bu.weg'), undefined, undefined, true))) return;
     await del('buch|' + b.id);
     await del('buch-vorlagen|' + b.id);
+    await del('buch-brett|' + b.id);
     buecher = buecher.filter((x) => x.id !== b.id);
     await listeSpeichern();
   }
@@ -114,20 +176,27 @@
     if (!doc || !canvas) return;
     renderTask?.cancel();
     auswahl = null;
-    const page = await doc.getPage(seite);
+    // schon ab hier gesperrt: Ein Doppelklick gleich nach dem Blättern träfe sonst eine leere Seite
+    const ich = ++zeichenLauf;
+    zeichnet = true;
+    const page = await doc.getPage(seite).catch(() => null);
+    if (ich !== zeichenLauf || !canvas) return;
+    if (!page) {
+      zeichnet = false;
+      return;
+    }
     const vp = page.getViewport({ scale: zoom * (window.devicePixelRatio || 1) });
     canvas.width = vp.width;
     canvas.height = vp.height;
-    canvas.style.width = `${vp.width / (window.devicePixelRatio || 1)}px`;
+    blattB = vp.width / (window.devicePixelRatio || 1);
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     renderTask = page.render({ canvas, canvasContext: ctx, viewport: vp });
-    zeichnet = true;
     try {
       await renderTask.promise;
     } catch {
       /* abgebrochen */
     } finally {
-      zeichnet = false;
+      if (ich === zeichenLauf) zeichnet = false;
     }
     if (buch && buch.seite !== seite) {
       buch.seite = seite;
@@ -143,7 +212,8 @@
     zeichnen();
   }
   function zoomen(f: number) {
-    zoom = Math.min(4, Math.max(0.5, Math.round(zoom * f * 10) / 10));
+    zoom = Math.min(4, Math.max(0.5, Math.round(zoom * faktor * f * 10) / 10));
+    einpassen = false;
     localStorage.setItem('bl-zoom', String(zoom));
     zeichnen();
   }
@@ -253,11 +323,15 @@
     const v = (await get<D.Vorlagen>('buch-vorlagen|' + buch.id)) ?? (await get<D.Vorlagen>('buch-vorlagen|_alle')) ?? {};
     const erg = D.erkennen(zellen, v, dreh);
     const rechte = '-';
-    pruefen = { fen: `${erg.boardFen} ${amZug} ${rechte} - 0 1`, zellen, erg, bild };
+    pruefen = { fen: `${erg.boardFen} ${amZug} ${rechte} - 0 1`, zellen, erg, bild, seite };
+    // die Seite wird für die Spalte schmaler: das Diagramm im Blick behalten
+    await tick();
+    rahmenEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  async function uebernehmen(fen: string) {
+  async function uebernehmen(fen: string, ziel: 'brett' | 'analyse') {
     if (!pruefen || !buch) return;
+    const von = pruefen.seite;
     const boardFen = fen.split(' ')[0];
     // lernen: Vorlagen des Buchs und gemeinsamer Vorrat (für neue Bücher)
     for (const k of ['buch-vorlagen|' + buch.id, 'buch-vorlagen|_alle']) {
@@ -272,18 +346,23 @@
     }
     pruefen = null;
     auswahl = null;
-    await openInAnalysis(fen, [], 0, `${buch.name} · ${t('bu.s')} ${seite}`, fen.split(' ')[1] === 'b');
+    if (ziel === 'brett') brettOeffnen(fen, von);
+    else await openInAnalysis(fen, [], 0, tabName(von), fen.split(' ')[1] === 'b');
   }
+
+  const tabName = (von: number) => `${buch!.name} · ${t('bu.s')} ${von}`;
+  let rahmenEl = $state<HTMLDivElement>();
 
   const kasten = $derived.by(() => {
     if (!auswahl || !canvas) return null;
-    const f = canvas.clientWidth / canvas.width;
+    const f = (blattB * faktor) / canvas.width;
     return { l: Math.min(auswahl.x0, auswahl.x1) * f, t: Math.min(auswahl.y0, auswahl.y1) * f, w: Math.abs(auswahl.x1 - auswahl.x0) * f, h: Math.abs(auswahl.y1 - auswahl.y0) * f };
   });
   function taste(e: KeyboardEvent) {
-    if (!buch || pruefen || (e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') blaettern(1);
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') blaettern(-1);
+    if (!ansichtAktiv() || !buch || pruefen || tippt(e.target) || e.altKey || e.ctrlKey || e.metaKey) return;
+    // mit offenem Brett gehören ← → den Zügen, geblättert wird mit Bild↑/Bild↓
+    if ((e.key === 'ArrowRight' && !stand) || e.key === 'PageDown') blaettern(1);
+    else if ((e.key === 'ArrowLeft' && !stand) || e.key === 'PageUp') blaettern(-1);
     else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && seiteEl) {
       // Leon 20.12.: Pfeil hoch/runter scrollen die Seite
       const ziel = seiteEl.scrollHeight > seiteEl.clientHeight + 2 ? seiteEl : (document.scrollingElement as HTMLElement);
@@ -293,12 +372,12 @@
   }
 </script>
 
-<svelte:window onkeydown={taste} />
+<svelte:window onkeydown={taste} bind:innerHeight={fensterH} />
 
 <div class="bl">
   <div class="kopf">
     {#if buch}
-      <button class="ik" title={t('bu.liste')} aria-label={t('bu.liste')} onclick={() => { buch = null; schliessen(); }}><Icon name="prev" size={16} /></button>
+      <button class="ik" title={t('bu.liste')} aria-label={t('bu.liste')} onclick={() => { buch = null; stand = null; pruefen = null; schliessen(); }}><Icon name="prev" size={16} /></button>
       <b class="name">{buch.name}</b>
       <span class="nav">
         <button onclick={() => blaettern(-1)} disabled={seite <= 1} aria-label={t('bu.zurueck')}>‹</button>
@@ -307,7 +386,7 @@
       </span>
       <span class="nav">
         <button onclick={() => zoomen(1 / 1.15)} aria-label="−">−</button>
-        <span class="muted">{Math.round(zoom * 100)} %</span>
+        <span class="muted">{Math.round(zoom * faktor * 100)} %</span>
         <button onclick={() => zoomen(1.15)} aria-label="+">+</button>
       </span>
       <label class="h"><input type="checkbox" bind:checked={dreh} /> {t('bu.dreh')}</label>
@@ -335,22 +414,40 @@
       <p class="muted klein">{t('bu.lokal')}</p>
     </div>
   {:else}
-    <div class="seite" bind:this={seiteEl}>
+    <div class="arbeit" class:geteilt={spalte} bind:this={arbeitEl} bind:clientWidth={arbeitB}>
+    <div class="seite" bind:this={seiteEl} bind:clientWidth={seiteB}>
       <div class="blatt">
-        <canvas bind:this={canvas} onpointerdown={runter} onpointermove={bewegen} onpointerup={hoch} ondblclick={doppelt}></canvas>
+        <canvas bind:this={canvas} style:width="{blattB * faktor}px" onpointerdown={runter} onpointermove={bewegen} onpointerup={hoch} ondblclick={doppelt}></canvas>
         {#if zeichnet}<div class="zeichnet muted">{t('bu.laedt')}</div>{/if}
-        {#if kasten}<div class="rahmen" style:left="{kasten.l}px" style:top="{kasten.t}px" style:width="{kasten.w}px" style:height="{kasten.h}px"></div>{/if}
+        {#if kasten}<div class="rahmen" bind:this={rahmenEl} style:left="{kasten.l}px" style:top="{kasten.t}px" style:width="{kasten.w}px" style:height="{kasten.h}px"></div>{/if}
       </div>
+    </div>
+    {#if spalte}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="teiler" title={t('bu.breite')} onpointerdown={spalteZiehen} ondblclick={() => { spalteWahl = 0; localStorage.removeItem('bl-spalte'); }}></div>
+      <div class="neben" class:pruefen={!!pruefen} style:--spalte="{spalteB}px">
+        {#if pruefen}
+          {#key pruefen}
+            <StellungAufbauen
+              seitlich
+              fen={pruefen.fen}
+              bild={pruefen.bild}
+              schwarzUnten={dreh}
+              hinweis={pruefen.erg.sicher > 0.9 ? t('bu.erkannt') : pruefen.erg.sicher > 0 ? t('bu.teils', { p: Math.round(pruefen.erg.sicher * 100) }) : t('bu.ersteMal')}
+              okText={t('bu.daneben')}
+              onok={(f) => uebernehmen(f, 'brett')}
+              zweiter={{ text: t('bu.inAnalyse'), onok: (f) => uebernehmen(f, 'analyse') }}
+              onzu={() => { pruefen = null; auswahl = null; }}
+            />
+          {/key}
+        {:else if stand}
+          <BuchBrett bind:stand onaendern={brettSichern} onzu={brettZu} onanalyse={() => stand && openBaumInAnalysis(stand.knoten, stand.akt, tabName(stand.seite), stand.dreh)} />
+        {/if}
+      </div>
+    {/if}
     </div>
   {/if}
 </div>
-
-{#if pruefen}
-  <StellungAufbauen fen={pruefen.fen} bild={pruefen.bild} onok={uebernehmen} onzu={() => { pruefen = null; auswahl = null; }} />
-  <div class="erk-info">
-    {#if pruefen.erg.sicher > 0.9}{t('bu.erkannt')}{:else if pruefen.erg.sicher > 0}{t('bu.teils', { p: Math.round(pruefen.erg.sicher * 100) })}{:else}{t('bu.ersteMal')}{/if}
-  </div>
-{/if}
 
 <style>
   .bl {
@@ -417,9 +514,64 @@
     cursor: pointer;
     font: inherit;
   }
+  .arbeit {
+    --platz: calc(100vh - 150px);
+    display: flex;
+    align-items: flex-start;
+  }
   .seite {
     overflow: auto;
-    max-height: calc(100vh - 150px);
+    max-height: var(--platz);
+    min-width: 0;
+  }
+  .geteilt .seite {
+    flex: 1;
+  }
+  .teiler {
+    align-self: stretch;
+    flex: none;
+    width: 14px;
+    cursor: col-resize;
+    touch-action: none;
+    background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat;
+  }
+  .teiler:hover {
+    background-image: linear-gradient(var(--accent), var(--accent));
+    background-size: 3px 100%;
+  }
+  .neben {
+    flex: none;
+    width: min(var(--spalte), 60vw);
+    height: var(--platz);
+  }
+  @media (max-width: 700px) {
+    .arbeit {
+      flex-direction: column;
+      gap: 8px;
+      scroll-margin-top: calc(8px + env(safe-area-inset-top, 0px));
+    }
+    .geteilt .seite {
+      width: 100%;
+      max-height: 34vh;
+    }
+    .teiler {
+      display: none;
+    }
+    .neben {
+      width: 100%;
+      height: auto;
+    }
+    /* am Handy liegt das Prüfen über der ganzen Seite */
+    .neben.pruefen {
+      --platz: calc(100dvh - 20px);
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      box-sizing: border-box;
+      height: 100dvh;
+      padding: calc(10px + env(safe-area-inset-top, 0px)) 10px 10px;
+      background: var(--bg);
+    }
   }
   .blatt {
     position: relative;
@@ -442,19 +594,6 @@
     border: 2px solid var(--accent);
     background: color-mix(in srgb, var(--accent) 10%, transparent);
     pointer-events: none;
-  }
-  .erk-info {
-    position: fixed;
-    left: 50%;
-    top: 10px;
-    transform: translateX(-50%);
-    z-index: 1001;
-    background: var(--bg, #fff);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 12px;
-    font-size: 13px;
-    max-width: 90vw;
   }
   .klein {
     font-size: 12px;

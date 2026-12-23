@@ -17,8 +17,16 @@
     onzu: () => void;
     /** Vorlage zum Abgleichen, z. B. das Diagramm aus dem Buch (Bild-URL) */
     bild?: string;
+    /** schmale Fassung ohne Abdunkeln für die rechte Spalte (Buchleser, Leon 23.12.) */
+    seitlich?: boolean;
+    /** Beschriftung von „Übernehmen“ und ein zweiter Weg daneben */
+    okText?: string;
+    zweiter?: { text: string; onok: (fen: string) => void };
+    hinweis?: string;
+    /** Schwarz unten zeigen */
+    schwarzUnten?: boolean;
   }
-  let { fen, onok, onzu, bild }: Props = $props();
+  let { fen, onok, onzu, bild, seitlich = false, okText, zweiter, hinweis, schwarzUnten = false }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const start = ((r) => (r.isOk ? r.value : parseFen(INITIAL_FEN).unwrap()))(parseFen(fen));
@@ -26,7 +34,8 @@
   const rechte0 = makeFen(start).split(' ')[2];
   let rochade = $state({ K: rechte0.includes('K'), Q: rechte0.includes('Q'), k: rechte0.includes('k'), q: rechte0.includes('q') });
   let brettFen = $state(makeBoardFen(start.board));
-  let dreh = $state(false);
+  // svelte-ignore state_referenced_locally
+  let dreh = $state(schwarzUnten);
   let werkzeug = $state<string>('');
   let fehler = $state('');
   let el: HTMLDivElement;
@@ -41,7 +50,7 @@
   onMount(() => {
     cg = Chessground(el, {
       fen: brettFen,
-      orientation: 'white',
+      orientation: dreh ? 'black' : 'white',
       coordinates: true,
       movable: { free: true, color: 'both', showDests: false },
       draggable: { deleteOnDropOff: true, showGhost: true },
@@ -86,7 +95,7 @@
     const r = makeFen(s.value).split(' ')[2];
     rochade = { K: r.includes('K'), Q: r.includes('Q'), k: r.includes('k'), q: r.includes('q') };
   }
-  function uebernehmen() {
+  function uebernehmen(ziel: (fen: string) => void) {
     // Rochaderechte, die nicht zur Stellung passen, still entfernen (chessops prüft das selbst)
     const s = parseFen(fenText);
     if (s.isErr) {
@@ -98,7 +107,7 @@
       fehler = t('sa.ungueltig');
       return;
     }
-    onok(makeFen(p.value.toSetup()));
+    ziel(makeFen(p.value.toSetup()));
   }
   function drehen() {
     dreh = !dreh;
@@ -106,9 +115,12 @@
   }
 </script>
 
-<div class="bg" role="presentation" onmousedown={(e) => { if (e.target === e.currentTarget) onzu(); }}>
+<svelte:window onkeydown={(e) => { if (e.key === 'Escape' && seitlich) onzu(); }} />
+
+<div class="bg" class:seitlich role="presentation" onmousedown={(e) => { if (e.target === e.currentTarget && !seitlich) onzu(); }}>
   <div class="dlg panel" role="dialog" aria-label={t('sa.titel')}>
-    <h3>{t('sa.titel')}</h3>
+    <h3>{t('sa.titel')}{#if seitlich}<button class="ik zu" title={t('dlg.cancel')} aria-label={t('dlg.cancel')} onclick={onzu}>×</button>{/if}</h3>
+    {#if hinweis}<p class="muted klein hinweis">{hinweis}</p>{/if}
     <div class="inhalt">
       <div class="brett-spalte">
         {#each [dreh ? 'white' : 'black', dreh ? 'black' : 'white'] as farbe, i (farbe)}
@@ -123,7 +135,7 @@
             {/if}
           </div>
         {/each}
-        <div class="brett" style:order="1"><div class="cg" bind:this={el}></div></div>
+        <div class="brett" class:kleinbrett={seitlich} style:order="1"><div class="cg" bind:this={el}></div></div>
       </div>
       <div class="seite">
         {#if bild}<img class="vorlage" src={bild} alt={t('sa.vorlage')} title={t('sa.vorlage')} />{/if}
@@ -148,13 +160,14 @@
         <label>FEN
           <input class="fen" value={fenText} onchange={(e) => fenEingabe(e.currentTarget.value)} spellcheck="false" />
         </label>
-        <p class="muted klein">{t('sa.hinweis')}</p>
+        <p class="muted klein ziehT">{t('sa.hinweis')}</p>
         {#if fehler}<p class="error klein">{fehler}</p>{/if}
       </div>
     </div>
     <div class="btns">
-      <button class="primary" onclick={uebernehmen}>{t('sa.ok')}</button>
-      <button onclick={onzu}>{t('dlg.cancel')}</button>
+      {#if zweiter}<button onclick={() => uebernehmen(zweiter.onok)}>{zweiter.text}</button>{/if}
+      <button class="primary" onclick={() => uebernehmen(onok)}>{okText ?? t('sa.ok')}</button>
+      {#if !seitlich}<button onclick={onzu}>{t('dlg.cancel')}</button>{/if}
     </div>
   </div>
 </div>
@@ -269,5 +282,150 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
+  }
+  /* rechte Spalte: alles untereinander; nur das Brett schrumpft, wenn die Höhe knapp ist, damit nichts scrollt */
+  .seitlich {
+    position: static;
+    background: none;
+    display: block;
+    height: 100%;
+  }
+  .seitlich .dlg {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    box-sizing: border-box;
+    gap: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+  }
+  .seitlich h3,
+  .seitlich .hinweis {
+    order: -2;
+  }
+  .seitlich h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+  }
+  .seitlich .hinweis {
+    margin: 0;
+    line-height: 1.3;
+  }
+  .seitlich .inhalt,
+  .seitlich .brett-spalte {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+  .seitlich .inhalt {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .seitlich .brett-spalte {
+    width: 100%;
+    gap: 4px;
+  }
+  .seitlich .leiste {
+    flex: none;
+    justify-content: center;
+  }
+  .seitlich .brett {
+    flex: 0 1 auto;
+    min-height: 0;
+    container-type: size;
+  }
+  .seitlich .cg {
+    width: min(100cqw, 100cqh);
+    height: min(100cqw, 100cqh);
+    margin: 0 auto;
+  }
+  .seitlich .fig {
+    width: 32px;
+    height: 32px;
+  }
+  .seitlich .seite {
+    flex: none;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 10px;
+    min-width: 0;
+    align-items: start;
+    font-size: 12px;
+  }
+  .seitlich .vorlage {
+    width: 112px;
+    margin: 0;
+    grid-row: span 3;
+  }
+  .seitlich .seite label {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+  .seitlich fieldset {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    gap: 2px 12px;
+    padding: 2px 8px 4px;
+    grid-column: 2;
+  }
+  .seitlich .knoepfe {
+    grid-column: 2;
+  }
+  .seitlich .knoepfe button {
+    padding: 2px 8px;
+  }
+  .seitlich .seite > label:has(.fen),
+  .seitlich .seite > .error {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .seitlich .ziehT {
+    display: none;
+  }
+  /* am PC liegt das Diagramm offen daneben: ohne Vorlage bleibt mehr Höhe für das Brett */
+  @media (min-width: 701px) {
+    .seitlich .vorlage {
+      display: none;
+    }
+    .seitlich .knoepfe {
+      justify-self: end;
+    }
+    .seitlich fieldset {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 8px;
+      justify-content: space-between;
+      order: 1;
+      padding: 0 6px 3px;
+    }
+    .seitlich fieldset label.h {
+      gap: 3px;
+      white-space: nowrap;
+    }
+    .seitlich fieldset input {
+      margin: 0;
+    }
+    .seitlich .seite > label:has(.fen),
+    .seitlich .seite > .error {
+      order: 2;
+    }
+  }
+  /* oben, denn unten rechts liegt das Prozess-Fenster */
+  .seitlich .btns {
+    order: -1;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .seitlich .btns button {
+    padding: 4px 8px;
+    font-size: 12.5px;
   }
 </style>
