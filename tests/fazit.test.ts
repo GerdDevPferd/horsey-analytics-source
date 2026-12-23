@@ -11,6 +11,8 @@ vi.mock('../src/lib/db', () => ({
   profilWert: async () => undefined,
 }));
 import * as FZ from '../src/lib/fazit.svelte';
+import { zuordnen } from '../src/lib/fazitNachholen';
+import { lineKnoten, START } from '../src/lib/analysis';
 import { labelStat, teile, verlauf, zeilen } from '../src/lib/fazitStat';
 import { FILTER_LEER, eigenesErgebnis, familie, passt, werte } from '../src/lib/analyseFilter';
 import { metaAusPartie } from '../src/lib/partieMeta';
@@ -56,6 +58,26 @@ describe('Fazitsätze', () => {
     expect(FZ.imKommentar('Vorwort\nalt', 'alt', 'neu $& $1')).toBe('Vorwort\nneu $& $1');
     expect(FZ.imKommentar('Vorwort', undefined, 'neu')).toBe('Vorwort\nneu');
     expect(FZ.imKommentar('Vorwort\nalt', 'alt', '')).toBe('Vorwort');
+  });
+});
+
+describe('Sätze aus älteren gespeicherten Analysen', () => {
+  const an = (id: string, zuege: string[], c?: string, x: Partial<Saved> = {}): Saved => {
+    const knoten = lineKnoten(START, zuege);
+    if (c) knoten[0].c = c;
+    return { id, name: '', knoten, akt: 0, dreh: false, zeit: 1, ...x };
+  };
+  it('erkennt die Partie an den Zügen, auch wenn die Analyse weitergeht', () => {
+    const l = [an('kurz', ['e2e4'], 'x'), an('alt', ['e2e4', 'e7e5'], 'x'), an('neu', ['e2e4', 'e7e5', 'g1f3'], 'x', { zeit: 2 }), an('ohne', ['e2e4', 'e7e5']), an('hat', ['e2e4', 'e7e5'], 'x', { partie: 'b' })];
+    expect(zuordnen(l, [partie('leer', { moves: '' }), partie('d4', { moves: 'd4 d5' }), partie('a')]).map((f) => [f.a.id, f.g.id])).toEqual([['neu', 'a'], ['alt', 'a']]);
+  });
+  it('lässt vorhandene und gelöschte Sätze stehen', async () => {
+    await FZ.satzNachtragen('a', ' alt ', 5000, 'x1');
+    await FZ.satzNachtragen('a', 'älter', 4000, 'x2');
+    expect(FZ.satzVon('a')).toMatchObject({ text: 'alt', seit: 5000, analyse: 'x1' });
+    await FZ.satzSetzen('a', '');
+    await FZ.satzNachtragen('a', 'alt', 5000, 'x1');
+    expect(FZ.satzVon('a')).toBeUndefined();
   });
 });
 

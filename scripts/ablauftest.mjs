@@ -907,6 +907,32 @@ const ABLAEUFE = {
       await p.context().close();
     }
   },
+  async 'Fazit: Satz aus einer älteren gespeicherten Analyse ohne offenen Tab'() {
+    const pos = Chess.default();
+    const knoten = [{ f: makeFen(pos.toSetup()), k: [1], c: 'Erst rochieren' }];
+    for (const [u, s] of [['e2e4', 'e4'], ['e7e5', 'e5'], ['g1f3', 'Nf3']]) {
+      pos.play(parseUci(u));
+      knoten.push({ f: makeFen(pos.toSetup()), u, s, p: knoten.length - 1, k: knoten.length < 3 ? [knoten.length + 1] : [] });
+    }
+    const partien = { g1: { id: 'g1', link: '', zeit_ms: Date.UTC(2026, 11, 23), farbe: 'white', gegner: 'Gegner1', ergebnis: '1-0', tempo: 'Blitz', plattform: 'lichess', moves: 'e4 e5 Nf3' } };
+    const p = await seite({ kv: { games: { partien }, 'durch-stand': { g1: { schritt: 3, erg: {}, zeit: 1 } }, analyses: [{ id: 'a1', name: 'Alte Analyse', akt: 0, dreh: false, zeit: Date.UTC(2026, 11, 23) / 1000, knoten }], 'fazit-nachgeholt': true, 'lc-autostart': false } });
+    await gehe(p, 'games/tab-fazit');
+    const zeile = p.locator('.fz .saetze tbody tr');
+    await zeile.filter({ hasText: 'Erst rochieren' }).waitFor();
+    soll(/Gegner1/.test(await zeile.innerText()), 'Partie nicht erkannt');
+    await p.locator('.fz .saetze .link').click();
+    await p.locator('.tabs .tab.akt', { hasText: 'Alte Analyse' }).waitFor();
+    await p.locator('[data-reiter="engine"]:visible').click();
+    await bis(async () => (await p.locator('.review textarea').inputValue()) === 'Erst rochieren', 'Satz fehlt unter der Review');
+    // im Feld gelöscht: kommt beim nächsten Besuch nicht wieder
+    await p.locator('.review textarea').fill('');
+    await p.locator('.review textarea').blur();
+    await gehe(p, 'games/tab-fazit');
+    await p.getByText('Hier sammeln sich deine Sätze').waitFor();
+    await p.reload();
+    await p.getByText('Hier sammeln sich deine Sätze').waitFor();
+    return p;
+  },
   async 'Partie durcharbeiten: Partie ohne Lichess-Analyse bekommt Bewertungen und geht nach dem Neuladen weiter'() {
     const p = await seite({ kv: { games: { partien: { c: { id: 'c', link: 'https://www.chess.com/game/live/1', zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: 'x', ergebnis: '0-1', tempo: 'Blitz', plattform: 'chesscom', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 Ng5 O-O Qh5 Nxh5' } } }, 'lc-autostart': false } });
     await gehe(p, 'games/tab-partien');

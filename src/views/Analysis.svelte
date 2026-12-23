@@ -49,7 +49,8 @@
   import Durcharbeiten from '../lib/Durcharbeiten.svelte';
   import { ensureLoaded } from '../lib/gamesRun.svelte';
   import type { GameEntry } from '../lib/games';
-  import { standLaden, SCHRITTE } from '../lib/durcharbeiten';
+  import { standLaden } from '../lib/durcharbeiten';
+  import { fazitNachholen } from '../lib/fazitNachholen';
   import * as FZ from '../lib/fazit.svelte';
   import { metaZurPartie } from '../lib/partieMeta';
   import { get, set } from '../lib/db';
@@ -133,17 +134,37 @@
     const g = (await ensureLoaded().catch(() => null))?.partien[tt.partie];
     return g ? { ...(await metaZurPartie(g, tt.knoten)), ...tt.meta } : (tt.meta ?? {});
   }
-  // Bis 23.12. standen die Sätze nur als Kommentar im offenen Tab: einmal übernehmen
-  async function fazitNachholen() {
-    if (await get('fazit-nachgeholt')) return;
+  /** Sätze aus älteren gespeicherten Analysen aufnehmen; Analyse und offener Tab kennen danach ihre Partie */
+  function gespeicherteNachholen(): Promise<void> {
+    const p = speicherKette.then(async () => {
+      const funde = await fazitNachholen(saved);
+      for (const { a, g } of funde) {
+        a.partie = g.id;
+        if (!Object.keys(a.meta ?? {}).length) a.meta = await metaZurPartie(g, a.knoten);
+        for (const x of tabs) if (x.id === a.id) {
+          x.partie = g.id;
+          x.meta ??= a.meta;
+        }
+      }
+      if (!funde.length) return;
+      await A.storeSaved(saved);
+      sichern();
+    });
+    speicherKette = p.catch((e) => console.log('Fazitsätze nachholen:', e));
+    return p.catch(() => {});
+  }
+  // Bis 23.12. standen die Sätze nur als Kommentar im offenen Tab: einmal übernehmen.
+  // Der Ablauf hatte anfangs drei Schritte, wer damals fertig war, steht auf 3.
+  async function tabsNachholen() {
+    if (await get('fazit-nachgeholt2')) return;
     await FZ.fazitLaden();
     for (const tt of tabs) {
       const c = tt.knoten[0]?.c;
-      if (!tt.partie || !c || FZ.satzVon(tt.partie) || ((await standLaden(tt.partie))?.schritt ?? 0) < SCHRITTE.length) continue;
+      if (!tt.partie || !c || FZ.fazit.d.saetze[tt.partie] || ((await standLaden(tt.partie))?.schritt ?? 0) < 3) continue;
       await FZ.satzSetzen(tt.partie, c);
       await partieSichern(tt);
     }
-    await set('fazit-nachgeholt', true);
+    await set('fazit-nachgeholt2', true);
   }
   const akt = $derived(N[tab.akt] ? tab.akt : 0);
   const node = $derived(N[akt]!);
@@ -207,7 +228,7 @@
       if (s !== null) engineOn = s === '1';
     } catch { /* egal */ }
     ready = true;
-    void fazitNachholen();
+    void gespeicherteNachholen().then(tabsNachholen);
   });
 
   let saveT: ReturnType<typeof setTimeout> | undefined;
@@ -230,6 +251,7 @@
         tabWahl(d.aktiv);
       }
       saved = await A.loadSaved();
+      void gespeicherteNachholen();
     },
     () => {
       if (!ready) return;

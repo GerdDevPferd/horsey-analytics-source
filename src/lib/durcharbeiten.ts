@@ -92,8 +92,9 @@ export interface Stand {
 }
 const KEY = 'durch-stand';
 const MAX = 200;
-export const standLaden = async (id: string): Promise<Stand | null> => (await get<Record<string, Stand>>(KEY))?.[id] ?? null;
+export const staendeLaden = async (): Promise<Record<string, Stand>> => (await get<Record<string, Stand>>(KEY)) ?? {};
+export const standLaden = async (id: string): Promise<Stand | null> => (await staendeLaden())[id] ?? null;
 export async function standSichern(id: string, s: Stand) {
-  const alle = { ...((await get<Record<string, Stand>>(KEY)) ?? {}), [id]: s };
+  const alle = { ...(await staendeLaden()), [id]: s };
   await set(KEY, Object.fromEntries(Object.entries(alle).sort((a, b) => b[1].zeit - a[1].zeit).slice(0, MAX)));
 }

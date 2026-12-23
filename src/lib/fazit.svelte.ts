@@ -74,6 +74,11 @@ export const satzSetzen = (partie: string, text: string) =>
     if (x) d.saetze[partie] = { text: x, zeit: jetzt, seit: alt && !alt.weg ? alt.seit : jetzt, labels: alt && !alt.weg ? alt.labels : [], ...(alt?.analyse ? { analyse: alt.analyse } : {}) };
     else if (alt) d.saetze[partie] = { ...alt, text: '', labels: [], zeit: jetzt, weg: 1 };
   });
+/** Satz aus einer älteren Analyse; gibt es zur Partie schon einen (auch einen gelöschten), bleibt der */
+export const satzNachtragen = (partie: string, text: string, zeit: number, analyse: string) =>
+  aendern((d) => {
+    d.saetze[partie] ??= { text: text.trim(), zeit, seit: zeit, labels: [], analyse };
+  });
 export const analyseMerken = (partie: string, analyse: string) =>
   aendern((d) => {
     const s = d.saetze[partie];

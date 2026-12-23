@@ -8,6 +8,7 @@
   import { run, ensureLoaded } from '../lib/gamesRun.svelte';
   import { beiWechsel } from '../lib/ansicht.svelte';
   import * as FZ from '../lib/fazit.svelte';
+  import { fazitNachholen } from '../lib/fazitNachholen';
   import * as FS from '../lib/fazitStat';
   import * as LC from '../lib/lc';
   import { ownResult } from '../lib/games';
@@ -16,8 +17,12 @@
   import { ask, message, promptText } from '../lib/dialog.svelte';
 
   ensureLoaded().catch(() => {});
-  FZ.fazitLaden();
-  beiWechsel(() => void FZ.fazitLaden());
+  const laden = async () => {
+    await fazitNachholen().catch((e) => console.log('Fazitsätze nachholen:', e));
+    await FZ.fazitLaden();
+  };
+  void laden();
+  beiWechsel(() => void laden());
 
   let farbe = $state<'' | 'white' | 'black'>('');
   let tempo = $state('');

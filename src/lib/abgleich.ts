@@ -26,7 +26,7 @@ type Grab = Record<string, { h: string; z: number }>;
 
 const NIE = new Set([
   'lichess-token', 'repertoire-dir', 'repertoire-intern', 'haupt-ordner', 'sich-ordner', 'brett-px', 'tasten', 'theme', 'lang',
-  'optionen', 'notation-en', 'state', 'editor-goto', 'editor-place', 'an-tabs', 'es-spiel', 'fazit-nachgeholt', BASIS, 'sync-zuletzt',
+  'optionen', 'notation-en', 'state', 'editor-goto', 'editor-place', 'an-tabs', 'es-spiel', 'fazit-nachgeholt', 'fazit-nachgeholt2', BASIS, 'sync-zuletzt',
   // unterbrochener Lauf und Ergebnis des Generators: kämen sonst nach dem Löschen über Drive zurück
   'generator-lauf', 'generator-erg',
 ]);
