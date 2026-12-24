@@ -125,17 +125,17 @@
 <style>
   .autom {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     font-size: 12.5px;
-    margin: 6px 4px 0;
-    padding-top: 6px;
+    margin: 8px 4px 0;
+    padding-top: 8px;
     border-top: 1px solid var(--line);
   }
   .drop .kopf {
     max-width: none;
     border-top: 1px solid var(--line);
-    padding-top: 6px;
+    padding-top: 8px;
   }
   .eintrag.matt {
     color: var(--muted);
@@ -146,7 +146,7 @@
     color: var(--muted);
     font-size: 18px;
     line-height: 1;
-    padding: 2px 6px 6px;
+    padding: 2px 8px 8px;
     border-radius: 6px;
     cursor: pointer;
     position: relative;
@@ -174,7 +174,7 @@
     border: 1px solid var(--line);
     border-radius: 8px;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
-    padding: 6px;
+    padding: 8px;
     min-width: 210px;
   }
   @media (max-width: 700px) {
@@ -197,14 +197,14 @@
   .zeile {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .eintrag {
     flex: 1;
     text-align: left;
     background: none;
     border: 0;
-    padding: 5px 8px;
+    padding: 4px 8px;
     border-radius: 5px;
     color: var(--text);
     font: inherit;
@@ -222,7 +222,7 @@
     cursor: pointer;
   }
   .hinweis {
-    margin: 6px 4px 2px;
+    margin: 8px 4px 2px;
     font-size: 11.5px;
     color: var(--muted);
     max-width: 260px;

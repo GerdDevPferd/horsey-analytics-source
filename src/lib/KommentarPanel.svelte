@@ -30,7 +30,7 @@
     gap: 8px;
     align-items: baseline;
     flex-wrap: wrap;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   h2 {
     font-size: 15px;

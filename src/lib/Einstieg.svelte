@@ -131,45 +131,45 @@
 <style>
   .beispiel {
     border-top: 1px solid var(--line);
-    margin-top: 12px;
+    margin-top: 16px;
     padding-top: 8px;
   }
   .einstieg {
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 18px 22px;
+    padding: 16px 16px;
     margin: 0 0 16px;
     max-width: 760px;
   }
   .einstieg.kompakt {
-    padding: 12px 16px;
+    padding: 16px 16px;
   }
   h2 {
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     font-size: 20px;
   }
   p {
-    margin: 6px 0;
+    margin: 8px 0;
   }
   form {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
-    margin: 12px 0 6px;
+    margin: 16px 0 8px;
   }
   .konto {
     flex: 1 1 100%;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 8px;
+    gap: 8px 8px;
     align-items: center;
   }
   .pl {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     width: 104px;
   }
   .da {
@@ -177,17 +177,17 @@
   }
   .sperre {
     border-left: 3px solid #ef6c00;
-    padding: 4px 10px;
+    padding: 4px 8px;
   }
   .nachher {
     border-top: 1px solid var(--line);
-    margin-top: 12px;
-    padding-top: 6px;
+    margin-top: 16px;
+    padding-top: 8px;
   }
   .nachher button {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   input {
     flex: 1 1 150px;

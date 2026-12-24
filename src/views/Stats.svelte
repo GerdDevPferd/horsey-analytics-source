@@ -467,11 +467,11 @@
 {/if}
 
 <style>
-  .head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  h3 { font-size: 15px; margin: 18px 0 8px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  h3 { font-size: 15px; margin: 32px 0 8px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   h3 .small { font-weight: 400; }
-  .form { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .bar-row { display: flex; margin: 6px 0; }
+  .form { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .bar-row { display: flex; margin: 8px 0; }
   input.n { width: 56px; }
   .wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -491,16 +491,17 @@
   .mark { position: absolute; top: -3px; width: 2px; height: 18px; background: currentColor; opacity: 0.6; }
   .link { border: none; background: none; padding: 0; color: inherit; text-align: left; cursor: pointer; }
   .link:hover { text-decoration: underline; }
-  details { margin-top: 14px; }
+  details { margin-top: 32px; }
+  details.tab { margin-top: 8px; }
   summary { cursor: pointer; }
   .chart svg { width: 100%; height: auto; display: block; }
   .chart .grid { stroke: var(--line); }
   .chart .hl { stroke: var(--muted); stroke-dasharray: 3 3; }
   .chart .ax { fill: var(--muted); font-size: 11px; }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   .error { color: #c62828; }
   .basis { margin-top: 4px; }
-  .tab { margin-top: 6px; }
-  .klein-t { width: auto; margin-top: 6px; }
+  .tab { margin-top: 8px; }
+  .klein-t { width: auto; margin-top: 8px; }
 </style>

@@ -411,8 +411,8 @@
   .prog-db form {
     border: 1px solid var(--line);
     border-radius: 8px;
-    padding: 8px 10px;
-    margin-top: 6px;
+    padding: 8px 8px;
+    margin-top: 8px;
     max-width: 640px;
     background: var(--panel);
   }

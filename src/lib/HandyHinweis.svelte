@@ -47,20 +47,20 @@
     line-height: 1.45;
   }
   p {
-    margin: 6px 0;
+    margin: 8px 0;
   }
   summary {
     color: var(--muted);
     cursor: pointer;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   ul {
     margin: 0 0 8px;
-    padding-left: 18px;
+    padding-left: 16px;
     font-size: 13px;
   }
   li {
-    margin-bottom: 3px;
+    margin-bottom: 4px;
   }
   .zeile {
     display: flex;

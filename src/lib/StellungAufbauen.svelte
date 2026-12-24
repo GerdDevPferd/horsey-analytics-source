@@ -173,7 +173,7 @@
 </div>
 
 <style>
-  .vorlage { display: block; width: 100%; max-width: 280px; height: auto; border: 1px solid var(--line); margin-bottom: 6px; image-rendering: auto; }
+  .vorlage { display: block; width: 100%; max-width: 280px; height: auto; border: 1px solid var(--line); margin-bottom: 8px; image-rendering: auto; }
   .bg {
     position: fixed;
     inset: 0;
@@ -189,7 +189,7 @@
     overflow: auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
   h3 {
     margin: 0;
@@ -197,13 +197,13 @@
   }
   .inhalt {
     display: flex;
-    gap: 22px;
+    gap: 16px;
     flex-wrap: wrap;
   }
   .brett-spalte {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     width: min(440px, 86vw);
   }
   .brett {
@@ -243,23 +243,23 @@
     min-width: 220px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     font-size: 13px;
   }
   .seite label {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
   }
   .seite label.h {
     flex-direction: row;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   fieldset {
     border: 1px solid var(--line);
     border-radius: 6px;
-    padding: 6px 10px 8px;
+    padding: 8px 8px 8px;
     margin: 0;
   }
   legend {
@@ -268,7 +268,7 @@
   }
   .knoepfe {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .fen {
@@ -295,7 +295,7 @@
     height: 100%;
     max-height: none;
     box-sizing: border-box;
-    gap: 6px;
+    gap: 8px;
     padding: 0;
     border: none;
     background: none;
@@ -323,7 +323,7 @@
   .seitlich .inhalt {
     flex-direction: column;
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 8px;
   }
   .seitlich .brett-spalte {
     width: 100%;
@@ -351,7 +351,7 @@
     flex: none;
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 6px 10px;
+    gap: 8px 8px;
     min-width: 0;
     align-items: start;
     font-size: 12px;
@@ -364,13 +364,13 @@
   .seitlich .seite label {
     flex-direction: row;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .seitlich fieldset {
     display: grid;
     grid-template-columns: auto auto;
     justify-content: start;
-    gap: 2px 12px;
+    gap: 2px 16px;
     padding: 2px 8px 4px;
     grid-column: 2;
   }
@@ -403,10 +403,10 @@
       gap: 2px 8px;
       justify-content: space-between;
       order: 1;
-      padding: 0 6px 3px;
+      padding: 0 8px 4px;
     }
     .seitlich fieldset label.h {
-      gap: 3px;
+      gap: 4px;
       white-space: nowrap;
     }
     .seitlich fieldset input {
@@ -422,7 +422,7 @@
     order: -1;
     flex-wrap: wrap;
     justify-content: flex-start;
-    gap: 6px;
+    gap: 8px;
   }
   .seitlich .btns button {
     padding: 4px 8px;

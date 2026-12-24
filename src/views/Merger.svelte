@@ -342,34 +342,34 @@
   .rechts-ab { margin-left: auto; }
   .mg-name { font-size: 13.5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .klein { font-size: 12px; }
-  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 200px)); display: grid; grid-template-columns: auto minmax(260px, 320px) minmax(280px, 1fr); gap: 10px 26px; align-items: start; }
-  .links { display: flex; flex-direction: column; gap: 6px; height: var(--fit); min-height: 320px; }
-  .listenkopf { flex: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 8px 10px; }
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 200px)); display: grid; grid-template-columns: auto minmax(260px, 320px) minmax(280px, 1fr); gap: 8px 32px; align-items: start; }
+  .links { display: flex; flex-direction: column; gap: 8px; height: var(--fit); min-height: 320px; }
+  .listenkopf { flex: none; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 8px; }
   .listenkopf b { font-size: 14px; }
   .liste { flex: 1; overflow: auto; font-size: 13px; padding: 4px; }
-  .mg-z { padding: 4px 6px; border-radius: 5px; cursor: pointer; display: flex; gap: 6px; align-items: baseline; border-bottom: 1px solid rgba(128, 128, 128, 0.22); }
+  .mg-z { padding: 4px 8px; border-radius: 5px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; border-bottom: 1px solid rgba(128, 128, 128, 0.22); }
   .mg-z:hover { background: rgba(47, 111, 214, 0.1); }
   .mg-z.akt { background: rgba(47, 111, 214, 0.22); }
   .mg-z.aus { opacity: 0.45; }
   .mg-z .ic { width: 16px; flex: none; text-align: center; font-weight: 700; }
   .mg-z .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mg-z .st { flex: none; font-size: 11.5px; padding: 0 5px; border-radius: 8px; background: #eceff3; color: #444; }
+  .mg-z .st { flex: none; font-size: 11.5px; padding: 0 4px; border-radius: 8px; background: #eceff3; color: #444; }
   .mg-z .st.neu { background: #ffe0cc; color: #8a3200; }
   .mg-z .st.beide { background: #e8dcf5; color: #4a1f7a; }
-  .mitte { order: -1; display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: var(--fit); min-width: 280px; }
+  .mitte { order: -1; display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: var(--fit); min-width: 280px; }
   .detail { overflow: auto; max-height: calc(var(--vh) - 150px); }
   .mg-titel { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
-  .mg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .mg-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
   .mg-chip { border: 2px solid #999; border-radius: 14px; padding: 2px 10px; font-size: 13px; background: none; color: var(--text); }
   .mg-chip.an { color: #fff; }
-  .mg-knoepfe { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .mg-knoepfe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   kbd { font-size: 11px; border: 1px solid #bbb; border-radius: 3px; padding: 0 3px; margin-left: 4px; color: var(--muted); }
-  h3 { margin: 12px 0 4px; font-size: 14px; }
-  .mg-v { font-size: 13px; margin: 5px 0; padding-left: 8px; border-left: 4px solid #ccc; }
+  h3 { margin: 16px 0 4px; font-size: 14px; }
+  .mg-v { font-size: 13px; margin: 4px 0; padding-left: 8px; border-left: 4px solid #ccc; }
   .mg-v .kom { color: #2e7d32; font-style: italic; display: block; }
   .mg-hilfe { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
   .mg-hilfe :global(kbd) { font-size: 11px; border: 1px solid #bbb; border-radius: 3px; padding: 0 3px; }
-  .mg-leer { padding: 30px; font-size: 14px; color: var(--muted); max-width: 640px; }
+  .mg-leer { padding: 32px; font-size: 14px; color: var(--muted); max-width: 640px; }
   .narrow { max-width: 480px; }
   /* Handy (Leon 15.12.) */
   @media (max-width: 700px) { .ed { grid-template-columns: minmax(0, 1fr); gap: 8px; } .mitte { order: -1; width: var(--brett-fit); min-width: 0; justify-self: center; } .links { height: auto; max-height: 50vh; min-width: 0; } }

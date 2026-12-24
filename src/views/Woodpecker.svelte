@@ -345,7 +345,7 @@
     --fit: min(var(--brett-fit), calc(var(--vh) - 130px));
     display: grid;
     grid-template-columns: auto minmax(320px, 560px);
-    gap: 10px 30px;
+    gap: 8px 32px;
     justify-content: start;
     align-items: start;
   }
@@ -369,7 +369,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
   }
   .kopf {
     display: flex;
@@ -404,7 +404,7 @@
   .gross {
     font-size: 18px;
     font-weight: 600;
-    margin: 0 0 6px;
+    margin: 0 0 8px;
   }
   .gross.ok {
     color: #2e7d32;
@@ -461,9 +461,9 @@
   .v-inhalt {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .muted {
     color: var(--muted);

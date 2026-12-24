@@ -45,7 +45,7 @@
     line-height: 1.45;
   }
   p {
-    margin: 6px 0;
+    margin: 8px 0;
   }
   .klein {
     color: var(--muted);

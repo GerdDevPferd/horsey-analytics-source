@@ -126,10 +126,10 @@
   .rundgang {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
-    padding: 10px 14px;
-    margin-bottom: 12px;
+    padding: 8px 16px;
+    margin-bottom: 16px;
     border: 1px solid var(--line);
     border-left: 3px solid #f0b400;
     border-radius: 8px;
@@ -140,7 +140,7 @@
   /* Leon 13.12.: Platz links nutzen, Überschriften deutlicher */
   .hw {
     display: flex;
-    gap: 24px;
+    gap: 32px;
     max-width: 1280px;
     padding: 0;
   }
@@ -182,9 +182,9 @@
   .blaettern {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
-    margin-top: 18px;
-    padding-top: 10px;
+    gap: 16px;
+    margin-top: 16px;
+    padding-top: 8px;
     border-top: 1px solid var(--line);
     font-size: 13.5px;
   }
@@ -197,7 +197,7 @@
     padding: 0;
   }
   .treffer li {
-    margin: 0 0 10px;
+    margin: 0 0 8px;
   }
   .treffer .link {
     background: none;
@@ -246,20 +246,20 @@
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 10px;
-    padding: 4px 20px 12px;
+    padding: 4px 16px 16px;
     margin-bottom: 16px;
     scroll-margin-top: 12px;
     line-height: 1.5;
   }
   section h2 {
     font-size: 20px;
-    margin: 14px 0 10px;
-    padding-bottom: 6px;
+    margin: 16px 0 8px;
+    padding-bottom: 8px;
     border-bottom: 2px solid var(--accent);
   }
   section :global(h3) {
     font-size: 15.5px;
-    margin: 16px 0 6px;
+    margin: 16px 0 8px;
     color: var(--accent);
   }
   section :global(b) {
@@ -269,11 +269,11 @@
     color: var(--accent);
   }
   section :global(li) {
-    margin: 3px 0;
+    margin: 4px 0;
   }
   section :global(table.tasten-t) {
     border-collapse: collapse;
-    margin: 6px 0 10px;
+    margin: 8px 0 8px;
     width: 100%;
   }
   section :global(table.tasten-t th) {
@@ -315,7 +315,7 @@
     }
     .hoch {
       display: block;
-      margin: 12px auto 0;
+      margin: 16px auto 0;
     }
   }
   .fb-link { display: block; margin: 8px 0 4px; font-weight: 600; }

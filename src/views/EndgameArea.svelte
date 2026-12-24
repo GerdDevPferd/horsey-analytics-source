@@ -36,7 +36,7 @@
 {/if}
 
 <style>
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-right: 6px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-right: 8px; }
   .seg button { border: none; border-radius: 0; padding: 4px 12px; font-size: 13px; background: var(--panel); }
   .seg button + button { border-left: 1px solid var(--line); }
   .seg button.an { background: var(--accent); color: var(--accent-text); }

@@ -82,7 +82,7 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
     font-weight: 600;
   }
   .kopf a {
@@ -98,7 +98,7 @@
     grid-template-columns: 16px minmax(0, 1fr) auto 70px 18px;
     align-items: center;
     gap: 8px;
-    padding: 5px 0;
+    padding: 4px 0;
     border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
   }
   .kompakt li {

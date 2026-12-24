@@ -845,36 +845,36 @@
 {/if}
 
 <style>
-  .tabs { margin: -8px 0 14px; }
+  .tabs { margin: -8px 0 16px; }
   .tabs .rechts { margin-left: auto; }
   .narrow { max-width: 560px; }
   /* eine Zeile, feste Höhe: das Brett steht in allen Trainer-Reitern an derselben Stelle (Leons Liste 10) */
   /* Leon 15.12.: Optionen rechts über der Aufgabe – Auswahl Alle/Fallen/Kritisch, Repertoires, Zahnrad, Link zum Fortschritt */
-  .kopf { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 32px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 32px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .kopf .art { font-weight: 600; }
   .kopf :global(.menu:has(.sum.ik)) { margin-left: auto; }
-  .fs-link { display: inline-flex; align-items: center; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+  .fs-link { display: inline-flex; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
   .fs-link:hover { color: var(--accent); border-color: var(--accent); }
-  .kopf-unten { flex-basis: 100%; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .kopf-unten { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .kopf-unten:not(:has(*)) { display: none; }
   .schalter.m { margin-left: 0; white-space: nowrap; }
   .kopf > .klein { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-left: 10px; }
+  .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-left: 8px; }
   .schalter input { margin: 0; }
   .kopf select { font: inherit; font-size: 13px; width: auto; }
-  .auswahl { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 260px; }
-  .auswahl label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
-  .zeile { margin-top: 6px; }
+  .auswahl { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 260px; }
+  .auswahl label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .zeile { margin-top: 8px; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  .unterreiter { display: inline-flex; gap: 2px; margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line); align-self: center; }
+  .unterreiter { display: inline-flex; gap: 2px; margin-left: 16px; padding-left: 16px; border-left: 1px solid var(--line); align-self: center; }
   .unterreiter button { border: none; background: none; padding: 3px 8px; font-size: 13px; color: var(--muted); border-radius: 5px; cursor: pointer; }
   .unterreiter button:hover { color: var(--text); }
   .unterreiter button.active { color: var(--text); background: var(--accent-soft); font-weight: 600; }
-  @media (max-width: 700px) { .unterreiter { display: flex; flex-wrap: wrap; margin: -6px 0 10px; padding-left: 0; border-left: none; } .unterreiter button { padding: 6px 9px; font-size: 14px; } }
+  @media (max-width: 700px) { .unterreiter { display: flex; flex-wrap: wrap; margin: -8px 0 8px; padding-left: 0; border-left: none; } .unterreiter button { padding: 6px 9px; font-size: 14px; } }
   .fehler { color: #c62828; }
   /* Leon 15.12.: Brett links, darunter Linie und Zugeingabe; rechts Optionen, Zahlen und Aufgabe */
-  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto minmax(320px, 560px); gap: 10px 30px; justify-content: start; align-items: start; }
-  .unter { display: flex; gap: 12px; align-items: center; }
+  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto minmax(320px, 560px); gap: 8px 32px; justify-content: start; align-items: start; }
+  .unter { display: flex; gap: 16px; align-items: center; }
   .eingabe { flex: 0 1 220px; margin-left: auto; }
   .eingabe:empty { display: none; }
   .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }
@@ -885,14 +885,16 @@
   .pfad { font-size: 13px; color: var(--muted); flex: 1; min-width: 0; }
   .pz-zug { cursor: default; border-radius: 3px; }
   .tr-labels { margin-top: 8px; }
-  .kom-edit { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .kom-edit { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
   .kom-edit textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; }
   .pz-zug:hover { color: var(--text); background: var(--accent-soft); }
   .gross :global(.eroeff) { color: var(--accent); font-weight: 600; font-size: 13.5px; }
   .info :global(.eroeff) { color: var(--accent); font-weight: 600; }
-  .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  /* die Linie des Fortschrittsbalkens darüber reicht */
+  .tr .tr-r .kasten.kasten { border-top: none; }
   .kasten { padding: 2px 0 0; }
-  .heute-balken { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .heute-balken { display: flex; align-items: center; gap: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
   .hb-spur { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
   .hb-voll { height: 100%; background: linear-gradient(90deg, #e07b00, #2e7d32); border-radius: 4px; transition: width 0.3s; }
   .heute-balken .klein { white-space: nowrap; }
@@ -900,9 +902,9 @@
   .gross :global(.ok) { color: #2e7d32; font-weight: 600; }
   .gross :global(.falsch), .info :global(.falsch) { color: #c62828; font-weight: 600; }
   .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }
-  .info { margin-top: 6px; }
-  .knoepfe { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
-  .noten { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+  .info { margin-top: 8px; }
+  .knoepfe { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  .noten { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
   .noten button { display: flex; flex-direction: column; align-items: center; min-width: 78px; line-height: 1.25; }
   .noten .klein { font-size: 11px; opacity: 0.8; color: inherit; }
   .note1 { border-color: #c62828 !important; }
@@ -914,7 +916,7 @@
   /* Handy (Leon 15.12.): Brett zuerst und bildschirmbreit, darunter Aufgabe und Knöpfe; Schalter hinter ⚙ */
   @media (max-width: 700px) {
     /* eine Zeile, seitlich wischen; das ⋯-Menü liegt auf dem Handy fest über der Seite und wird nicht abgeschnitten */
-    .tabs { margin: 0 0 6px; }
+    .tabs { margin: 0 0 8px; }
     .tabs > button { flex: none; }
     .tabs .rechts { position: sticky; right: 0; background: var(--bg); padding-left: 4px; }
     .tr { gap: 8px; }
@@ -923,7 +925,7 @@
     /* Leon 19.12.: Knöpfe direkt unter dem Brett und ÜBER Aufgabe/Kommentar, damit „Weiter“ nicht wandert;
        Knöpfe teilen sich die Breite statt Lücke in der Mitte */
     .kasten { display: flex; flex-direction: column; }
-    .kasten .knoepfe { order: -1; margin: 0 0 8px; flex-wrap: nowrap; gap: 5px; }
+    .kasten .knoepfe { order: -1; margin: 0 0 8px; flex-wrap: nowrap; gap: 4px; }
     .kasten .knoepfe > span[style] { display: none; }
     .knoepfe > button:not(.ikon) { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
     .knoepfe .noten { flex: 1; grid-template-columns: repeat(4, 1fr); gap: 4px; }
@@ -933,6 +935,6 @@
     .noten button { min-height: 48px; }
     /* Handy (Leon 15.12.): Aufgabe gleich unter dem Brett, Zahlen und Kopf danach */
     .tr-r .kasten { order: -1; }
-    .heute-balken { padding-bottom: 6px; }
+    .heute-balken { padding-bottom: 8px; }
   }
 </style>

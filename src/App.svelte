@@ -240,7 +240,7 @@
     max-width: 560px;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 16px;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
   }
   .sync-meldung.wahl {
@@ -312,7 +312,7 @@
   }
   .pp-t {
     font-weight: 700;
-    margin: 0 0 6px 4px;
+    margin: 0 0 8px 4px;
   }
   .shell {
     display: flex;
@@ -351,7 +351,7 @@
     border: none;
     background: none;
     padding: 2px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
   .brand img {
     width: 30px;
@@ -388,7 +388,7 @@
     height: 54px;
     flex: none;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
     border: none;
     background: none;
     color: var(--nav-text);

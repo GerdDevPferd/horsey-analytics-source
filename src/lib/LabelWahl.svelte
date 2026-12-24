@@ -64,7 +64,7 @@
   }
   .plus {
     font-size: 12px;
-    padding: 1px 7px;
+    padding: 1px 8px;
     border-radius: 10px;
   }
   .pop {
@@ -80,7 +80,7 @@
     padding: 8px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .liste {
     max-height: 220px;
@@ -92,7 +92,7 @@
   .zeile {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: 13px;
     cursor: pointer;
   }

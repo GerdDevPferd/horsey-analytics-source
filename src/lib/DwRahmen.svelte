@@ -108,7 +108,7 @@
     --fit: min(var(--brett-fit), calc(var(--vh) - 190px));
     display: grid;
     grid-template-columns: auto minmax(320px, 560px);
-    gap: 10px 30px;
+    gap: 8px 32px;
     justify-content: start;
     align-items: start;
   }
@@ -119,8 +119,8 @@
   .nav {
     display: flex;
     justify-content: center;
-    gap: 6px;
-    margin-top: 6px;
+    gap: 8px;
+    margin-top: 8px;
   }
   .nav button {
     min-width: 46px;
@@ -131,7 +131,7 @@
   .zuege {
     font-size: 14px;
     line-height: 1.7;
-    margin-top: 12px;
+    margin-top: 16px;
     max-height: 34vh;
     overflow-y: auto;
   }

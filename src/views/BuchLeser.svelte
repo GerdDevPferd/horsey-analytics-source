@@ -459,11 +459,11 @@
   .bl {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
   .kopf {
     display: flex;
-    gap: 14px;
+    gap: 16px;
     align-items: center;
     flex-wrap: wrap;
     font-size: 13px;
@@ -493,19 +493,19 @@
   }
   label.h {
     display: inline-flex;
-    gap: 5px;
+    gap: 4px;
     align-items: center;
   }
   .liste {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     max-width: 560px;
     font-size: 13px;
   }
   .zeile {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
     border-bottom: 1px solid var(--line);
     padding: 4px 0;

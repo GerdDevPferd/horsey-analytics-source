@@ -49,10 +49,10 @@
     border: 1px solid var(--line);
     border-radius: 8px;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
-    padding: 10px 12px;
+    padding: 8px 16px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     white-space: nowrap;
   }
   .drop.rechts {
@@ -66,7 +66,7 @@
   }
   .drop :global(label) {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
 </style>

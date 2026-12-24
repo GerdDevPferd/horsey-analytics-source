@@ -45,6 +45,6 @@
 
 <style>
   .fm { display: flex; flex-direction: column; gap: 8px; width: 520px; max-width: calc(100vw - 40px); font-size: 13px; }
-  .fm label { white-space: nowrap; margin-right: 6px; }
+  .fm label { white-space: nowrap; margin-right: 8px; }
   .zeile { display: flex; gap: 8px; }
 </style>

@@ -22,11 +22,11 @@
   .pw {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     font-size: 13px;
   }
   .pw.gross {
-    gap: 10px;
+    gap: 8px;
     font-size: 15px;
   }
   label,
@@ -35,7 +35,7 @@
     gap: 8px;
     align-items: flex-start;
     cursor: pointer;
-    padding: 4px 6px;
+    padding: 4px 8px;
     border-radius: 6px;
   }
   .basis {
@@ -71,6 +71,6 @@
   .alles {
     margin-top: 2px;
     border-top: 1px dashed var(--line);
-    padding-top: 7px;
+    padding-top: 8px;
   }
 </style>

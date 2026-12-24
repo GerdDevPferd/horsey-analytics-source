@@ -1140,9 +1140,9 @@
   .st-kats {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 14px;
+    gap: 2px 16px;
     border-bottom: 1px solid var(--line);
-    margin: -6px 0 2px;
+    margin: -8px 0 2px;
   }
   .st-kats button {
     padding: 5px 0;
@@ -1165,9 +1165,9 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 6px 8px;
+    gap: 8px 8px;
     flex-wrap: wrap;
-    padding: 8px 10px;
+    padding: 8px 8px;
     font-size: 12.5px;
   }
   .kopf > .klein {
@@ -1180,7 +1180,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 8px;
+    gap: 8px 8px;
   }
   .kopf form {
     display: inline-flex;
@@ -1203,7 +1203,7 @@
   .menue-breit {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     white-space: normal;
     min-width: 520px;
     font-size: 13px;
@@ -1214,7 +1214,7 @@
   .dzeile {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 6px;
+    gap: 4px 8px;
     align-items: center;
   }
   .fname {
@@ -1222,7 +1222,7 @@
     width: 70px;
   }
   .tausch {
-    padding: 0 5px;
+    padding: 0 4px;
     margin-right: 8px;
   }
   .einger {
@@ -1234,7 +1234,7 @@
   }
   .ohne-l {
     margin: 4px 0;
-    padding-left: 18px;
+    padding-left: 16px;
   }
   .klein {
     font-size: 12px;
@@ -1247,7 +1247,7 @@
   .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 200px));
     display: grid;
     grid-template-columns: auto minmax(260px, 320px) minmax(280px, 1fr);
-    gap: 10px 26px; /* Leon 15.12.: Brett links, Navigation darunter */
+    gap: 8px 32px; /* Leon 15.12.: Brett links, Navigation darunter */
     align-items: start;
   }
   .links {
@@ -1266,7 +1266,7 @@
     display: flex;
     gap: 4px;
     align-items: flex-start;
-    padding: 4px 6px;
+    padding: 4px 8px;
     border-radius: 5px;
     cursor: pointer;
     font-size: 13px;
@@ -1312,7 +1312,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 8px;
     width: var(--fit);
     min-width: 280px;
   }
@@ -1345,11 +1345,11 @@
   .st-lin {
     margin-top: 8px;
     border-top: 1px solid var(--line);
-    padding-top: 6px;
+    padding-top: 8px;
   }
   .st-lin .l {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     font-size: 12.5px;
     padding: 2px 0;

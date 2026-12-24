@@ -141,14 +141,14 @@
     border-radius: 3px;
     overflow: hidden;
     vertical-align: middle;
-    margin-right: 6px;
+    margin-right: 8px;
     background: var(--line);
   }
   .wrv .g { background: #2e7d32; }
   .wrv .r { background: #9e9e9e; }
   .wrv .v { background: #c62828; }
   .filter {
-    margin: 0.6rem 0;
+    margin: 8px 0;
   }
   .seg {
     display: inline-flex;

@@ -233,13 +233,13 @@
 
 <style>
   .fk {
-    margin-top: 1.4rem;
+    margin-top: 16px;
     border-top: 1px solid var(--line);
-    padding-top: 1rem;
+    padding-top: 16px;
     --fit: min(var(--brett-fit), calc(var(--vh) - 170px));
     display: grid;
     grid-template-columns: auto minmax(200px, 240px) minmax(260px, 420px);
-    gap: 10px 30px;
+    gap: 8px 32px;
     justify-content: start;
     align-items: start;
   }
@@ -251,13 +251,13 @@
   .weitere {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     align-items: flex-start;
   }
   .fk-zeile {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 10px;
+    gap: 8px 8px;
     align-items: center;
   }
   .optionen label {
@@ -269,11 +269,11 @@
   }
   .optionen .kopf {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .pfeil-text {
-    margin-top: 6px;
+    margin-top: 8px;
     min-height: 1.4em;
   }
   .figuren {
@@ -392,7 +392,7 @@
   }
   h3 {
     font-size: 14px;
-    margin: 0 0 6px;
+    margin: 0 0 8px;
   }
   table {
     border-collapse: collapse;

@@ -66,7 +66,7 @@
   .mv {
     border: none;
     background: none;
-    padding: 0 3px;
+    padding: 0 4px;
     border-radius: 4px;
     font-weight: 500;
   }
@@ -78,7 +78,7 @@
     color: var(--accent-text);
   }
   .vars {
-    margin: 2px 0 2px 6px;
+    margin: 2px 0 2px 8px;
     padding-left: 8px;
     border-left: 2px solid var(--line);
   }
@@ -88,7 +88,7 @@
   .eval {
     color: var(--muted);
     font-size: 11px;
-    margin: 0 3px;
+    margin: 0 4px;
   }
   .comment {
     color: var(--accent);

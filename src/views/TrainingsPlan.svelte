@@ -259,16 +259,16 @@
   }
   .kopfzeile {
     display: flex;
-    gap: 18px;
+    gap: 16px;
     align-items: center;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
   .rechts {
     margin-left: auto;
   }
   .schalter {
     display: inline-flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .intro {
@@ -287,7 +287,7 @@
   }
   h2 {
     font-size: 15px;
-    margin: 14px 0 6px;
+    margin: 16px 0 8px;
     padding-bottom: 4px;
     border-bottom: 1px solid var(--line);
   }
@@ -337,12 +337,12 @@
     border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
   }
   .zeile1,
   .zeile2 {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     flex-wrap: wrap;
   }
@@ -352,7 +352,7 @@
     gap: 4px;
   }
   .mini {
-    padding: 1px 7px;
+    padding: 1px 8px;
     font-size: 12px;
   }
   .titel {
@@ -367,7 +367,7 @@
     gap: 2px;
   }
   .tag {
-    padding: 1px 5px;
+    padding: 1px 4px;
     font-size: 11.5px;
     min-width: 26px;
     opacity: 0.55;
@@ -380,7 +380,7 @@
   }
   .neu {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     margin-top: 8px;
   }
   .neu input {
@@ -388,9 +388,9 @@
   }
   .buecher li {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
-    padding: 5px 0;
+    padding: 4px 0;
     border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
   }
   .buecher li.fertig .titel {
@@ -402,7 +402,7 @@
   }
   .seiten {
     display: inline-flex;
-    gap: 3px;
+    gap: 4px;
     align-items: center;
     white-space: nowrap;
   }

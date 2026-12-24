@@ -78,14 +78,14 @@
     max-width: 460px;
   }
   .dlg p {
-    margin: 0 0 12px;
+    margin: 0 0 16px;
     white-space: pre-line;
     line-height: 1.45;
   }
   input {
     width: 100%;
     box-sizing: border-box;
-    margin-bottom: 12px;
+    margin-bottom: 16px;
   }
   .btns {
     display: flex;

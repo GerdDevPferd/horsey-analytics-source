@@ -580,7 +580,7 @@
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
-    padding: 10px 14px;
+    padding: 8px 16px;
     margin: -2vh 0 4vh;
     border: 1px solid var(--line);
     border-left: 3px solid #f0b400;
@@ -593,7 +593,7 @@
     font-size: 19px;
     line-height: 1.45;
     max-width: 760px;
-    margin: -2vh 0 18px;
+    margin: -2vh 0 16px;
   }
   .profil.ohne :global(.sum) {
     font-size: 15px;
@@ -676,11 +676,11 @@
     gap: 0;
   }
   .sp {
-    padding: 4px 28px 10px;
+    padding: 4px 16px 8px;
     border-left: 1px solid var(--line);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
     min-width: 0;
   }
   .sp:first-child {
@@ -690,7 +690,7 @@
   .kopf {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     font-size: 19px;
     font-weight: 600;
     color: inherit;
@@ -705,7 +705,7 @@
   }
   .werte {
     display: flex;
-    gap: 22px;
+    gap: 16px;
     flex-wrap: wrap;
   }
   .wert {
@@ -759,7 +759,7 @@
   }
   .abd {
     display: flex;
-    gap: 14px;
+    gap: 16px;
     align-items: baseline;
     color: inherit;
     text-decoration: none;
@@ -774,6 +774,8 @@
     background: var(--accent);
     border-radius: 10px;
     padding: 1px 8px;
+    white-space: nowrap;
+    flex: none;
   }
   .partien {
     list-style: none;
@@ -783,9 +785,9 @@
   .partien li {
     display: grid;
     grid-template-columns: 16px 42px minmax(0, 1fr) auto auto;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
-    padding: 3px 0;
+    padding: 4px 0;
     border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
     font-size: 13px;
   }
@@ -833,18 +835,18 @@
     cursor: default;
   }
   .rechts {
-    gap: 26px;
+    gap: 32px;
   }
   .block h2 {
     font-size: 15px;
-    margin: 0 0 10px;
+    margin: 0 0 8px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .fide {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: baseline;
   }
   .fide .quelle {
@@ -942,7 +944,7 @@
     /* Leon 21.12.: die vierte Spalte soll weder hoch noch quer scrollen */
     .sp.rechts {
       overflow-x: hidden;
-      gap: 6px;
+      gap: 8px;
     }
     .daten td {
       padding-top: 1px;
@@ -963,7 +965,7 @@
   @media (max-width: 1250px) and (min-width: 901px) {
     .spalten {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      row-gap: 24px;
+      row-gap: 32px;
     }
     .sp:nth-child(3) {
       border-left: none;
@@ -978,7 +980,7 @@
     .sp:first-child {
       border-left: none;
       border-top: 1px solid var(--line);
-      padding: 14px 0;
+      padding: 16px 0;
     }
     .sp:first-child {
       border-top: none;
@@ -988,11 +990,11 @@
       margin-bottom: 3vh;
     }
     .sw {
-      padding-top: 24px;
+      padding-top: 32px;
     }
   }
   .plan-heute:has(:global(.ph)) {
-    margin-bottom: 12px;
+    margin-bottom: 16px;
     padding-bottom: 8px;
     border-bottom: 1px solid var(--line);
   }

@@ -56,13 +56,13 @@
 </div>
 
 <style>
-  .report { max-width: 1000px; margin: 0 auto; padding: 10px 18px; }
-  .werkzeug { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .report { max-width: 1000px; margin: 0 auto; padding: 8px 16px; }
+  .werkzeug { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  h1.rt { font-size: 24px; margin: 6px 0 2px; }
-  .untertitel { color: var(--muted); margin: 0 0 14px; }
-  h2.abschnitt { font-size: 20px; border-bottom: 2px solid currentColor; padding-bottom: 3px; margin: 22px 0 10px; }
-  h2.teil { font-size: 17px; margin: 18px 0 8px; }
+  h1.rt { font-size: 24px; margin: 8px 0 2px; }
+  .untertitel { color: var(--muted); margin: 0 0 16px; }
+  h2.abschnitt { font-size: 20px; border-bottom: 2px solid currentColor; padding-bottom: 4px; margin: 16px 0 8px; }
+  h2.teil { font-size: 17px; margin: 16px 0 8px; }
   @media print {
     :global(body) { background: #fff !important; color: #222 !important; }
     .werkzeug { display: none; }

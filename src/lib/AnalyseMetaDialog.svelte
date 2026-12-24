@@ -155,7 +155,7 @@
   .raster {
     display: grid;
     grid-template-columns: 1fr 90px;
-    gap: 8px 10px;
+    gap: 8px 8px;
   }
   .btns {
     display: flex;

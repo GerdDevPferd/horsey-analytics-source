@@ -105,7 +105,7 @@
   .lc-schwelle {
     font-size: 0.85rem;
     color: var(--muted);
-    margin: 0.6rem 0 0.2rem;
+    margin: 8px 0 4px;
   }
   .lc-schwelle input {
     width: 52px;
@@ -114,7 +114,7 @@
   }
   h3 {
     font-size: 1rem;
-    margin: 1.4rem 0 0.2rem;
+    margin: 16px 0 4px;
   }
   h3.klapp {
     cursor: pointer;
@@ -130,13 +130,13 @@
   .hinweis {
     color: var(--muted);
     font-size: 0.8rem;
-    margin: 0.1rem 0 0.5rem;
+    margin: 2px 0 8px;
   }
   .rang {
     display: flex;
-    gap: 1rem;
+    gap: 16px;
     border-top: 1px solid var(--line);
-    padding: 0.6rem 0;
+    padding: 8px 0;
   }
   .rangnr {
     width: 2.2rem;
@@ -167,18 +167,18 @@
     min-width: 0;
   }
   .rangkopf {
-    margin-bottom: 0.3rem;
+    margin-bottom: 4px;
   }
   .detail {
     font-size: 0.9rem;
   }
   .weiter {
     font-size: 0.85rem;
-    margin: 0.2rem 0;
+    margin: 4px 0;
   }
   .meta {
     color: var(--muted);
     font-size: 0.75rem;
-    margin-top: 0.2rem;
+    margin-top: 4px;
   }
 </style>

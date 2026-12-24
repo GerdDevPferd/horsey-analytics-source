@@ -65,19 +65,19 @@
 <style>
   h3 {
     font-size: 1rem;
-    margin: 0.6rem 0 0.2rem;
+    margin: 8px 0 4px;
   }
   h4 {
-    margin: 1rem 0 0.2rem;
+    margin: 16px 0 4px;
     font-size: 0.95rem;
   }
   .sum {
-    margin: 0 0 0.5rem;
+    margin: 0 0 8px;
     opacity: 0.8;
   }
   .tabs2 {
     display: flex;
-    gap: 2rem;
+    gap: 32px;
     flex-wrap: wrap;
     align-items: flex-start;
   }
@@ -88,7 +88,7 @@
   table {
     border-collapse: collapse;
     font-size: 0.85rem;
-    margin: 0.4rem 0;
+    margin: 8px 0;
   }
   th,
   td {

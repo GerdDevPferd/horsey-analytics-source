@@ -37,8 +37,8 @@
   .eintraege {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 12px;
+    gap: 8px;
+    margin-bottom: 16px;
   }
   .eintraege .ok {
     color: #2e7d32;

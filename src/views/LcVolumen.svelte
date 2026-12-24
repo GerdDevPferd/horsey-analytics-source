@@ -161,7 +161,7 @@
 
 <style>
   .gk {
-    padding: 8px 0 6px;
+    padding: 8px 0 8px;
     max-width: 900px;
   }
   .t {
@@ -179,7 +179,7 @@
     font-size: 11.5px;
   }
   .leer {
-    padding: 30px 0;
+    padding: 32px 0;
     text-align: center;
   }
   svg.lg {
@@ -194,7 +194,7 @@
   }
   .leg {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
     font-size: 11.5px;
     color: var(--muted);

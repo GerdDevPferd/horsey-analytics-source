@@ -114,13 +114,13 @@
 
 <style>
   .gt {
-    margin: 0 0 1.2rem;
+    margin: 0 0 16px;
   }
   .gt-kopf {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin: 1.4rem 0 0.4rem;
+    gap: 8px;
+    margin: 16px 0 8px;
   }
   .gt-kopf h3 {
     margin: 0 !important;
@@ -131,14 +131,14 @@
   .auto {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
     max-width: 760px;
     font-size: 0.85rem;
   }
   .zeile {
     display: grid;
     grid-template-columns: minmax(90px, 220px) 1fr 80px;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
     cursor: default;
   }

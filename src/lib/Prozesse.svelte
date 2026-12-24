@@ -131,7 +131,7 @@
 {/if}
 
 <style>
-  .wach { display: flex; align-items: center; gap: 6px; padding: 6px 10px 0; font-size: 12.5px; }
+  .wach { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0; font-size: 12.5px; }
   .schwebend {
     position: fixed;
     right: 16px;
@@ -187,7 +187,7 @@
     gap: 8px;
     align-items: center;
     flex-wrap: wrap;
-    padding: 8px 12px;
+    padding: 8px 16px;
     font-size: 12.5px;
     border-bottom: 1px solid #3a3a3a;
     background: #262a33;
@@ -212,7 +212,7 @@
   .liste {
     list-style: none;
     margin: 0;
-    padding: 6px 12px;
+    padding: 8px 16px;
     font-size: 12.5px;
     border-bottom: 1px solid #3a3a3a;
   }
@@ -220,7 +220,7 @@
     display: flex;
     gap: 8px;
     align-items: center;
-    padding: 3px 0;
+    padding: 4px 0;
   }
   .liste li.w b {
     font-weight: 500;
@@ -287,7 +287,7 @@
   }
   pre {
     margin: 0;
-    padding: 10px 14px;
+    padding: 8px 16px;
     font: 12.5px Consolas, monospace;
     white-space: pre-wrap;
     overflow: auto;

@@ -81,7 +81,7 @@
     padding: 8px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .pop.hoch {
     top: auto;
@@ -101,7 +101,7 @@
   .liste label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: 13px;
     font-weight: 400;
     margin: 0;

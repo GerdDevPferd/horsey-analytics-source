@@ -193,10 +193,10 @@
     color: var(--muted);
   }
   .filter {
-    margin: 1rem 0;
-    padding: 0.6rem;
+    margin: 16px 0;
+    padding: 8px;
     display: flex;
-    gap: 1rem;
+    gap: 16px;
     flex-wrap: wrap;
   }
 </style>

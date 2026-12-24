@@ -882,7 +882,7 @@
     max-width: 1100px;
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr);
-    gap: 0 34px;
+    gap: 0 32px;
     align-items: start;
   }
   .seite {
@@ -891,13 +891,13 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding-right: 18px;
+    padding-right: 16px;
     border-right: 1px solid var(--line);
     min-height: calc(var(--vh) - 60px);
   }
   .seite h1 {
     font-size: 20px;
-    margin: 4px 0 14px 10px;
+    margin: 4px 0 16px 8px;
   }
   .seite > button {
     text-align: left;
@@ -919,16 +919,16 @@
     background: var(--accent-soft);
   }
   .speichern {
-    margin-top: 18px;
-    padding: 0 10px;
+    margin-top: 16px;
+    padding: 0 8px;
     display: flex;
     gap: 8px;
     align-items: center;
     flex-wrap: wrap;
   }
   .gruppe h2 {
-    margin: 4px 0 6px;
-    padding: 0 0 10px;
+    margin: 4px 0 8px;
+    padding: 0 0 8px;
     font-size: 20px;
     border-bottom: 1px solid var(--line);
   }
@@ -936,7 +936,7 @@
     display: grid;
     grid-template-columns: 280px 1fr;
     gap: 16px;
-    padding: 10px 0;
+    padding: 8px 0;
     border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
     align-items: start;
   }
@@ -985,14 +985,14 @@
   }
   .fuss {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
-    margin-bottom: 30px;
+    margin-bottom: 32px;
   }
   .fig-vorschau {
     display: grid;
     grid-template-columns: repeat(6, 45px);
-    margin-top: 12px;
+    margin-top: 16px;
     font-weight: 400;
   }
   .feld-v {
@@ -1031,8 +1031,8 @@
       min-height: 0;
       border-right: none;
       border-bottom: 1px solid var(--line);
-      padding: 0 0 6px;
-      margin-bottom: 10px;
+      padding: 0 0 8px;
+      margin-bottom: 8px;
     }
     .seite h1 {
       display: none;
@@ -1049,7 +1049,7 @@
   @media (max-width: 700px) {
     .zeile {
       grid-template-columns: minmax(0, 1fr);
-      gap: 6px;
+      gap: 8px;
     }
     .reihe {
       flex-wrap: wrap;
@@ -1061,7 +1061,7 @@
   .akzente {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
   }
   .schema {
     display: grid;
@@ -1102,13 +1102,13 @@
   }
   .tb-kopf {
     font-weight: 600;
-    padding: 10px 16px 2px;
+    padding: 8px 16px 2px;
     color: var(--muted);
     font-size: 13px;
   }
   .tb-zeile {
-    padding-top: 3px !important;
-    padding-bottom: 3px !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
   }
   .tb-taste {
     min-width: 110px;

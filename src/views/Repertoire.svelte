@@ -97,10 +97,10 @@
 {/if}
 
 <style>
-  .tabs { margin: -8px 0 14px; }
-  .wz { display: inline-flex; margin: 0 0 6px 10px; align-self: center; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .tabs { margin: -8px 0 16px; }
+  .wz { display: inline-flex; margin: 0 0 8px 8px; align-self: center; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
   .wz button { border: none; border-radius: 0; background: none; padding: 3px 11px; font-size: 13px; color: var(--muted); }
   .wz button + button { border-left: 1px solid var(--line); }
-  @media (max-width: 700px) { .wz { display: flex; flex-wrap: wrap; margin: -6px 0 10px; border: none; border-radius: 0; gap: 4px; } .wz button, .wz button + button { border: 1px solid var(--line); border-radius: 14px; padding: 5px 11px; } }
+  @media (max-width: 700px) { .wz { display: flex; flex-wrap: wrap; margin: -8px 0 8px; border: none; border-radius: 0; gap: 4px; } .wz button, .wz button + button { border: 1px solid var(--line); border-radius: 14px; padding: 5px 11px; } }
   .wz button.an { background: var(--accent); color: var(--accent-text, #fff); }
 </style>

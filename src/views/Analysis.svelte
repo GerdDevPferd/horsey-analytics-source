@@ -995,7 +995,7 @@
   .an {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
   /* Leon 19.12.: Tabs im Look der anderen Reiter (Text, Unterstrich am aktiven, Linie darunter); Brett auf gleicher Höhe */
   .kopf {
@@ -1009,7 +1009,7 @@
     min-width: 0;
     display: flex;
     align-items: flex-end;
-    gap: 20px;
+    gap: 16px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -1018,7 +1018,7 @@
     align-items: center;
     gap: 4px;
     max-width: 240px;
-    padding: 6px 0 8px;
+    padding: 8px 0 8px;
     margin-bottom: -1px;
     border-bottom: 2px solid transparent;
     cursor: pointer;
@@ -1062,7 +1062,7 @@
     border: none;
     background: none;
     font-size: 18px;
-    padding: 2px 4px 6px;
+    padding: 2px 4px 8px;
     color: var(--muted);
   }
   .ikon {
@@ -1080,7 +1080,7 @@
   .pgn-imp {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .pgn-imp textarea {
     width: 100%;
@@ -1113,11 +1113,11 @@
     --spalten-h: calc(var(--vh) - 110px);
     display: grid;
     grid-template-columns: auto minmax(360px, 1fr);
-    gap: 10px 30px;
+    gap: 8px 32px;
     align-items: start;
   }
   .ik {
-    padding: 3px 6px;
+    padding: 4px 8px;
     line-height: 0;
   }
   .ik.an {
@@ -1127,22 +1127,22 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding-bottom: 6px;
+    padding-bottom: 8px;
   }
   .leiste .knoepfe {
     margin-left: auto;
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .leiste :global(.m-b) {
     text-align: left;
     border: none;
     background: none;
-    padding: 4px 6px;
+    padding: 4px 8px;
     border-radius: 5px;
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   /* Handy: nach oben aufklappen, sonst liegt das Menü unter der Navigationsleiste */
@@ -1172,7 +1172,7 @@
   .unten {
     flex: 1 1 50%;
     border-top: 1px solid var(--line);
-    padding-top: 10px;
+    padding-top: 8px;
   }
   .tab-inhalt {
     flex: 1;
@@ -1219,7 +1219,7 @@
   .z {
     border: none;
     background: none;
-    padding: 0 3px;
+    padding: 0 4px;
     border-radius: 4px;
     font-weight: 500;
   }
@@ -1240,7 +1240,7 @@
   }
   .var {
     display: block;
-    margin: 2px 0 2px 6px;
+    margin: 2px 0 2px 8px;
     padding-left: 8px;
     border-left: 2px solid var(--line);
   }
@@ -1261,7 +1261,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 8px;
     width: var(--fit);
     min-width: 280px;
     /* Leon 19.12.: kein Extra-Platz links – der Bewertungsbalken steht im schmalen Rand vor dem Brett */

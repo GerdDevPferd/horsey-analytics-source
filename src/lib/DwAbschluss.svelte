@@ -73,7 +73,7 @@
     margin: 0 0 4px;
   }
   .erg {
-    margin-top: 14px;
+    margin-top: 16px;
   }
   .erg td {
     padding: 3px 18px 3px 0;
@@ -82,6 +82,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 14px;
+    margin-top: 16px;
   }
 </style>

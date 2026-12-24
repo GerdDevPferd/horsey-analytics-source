@@ -110,7 +110,7 @@
     z-index: 180;
     width: 330px;
     box-sizing: border-box;
-    padding: 12px 16px 14px;
+    padding: 16px 16px 16px;
     background: var(--panel);
     border: 1px solid var(--line);
     border-top: 3px solid #f0b400;
@@ -138,7 +138,7 @@
     font-size: 15px;
   }
   p {
-    margin: 4px 0 10px;
+    margin: 4px 0 8px;
   }
   .knoepfe {
     display: flex;
@@ -151,7 +151,7 @@
     border: none;
     background: none;
     color: var(--muted);
-    padding: 4px 6px;
+    padding: 4px 8px;
   }
   @media (max-width: 700px) {
     .rg {
@@ -159,11 +159,11 @@
       right: 8px;
       width: auto;
       bottom: calc(62px + env(safe-area-inset-bottom, 0px));
-      padding: 8px 12px 10px;
+      padding: 8px 16px 8px;
       font-size: 13.5px;
     }
     p {
-      margin: 2px 0 6px;
+      margin: 2px 0 8px;
     }
   }
 </style>

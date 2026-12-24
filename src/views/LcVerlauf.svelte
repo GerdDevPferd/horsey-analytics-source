@@ -373,32 +373,32 @@
   .karten {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 10px;
-    margin: 4px 0 0.4rem;
+    gap: 8px;
+    margin: 4px 0 8px;
   }
   .legende {
     font-size: 0.8rem;
     color: var(--muted);
-    margin: 0.3rem 0 1rem;
+    margin: 4px 0 16px;
   }
   .legende i {
     display: inline-block;
     width: 12px;
     height: 12px;
     vertical-align: middle;
-    margin: 0 0.2rem 0 0.8rem;
+    margin: 0 4px 0 16px;
   }
   .dot {
     display: inline-block;
     width: 10px;
     height: 10px;
     border-radius: 2px;
-    margin-right: 6px;
+    margin-right: 8px;
   }
   details summary {
     cursor: pointer;
     font-size: 0.85rem;
     color: var(--muted);
-    margin: 0.2rem 0;
+    margin: 4px 0;
   }
 </style>

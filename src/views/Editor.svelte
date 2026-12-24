@@ -1238,20 +1238,20 @@
   .wiki-de .link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
   .wiki { font-size: 13px; line-height: 1.5; }
   .wiki :global(p) { margin: 0 0 8px; }
-  .wiki :global(h2), .wiki :global(h3) { font-size: 14px; margin: 12px 0 6px; }
+  .wiki :global(h2), .wiki :global(h3) { font-size: 14px; margin: 16px 0 8px; }
   .wiki :global(a) { color: var(--accent); }
   .narrow {
     max-width: 560px;
   }
   .narrow button {
-    margin-top: 10px;
+    margin-top: 8px;
   }
   .auch {
-    padding: 4px 12px;
+    padding: 4px 16px;
     font-size: 12.5px;
     background: var(--accent-soft);
     border-radius: 6px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   .link {
     border: none;
@@ -1294,11 +1294,11 @@
     text-align: left;
     border: none;
     background: none;
-    padding: 4px 6px;
+    padding: 4px 8px;
     border-radius: 5px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .kopf :global(.m-b:hover:not(:disabled)) {
     background: var(--accent-soft);
@@ -1313,7 +1313,7 @@
   .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 200px));
     display: grid;
     grid-template-columns: auto minmax(360px, 1fr);
-    gap: 10px 30px;
+    gap: 8px 32px;
     align-items: start;
   }
   .rechts {
@@ -1335,7 +1335,7 @@
   .unten {
     flex: 1 1 55%;
     border-top: 1px solid var(--line);
-    padding-top: 10px;
+    padding-top: 8px;
   }
   .tab-inhalt {
     flex: 1;
@@ -1399,7 +1399,7 @@
   }
   .z {
     cursor: pointer;
-    padding: 1px 3px;
+    padding: 1px 4px;
     border-radius: 4px;
     white-space: nowrap;
   }
@@ -1433,7 +1433,7 @@
   }
   .var {
     display: block;
-    margin: 2px 0 2px 12px;
+    margin: 2px 0 2px 16px;
     padding-left: 8px;
     border-left: 2px solid var(--line);
     color: var(--muted-text, inherit);
@@ -1441,19 +1441,19 @@
   .kom {
     color: #2e7d32;
     font-style: italic;
-    margin: 0 3px;
+    margin: 0 4px;
   }
   .ev {
     color: var(--muted);
     font-size: 11.5px;
-    margin: 0 3px 0 1px;
+    margin: 0 4px 0 1px;
     font-variant-numeric: tabular-nums;
   }
   .mitte {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 8px;
     width: var(--fit);
     min-width: 280px;
     /* Leon 19.12.: kein Extra-Platz links – der Bewertungsbalken steht im schmalen Rand vor dem Brett */
@@ -1472,7 +1472,7 @@
     resize: vertical;
   }
   .ik {
-    padding: 3px 6px;
+    padding: 4px 8px;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1518,7 +1518,7 @@
   .lb-zeile {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     flex-wrap: wrap;
     margin-bottom: 8px;
   }

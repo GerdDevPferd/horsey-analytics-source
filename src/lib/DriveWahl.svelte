@@ -26,6 +26,6 @@
   .wahl {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
   }
 </style>

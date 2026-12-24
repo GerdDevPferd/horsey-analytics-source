@@ -104,7 +104,7 @@
 <style>
   header {
     display: flex;
-    gap: 6px 12px;
+    gap: 8px 16px;
     align-items: center;
     flex-wrap: wrap;
   }
@@ -124,7 +124,7 @@
   }
   table {
     width: 100%;
-    margin-top: 6px;
+    margin-top: 8px;
     border-collapse: collapse;
     font-size: 13px;
   }

@@ -135,7 +135,7 @@
   .bb {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     height: 100%;
     min-height: 0;
   }
@@ -180,7 +180,7 @@
   .z {
     border: none;
     background: none;
-    padding: 0 3px;
+    padding: 0 4px;
     border-radius: 4px;
     font-weight: 500;
   }
@@ -202,7 +202,7 @@
   .var {
     display: block;
     margin-left: 8px;
-    padding-left: 6px;
+    padding-left: 8px;
     border-left: 2px solid var(--line);
     font-size: 13px;
   }

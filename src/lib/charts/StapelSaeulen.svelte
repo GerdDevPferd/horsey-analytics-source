@@ -71,7 +71,7 @@
 <style>
   .lg { width: 100%; display: block; overflow: visible; }
   .ax { font-size: 10px; fill: var(--muted); }
-  .leer { padding: 30px 0; text-align: center; color: var(--muted); font-size: 12.5px; }
-  .leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .leer { padding: 32px 0; text-align: center; color: var(--muted); font-size: 12.5px; }
+  .leg { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 </style>

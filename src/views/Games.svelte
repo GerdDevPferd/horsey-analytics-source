@@ -700,13 +700,13 @@
     gap: 8px;
     align-items: center;
     flex-wrap: wrap;
-    padding: 6px 0;
+    padding: 8px 0;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
   }
   .leiste .zf {
     width: 170px;
-    padding: 4px 7px;
+    padding: 4px 8px;
   }
   .leiste .stand {
     margin-left: auto;
@@ -720,7 +720,7 @@
   }
   .zeile {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .warn {
@@ -730,7 +730,7 @@
   }
   .log {
     display: flex;
-    gap: 14px;
+    gap: 16px;
     flex-wrap: wrap;
     padding: 4px 0;
     color: var(--muted);
@@ -739,7 +739,7 @@
     font-size: 12px;
   }
   .bericht > .leit {
-    margin-top: 14px;
+    margin-top: 16px;
   }
   .bericht {
     /* breiter, damit die Statistik-Tabellen ohne Querscrollen passen */
@@ -750,15 +750,15 @@
     margin: 8px 0 0;
   }
   .lc-pane {
-    padding: 0.6rem 0 1rem;
-    margin-bottom: 1rem;
+    padding: 8px 0 16px;
+    margin-bottom: 16px;
   }
   .zf-zeile {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
-    padding-bottom: 10px;
-    margin-bottom: 10px;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
     border-bottom: 1px solid var(--line);
   }
   .zf-zeile .zf {
@@ -770,20 +770,20 @@
   }
   .opt-raster {
     display: flex;
-    gap: 22px;
+    gap: 16px;
     align-items: flex-start;
   }
   .opt-sp {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     min-width: 180px;
   }
   .opt-fuss {
     position: sticky;
-    bottom: -10px;
-    margin: 6px 0 -10px;
-    padding: 8px 0 10px;
+    bottom: -8px;
+    margin: 8px 0 -8px;
+    padding: 8px 0 8px;
     border-top: 1px solid var(--line);
     background: var(--panel);
     text-align: right;
@@ -799,19 +799,19 @@
   }
   .lc-pane.abschnitt {
     border-top: 1px solid var(--line);
-    padding-top: 1.2rem;
+    padding-top: 16px;
   }
   .abschnitt-t {
     font-size: 1rem;
-    margin: 0 0 0.6rem;
+    margin: 0 0 8px;
   }
   .filter {
-    margin: 4px 0 12px;
-    padding: 0 0 10px;
+    margin: 4px 0 16px;
+    padding: 0 0 8px;
     border-bottom: 1px solid var(--line);
     display: flex;
     align-items: center;
-    gap: 6px 8px;
+    gap: 8px 8px;
     flex-wrap: wrap;
   }
   .chip {
@@ -870,10 +870,10 @@
   /* Leon 15.12.: ohne Kachel, Partien durch Linien getrennt; Farbstreifen links zeigt den Status */
   .partie {
     display: flex;
-    gap: 18px;
+    gap: 16px;
     border-left: 3px solid #bbb;
     border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); /* Leon 19.12.: nur blass */
-    padding: 12px 0 12px 14px;
+    padding: 16px 0 16px 16px;
     transition: box-shadow 0.4s;
   }
   /* Handy (Leon 15.12.: Infos standen neben dem Bild und sahen kaputt aus): Bild oben, Infos darunter */
@@ -881,7 +881,7 @@
     .partie {
       flex-direction: column;
       gap: 8px;
-      padding-left: 10px;
+      padding-left: 8px;
     }
     .bild {
       flex: none !important;
@@ -934,12 +934,12 @@
   }
   .zugnr {
     font-weight: 600;
-    margin: 0 0.2rem;
+    margin: 0 4px;
   }
   .badge {
     font-size: 0.85rem;
     font-weight: 600;
-    margin-left: 0.3rem;
+    margin-left: 4px;
   }
   .badge.neu {
     color: #1565c0;
@@ -951,7 +951,7 @@
     float: right;
     display: inline-flex;
     gap: 2px;
-    margin-left: 6px;
+    margin-left: 8px;
     align-items: center;
   }
   .pk button,
@@ -976,14 +976,14 @@
   .wdh {
     font-size: 0.85rem;
     color: var(--muted);
-    margin-top: 0.25rem;
+    margin-top: 4px;
   }
   .wdh.oft {
     color: #c62828;
     font-weight: 600;
   }
   .oplabel {
-    margin: 0.25rem 0 0.1rem;
+    margin: 4px 0 2px;
   }
   .op {
     font-size: 0.85rem;
@@ -1000,14 +1000,14 @@
   }
   .detail {
     font-size: 0.9rem;
-    margin-top: 0.25rem;
+    margin-top: 4px;
   }
   .soll {
     color: var(--muted);
   }
   .bewertungen {
     font-size: 0.85rem;
-    margin-top: 0.35rem;
+    margin-top: 8px;
     color: var(--muted);
   }
   .bewertungen .plus {

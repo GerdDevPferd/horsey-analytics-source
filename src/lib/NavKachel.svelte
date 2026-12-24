@@ -71,14 +71,14 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
   }
   .reihe {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .reihe :global(.nk-b.weit) {
     width: 72px;
@@ -98,11 +98,11 @@
   .reihe :global(.nk-b) {
     min-width: 38px;
     height: 34px;
-    padding: 0 6px;
+    padding: 0 8px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
     font-size: 11px;
   }
   .reihe :global(.nk-b:disabled) {
@@ -119,7 +119,7 @@
   }
   .info {
     display: flex;
-    gap: 12px;
+    gap: 16px;
     align-items: baseline;
     min-width: 0;
   }

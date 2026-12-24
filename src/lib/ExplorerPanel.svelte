@@ -286,7 +286,7 @@
 <style>
   header {
     display: flex;
-    gap: 12px;
+    gap: 16px;
     align-items: baseline;
   }
   h2 {
@@ -319,7 +319,7 @@
     font-size: 13px;
   }
   .filter label {
-    margin-right: 10px;
+    margin-right: 8px;
     white-space: nowrap;
   }
   .kopf-r {
@@ -339,7 +339,7 @@
     font-size: 12px;
     color: var(--muted);
     border-top: 1px solid var(--line);
-    margin-top: 6px;
+    margin-top: 8px;
     padding-top: 4px;
   }
   th {
@@ -369,7 +369,7 @@
     width: 100%;
     border-collapse: collapse;
     font-size: 13px;
-    margin-top: 6px;
+    margin-top: 8px;
   }
   /* Leon 19.12.: Tabellen passen in die Spalte statt waagerecht zu scrollen */
   section.panel {

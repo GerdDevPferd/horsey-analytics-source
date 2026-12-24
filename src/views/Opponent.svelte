@@ -418,27 +418,27 @@
   .kopf .anz { width: 70px; }
   .gegner { padding: 0; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  .fehler { color: #c62828; margin: 6px 0; }
+  .fehler { color: #c62828; margin: 8px 0; }
   .gchip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 14px; padding: 1px 4px 1px 10px; font-size: 13px; }
   .gchip.akt { background: var(--accent-soft); border-color: var(--accent); }
   .gchip .link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
   .gchip .x { border: none; background: none; color: var(--muted); font-size: 15px; padding: 0 4px; cursor: pointer; }
   h3 { font-size: 15px; margin: 4px 0 8px; }
   .gx-l h3 { margin: 0 0 4px; overflow-wrap: anywhere; }
-  .liste-p h3 { margin: 10px 0 6px; font-size: 13.5px; }
+  .liste-p h3 { margin: 8px 0 8px; font-size: 13.5px; }
   .liste-p a { color: var(--accent); }
   table.db th, table.db td.n { white-space: nowrap; }
   .liste-p h3.liste { margin-top: 0; }
   /* Brett links (Leon 15.12.) */
   /* Leon 19.12.: rechts neben dem Brett EINE Spalte, Bereiche waagerecht getrennt (übereinander) – die Tabellen haben die volle Breite */
   /* Brett links wie in den anderen Reitern; rechts EINE Spalte: Kopfzeile, Spieler, Zugtabelle, Liste (Leon 19./20.12.) */
-  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 200px)); display: grid; grid-template-columns: auto minmax(320px, 1fr); gap: 10px 30px; align-items: start; }
+  .gx { --fit: min(var(--brett-fit), calc(var(--vh) - 200px)); display: grid; grid-template-columns: auto minmax(320px, 1fr); gap: 8px 32px; align-items: start; }
   .mitte { grid-column: 1; width: var(--fit); display: flex; flex-direction: column; gap: 8px; }
-  .spalte { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .spalte { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .spalte .kopf { margin-bottom: 0; }
-  .gx-l { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .gx-l { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   @media (max-width: 1000px) { .gx { display: flex; flex-direction: column; } .mitte { order: -1; width: min(var(--brett), 92vw); } }
-  .rechts { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .rechts { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .gx-r { min-width: 0; }
   .liste-p { min-width: 0; overflow-x: auto; }
   /* Leon 20.12.: nur die Tabellen scrollen, nicht die ganze Seite */
@@ -448,11 +448,11 @@
     .gx-r { flex: 0 1 auto; max-height: 50%; min-height: 0; overflow: auto; }
     .liste-p { flex: 1 1 0; min-height: 120px; overflow: auto; }
   }
-  .gx-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .gx-tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .schalter { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
   .gx-tabs select { width: auto; font: inherit; font-size: 13px; }
   .wahr { margin: 8px 0 2px; }
-  .info { margin: 6px 0; }
+  .info { margin: 8px 0; }
   table.db { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   table.db th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 3px 6px; }
   table.db td { padding: 3px 6px; border-top: 1px solid var(--line); }
@@ -462,8 +462,8 @@
   td.in-rep { color: #2e7d32; font-weight: 600; }
   td.fehlt { color: #c62828; font-weight: 600; }
   .mein { margin-top: 8px; }
-  .legende { margin-top: 10px; }
-  table.gg { border-collapse: collapse; font-size: 12.5px; margin-bottom: 10px; }
+  .legende { margin-top: 8px; }
+  table.gg { border-collapse: collapse; font-size: 12.5px; margin-bottom: 8px; }
   table.gg :global(td), table.gg :global(th) { padding: 3px 6px; border-bottom: 1px solid var(--line); text-align: left; }
   table.gg :global(th) { cursor: pointer; }
   .ok { color: #2e7d32; }

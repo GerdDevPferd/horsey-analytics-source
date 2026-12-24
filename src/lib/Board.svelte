@@ -324,8 +324,8 @@
   .brett-tasten {
     display: block;
     width: 180px;
-    margin: 6px auto 0;
-    padding: 3px 8px;
+    margin: 8px auto 0;
+    padding: 4px 8px;
     font-size: 13px;
     text-align: center;
   }

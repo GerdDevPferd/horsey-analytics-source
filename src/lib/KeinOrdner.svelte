@@ -38,7 +38,7 @@
   .wozu {
     font-size: 17px;
     line-height: 1.45;
-    margin: 0 0 14px;
+    margin: 0 0 16px;
   }
   .kein-ordner {
     max-width: 760px;

@@ -104,20 +104,20 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 12px;
+    padding: 16px;
   }
   .karte {
     width: min(520px, 100%);
     max-height: 94vh;
     overflow: auto;
-    padding: 22px 26px 18px;
+    padding: 16px 32px 16px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
   }
   .punkte {
     display: flex;
-    gap: 5px;
+    gap: 4px;
     justify-content: center;
   }
   .punkte span {
@@ -206,14 +206,14 @@
   }
   .unten {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
-    margin-top: 6px;
+    margin-top: 8px;
     /* bleibt sichtbar, wenn die Auswahl höher ist als das Fenster */
     position: sticky;
     bottom: -18px;
-    margin-bottom: -18px;
-    padding: 8px 0 18px;
+    margin-bottom: -16px;
+    padding: 8px 0 16px;
     background: var(--panel);
   }
   .luecke {
@@ -223,10 +223,10 @@
     border: none;
     background: none;
     color: var(--muted);
-    padding: 4px 6px;
+    padding: 4px 8px;
   }
   .unten .primary {
-    padding: 8px 22px;
+    padding: 8px 16px;
     font-size: 15px;
   }
 </style>

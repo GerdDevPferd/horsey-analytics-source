@@ -127,7 +127,7 @@
     border: none;
     border-top: 1px solid var(--line);
     border-radius: 0;
-    padding: 9px 2px 6px;
+    padding: 8px 2px 8px;
     display: flex;
     flex-direction: column;
   }
@@ -188,13 +188,13 @@
     background: var(--panel);
     color: var(--text);
     border-radius: 10px;
-    padding: 14px 18px 10px;
+    padding: 16px 16px 8px;
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
     width: min(900px, 94vw);
     position: relative;
   }
   .kz-gross h3 {
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     font-size: 16px;
   }
   .zu {

@@ -136,7 +136,7 @@
   }
   .leg {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
     font-size: 11.5px;
     opacity: 0.75;
@@ -154,7 +154,7 @@
   .leer {
     font-size: 12px;
     opacity: 0.6;
-    padding: 30px 0;
+    padding: 32px 0;
     text-align: center;
   }
 </style>

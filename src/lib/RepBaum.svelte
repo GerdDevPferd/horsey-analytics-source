@@ -297,14 +297,14 @@
     font-size: 13px;
   }
   .hinweis {
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     font-size: 12px;
     color: var(--muted);
   }
   ul {
     list-style: none;
     margin: 0;
-    padding: 0 0 0 14px;
+    padding: 0 0 0 16px;
     border-left: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   }
   ul.wurzel {
@@ -359,12 +359,12 @@
     color: var(--muted);
     border: 1px solid var(--line);
     border-radius: 8px;
-    padding: 0 5px;
+    padding: 0 4px;
   }
   .zahlen {
     margin-left: auto;
     display: flex;
-    gap: 10px;
+    gap: 8px;
     font-size: 12px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
@@ -381,7 +381,7 @@
   .modus {
     display: flex;
     gap: 4px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   .modus button {
     font-size: 12px;

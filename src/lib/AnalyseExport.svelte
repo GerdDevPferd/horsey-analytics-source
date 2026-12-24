@@ -150,7 +150,7 @@
   fieldset {
     border: 1px solid var(--line);
     border-radius: 7px;
-    padding: 6px 10px 8px;
+    padding: 8px 8px 8px;
     margin: 0;
     display: flex;
     flex-direction: column;
@@ -163,7 +163,7 @@
   }
   .h {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     font-size: 13.5px;
   }

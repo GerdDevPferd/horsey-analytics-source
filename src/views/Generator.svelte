@@ -478,14 +478,14 @@
   .gen {
     display: grid;
     grid-template-columns: minmax(320px, 460px) minmax(300px, 1fr);
-    gap: 28px;
+    gap: 32px;
     align-items: start;
   }
   .einst,
   .erg {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     font-size: 13px;
     min-width: 0;
   }
@@ -495,18 +495,18 @@
   }
   .zeile {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: end;
     flex-wrap: wrap;
   }
   label {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
   }
   label.h {
     flex-direction: row;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .breit {
@@ -514,7 +514,7 @@
   }
   details {
     border-top: 1px solid var(--line);
-    padding-top: 6px;
+    padding-top: 8px;
   }
   summary {
     cursor: pointer;
@@ -542,8 +542,8 @@
   .raster {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px 14px;
-    margin-top: 6px;
+    gap: 8px 16px;
+    margin-top: 8px;
   }
   .raster input {
     width: 80px;

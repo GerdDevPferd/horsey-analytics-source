@@ -279,7 +279,7 @@
       </tbody>
     </table>
   </div>
-  <div class="leg" style="margin-top:6px">
+  <div class="leg" style="margin-top:8px">
     {#each STUFEN as s}<span title={t((s.id === "sicher" ? "fs.sicherST" : `fs.${s.id}T`) as never)}><i style:background={s.color}></i>{t(`pr.${s.id}` as never)}</span>{/each}
   </div>
 
@@ -299,7 +299,7 @@
       />
       {#if verl.hell >= 0}<div class="klein" style="margin-top:4px">{t('fs.blass', { d: verl.seitTxt })}</div>{/if}
       {#if verl.quote.rep.some((x) => x !== null) || verl.quote.tk.some((x) => x !== null)}
-        <div class="t" style="margin-top:12px"><b>{t('fs.quoteVerlauf')}</b> <span class="klein">{t('fs.quoteVerlaufT')}</span></div>
+        <div class="t" style="margin-top:16px"><b>{t('fs.quoteVerlauf')}</b> <span class="klein">{t('fs.quoteVerlaufT')}</span></div>
         <MiniLines
           labels={verl.labels}
           serien={[
@@ -317,7 +317,7 @@
     {/if}
   </div>
 
-  <div class="grafiken" style="margin-top:12px">
+  <div class="grafiken" style="margin-top:16px">
     <div class="gk">
       <div class="t"><b>{t('fs.faellig30')}</b></div>
       <StapelSaeulen
@@ -353,11 +353,11 @@
 </div>
 
 <style>
-  .fs { padding: 4px 0 24px; }
-  .fs h3 { font-size: 15px; margin: 18px 0 8px; }
-  .gk { border-top: 1px solid var(--line); padding: 10px 2px; }
-  .kz { display: flex; gap: 10px; flex-wrap: wrap; }
-  .kz > div { padding: 8px 14px; min-width: 140px; }
+  .fs { padding: 4px 0 32px; }
+  .fs h3 { font-size: 15px; margin: 32px 0 8px; }
+  .gk { border-top: 1px solid var(--line); padding: 8px 2px; }
+  .kz { display: flex; gap: 8px; flex-wrap: wrap; }
+  .kz > div { padding: 8px 16px; min-width: 140px; }
   .kz b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
   .kz span { font-size: 12px; color: var(--muted); }
   .fs-w { padding: 0; overflow-x: auto; }
@@ -369,10 +369,10 @@
   table.fs-t td.bar { width: 38%; min-width: 180px; }
   .sbar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--line); }
   .sbar i { display: block; height: 100%; }
-  .grafiken { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 12px; }
-  .t { margin-bottom: 6px; }
+  .grafiken { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+  .t { margin-bottom: 8px; }
   .klein { font-size: 12px; color: var(--muted); }
-  .leer { padding: 30px 0; text-align: center; }
-  .leg { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
-  .leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .leer { padding: 32px 0; text-align: center; }
+  .leg { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 </style>

@@ -232,7 +232,7 @@
   }
   .kopf {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
   }
   .kopf {
@@ -245,7 +245,7 @@
   .filter {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
   }
   .filter select {
     max-width: 220px;
@@ -291,7 +291,7 @@
     color: var(--accent);
   }
   .pfeil {
-    margin-left: 3px;
+    margin-left: 4px;
     font-size: 11px;
   }
   td {
@@ -316,7 +316,7 @@
     background: var(--accent-soft);
   }
   .elo {
-    margin-left: 5px;
+    margin-left: 4px;
     color: var(--muted);
     font-size: 12px;
   }
@@ -332,8 +332,8 @@
     cursor: default;
   }
   .tag {
-    margin-left: 5px;
-    padding: 0 6px;
+    margin-left: 4px;
+    padding: 0 8px;
     border-radius: 9px;
     font-size: 11px;
     line-height: 16px;
@@ -343,7 +343,7 @@
     cursor: pointer;
   }
   .eco {
-    margin-right: 5px;
+    margin-right: 4px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
@@ -365,7 +365,7 @@
     text-align: right;
   }
   .ik {
-    padding: 2px 5px;
+    padding: 2px 4px;
     line-height: 0;
   }
   .small {

@@ -56,7 +56,7 @@
 <style>
   label {
     display: block;
-    margin: 14px 0 4px;
+    margin: 16px 0 4px;
     font-weight: 600;
   }
   textarea {
@@ -68,8 +68,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 10px;
-    margin-top: 6px;
+    gap: 8px 8px;
+    margin-top: 8px;
   }
   .stand {
     font-size: 12.5px;

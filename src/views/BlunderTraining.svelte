@@ -445,7 +445,7 @@
     --fit: min(var(--brett-fit), calc(var(--vh) - 130px));
     display: grid;
     grid-template-columns: auto minmax(320px, 560px);
-    gap: 10px 30px;
+    gap: 8px 32px;
     justify-content: start;
     align-items: start;
   }
@@ -462,12 +462,12 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
   }
   .kopf {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 16px;
     flex-wrap: wrap;
   }
   .kopf .rechts {
@@ -479,7 +479,7 @@
   .quelle {
     font-size: 12.5px;
     color: var(--muted);
-    margin: 0 0 6px;
+    margin: 0 0 8px;
   }
   .quelle a {
     text-decoration: none;
@@ -506,7 +506,7 @@
     vertical-align: middle;
     border: none;
     background: none;
-    padding: 0 3px;
+    padding: 0 4px;
     color: var(--muted);
     cursor: pointer;
   }
@@ -539,7 +539,7 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    margin: 6px 0;
+    margin: 8px 0;
   }
   .meldung {
     font-size: 15px;

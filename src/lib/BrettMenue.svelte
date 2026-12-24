@@ -65,7 +65,7 @@
     min-width: 230px;
     display: flex;
     flex-direction: column;
-    padding: 5px;
+    padding: 4px;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -74,7 +74,7 @@
   .liste button {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 7px 9px;
     border: none;
     background: none;

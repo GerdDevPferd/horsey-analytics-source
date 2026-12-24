@@ -232,7 +232,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 10px;
+    gap: 8px 8px;
   }
   .muted {
     color: var(--muted);
@@ -241,14 +241,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 18px;
-    margin: 4px 0 10px;
+    gap: 8px 16px;
+    margin: 4px 0 8px;
     font-size: 0.85rem;
   }
   .leg {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 12px;
+    gap: 4px 16px;
     color: var(--muted);
   }
   .kst {
@@ -256,7 +256,7 @@
     width: 10px;
     height: 10px;
     border-radius: 2px;
-    margin-right: 5px;
+    margin-right: 4px;
     vertical-align: -1px;
   }
   .balken {
@@ -266,7 +266,7 @@
   .zeile {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     border-radius: 6px;
   }
   .zeile:hover,
@@ -278,9 +278,9 @@
     min-width: 0;
     display: grid;
     grid-template-columns: minmax(90px, 200px) 1fr 130px;
-    gap: 12px;
+    gap: 16px;
     align-items: center;
-    padding: 5px 8px;
+    padding: 4px 8px;
     border: 0;
     background: none;
     text-align: left;
@@ -291,7 +291,7 @@
   .name {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     min-width: 0;
     overflow-wrap: anywhere;
   }
@@ -309,7 +309,7 @@
   .wert {
     display: flex;
     justify-content: space-between;
-    gap: 6px;
+    gap: 8px;
     font-variant-numeric: tabular-nums;
   }
   .werkzeug {
@@ -328,13 +328,13 @@
     }
   }
   .ik {
-    padding: 3px 6px;
+    padding: 4px 8px;
     line-height: 0;
   }
   .klein-raster {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-    gap: 16px 24px;
+    gap: 16px 32px;
     max-width: 860px;
   }
   figure {
@@ -348,7 +348,7 @@
     font-size: 0.82rem;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin-bottom: 4px;
     overflow-wrap: anywhere;
   }
@@ -382,7 +382,7 @@
     overflow-x: auto;
   }
   .listen-kopf {
-    margin-top: 1.6rem;
+    margin-top: 32px;
   }
   .listen-kopf h3 {
     margin: 0;
@@ -394,7 +394,7 @@
   }
   .nur {
     font-size: 12.5px;
-    padding: 2px 9px;
+    padding: 2px 8px;
     border-radius: 12px;
   }
   .saetze {
@@ -435,7 +435,7 @@
   @media (max-width: 700px) {
     .wahl {
       grid-template-columns: 1fr 124px;
-      gap: 3px 10px;
+      gap: 4px 8px;
     }
     .spur {
       grid-row: 2;
@@ -456,8 +456,8 @@
     .saetze tr {
       display: flex;
       flex-wrap: wrap;
-      gap: 3px 12px;
-      padding: 10px 0;
+      gap: 4px 16px;
+      padding: 8px 0;
       border-bottom: 1px solid var(--line);
     }
     .saetze td {

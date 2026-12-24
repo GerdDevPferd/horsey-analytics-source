@@ -220,13 +220,13 @@
     display: grid;
     grid-template-columns: auto minmax(280px, 1fr);
     justify-content: start;
-    gap: 24px;
+    gap: 32px;
     align-items: start;
   }
   .links {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     width: min(440px, 90vw);
   }
   .brett {
@@ -240,7 +240,7 @@
   .aktion {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 8px;
+    gap: 8px 8px;
     align-items: center;
   }
   .leiste,
@@ -271,7 +271,7 @@
   .rechts {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     font-size: 13px;
     min-width: 0;
   }
@@ -282,27 +282,27 @@
   fieldset {
     border: none;
     border-top: 1px solid var(--line);
-    padding: 6px 0 0;
+    padding: 8px 0 0;
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
   }
   legend {
     color: var(--muted);
-    padding: 0 6px 0 0;
+    padding: 0 8px 0 0;
   }
   .weitere {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .neben input[type='number'] {
     width: 56px;
   }
   .kopf {
     display: flex;
-    gap: 12px;
+    gap: 16px;
     align-items: center;
     flex-wrap: wrap;
     border-top: 1px solid var(--line);
@@ -355,7 +355,7 @@
     gap: 2px;
   }
   .ziele .ik {
-    padding: 2px 5px;
+    padding: 2px 4px;
     line-height: 0;
   }
   .liste li {

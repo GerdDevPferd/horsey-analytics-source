@@ -26,8 +26,8 @@
 <style>
   .mehr { display: contents; }
   .re { margin-left: auto; }
-  .auf { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 4px 7px; }
+  .auf { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; }
   .auf.offen { background: var(--accent-soft); }
-  .inh { order: 3; flex: 1 1 100%; min-width: 0; padding-top: 6px; font-size: 13px; }
+  .inh { order: 3; flex: 1 1 100%; min-width: 0; padding-top: 8px; font-size: 13px; }
   .abw { flex: 0 1 auto; min-width: 0; font-size: 12.5px; color: var(--muted); white-space: normal; }
 </style>

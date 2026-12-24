@@ -300,26 +300,26 @@
   .name { width: 150px; }
   .anz { width: 80px; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  .klein label { margin-right: 6px; }
+  .klein label { margin-right: 8px; }
   .menue { display: flex; flex-direction: column; gap: 8px; min-width: 340px; }
-  .ab-mehr { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 2px 0; font-size: 13px; }
+  .ab-mehr { display: flex; flex-wrap: wrap; gap: 8px 8px; align-items: center; padding: 2px 0; font-size: 13px; }
   .voll { order: 4; flex: 1 1 100%; }
-  .ab-e { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 4px 0 8px; font-size: 13px; }
+  .ab-e { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 4px 0 8px; font-size: 13px; }
   .ab-e input[type='number'] { width: 58px; }
   .ab-e label { white-space: nowrap; }
   .inhalt { padding: 4px 0 16px; }
-  .gchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+  .gchips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
   .gchip { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 14px; padding: 1px 4px 1px 10px; font-size: 13px; }
   .gchip.akt { background: var(--accent-soft); border-color: var(--accent); }
   .link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; }
   .x { border: none; background: none; color: var(--muted); font-size: 14px; padding: 0 4px; }
-  .fehler { background: #fde7e7; border: 1px solid #e08080; padding: 8px 12px; border-radius: 6px; color: #222; }
-  h3 { font-size: 16px; margin: 10px 0 4px; }
-  details { margin-top: 12px; }
+  .fehler { background: #fde7e7; border: 1px solid #e08080; padding: 8px 16px; border-radius: 6px; color: #222; }
+  h3 { font-size: 16px; margin: 8px 0 4px; }
+  details { margin-top: 16px; }
   summary { cursor: pointer; }
   summary button { margin-left: 8px; font-size: 12px; padding: 1px 8px; }
   .wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
   th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 4px 6px; white-space: nowrap; }
   th.click { cursor: pointer; user-select: none; }
   td { padding: 3px 6px; border-bottom: 1px solid var(--line); }

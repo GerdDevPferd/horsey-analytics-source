@@ -318,7 +318,7 @@
   }
   .sf-einst label {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
   }
@@ -327,7 +327,7 @@
   }
   header {
     display: flex;
-    gap: 6px 10px;
+    gap: 8px 8px;
     align-items: center;
     flex-wrap: wrap;
     min-width: 0;
@@ -340,12 +340,12 @@
   ol {
     list-style: none;
     padding: 0;
-    margin: 6px 0 0;
+    margin: 8px 0 0;
     font-size: 13px;
   }
   li {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     padding: 1px 0;
     align-items: center;
     line-height: 20px;
@@ -360,7 +360,7 @@
   }
   .score {
     min-width: 52px;
-    padding: 0 5px;
+    padding: 0 4px;
     font-size: 12.5px;
     line-height: 18px;
     font-variant-numeric: tabular-nums;
@@ -370,7 +370,7 @@
     font-size: 11.5px;
     font-variant-numeric: tabular-nums;
     color: var(--muted, #666);
-    margin-right: 6px;
+    margin-right: 8px;
     white-space: nowrap;
   }
   .pv {
@@ -410,7 +410,7 @@
     color: #fff;
   }
   .tb {
-    margin-top: 10px;
+    margin-top: 8px;
     border-top: 1px solid var(--line);
     padding-top: 8px;
     font-size: 13px;
@@ -423,7 +423,7 @@
   .tb ul {
     list-style: none;
     padding: 0;
-    margin: 6px 0 0;
+    margin: 8px 0 0;
   }
   .tb li {
     display: flex;

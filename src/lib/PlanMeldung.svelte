@@ -48,8 +48,8 @@
   .karte {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 12px 16px;
+    gap: 16px;
+    padding: 16px 16px;
     border-radius: 12px;
     background: linear-gradient(135deg, #1f8a3b, #2fb35a);
     color: #fff;

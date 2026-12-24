@@ -153,7 +153,7 @@
   }
   .gn {
     width: 100%;
-    margin-top: 6px;
+    margin-top: 8px;
     font-size: 13px;
     border-collapse: collapse;
   }
@@ -171,6 +171,6 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    margin-right: 5px;
+    margin-right: 4px;
   }
 </style>

@@ -25,7 +25,7 @@
 <style>
   header {
     display: flex;
-    gap: 6px 12px;
+    gap: 8px 16px;
     align-items: center;
     flex-wrap: wrap;
   }
@@ -41,15 +41,15 @@
   }
   .legende {
     display: flex;
-    gap: 4px 14px;
+    gap: 4px 16px;
     flex-wrap: wrap;
-    margin-top: 6px;
+    margin-top: 8px;
     font-size: 12px;
     color: var(--muted);
   }
   .legende span {
     display: inline-flex;
-    gap: 5px;
+    gap: 4px;
     align-items: center;
   }
   i {

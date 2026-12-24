@@ -60,7 +60,7 @@
   }
   .kand {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .kand button {

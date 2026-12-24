@@ -429,28 +429,28 @@
 </div>
 
 <style>
-  .kopf { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; font-size: 13px; }
+  .kopf { display: flex; gap: 8px 8px; align-items: center; flex-wrap: wrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; font-size: 13px; }
   .klein { font-size: 12.5px; color: var(--muted); }
-  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto 300px minmax(260px, 1fr); grid-template-rows: auto 1fr; gap: 10px 26px; align-items: start; justify-content: start; }
+  .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto 300px minmax(260px, 1fr); grid-template-rows: auto 1fr; gap: 8px 32px; align-items: start; justify-content: start; }
   .ed > .kopf { grid-column: 2 / 4; grid-row: 1; margin-bottom: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .ed > .ed-m { grid-column: 1; grid-row: 1 / 3; }
   .ed > .ed-l { grid-column: 2; grid-row: 2; }
   .ed > .ed-r { grid-column: 3; grid-row: 2; }
-  .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-  .ed-l { width: 300px; flex: none; max-height: calc(var(--vh) - 150px); overflow: auto; padding: 6px; }
-  .ed-m { order: -3; flex: none; display: flex; flex-direction: column; gap: 6px; }
+  .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; }
+  .ed-l { width: 300px; flex: none; max-height: calc(var(--vh) - 150px); overflow: auto; padding: 8px; }
+  .ed-m { order: -3; flex: none; display: flex; flex-direction: column; gap: 8px; }
   .brett { width: var(--fit); min-width: 280px; }
   .meldung { font-size: 13px; color: #c62828; }
   .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(var(--vh) - 150px); }
-  .kap + .kap { margin-top: 6px; }
-  .wdh { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 4px 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; font-size: 13px; }
+  .kap + .kap { margin-top: 8px; }
+  .wdh { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 4px 8px 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; font-size: 13px; }
   .liste .wdh button.primary { width: auto; background: var(--accent); color: var(--accent-text); justify-content: center; }
   .liste .wdh .klein-k { width: auto; font-size: 12.5px; color: var(--muted); text-decoration: underline; }
-  .liste .aus-partien { font-size: 12.5px; color: var(--accent); padding-left: 22px; justify-content: flex-start; }
+  .liste .aus-partien { font-size: 12.5px; color: var(--accent); padding-left: 16px; justify-content: flex-start; }
   .wdh-z { color: var(--accent) !important; font-weight: 600; }
   .liste button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: none; border-radius: 6px; padding: 5px 8px; font: inherit; color: inherit; cursor: pointer; }
   .kap-t { font-weight: 600; font-size: 14px; }
-  .lek { font-size: 13px; padding-left: 22px !important; }
+  .lek { font-size: 13px; padding-left: 16px !important; }
   .liste button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .lek.akt { background: var(--accent-soft); }
   .st { white-space: nowrap; color: var(--muted); font-size: 12px; }
@@ -458,27 +458,27 @@
   .prinzip { overflow: auto; flex: 0 1 auto; min-height: 80px; font-size: 14px; line-height: 1.5; }
   .prinzip.kurz { max-height: 32vh; }
   .prinzip .text :global(p) { margin: 0 0 8px; }
-  .prinzip .text :global(ul) { margin: 0 0 8px; padding-left: 20px; }
-  .einl { margin: 6px 0 8px; font-style: italic; color: var(--muted); }
-  .lek-kopf { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; font-size: 15px; }
+  .prinzip .text :global(ul) { margin: 0 0 8px; padding-left: 16px; }
+  .einl { margin: 8px 0 8px; font-style: italic; color: var(--muted); }
+  .lek-kopf { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 15px; }
   .li { margin-left: auto; font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; }
   .li :global(svg) { width: 14px; height: 14px; }
   .uebungen { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  .uebungen .u { min-width: 28px; padding: 2px 6px; }
+  .uebungen .u { min-width: 28px; padding: 2px 8px; }
   .uebungen .u.ok { border-color: #2e7d32; color: #2e7d32; }
   .uebungen .u.akt { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   .uebungen .klein { margin-left: 8px; }
-  .auftrag { margin-top: 6px; font-size: 13.5px; }
-  .sp-status { font-size: 16px; font-weight: 600; min-height: 22px; margin-top: 6px; }
+  .auftrag { margin-top: 8px; font-size: 13.5px; }
+  .sp-status { font-size: 16px; font-weight: 600; min-height: 22px; margin-top: 8px; }
   .sp-status.ende { color: #2e7d32; }
   .sp-status.verloren { color: #c62828; }
-  .es-lage { margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .es-lage { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
   .lg { font-weight: 700; padding: 2px 10px; border-radius: 12px; color: #fff; }
   .lg.gewinn { background: #2e7d32; }
   .lg.remis { background: #757575; }
   .lg.verlust { background: #c62828; }
-  .es-ende { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-  .sp-knoepfe { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .es-ende { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .sp-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .sp-zuege { flex: 1 1 0; min-height: 50px; overflow: auto; font-size: 14px; line-height: 1.75; font-variant-numeric: tabular-nums; }
   .sp-zuege .nr { color: #888; display: inline-block; min-width: 30px; }
   .sp-zuege .z { display: inline-block; min-width: 64px; }

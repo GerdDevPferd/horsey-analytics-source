@@ -43,7 +43,7 @@
     font-size: 11px;
     font-weight: 700;
     vertical-align: middle;
-    margin-left: 6px;
+    margin-left: 8px;
     cursor: pointer;
   }
   .help-pop {
@@ -54,7 +54,7 @@
     border: 1px solid var(--line);
     border-radius: 8px;
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
-    padding: 10px 12px;
+    padding: 8px 16px;
     font-size: 13px;
     font-weight: 400;
     line-height: 1.45;

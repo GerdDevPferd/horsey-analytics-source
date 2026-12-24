@@ -166,7 +166,7 @@
     line-height: 1.45;
   }
   h2 {
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     font-size: 19px;
     text-align: left;
   }
@@ -179,10 +179,10 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0 10px;
+    gap: 0 8px;
     font-size: 17px;
     font-weight: 500;
-    margin-bottom: 12px;
+    margin-bottom: 16px;
   }
   .leitzahl b {
     font-size: 46px;
@@ -192,11 +192,11 @@
   }
   .treu {
     font-size: 17px;
-    margin-bottom: 12px;
+    margin-bottom: 16px;
   }
   .stelle {
     display: flex;
-    gap: 18px;
+    gap: 16px;
     align-items: center;
   }
   .bild {
@@ -219,7 +219,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .text .muted {
     font-size: 14px;
@@ -237,7 +237,7 @@
   .listen {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 12px 24px;
+    gap: 16px 32px;
     border-top: 1px solid var(--line);
     padding-top: 12px;
   }
@@ -269,7 +269,7 @@
     .stelle {
       flex-direction: column;
       align-items: stretch;
-      gap: 12px;
+      gap: 16px;
     }
     .bild {
       width: 200px;

@@ -233,9 +233,9 @@
   .kopf {
     display: flex;
     align-items: center;
-    gap: 8px 20px;
+    gap: 8px 16px;
     flex-wrap: wrap;
-    margin: 4px 0 12px;
+    margin: 4px 0 16px;
   }
   .kopf .rechts {
     display: flex;

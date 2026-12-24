@@ -329,7 +329,7 @@
 <style>
   header {
     display: flex;
-    gap: 6px 8px;
+    gap: 8px 8px;
     align-items: baseline;
     flex-wrap: wrap;
   }
@@ -359,7 +359,7 @@
     border-radius: 4px;
     color: inherit;
     cursor: pointer;
-    padding: 0 6px;
+    padding: 0 8px;
     line-height: 16px;
     font: inherit;
   }
@@ -370,21 +370,21 @@
   }
   .quellen {
     display: flex;
-    gap: 4px 10px;
+    gap: 4px 8px;
     flex-wrap: wrap;
     font-size: 12px;
     margin-top: 4px;
   }
   .rep {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: baseline;
-    margin-top: 6px;
+    margin-top: 8px;
     font-size: 12px;
   }
   .klein {
     font-size: 12px;
-    margin: 6px 0 0;
+    margin: 8px 0 0;
   }
   .laedt {
     opacity: 0.5;
@@ -467,16 +467,16 @@
     font-weight: 600;
   }
   .bsp {
-    margin: 2px 0 6px 12px;
+    margin: 2px 0 8px 16px;
     font-size: 12px;
   }
   .partien {
-    margin: 2px 0 6px 12px;
+    margin: 2px 0 8px 16px;
     font-size: 12px;
   }
   .partien li {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: baseline;
   }
   .link {

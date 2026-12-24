@@ -108,7 +108,7 @@
     gap: 1px;
     width: 100%;
     margin-top: 8px;
-    padding: 7px 10px;
+    padding: 8px 8px;
     text-align: left;
     border-color: var(--accent);
   }
@@ -123,6 +123,6 @@
   }
   .small {
     font-size: 12px;
-    padding: 1px 6px;
+    padding: 1px 8px;
   }
 </style>

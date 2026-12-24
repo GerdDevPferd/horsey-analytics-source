@@ -158,19 +158,19 @@
 </div>
 
 <style>
-  .ex { max-width: 900px; display: flex; flex-direction: column; gap: 12px; }
+  .ex { max-width: 900px; display: flex; flex-direction: column; gap: 16px; }
   h1 { font-size: 18px; margin: 0; }
-  .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
-  .kasten h3 { margin: 2px 0 6px; font-size: 15px; }
+  .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; }
+  .kasten h3 { margin: 2px 0 8px; font-size: 15px; }
   .klein { font-size: 12.5px; color: var(--muted); }
   .zeile { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .ex-z { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; padding: 5px 0; }
+  .ex-z { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; padding: 4px 0; }
   .ex-z b { min-width: 140px; }
   .ex-z .klein { flex: 1; min-width: 240px; }
-  .st-z { display: grid; grid-template-columns: 170px 150px auto 250px auto; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .st-z { display: grid; grid-template-columns: 170px 150px auto 250px auto; gap: 8px; align-items: center; margin-bottom: 4px; }
   .st-z b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .st-z.alle { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
-  .punkt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid #888; background: #fff; margin-right: 6px; }
+  .punkt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid #888; background: #fff; margin-right: 8px; }
   .punkt.schwarz { background: #222; }
-  .log { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 12.5px; white-space: pre-wrap; max-height: 300px; overflow: auto; }
+  .log { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 12.5px; white-space: pre-wrap; max-height: 300px; overflow: auto; }
 </style>

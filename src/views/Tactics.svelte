@@ -517,36 +517,37 @@
 
 <style>
   /* Aufbau wie Trainer › Eröffnungen (Leon 19.12.): Brett links an derselben Stelle, rechts Kopf, Zahlen, Aufgabe */
-  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto minmax(320px, 560px); gap: 10px 30px; justify-content: start; align-items: start; }
+  .tr { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: grid; grid-template-columns: auto minmax(320px, 560px); gap: 8px 32px; justify-content: start; align-items: start; }
   .tr-m { flex: none; display: flex; flex-direction: column; gap: 8px; }
-  .unter { display: flex; gap: 12px; align-items: center; }
+  .unter { display: flex; gap: 16px; align-items: center; }
   .eingabe { flex: 0 1 220px; margin-left: auto; }
   .eingabe:empty { display: none; }
   .eingabe :global(.brett-tasten) { margin: 0; width: 100%; box-sizing: border-box; }
   .brett { width: var(--fit); min-width: 280px; border-radius: 2px; }
   .brett :global(cg-board) { box-shadow: 0 0 0 4px var(--rahmen); }
-  .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-  .kopf { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 32px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 32px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
   .kopf :global(.menu:has(.sum.ik)) { margin-left: auto; }
-  .kopf-unten { flex-basis: 100%; display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; min-width: 0; }
+  .kopf-unten { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; min-width: 0; }
   .kopf-unten:not(:has(*)) { display: none; }
   /* langer Stand-Text wird gekürzt statt die Kopfzeile aus dem Bild zu schieben (Leon 13.12.) */
   .stand { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .auswahl { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 240px; }
-  .auswahl label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .auswahl { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 240px; }
+  .auswahl label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
   .auswahl select { font: inherit; font-size: 13px; width: auto; }
-  .auswahl .abst { margin-top: 6px; }
+  .auswahl .abst { margin-top: 8px; }
   .klein { font-size: 12.5px; color: var(--muted); }
   .fehler { color: #c62828; }
-  .zahlen { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .zahlen { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .tr .tr-r .kasten.kasten { border-top: none; }
   .aufgabe { padding: 2px 0 0; }
   .gross { font-size: 18px; line-height: 1.4; }
   .gross :global(.ok) { color: #2e7d32; font-weight: 600; }
   .gross :global(.falsch) { color: #c62828; font-weight: 600; }
   .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }
-  .info { margin-top: 6px; }
-  .knoepfe { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
-  .noten { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+  .info { margin-top: 8px; }
+  .knoepfe { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  .noten { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
   .noten button { display: flex; flex-direction: column; align-items: center; min-width: 78px; line-height: 1.25; }
   .noten .klein { font-size: 11px; opacity: 0.8; color: inherit; }
   .note1 { border-color: #c62828 !important; }

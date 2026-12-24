@@ -213,7 +213,7 @@
   }
   header {
     display: flex;
-    gap: 12px;
+    gap: 16px;
     align-items: baseline;
   }
   h2 {
@@ -222,7 +222,7 @@
   }
   h3 {
     font-size: 13px;
-    margin: 10px 0 0;
+    margin: 8px 0 0;
     color: var(--muted);
     font-weight: 500;
   }
@@ -250,16 +250,16 @@
     border-top: 1px solid var(--line);
     border-bottom: 1px solid var(--line);
     margin: 8px 0;
-    padding: 6px 0;
+    padding: 8px 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     font-size: 13px;
   }
   .db-zeile,
   .import {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     flex-wrap: wrap;
   }
@@ -287,7 +287,7 @@
     width: 100%;
     border-collapse: collapse;
     font-size: 13px;
-    margin-top: 6px;
+    margin-top: 8px;
   }
   table.pt {
     table-layout: fixed;

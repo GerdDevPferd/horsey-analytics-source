@@ -102,10 +102,10 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .kopf .seg {
-    margin-left: 10px;
+    margin-left: 8px;
   }
   .zur-karte {
     margin-left: auto;
@@ -124,23 +124,23 @@
     margin-left: 4px;
   }
   .rep {
-    margin-top: 1.1rem;
+    margin-top: 16px;
   }
   .rep > p {
-    margin: 0.3rem 0 0;
+    margin: 4px 0 0;
     font-size: 0.85rem;
   }
   ol {
     list-style: none;
-    margin: 0.5rem 0 0;
+    margin: 8px 0 0;
     padding: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
-    gap: 14px 24px;
+    gap: 16px 32px;
   }
   li {
     display: flex;
-    gap: 12px;
+    gap: 16px;
     min-width: 0;
   }
   .bild {
@@ -174,7 +174,7 @@
     color: var(--accent);
   }
   .ik {
-    padding: 1px 5px;
+    padding: 1px 4px;
     vertical-align: middle;
     margin-left: 4px;
   }

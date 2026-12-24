@@ -85,7 +85,7 @@
 </form>
 
 <style>
-  .fb { max-width: 680px; display: flex; flex-direction: column; gap: 12px; }
+  .fb { max-width: 680px; display: flex; flex-direction: column; gap: 16px; }
   h1 { font-size: 18px; margin: 0; }
   p { margin: 0; line-height: 1.5; }
   textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); resize: vertical; }
@@ -94,9 +94,9 @@
   .falle { position: absolute; left: -9999px; width: 1px; height: 1px; }
   .meldung:empty { display: none; }
   .meldung.fehler { color: var(--error); }
-  .zeile { display: flex; align-items: center; gap: 6px; }
+  .zeile { display: flex; align-items: center; gap: 8px; }
   .info summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-  .info pre { max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: 12px; margin: 6px 0 0; color: var(--muted); }
+  .info pre { max-height: 240px; overflow: auto; white-space: pre-wrap; font-size: 12px; margin: 8px 0 0; color: var(--muted); }
   .knoepfe { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .btn { display: inline-flex; align-items: center; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); text-decoration: none; }
   .btn.primary { background: var(--accent); color: var(--accent-text); }

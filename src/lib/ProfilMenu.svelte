@@ -78,7 +78,7 @@
   .pf {
     list-style: none;
     padding: 0;
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     min-width: 240px;
   }
   .pf li {
@@ -91,7 +91,7 @@
     text-align: left;
     background: none;
     border: 0;
-    padding: 3px 4px;
+    padding: 4px 4px;
     font: inherit;
     font-size: 14px;
     color: inherit;
@@ -103,7 +103,7 @@
   }
   .ik {
     font-size: 12px;
-    padding: 1px 5px;
+    padding: 1px 4px;
   }
   .small {
     font-size: 12px;
