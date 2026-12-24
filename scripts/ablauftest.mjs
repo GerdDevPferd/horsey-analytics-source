@@ -1344,6 +1344,39 @@ const ABLAEUFE = {
   },
 };
 
+ABLAEUFE['Feedback: senden, Fehler, ohne Netzdienst'] = async () => {
+  const p = await seite();
+  let post = null;
+  let status = 502;
+  let bereit = false;
+  await p.route('**/api/feedback', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: { bereit } });
+    post = r.request().postDataJSON();
+    return r.fulfill({ status, json: status === 200 ? { ok: true } : { error: 'versand' } });
+  });
+  const ab = p.getByRole('button', { name: 'Absenden' });
+  await gehe(p, 'feedback');
+  await ab.waitFor({ state: 'detached' });
+  soll(await p.getByRole('link', { name: 'Im E-Mail-Programm öffnen' }).isVisible(), 'E-Mail-Weg fehlt');
+  bereit = true;
+  await gehe(p, 'help');
+  await gehe(p, 'feedback');
+  await p.locator('.fb textarea').fill('Das Brett hängt');
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/feedback.png` });
+  await ab.click();
+  await p.getByText('Senden ging nicht').waitFor();
+  soll((await p.locator('.fb textarea').inputValue()) === 'Das Brett hängt', 'Text nach Fehler weg');
+  soll(post.text === 'Das Brett hängt' && post.mail === '' && post.log === '' && post.falle === '', 'nicht anonym: ' + JSON.stringify(post));
+  status = 200;
+  await p.locator('.fb input[type=email]').fill('a@b.de');
+  await p.locator('.fb input[type=checkbox]').check();
+  await ab.click();
+  await p.getByText('Danke!').waitFor();
+  soll(post.mail === 'a@b.de' && post.log.includes('gestartet'), 'Adresse oder Protokoll fehlt');
+  soll((await p.locator('.fb textarea').inputValue()) === '' && (await ab.isDisabled()), 'Formular nicht geleert');
+  return p;
+};
+
 const nur = process.argv.slice(2).join(' ').toLowerCase();
 const fehler = [];
 let gut = 0;

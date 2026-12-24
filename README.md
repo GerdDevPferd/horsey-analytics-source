@@ -38,8 +38,9 @@ Source code: [GerdDevPferd/horsey-analytics-source](https://github.com/GerdDevPf
   (games), Wikibooks (opening explanations), GitHub (opening names from lichess-org/chess-openings) and, once when
   Maia is switched on, Hugging Face (Maia 3 model). If you switch on the sync between PC and phone, Google
   (login and one file in the hidden app folder of your own Google Drive). A small Cloudflare function
-  (`functions/api/google-token.ts`) exchanges the Google sign-in for access tokens and stores nothing. Cloudflare Web
-  Analytics counts page views without cookies. There is no account.
+  (`functions/api/google-token.ts`) exchanges the Google sign-in for access tokens and stores nothing. A second one
+  (`functions/api/feedback.ts`, needs the secret `RESEND_API_KEY`) mails the feedback form to the developer via Resend.
+  Cloudflare Web Analytics counts page views without cookies. There is no account.
 
 ## Development
 

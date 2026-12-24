@@ -1,4 +1,5 @@
-// Feedback und Fehlerberichte an Leon (Leon 15.12.): ohne Server, per E-Mail-Programm (mailto) oder zum Kopieren.
+// Feedback und Fehlerberichte an Leon (Leon 15.12.; 24.12.: Formular): direkt aus der App über functions/api/feedback.ts,
+// ersatzweise per E-Mail-Programm (mailto) oder zum Kopieren.
 // Die Adresse steht in feedbackConfig.ts.
 import { protokoll } from './log.svelte';
 import { FEEDBACK_MAIL } from './feedbackConfig';
@@ -31,6 +32,32 @@ export function protokollSauber(): string {
 /** Ganzer Text (zum Kopieren) */
 export function volltext(kopf: string, text: string, info: string, mitLog: boolean): string {
   return `${kopf ? kopf + '\n\n' : ''}${text.trim()}\n\n---\n${info}${mitLog ? '\n\n--- Protokoll ---\n' + protokollSauber() : ''}\n`;
+}
+
+/** Kann die App selbst senden? (nein: ohne Netz, im Entwicklungsserver oder ohne Schlüssel bei Cloudflare) */
+export async function sendenMoeglich(): Promise<boolean> {
+  try {
+    const r = await fetch('/api/feedback', { signal: AbortSignal.timeout(8000) });
+    return (await r.json()).bereit === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Schickt das Formular ab; '' = angekommen, sonst der Grund */
+export async function senden(b: { text: string; mail: string; info: string; log: string; falle: string }): Promise<string> {
+  try {
+    const r = await fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(b),
+      signal: AbortSignal.timeout(20000),
+    });
+    const j = await r.json();
+    return r.ok && j.ok === true ? '' : j.error || 'versand';
+  } catch {
+    return 'versand';
+  }
 }
 
 /** mailto-Link; lange Protokolle passen nicht in eine Adresse, dann nur ihr Ende */

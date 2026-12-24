@@ -17,14 +17,14 @@ def page(title, en, de, fn):
 <div class="lang" id="de" lang="de">
 {de}
 </div>
-<p><small>Last updated / Stand: 22 December 2026</small></p>
+<p><small>Last updated / Stand: 24 December 2026</small></p>
 </body></html>
 """
 KONTAKT_EN = "Leon Alscher, e-mail: <a href=\"mailto:KONTAKT\">KONTAKT</a>"
 KONTAKT_DE = "Leon Alscher, E-Mail: <a href=\"mailto:KONTAKT\">KONTAKT</a>"
 
 privacy_en = f"""<h1>Privacy policy</h1>
-<p><b>In short:</b> Horsey Analytics runs in your browser and needs no account. Your data stays on your device, unless you switch on the sync with your own Google Drive. Cloudflare delivers the app and counts page views without cookies. A small function at Cloudflare helps with the Google sign-in and stores nothing.</p>
+<p><b>In short:</b> Horsey Analytics runs in your browser and needs no account. Your data stays on your device, unless you switch on the sync with your own Google Drive or send us feedback. Cloudflare delivers the app and counts page views without cookies. A small function at Cloudflare helps with the Google sign-in and stores nothing. What you write in the feedback form is sent to us by e-mail.</p>
 <h2>Who is responsible</h2>
 <p>{KONTAKT_EN}</p>
 <h2>Data on your device</h2>
@@ -53,11 +53,18 @@ privacy_en = f"""<h1>Privacy policy</h1>
 <li><b>Stop and delete:</b> <i>Settings › Web app › Automatically via Google Drive › Disconnect</i> can also delete these files. You can remove the app's access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
 </ul>
 <p>Horsey Analytics' use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<h2>Feedback form (optional)</h2>
+<p>If you send a message under <i>Feedback &amp; bug reports</i>, we receive your text, the app version, your browser type, window size and language, and, only if you add them, your e-mail address and the app's log. The log can contain file names and usernames. Before you send, the form shows the technical details and the log. Without an e-mail address, and if you name nobody in the text or log, the message does not tell us who you are.</p>
+<ul>
+<li><b>How it reaches us:</b> through a function of this app at Cloudflare (<code>/api/feedback</code>) and the e-mail service Resend (Resend, Inc., USA, certified under the EU-US Data Privacy Framework) to our Gmail mailbox (Google). See the privacy policies of <a href="https://resend.com/legal/privacy-policy">Resend</a> and <a href="https://policies.google.com/privacy">Google</a>.</li>
+<li><b>IP address:</b> the function does not store it or pass it on. It keeps it in memory for a short time only, to stop mass mailings.</li>
+<li><b>Purpose and storage:</b> only to improve the app and to answer you (legitimate interest, Art. 6(1)(f) GDPR). Resend keeps sent messages for 30 days. We delete them from our mailbox when we no longer need them, or earlier if you ask.</li>
+</ul>
 <h2>Your rights</h2>
-<p>Under the GDPR you have the right to access, rectification, erasure, restriction of processing, data portability and objection, and the right to lodge a complaint with a data protection supervisory authority. As we store no personal data ourselves, you can exercise most of these rights directly in the app or in your browser. For questions, contact us at the address above.</p>
+<p>Under the GDPR you have the right to access, rectification, erasure, restriction of processing, data portability and objection, and the right to lodge a complaint with a data protection supervisory authority. Apart from feedback you send us, we store no personal data ourselves, so you can exercise most of these rights directly in the app or in your browser. For questions, contact us at the address above.</p>
 """
 privacy_de = f"""<h1>Datenschutzerklärung</h1>
-<p><b>Kurz:</b> Horsey Analytics läuft in deinem Browser und braucht kein Konto. Deine Daten bleiben auf deinem Gerät, außer du schaltest den Abgleich mit deinem eigenen Google Drive ein. Cloudflare liefert die App aus und zählt Seitenaufrufe ohne Cookies. Eine kleine Funktion bei Cloudflare hilft bei der Google-Anmeldung und speichert nichts.</p>
+<p><b>Kurz:</b> Horsey Analytics läuft in deinem Browser und braucht kein Konto. Deine Daten bleiben auf deinem Gerät, außer du schaltest den Abgleich mit deinem eigenen Google Drive ein oder schickst uns Feedback. Cloudflare liefert die App aus und zählt Seitenaufrufe ohne Cookies. Eine kleine Funktion bei Cloudflare hilft bei der Google-Anmeldung und speichert nichts. Was du ins Feedback-Formular schreibst, bekommen wir per E-Mail.</p>
 <h2>Verantwortlich</h2>
 <p>{KONTAKT_DE}</p>
 <h2>Daten auf deinem Gerät</h2>
@@ -86,8 +93,15 @@ privacy_de = f"""<h1>Datenschutzerklärung</h1>
 <li><b>Beenden und löschen:</b> <i>Optionen › Web-App › Automatisch über Google Drive › Trennen</i> kann diese Dateien auch löschen. Den Zugriff der App kannst du jederzeit unter <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> entziehen.</li>
 </ul>
 <p>Die Nutzung und Weitergabe von Informationen, die Horsey Analytics über Google-APIs erhält, entspricht der <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a> einschließlich der Anforderungen zur eingeschränkten Nutzung (Limited Use).</p>
+<h2>Feedback-Formular (freiwillig)</h2>
+<p>Schickst du unter <i>Feedback &amp; Fehler melden</i> eine Nachricht ab, erhalten wir deinen Text, den Stand der App, Browsertyp, Fenstergröße und Sprache und, nur wenn du sie angibst, deine E-Mail-Adresse und das Protokoll der App. Im Protokoll können Dateinamen und Benutzernamen stehen. Die technischen Angaben und das Protokoll zeigt das Formular vor dem Absenden an. Ohne E-Mail-Adresse, und wenn in Text und Protokoll kein Name steht, erfahren wir aus der Nachricht nicht, wer du bist.</p>
+<ul>
+<li><b>Weg:</b> über eine Funktion dieser App bei Cloudflare (<code>/api/feedback</code>) und den E-Mail-Dienst Resend (Resend, Inc., USA, zertifiziert nach dem EU-US Data Privacy Framework) in unser Gmail-Postfach (Google). Siehe die Datenschutzerklärungen von <a href="https://resend.com/legal/privacy-policy">Resend</a> und <a href="https://policies.google.com/privacy?hl=de">Google</a>.</li>
+<li><b>IP-Adresse:</b> Die Funktion speichert sie nicht und gibt sie nicht weiter. Sie hält sie nur kurz im Arbeitsspeicher, um Massensendungen zu bremsen.</li>
+<li><b>Zweck und Dauer:</b> nur, um die App zu verbessern und dir zu antworten (berechtigtes Interesse, Art. 6 Abs. 1 lit. f DSGVO). Resend bewahrt gesendete Nachrichten 30 Tage auf. Aus unserem Postfach löschen wir sie, wenn wir sie nicht mehr brauchen, oder früher, wenn du darum bittest.</li>
+</ul>
 <h2>Deine Rechte</h2>
-<p>Nach der DSGVO hast du das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch sowie das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren. Eine Einwilligung kannst du jederzeit widerrufen (Trennen, siehe oben). Da wir selbst keine personenbezogenen Daten speichern, kannst du die meisten Rechte direkt in der App oder im Browser ausüben. Bei Fragen erreichst du uns unter der Adresse oben.</p>
+<p>Nach der DSGVO hast du das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch sowie das Recht, dich bei einer Datenschutz-Aufsichtsbehörde zu beschweren. Eine Einwilligung kannst du jederzeit widerrufen (Trennen, siehe oben). Außer Feedback, das du uns schickst, speichern wir selbst keine personenbezogenen Daten. Deshalb kannst du die meisten Rechte direkt in der App oder im Browser ausüben. Bei Fragen erreichst du uns unter der Adresse oben.</p>
 """
 terms_en = f"""<h1>Terms of use</h1>
 <ol>
