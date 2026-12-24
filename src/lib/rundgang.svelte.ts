@@ -1,5 +1,6 @@
 // Rundgang zum Mitmachen (Leon 22.12.): vier Stationen auf den Beispieldaten. Jede Station gilt als geschafft, wenn man
 // es wirklich getan hat (Partie geöffnet, Zug eingetragen, Stellung geübt, Analyse geöffnet). Anzeige: Rundgang.svelte.
+import { adresse } from './adressen';
 import { istBeispiel, beispielStarten, RUNDGANG_KARTE, RUNDGANG_ZUEGE } from './beispiel';
 import { loadData, saveData, buildCards } from './trainer';
 import { loadAll } from './repertoires';
@@ -32,7 +33,7 @@ export async function rundgangStarten(en: boolean) {
   if (!istBeispiel) {
     localStorage.setItem(LS, '0');
     try {
-      return await beispielStarten(en, '#games/tab-partien');
+      return await beispielStarten(en, '#games/tab-list');
     } catch (e) {
       localStorage.removeItem(LS);
       throw e;
@@ -40,17 +41,18 @@ export async function rundgangStarten(en: boolean) {
   }
   setzen(0);
   // Nochmal von vorn: die Antwort vom letzten Mal steht schon im Repertoire, die Stationen lassen sich trotzdem gehen
-  location.hash = '#games/tab-partien';
+  location.hash = '#games/tab-list';
 }
 export const rundgangEnde = () => setzen(-1);
 
 export function hinbringen() {
   const s = station();
   if (s === 'antworten') return openInEditor('white', RUNDGANG_ZUEGE);
-  location.hash = s === 'trainieren' ? '#trainer/wiederholen' : '#games/tab-partien';
+  location.hash = s === 'trainieren' ? '#trainer/openings' : '#games/tab-list';
 }
 /** Ist die Seite offen, auf der die Station spielt? */
-export function amOrt(hash: string): boolean {
+export function amOrt(ort: string): boolean {
+  const hash = adresse(ort);
   const s = station();
   if (s === 'antworten') return hash.startsWith('#editor');
   if (s === 'trainieren') return hash === '#trainer' || hash.startsWith('#trainer/wiederholen');

@@ -235,12 +235,12 @@ const ABLAEUFE = {
   async 'Beispiel lässt vorhandene Daten in Ruhe'() {
     const p = await seite();
     const vorher = await datei(p, 'Weiß.pgn');
-    await gehe(p, 'hilfe/start');
+    await gehe(p, 'help/start');
     await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: 'Mit Beispiel ausprobieren' }).click()]);
     await p.locator('.bsp').waitFor();
     await bis(async () => /Beispielgegner/.test(await p.locator('main').innerText()), 'keine Beispielpartien');
     // das Zahnrad „Prüfen“ darf im Beispiel nichts laden wollen
-    await gehe(p, 'games/tab-partien');
+    await gehe(p, 'games/tab-list');
     await p.locator('.pruefen').click();
     await p.waitForTimeout(500);
     soll(!(await p.locator('.log .error').count()), 'Prüfen meldet einen Fehler');
@@ -329,7 +329,7 @@ const ABLAEUFE = {
     await p.locator('.gabel').first().waitFor();
     soll((await p.locator('.gabel .stern').count()) >= 2, '★ am Hauptzug fehlt');
     const neue = async (n) => {
-      await gehe(p, 'trainer/wiederholen');
+      await gehe(p, 'trainer/openings');
       await bis(async () => flach(await p.locator('main').innerText()).includes(`${n} neu heute`), `Trainer zeigt nicht ${n} neue Stellungen`);
     };
     await neue(6);
@@ -371,19 +371,46 @@ const ABLAEUFE = {
   async 'Reiter: unbenutzte wandern nach 14 Tagen ins Menü und kommen zurück'() {
     const alt = JSON.stringify({ seit: Date.now() - 20 * 86400000, z: {} });
     const p = await seite({ ls: { 'reiter-nutzung': alt } });
-    await gehe(p, 'trainer/wiederholen');
+    await gehe(p, 'trainer/openings');
     await p.locator('.punkte').click();
     soll(await p.locator('.drop .autom input').isChecked(), 'Aufräumen ist nicht an');
     const n = +(await p.locator('.punkte .n').innerText());
     soll(n > 0, 'kein Reiter im Menü');
     await p.locator('.drop .eintrag', { hasText: 'Endspiele' }).click();
-    await gehe(p, 'trainer/wiederholen');
+    await gehe(p, 'trainer/openings');
     await bis(async () => +(await p.locator('.punkte .n').innerText()) === n - 1, 'Reiter kam nicht zurück');
+    return p;
+  },
+  async 'Alte deutsche Adressen führen ans Ziel und werden englisch'() {
+    const p = await seite();
+    const ort = () => p.evaluate(() => location.hash);
+    // als Lesezeichen (frisch geladen)
+    await p.goto(url + '#trainer/spielen');
+    await p.reload();
+    await p.locator('.ed-l').getByRole('button', { name: 'Mehr Einstellungen' }).waitFor();
+    soll((await ort()) === '#trainer/play', `Lesezeichen: ${await ort()}`);
+    // in der offenen App
+    for (const [alt, neu, text] of [
+      ['games/tab-fazit', '#games/tab-takeaways', /Fazit/],
+      ['positions/selten', '#positions/rare', /Selten/],
+      ['suche', '#search', /Stellungssuche/],
+      ['hilfe/ueber', '#help/about', /Über Horsey Analytics/],
+    ]) {
+      await gehe(p, alt);
+      await bis(async () => (await ort()) === neu, `${alt}: ${await ort()}`);
+      await bis(async () => text.test(await p.locator('main').innerText()), `${alt}: falsche Seite`);
+    }
+    await p.goBack();
+    await bis(async () => (await ort()) === '#search', `Zurück: ${await ort()}`);
+    // Klicks in der App ergeben englische Adressen
+    await gehe(p, 'trainer');
+    await p.locator('main').getByText('Endspiele', { exact: true }).first().click();
+    await bis(async () => (await ort()) === '#trainer/endgames', `Klick: ${await ort()}`);
     return p;
   },
   async 'Handy: Unterreiter von Taktik und Werkzeuge'() {
     const p = await seite({ geraet: IPHONE });
-    await gehe(p, 'trainer/taktik');
+    await gehe(p, 'trainer/tactics');
     for (const s of ['Blunder finden', 'Besserer Zug', 'Woodpecker']) soll(await p.locator('main').getByText(s, { exact: true }).first().isVisible(), `${s} nicht zu sehen`);
     await gehe(p, 'generator');
     for (const s of ['Generator', 'Merger']) soll(await p.locator('main').getByText(s, { exact: true }).first().isVisible(), `${s} nicht zu sehen`);
@@ -391,16 +418,16 @@ const ABLAEUFE = {
   },
   async 'Handy im Profil Basis: ⋯ öffnet Funktionen anderer Profile'() {
     const p = await seite({ geraet: IPHONE, profile: [] });
-    await gehe(p, 'trainer/wiederholen');
+    await gehe(p, 'trainer/openings');
     await p.locator('.punkte').click();
     await p.locator('.drop .eintrag.matt', { hasText: 'Taktik' }).click();
-    await bis(() => p.evaluate(() => location.hash.includes('taktik')), 'Taktik öffnet nicht');
+    await bis(() => p.evaluate(() => location.hash === '#trainer/tactics'), 'Taktik öffnet nicht');
     soll((await p.evaluate(() => JSON.parse(localStorage.getItem('ansicht-profile')).length)) === 1, 'Profil nicht dazugeschaltet');
     return p;
   },
   async 'Spielen: Selteneres steckt hinter „Mehr Einstellungen“ und wirkt trotzdem'() {
     const p = await seite();
-    await gehe(p, 'trainer/spielen');
+    await gehe(p, 'trainer/play');
     const links = p.locator('.ed-l');
     const mehr = links.getByRole('button', { name: 'Mehr Einstellungen' });
     const fen = links.getByPlaceholder(/Startstellung als FEN/);
@@ -430,7 +457,7 @@ const ABLAEUFE = {
       await bis(async () => muster.test(flach(await p.locator('main div.mehr:visible').innerText())), `${was}: Abweichung steht nicht da`);
     };
     // Reiter → Zahl der eingeklappten Bedienfelder (Auswahl, Eingaben, Knöpfe), damit keines verloren geht
-    const felder = { 'positions/neu': 5, 'positions/selten': 5, 'positions/schwach': 3, 'positions/fallen': 2, derive: 15, suche: 2, 'games/tab-fehler': 7 };
+    const felder = { 'positions/new': 5, 'positions/rare': 5, 'positions/weak': 3, 'positions/traps': 2, derive: 15, search: 2, 'games/tab-mistakes': 7 };
     for (const [ziel, n] of Object.entries(felder)) {
       await gehe(p, ziel);
       await mehr.waitFor();
@@ -442,7 +469,7 @@ const ABLAEUFE = {
     }
     await p.locator('div.mehr:visible select').first().selectOption('knight');
     await abw(/Springer/, 'Fehler');
-    await gehe(p, 'positions/schwach');
+    await gehe(p, 'positions/weak');
     if ((await mehr.getAttribute('aria-expanded')) !== 'true') await mehr.click();
     await p.locator('div.mehr:visible select').nth(1).selectOption('20');
     await abw(/schlechter um −20/, 'Stellungen');
@@ -451,7 +478,7 @@ const ABLAEUFE = {
     await p.locator('div.mehr:visible .ab-e input[type=number]').first().fill('300');
     await abw(/letzte 300 Partien/, 'Ableiten');
     // Endspiele aus Partien
-    await gehe(p, 'trainer/endspiele');
+    await gehe(p, 'trainer/endgames');
     await p.getByRole('tab', { name: 'Aus deinen Partien' }).click();
     await mehr.click();
     soll((await p.locator('div.mehr:visible select').count()) === 3 && (await p.locator('div.mehr:visible input[type=file]').count()) === 1, 'Endspiele: Filter oder Import fehlen');
@@ -616,7 +643,7 @@ const ABLAEUFE = {
       new MutationObserver(lesen).observe(document.body, { childList: true, subtree: true, characterData: true });
     });
     const stand = () => p.evaluate(() => ({ gesehen: [...window.gesehen], meiste: window.meiste, titel: window.titel, warteschlange: window.warteschlange }));
-    await gehe(p, 'positions/neu');
+    await gehe(p, 'positions/new');
     await p.locator('.st-kats button', { hasText: 'Seltene' }).click();
     await p.locator('main .kopf').getByRole('button', { name: 'Suchen', exact: true }).click().catch(() => {});
     await bis(async () => (await stand()).gesehen.length === 2, 'nicht beide Läufe gesehen', 30000);
@@ -637,7 +664,7 @@ const ABLAEUFE = {
     const partie = (id, x) => ({ id, zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: id, gegnerElo: 1500, ergebnis: '1-0', tempo: 'Blitz', plattform: 'lichess', moves: zug, ...x });
     const partien = { a: partie('a', { konto: 'li:eins', gegnerElo: 1500 }), b: partie('b', { konto: 'li:zwei', gegnerElo: 1900 }), c: partie('c', { konto: 'li:eins', gegnerElo: 1900 }) };
     const p = await seite({ kv: { games: { partien }, 'lichess-name': 'eins, zwei', 'lc-autostart': false }, dateien: { 'Weiß 2.pgn': '[Event "x"]\n[Orientation "white"]\n\n1. e4 e5 2. Bc4 *\n' } });
-    await gehe(p, 'games/tab-partien');
+    await gehe(p, 'games/tab-list');
     await p.locator('.partie').first().waitFor();
     for (const [breite, en] of [[1280, false], [1100, false], [1280, true]]) {
       await p.setViewportSize({ width: breite, height: 690 });
@@ -664,7 +691,7 @@ const ABLAEUFE = {
     await p.locator('.leiste .menu .sum').first().click();
     soll(/Accounts: eins\b/.test(await m.innerText()) && /Repertoires: 1 of 2/.test(await m.innerText()), 'Konto oder Repertoires nicht übernommen: ' + flach(await m.innerText()));
     await p.keyboard.press('Escape');
-    await gehe(p, 'games/tab-prog');
+    await gehe(p, 'games/tab-forecast');
     await bis(async () => /Calculated with: Weiß(?! 2)/.test(await p.locator('main').innerText()), 'Prognose nennt die Repertoires nicht');
     return p;
   },
@@ -679,7 +706,7 @@ const ABLAEUFE = {
     const daten = { kv: { games: { partien }, 'lc-autostart': false } };
     for (const geraet of [PC, IPHONE]) {
       const p = await seite({ ...daten, geraet });
-      await gehe(p, 'games/tab-fehler');
+      await gehe(p, 'games/tab-mistakes');
       const l = p.locator('#fehler-je-repertoire');
       await l.locator('li').first().waitFor();
       const text = flach(await l.innerText());
@@ -720,7 +747,7 @@ const ABLAEUFE = {
         return { white: da ? 500 : 0, draws: 0, black: da ? 500 : 0, topGames: [], recentGames: [], opening: null, moves };
       };
       const p = await seite({ geraet, netz, kv: { ...trainer, games: { partien: { a: partie('a', { evals }) } }, 'lc-autostart': false } });
-      await p.evaluate(() => (location.hash = '#games/tab-partien'));
+      await p.evaluate(() => (location.hash = '#games/tab-list'));
       await p.locator('.partie [data-rg="an"], .partie button[title*="Analyse"]').first().click();
       await bis(() => p.evaluate(() => location.hash.startsWith('#analy')), 'Analysebrett öffnet nicht');
       await p.locator('[data-reiter="engine"]:visible').click();
@@ -875,7 +902,7 @@ const ABLAEUFE = {
         soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, n + ': Seite ist zu breit');
         if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/fazit-${n}-${geraet === PC ? 'pc' : 'handy'}.png`, fullPage: true });
       };
-      await gehe(p, 'games/tab-fazit');
+      await gehe(p, 'games/tab-takeaways');
       const f = p.locator('.fz');
       const saetzeDa = (n, was) => bis(async () => (await f.locator('.saetze tbody tr').count()) === n, `${was}: nicht ${n} Sätze`);
       await saetzeDa(9, 'Anfang');
@@ -908,19 +935,19 @@ const ABLAEUFE = {
       soll((await p.locator('.review textarea').inputValue()).startsWith('Satz 3'), 'Satz fehlt unter der Review');
       await bild('4-review');
       // zweiter Satz, während die Analyse schon offen war: springt zum richtigen Tab
-      await gehe(p, 'games/tab-fazit');
+      await gehe(p, 'games/tab-takeaways');
       await f.locator('input[type=search]').fill('gegner5');
       await saetzeDa(1, 'Suche');
       await f.locator('.saetze .link').click();
       await p.locator('.tabs .tab.akt', { hasText: 'Analyse 5' }).waitFor();
-      await gehe(p, 'games/tab-fazit');
+      await gehe(p, 'games/tab-takeaways');
       await f.locator('input[type=search]').fill('gegner3');
       await saetzeDa(1, 'Suche');
       await f.locator('.saetze .link').click();
       await p.locator('.tabs .tab.akt', { hasText: 'Analyse 3' }).waitFor();
       // dieselbe Partie aus der Partienliste: die gespeicherte Fassung statt einer zweiten
       const tabs = await p.locator('.tabs .tab').count();
-      await gehe(p, 'games/tab-partien');
+      await gehe(p, 'games/tab-list');
       await p.locator('[data-k="g3"] [data-rg="an"], [data-k="g3"] button[title*="Analyse"]').first().click();
       await bis(() => p.evaluate(() => location.hash === '#analysis'), 'Analyse öffnet nicht');
       await p.locator('.tabs .tab.akt', { hasText: 'Analyse 3' }).waitFor();
@@ -952,7 +979,7 @@ const ABLAEUFE = {
     }
     const partien = { g1: { id: 'g1', link: '', zeit_ms: Date.UTC(2026, 11, 23), farbe: 'white', gegner: 'Gegner1', ergebnis: '1-0', tempo: 'Blitz', plattform: 'lichess', moves: 'e4 e5 Nf3' } };
     const p = await seite({ kv: { games: { partien }, 'durch-stand': { g1: { schritt: 3, erg: {}, zeit: 1 } }, analyses: [{ id: 'a1', name: 'Alte Analyse', akt: 0, dreh: false, zeit: Date.UTC(2026, 11, 23) / 1000, knoten }], 'fazit-nachgeholt': true, 'lc-autostart': false } });
-    await gehe(p, 'games/tab-fazit');
+    await gehe(p, 'games/tab-takeaways');
     const zeile = p.locator('.fz .saetze tbody tr');
     await zeile.filter({ hasText: 'Erst rochieren' }).waitFor();
     soll(/Gegner1/.test(await zeile.innerText()), 'Partie nicht erkannt');
@@ -963,7 +990,7 @@ const ABLAEUFE = {
     // im Feld gelöscht: kommt beim nächsten Besuch nicht wieder
     await p.locator('.review textarea').fill('');
     await p.locator('.review textarea').blur();
-    await gehe(p, 'games/tab-fazit');
+    await gehe(p, 'games/tab-takeaways');
     await p.getByText('Hier sammeln sich deine Sätze').waitFor();
     await p.reload();
     await p.getByText('Hier sammeln sich deine Sätze').waitFor();
@@ -971,7 +998,7 @@ const ABLAEUFE = {
   },
   async 'Partie durcharbeiten: Partie ohne Lichess-Analyse bekommt Bewertungen und geht nach dem Neuladen weiter'() {
     const p = await seite({ kv: { games: { partien: { c: { id: 'c', link: 'https://www.chess.com/game/live/1', zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: 'x', ergebnis: '0-1', tempo: 'Blitz', plattform: 'chesscom', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 Ng5 O-O Qh5 Nxh5' } } }, 'lc-autostart': false } });
-    await gehe(p, 'games/tab-partien');
+    await gehe(p, 'games/tab-list');
     await p.locator('.partie [data-rg="an"], .partie button[title*="Analyse"]').first().click();
     const auf = async () => {
       await p.locator('[data-reiter="engine"]:visible').click();
@@ -1024,10 +1051,10 @@ const ABLAEUFE = {
     await bis(() => p.evaluate(() => location.hash.startsWith('#analysis')), 'Analyse öffnet nicht');
     await name('C60 Spanisch', 'Analyse');
     await passt('Analyse');
-    await gehe(p, 'positions/neu');
+    await gehe(p, 'positions/new');
     await p.locator('.ename:visible').waitFor();
     await passt('Stellungen');
-    await gehe(p, 'trainer/wiederholen');
+    await gehe(p, 'trainer/openings');
     // die Grundstellung hat keinen Namen: 1. e4 spielen, die nächste Aufgabe hat eine Linie
     await p.locator('.tr cg-board').waitFor();
     const b = await p.locator('.tr cg-board').boundingBox();
@@ -1123,7 +1150,7 @@ const ABLAEUFE = {
   },
   async 'Trainer: „sofort weiter“ ohne Aufblitzen von Rahmen und „Richtig“'() {
     const p = await seite({ kv: { 'trainer-settings': { autoWeiter: 0.01, oneClick: true, vorspielen: 'aus', rating: false }, 'lc-autostart': false } });
-    await gehe(p, 'trainer/wiederholen');
+    await gehe(p, 'trainer/openings');
     const brett = p.locator('main .brett cg-board').first();
     await brett.waitFor();
     await p.evaluate(() => {
@@ -1152,7 +1179,7 @@ const ABLAEUFE = {
   },
   async 'Hilfe auf dem Handy: Thema springt zum Text'() {
     const p = await seite({ geraet: IPHONE, kv: { 'lc-autostart': false } });
-    await gehe(p, 'hilfe');
+    await gehe(p, 'help');
     const oben = () => p.locator('.teile').evaluate((e) => Math.round(e.getBoundingClientRect().top));
     soll((await oben()) > 600, 'Verzeichnis steht nicht oben');
     const thema = p.locator('.inhalt a', { hasText: 'Blunder' }).first();
@@ -1250,7 +1277,7 @@ const ABLAEUFE = {
     const buffer = await q.pdf({ printBackground: true });
     await q.close();
     const p = await seite();
-    await gehe(p, 'trainer/buch');
+    await gehe(p, 'trainer/books');
     await p.locator('.liste input[type=file]').setInputFiles({ name: 'Buch.pdf', mimeType: 'application/pdf', buffer });
     const blatt = p.locator('.blatt canvas');
     await blatt.waitFor();

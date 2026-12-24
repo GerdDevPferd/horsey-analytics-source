@@ -1,6 +1,7 @@
 <script lang="ts">
   // Protokoll wie im alten Programm: Reiter „Protokoll“ (alle Ausgaben seit dem Start, Kopierknopf) und
   // „Daten & Listen“ (gespeicherte Listen mit Umfang, Quelle, Stand, Größe – Zurücksetzen legt sie beiseite).
+  import { adresse } from '../lib/adressen';
   import { schritt } from '../lib/verlauf.svelte';
   import { t, i18n } from '../lib/i18n.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -9,7 +10,7 @@
   import * as DL from '../lib/datenlisten';
 
   type Reiter = 'log' | 'daten';
-  const fromHash = (): Reiter => (location.hash.startsWith('#log/daten') ? 'daten' : 'log');
+  const fromHash = (): Reiter => (adresse().startsWith('#log/daten') ? 'daten' : 'log');
   let reiter = $state<Reiter>(fromHash());
   function go(r: Reiter) {
     reiter = r;

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Reiter Hilfe: links das Inhaltsverzeichnis nach Bereichen wie die Seitenleiste, rechts immer nur EIN Abschnitt
-  // (Leon 13.12.: alle untereinander war unübersichtlich). Suche über alle Abschnitte. Anker als #hilfe/<abschnitt>.
+  // (Leon 13.12.: alle untereinander war unübersichtlich). Suche über alle Abschnitte. Anker als #help/<abschnitt>.
+  import { adresse, url } from '../lib/adressen';
   import { onMount, tick } from 'svelte';
   import BeispielKnopf from '../lib/BeispielKnopf.svelte';
   import { istBeispiel } from '../lib/beispiel';
@@ -21,7 +22,7 @@
   const teile = $derived(
     HILFE.map((x) => {
       const s = i18n.lang === 'en' ? x.en : x.de;
-      return { a: x.a, t: s.t, kurz: s.t.replace(/^(Trainer|Repertoire|Stellungen|Positions|Werkzeuge|Tools|Auswertung|Insights|Analyse|Analysis): /, ''), h: s.h.replace(/href='#([a-z]+)'/g, "href='#hilfe/$1'") };
+      return { a: x.a, t: s.t, kurz: s.t.replace(/^(Trainer|Repertoire|Stellungen|Positions|Werkzeuge|Tools|Auswertung|Insights|Analyse|Analysis): /, ''), h: s.h.replace(/href='#([a-z]+)'/g, (_, a) => `href='${url('#hilfe/' + a)}'`) };
     }),
   );
   const nachAnker = $derived(new Map(teile.map((x) => [x.a, x])));
@@ -52,7 +53,7 @@
   let verzeichnisEl = $state<HTMLElement>();
 
   async function springe() {
-    const a = location.hash.split('/')[1] ?? '';
+    const a = adresse().split('/')[1] ?? '';
     const gewaehlt = !!a && nachAnker.has(a);
     if (gewaehlt) ziel = a;
     await tick();
@@ -66,11 +67,11 @@
   /** Klick auf ein Thema: ist es schon offen, ändert sich die Adresse nicht, gesprungen wird trotzdem */
   function thema(a: string) {
     suche = '';
-    if (location.hash === '#hilfe/' + a) springe();
+    if (adresse() === '#hilfe/' + a) springe();
   }
   function oeffne(a: string) {
     thema(a);
-    location.hash = '#hilfe/' + a;
+    location.hash = url('#hilfe/' + a);
   }
   onMount(springe);
 </script>
@@ -84,7 +85,7 @@
       <b>{t(g as never)}</b>
       <ul>
         {#each liste.filter((a) => nachAnker.has(a)) as a (a)}
-          <li class:sub={a === 'bauer' || a === 'selten'}><a href={'#hilfe/' + a} class:akt={!treffer && ziel === a} onclick={() => thema(a)}>{nachAnker.get(a)!.kurz}</a></li>
+          <li class:sub={a === 'bauer' || a === 'selten'}><a href={url('#hilfe/' + a)} class:akt={!treffer && ziel === a} onclick={() => thema(a)}>{nachAnker.get(a)!.kurz}</a></li>
         {/each}
       </ul>
     {/each}
@@ -112,8 +113,8 @@
         {/if}
         {@html akt.h}
         <div class="blaettern">
-          {#if vorher}<a href={'#hilfe/' + vorher.a}>‹ {vorher.t}</a>{:else}<span></span>{/if}
-          {#if nachher}<a href={'#hilfe/' + nachher.a}>{nachher.t} ›</a>{/if}
+          {#if vorher}<a href={url('#hilfe/' + vorher.a)}>‹ {vorher.t}</a>{:else}<span></span>{/if}
+          {#if nachher}<a href={url('#hilfe/' + nachher.a)}>{nachher.t} ›</a>{/if}
         </div>
         <button class="hoch" onclick={() => verzeichnisEl?.scrollIntoView()}>↑ {t('hl.uebersicht')}</button>
       </section>

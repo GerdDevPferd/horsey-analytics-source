@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { adresse } from '../lib/adressen';
   import KeinOrdner from '../lib/KeinOrdner.svelte';
   import { sichereUrl } from '../lib/sicher';
   import TabLeiste from '../lib/TabLeiste.svelte';
@@ -88,7 +89,7 @@
   function showTab(k: Tab) {
     tab = k;
     sessionStorage.setItem('lc-reiter', k);
-    if ((location.hash.startsWith('#games') || location.hash === '#check' || location.hash === '#stats') && !/partie-|filter-/.test(location.hash)) schritt(`#games/tab-${k}`);
+    if ((location.hash.startsWith('#games') || location.hash === '#check' || location.hash === '#stats') && !/partie-|filter-/.test(adresse())) schritt(`#games/tab-${k}`);
   }
 
   let user = $state('');
@@ -278,14 +279,14 @@
       return;
     }
     if (!location.hash.startsWith('#games')) return;
-    // Sprung von der Startseite: #games/partie-<id>
-    const m = /partie-([\w-]+)/.exec(location.hash);
+    // Sprung von der Startseite: #games/game-<id>
+    const m = /partie-([\w-]+)/.exec(adresse());
     if (m) jumpTo(m[1]);
-    // Sprung von der Startseite: #games/tab-vol, #games/filter-w-<Eröffnung>
-    const tb = /#games\/tab-(\w+)/.exec(location.hash);
+    // Sprung von der Startseite: #games/tab-volume, #games/filter-w-<Eröffnung>
+    const tb = /#games\/tab-(\w+)/.exec(adresse());
     const tk = tb ? (ALT[tb[1]] ?? tb[1]) : '';
     if (tk && TABS.some(([k]) => k === tk) && erlaubt.includes(tk)) showTab(tk as Tab);
-    const fl = /#games\/filter-([ws])-(.+)$/.exec(location.hash);
+    const fl = /#games\/filter-([ws])-(.+)$/.exec(adresse());
     if (fl) {
       showTab('partien');
       fColor = fl[1] === 'w' ? 'white' : 'black';

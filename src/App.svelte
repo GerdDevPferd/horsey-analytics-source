@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { adresse } from './lib/adressen';
   import * as TB from './lib/tasten.svelte';
   import Start from './views/Start.svelte';
   import Repertoire from './views/Repertoire.svelte';
@@ -56,7 +57,7 @@
   const tName = (m: Theme) => t(('theme.btn.' + m) as never);
 
   function fromHash(): View {
-    const h = location.hash.slice(1).split('/')[0] as View;
+    const h = adresse().slice(1).split('/')[0] as View;
     if (['positions', 'generator', 'suche', 'merger', 'derive', 'opponent'].includes(h)) return 'editor';
     // Abdeckung und Repertoire-Check stehen seit Leon 15.12. in der Auswertung
     if ((h as string) === 'check' || (h as string) === 'stats') return 'games';
@@ -142,7 +143,7 @@
     <button class="brand" onclick={() => goTo('start')} title={labels.start()}>
       <img src="./icons/logo.svg" alt="Horsey Analytics" />
     </button>
-    {#if istBeispiel}<a class="beta demo" href="#start" title={t('bs.demoT')}>Demo</a>{:else}<a class="beta" href="#hilfe/ueber" title={t('app.betaT')}>Beta</a>{/if}
+    {#if istBeispiel}<a class="beta demo" href="#start" title={t('bs.demoT')}>Demo</a>{:else}<a class="beta" href="#help/about" title={t('app.betaT')}>Beta</a>{/if}
     {#each views as v, i (v)}
       <button class="nav" data-nav={v} class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={22} stroke={1.75} />

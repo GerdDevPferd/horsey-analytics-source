@@ -507,7 +507,7 @@
             <button class="ikon" title={t('tk.delT')} aria-label={t('tk.delT')} onclick={loeschen}><Icon name="del" /></button>
           {/if}
         </div>
-        {#if geloescht}<div class="klein info">{t('tk.del')} <a href="#trainer/taktik" onclick={rueckgaengig}>{t('tk.undo')}</a></div>{/if}
+        {#if geloescht}<div class="klein info">{t('tk.del')} <a href="#trainer/tactics" onclick={rueckgaengig}>{t('tk.undo')}</a></div>{/if}
       {/if}
     </div>
   </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { adresse } from '../lib/adressen';
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
   import { beiLernstandWechsel } from '../lib/durchSpeicher.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
@@ -63,7 +64,7 @@
   const TAKTIK: Modus[] = ['taktik', 'blunder', 'besser', 'woodpecker'];
   const TAKTIK_NAMEN: Partial<Record<Modus, string>> = { taktik: 'tr.ausPartien' };
   const fromHash = (): Modus => {
-    const m = location.hash.slice(1).split('/')[1] as Modus;
+    const m = adresse().slice(1).split('/')[1] as Modus;
     return MODI.includes(m) ? m : 'wiederholen';
   };
   const schmal = new MediaQuery('max-width: 700px');
@@ -634,7 +635,7 @@
   let kopfOffen = $state(false);
 </script>
 
-<svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus && modi.includes(m)) { if (m === 'fortschritt') location.hash = '#games/tab-vol'; else go(m); } }} />
+<svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus && modi.includes(m)) { if (m === 'fortschritt') location.hash = '#games/tab-volume'; else go(m); } }} />
 
 <div class="tabs titelzeile reiterleiste">
   {#key tabSchluessel}
@@ -753,7 +754,7 @@
       </label>
       <a class="klein" href="#settings" onclick={() => localStorage.setItem('op-gruppe', 'tr')}>{t('tr.mehrOptionen')}</a>
       </Menu>
-      <a class="fs-link" href="#games/tab-vol" title={t('tr.zumFortschritt')} aria-label={t('tr.zumFortschritt')}><Icon name="chart" size={17} /></a>
+      <a class="fs-link" href="#games/tab-volume" title={t('tr.zumFortschritt')} aria-label={t('tr.zumFortschritt')}><Icon name="chart" size={17} /></a>
       <div class="kopf-unten">
       {#if modus === 'kritisch'}
         {#if B.job.kind === 'critical'}
@@ -770,7 +771,7 @@
         {#if B.job.error}<span class="fehler">{B.job.error}</span>{/if}
       {:else if modus === 'fallen'}
         <span class="klein">{fallenZeit ? t('tr.fallenStand', { n: cards.size, d: new Date(fallenZeit).toLocaleString(en ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') }) : t('tr.fallenNie')}
-          · {t('tr.fallenWo')} <a href="#positions/fallen">{t('tr.fallenLink')}</a></span>
+          · {t('tr.fallenWo')} <a href="#positions/traps">{t('tr.fallenLink')}</a></span>
       {/if}
     </div>
     </div>

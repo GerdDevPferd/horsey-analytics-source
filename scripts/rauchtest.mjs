@@ -7,9 +7,9 @@ import { LADEN } from './testhelfer.mjs';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 const ZIELE = [
-  'start', 'trainer/wiederholen', 'trainer/kritisch', 'trainer/fallen', 'trainer/taktik', 'trainer/blunder', 'trainer/besser', 'trainer/woodpecker',
-  'trainer/buch', 'trainer/endspiele', 'trainer/spielen', 'trainer/plan', 'editor', 'positions', 'generator', 'suche', 'merger', 'derive', 'opponent',
-  ...['partien', 'neu', 'verlauf', 'bew', 'fehler', 'stell', 'vol', 'prog', 'stats', 'check'].map((t) => `games/tab-${t}`), 'analysis', 'export', 'settings', 'hilfe', 'feedback', 'log',
+  'start', 'trainer/openings', 'trainer/critical', 'trainer/traps', 'trainer/tactics', 'trainer/blunders', 'trainer/better-move', 'trainer/woodpecker',
+  'trainer/books', 'trainer/endgames', 'trainer/play', 'trainer/plan', 'editor', 'positions', 'generator', 'search', 'merger', 'derive', 'opponent',
+  ...['list', 'novelties', 'course', 'evaluation', 'mistakes', 'positions', 'volume', 'forecast', 'coverage', 'repertoire-check'].map((t) => `games/tab-${t}`), 'analysis', 'export', 'settings', 'help', 'feedback', 'log',
 ];
 const PGN = '[Event "Weiß"]\n[Orientation "white"]\n\n1. e4 e5 (1... c5 2. Nf3 d6 3. d4) (1... a6 2. d4) 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 *\n';
 const server = await preview({ preview: { port: 4179, strictPort: true }, logLevel: 'error' });

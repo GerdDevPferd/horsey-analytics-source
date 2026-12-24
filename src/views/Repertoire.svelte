@@ -1,5 +1,6 @@
 <script lang="ts">
   // Reiter „Repertoire“: Editor und Stellungen (später Prüfen, Merger, Auswertung, Ableiten, Gegner).
+  import { adresse } from '../lib/adressen';
   import { schritt } from '../lib/verlauf.svelte';
   import Editor from './Editor.svelte';
   import Positions from './Positions.svelte';
@@ -21,7 +22,7 @@
   type Wz = (typeof WERKZEUGE)[number];
   const ADRESSEN: readonly string[] = [...TABS.filter((k) => k !== 'werkzeuge'), ...WERKZEUGE];
   const TAB_NAMEN: [string, () => string][] = TABS.map((k) => [k, () => t(('rep.' + k) as never)]);
-  const kopfHash = () => location.hash.slice(1).split('/')[0];
+  const kopfHash = () => adresse().slice(1).split('/')[0];
   const fromHash = (): Tab => {
     const h = kopfHash();
     if ((WERKZEUGE as readonly string[]).includes(h)) return 'werkzeuge';

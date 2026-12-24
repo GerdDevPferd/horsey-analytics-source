@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { adresse, url } from '../lib/adressen';
   import { istAktiv } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -398,7 +399,7 @@
       akt = c;
     }
     try {
-      history.replaceState(history.state, '', `#positions/${kat}`);
+      history.replaceState(history.state, '', url(`#positions/${kat}`));
     } catch {
       /* egal */
     }
@@ -665,7 +666,7 @@
     if (aheadState === 'done' && rbIdx) set('start-offen', PS.candidates(counted, ahead, rbIdx, ignoredSet, settings).length);
   });
   {
-    const hk = /#positions\/(neu|selten|schwach|fallen)/.exec(location.hash);
+    const hk = /#positions\/(neu|selten|schwach|fallen)/.exec(adresse());
     if (hk) kat = hk[1] as Kat;
   }
   // Kategorie gewechselt oder Liste neu: ersten sichtbaren Eintrag öffnen, wenn noch keiner offen ist
@@ -922,7 +923,7 @@
   });
 </script>
 
-<svelte:window onkeydown={onKey} onhashchange={() => { const h = /#positions\/(neu|selten|schwach|fallen)/.exec(location.hash); if (h && h[1] !== kat) katWahl(h[1] as Kat); }} />
+<svelte:window onkeydown={onKey} onhashchange={() => { const h = /#positions\/(neu|selten|schwach|fallen)/.exec(adresse()); if (h && h[1] !== kat) katWahl(h[1] as Kat); }} />
 
 {#snippet zeile(e: { key: string; farbe: Color; titel: string; klein: string }, mitIg: boolean)}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

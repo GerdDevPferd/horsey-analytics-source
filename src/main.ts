@@ -6,6 +6,7 @@ import { loeschenBeimStart } from './lib/datenLoeschen'; // ganz zuerst: „Alle
 import { willkommen } from './lib/modus.svelte'; // zuerst: erkennt neue Nutzer, bevor andere etwas speichern
 import { mount } from 'svelte';
 import App from './App.svelte';
+import { url } from './lib/adressen';
 import { loadLang } from './lib/i18n.svelte';
 import { loadTheme } from './lib/theme.svelte';
 import { loadBrett } from './lib/brettGroesse.svelte';
@@ -44,7 +45,7 @@ fassungenBeobachten();
 
 async function start() {
   // Rückkehr von der Lichess-Anmeldung aus dem Einstieg: wieder in den Reiter von vorher
-  if (einstiegRest?.hash && !einstiegRest.willkommen && !location.hash) history.replaceState(history.state, '', location.pathname + location.search + einstiegRest.hash);
+  if (einstiegRest?.hash && !einstiegRest.willkommen && !location.hash) history.replaceState(history.state, '', location.pathname + location.search + url(einstiegRest.hash));
   // Rückkehr von der Google-Anmeldung: vor dem Einhängen, sonst hielte die App #access_token=… für einen Reiter
   rueckkehrAuswerten();
   await loeschenBeimStart();

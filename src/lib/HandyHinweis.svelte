@@ -27,7 +27,7 @@
       </ul>
     </details>
     <div class="zeile">
-      <a href="#hilfe" onclick={ok}>{t('hh.hilfe')}</a>
+      <a href="#help" onclick={ok}>{t('hh.hilfe')}</a>
       <button class="primary" onclick={ok}>{t('hh.ok')}</button>
     </div>
   </div>

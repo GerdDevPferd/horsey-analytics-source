@@ -102,7 +102,7 @@
   {:else if !Object.values(FZ.fazit.d.saetze).some((s) => !s.weg)}
     <h3>{t('fz.leer')}</h3>
     <p class="muted">{t('fz.leerWie')}</p>
-    <a href="#games/tab-partien">{t('fz.zuPartien')}</a>
+    <a href="#games/tab-list">{t('fz.zuPartien')}</a>
   {:else}
     <div class="filter">
       <span class="seg-ik txt" role="group" aria-label={t('ao.farbe')}>

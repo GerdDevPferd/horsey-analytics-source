@@ -424,14 +424,14 @@
       {#if hat('lernen')}<div class="plan-heute"><PlanHeute kompakt /></div>{/if}
       {#if training && training.gesamt}
         <div class="werte">
-          <a href="#trainer/wiederholen" class="wert"><b class:faellig={training.faellig > 0}>{training.faellig}</b><span>{t('st.faelligHeute')}</span></a>
-          <a href="#trainer/wiederholen" class="wert"><b class="neu">{training.neu}</b><span>{t('st.neuHeute')}</span></a>
-          {#if zeigtTaktik}<a href="#trainer/taktik" class="wert"><b>{training.taktik}</b><span>{t('st.taktik')}</span></a>{/if}
+          <a href="#trainer/openings" class="wert"><b class:faellig={training.faellig > 0}>{training.faellig}</b><span>{t('st.faelligHeute')}</span></a>
+          <a href="#trainer/openings" class="wert"><b class="neu">{training.neu}</b><span>{t('st.neuHeute')}</span></a>
+          {#if zeigtTaktik}<a href="#trainer/tactics" class="wert"><b>{training.taktik}</b><span>{t('st.taktik')}</span></a>{/if}
         </div>
         <div class="balken" title={t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}><i style:width="{(100 * training.gelernt) / training.gesamt}%"></i></div>
         <div class="klein">{t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}</div>
         {#if training.faellig + training.neu > 0}
-          <a class="button primary los" href="#trainer/wiederholen">{t('st.trainLos')}</a>
+          <a class="button primary los" href="#trainer/openings">{t('st.trainLos')}</a>
         {:else}
           <div class="klein ok">{t('st.allesErledigt')}</div>
         {/if}
@@ -474,7 +474,7 @@
             <li>
               <span class="s {s[1]}">{s[0]}</span>
               <span class="klein">{datum(g.zeit_ms)}</span>
-              <a class="pg" href="#games/partie-{g.id}"><Paarung farbe={g.farbe} gegner={g.gegner} ergebnis={g.ergebnis} ich={ichVon(g)} /></a>
+              <a class="pg" href="#games/game-{g.id}"><Paarung farbe={g.farbe} gegner={g.gegner} ergebnis={g.ergebnis} ich={ichVon(g)} /></a>
               <span class="klein">{g.ergebnis}</span>
               <button class="ik" title={i < 9 ? `${t('st.analyse')} (${i + 1})` : t('st.analyse')} aria-label={t('st.analyse')} onclick={() => analyse(g)}><Icon name="brett" /></button>
             </li>
@@ -552,7 +552,7 @@
   </div>
 
 </div>
-<p class="rechtliches"><a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a> · <a href="#hilfe/ueber">{t('re.ueber')}</a> · <a href="https://github.com/GerdDevPferd/horsey-analytics-source" target="_blank" rel="noopener">{t('re.quelltext')}</a></p>
+<p class="rechtliches"><a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a> · <a href="#help/about">{t('re.ueber')}</a> · <a href="https://github.com/GerdDevPferd/horsey-analytics-source" target="_blank" rel="noopener">{t('re.quelltext')}</a></p>
 </div>
 
 <style>

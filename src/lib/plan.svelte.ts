@@ -2,6 +2,7 @@
 // Die App misst selbst, wie lange du im Trainer, bei Taktik, Endspielen, im Spielen-Reiter und bei der Analyse warst;
 // Freiaufgaben (Theorie lesen, Buch …) hakst du ab oder trägst Minuten ein. Nicht geschaffte Zeit kann auf den
 // nächsten Tag übertragen werden. Die Startseite zeigt die Aufgaben des Tages.
+import { adresse } from './adressen';
 import { get, set } from './db';
 
 export type Art = 'eroeffnungen' | 'taktik' | 'endspiele' | 'spielen' | 'analyse' | 'buecher' | 'partien' | 'frei';
@@ -135,7 +136,7 @@ export function neuesBuch(titel: string): Buch {
 
 /** Welche gemessene Art gehört zur aktuellen Ansicht? */
 export function artDerAnsicht(hash: string): Art | null {
-  const [v, unter] = hash.replace(/^#/, '').split('/');
+  const [v, unter] = adresse(hash).slice(1).split('/');
   if (v === 'trainer') {
     if (unter === 'taktik' || unter === 'woodpecker' || unter === 'blunder') return 'taktik';
     if (unter === 'endspiele') return 'endspiele';
@@ -193,12 +194,12 @@ export function zeitMessen() {
 // ---------- Meldung „Aufgabe geschafft“ (Leon 21.12.: auffällig, über dem Prozess-Fenster)
 /** wohin der Knopf einer Aufgabe führt */
 export const ZIEL_HASH: Partial<Record<Art, string>> = {
-  eroeffnungen: '#trainer/wiederholen',
-  taktik: '#trainer/taktik',
-  endspiele: '#trainer/endspiele',
-  spielen: '#trainer/spielen',
+  eroeffnungen: '#trainer/openings',
+  taktik: '#trainer/tactics',
+  endspiele: '#trainer/endgames',
+  spielen: '#trainer/play',
   analyse: '#analysis',
-  buecher: '#trainer/buch',
+  buecher: '#trainer/books',
   partien: '#games',
 };
 type Naechste = { art: Art; titel?: string; hash: string };
