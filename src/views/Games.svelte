@@ -116,6 +116,11 @@
     const data = run.data;
     return data ? Object.values(data.partien).filter(LC.imRating).sort((a, b) => b.zeit_ms - a.zeit_ms) : [];
   });
+  const jeStatus = $derived.by(() => {
+    const n = { abweichung: 0, neuerung: 0, ende: 0, nicht_im_rep: 0 };
+    for (const g of list) if (g.check) n[g.check.status]++;
+    return n;
+  });
   const lauf = $derived.by(() => {
     void run.version;
     return run.data?.lauf;
@@ -573,6 +578,14 @@
         {#if fortschritt}<Progress reps={fortschritt.reps} data={fortschritt.data} />{:else}<p class="muted">…</p>{/if}
       </div>
     {:else}
+      {#if list.length}
+        <div class="leit"><b>{jeStatus.abweichung}</b><span>{t('gz.abw')}</span></div>
+        <div class="neben">
+          <span><b>{list.length}</b> {t('gz.partien')}</span>
+          <span><b>{jeStatus.neuerung}</b> {t('gm.fNov')}</span>
+          <span><b>{jeStatus.ende}</b> {t('gm.fEnd')}</span>
+        </div>
+      {/if}
       <!-- Leon 15.12.: Filter in einer Zeile – Status als Schalter-Chips, Farbe als Symbole, Eröffnung schrumpft mit -->
       <div class="filter pfilter">
         {#if voll}
@@ -724,6 +737,9 @@
   }
   .small {
     font-size: 12px;
+  }
+  .bericht > .leit {
+    margin-top: 14px;
   }
   .bericht {
     /* breiter, damit die Statistik-Tabellen ohne Querscrollen passen */

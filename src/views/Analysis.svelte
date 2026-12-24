@@ -857,11 +857,7 @@
   <div class="ed">
     <div class="mitte">
       <Board {pos} {orientation} {lastMove} {shapes} {felder} blass={!!planVorschau && planAn} onmove={onBoardMove} inputZiel={steuerEl} gross zeichnung={zeichnung} onzeichnung={zeichnen} />
-      <NavKachel bind:eingabe={steuerEl} {anfang} {zurueck} {vor} {ende} {drehen} {lichess} pfad={zz(A.wegText(N, akt) || t('an.start'))} zuege={linienZuege} start={N[0]?.f} {meldung}>
-        {#snippet extra()}
-          <button class="nk-b" onclick={rueckgaengig} title={t('an.undo')} aria-label={t('an.undo')}><Icon name="undo" size={16} /></button>
-        {/snippet}
-      </NavKachel>
+      <NavKachel bind:eingabe={steuerEl} {anfang} {zurueck} {vor} {ende} {drehen} {lichess} menue={[{ icon: 'undo', text: t('nk.undo'), taste: 'rueckgaengig', titel: t('an.undo'), tun: rueckgaengig }]} pfad={zz(A.wegText(N, akt) || t('an.start'))} zuege={linienZuege} start={N[0]?.f} {meldung} />
     </div>
 
     <div class="rechts">

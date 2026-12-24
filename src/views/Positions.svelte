@@ -1101,14 +1101,11 @@
 
     <div class="mitte">
       <Board {pos} orientation={dreh ? 'black' : 'white'} {lastMove} {shapes} onmove={onBoardMove} interactive={!!ein} inputZiel={eingabeEl} />
-      <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} {vor} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => window.open(lichessUrl(lineKnoten(A_START, ucis(akt))), '_blank', 'noopener')} pfad={wegText(akt) || t('ed.grund')} zuege={ucis(akt)} {meldung} {meldungOk}>
-        {#snippet extra()}
-          <span></span>
-          <button class="nk-b" title={t('st.undoT')} aria-label={t('st.undoT')} onclick={undo}><Icon size={16} name="undo" /></button>
-          <button class="nk-b" title={t('ed.promote') + ': ' + t('ed.promoteT')} aria-label={t('ed.promote')} onclick={hochstufen}><Icon size={16} name="up" /></button>
-          <button class="nk-b" title={t('ed.delete') + ': ' + t('ed.deleteT')} aria-label={t('ed.delete')} onclick={loeschen}><Icon size={16} name="del" /></button>
-        {/snippet}
-      </NavKachel>
+      <NavKachel bind:eingabe={eingabeEl} {anfang} {zurueck} {vor} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} editor={zumEditor} lichess={() => window.open(lichessUrl(lineKnoten(A_START, ucis(akt))), '_blank', 'noopener')} pfad={wegText(akt) || t('ed.grund')} zuege={ucis(akt)} {meldung} {meldungOk} menue={[
+        { icon: 'undo', text: t('nk.undo'), taste: 'rueckgaengig', titel: t('st.undoT'), tun: undo },
+        { icon: 'up', text: t('ed.promote'), titel: t('ed.promoteT'), tun: hochstufen },
+        { icon: 'del', text: t('nk.loeschen'), taste: 'loeschen', titel: t('ed.deleteT'), tun: loeschen },
+      ]} />
     </div>
 
     <div class="rechts" use:passHoehe>

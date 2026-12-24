@@ -2,12 +2,13 @@
 :root {
   /* Brettbreite, die immer ins Fenster passt: links 300 px, rechts mind. 300 px, Leiste, Abstände */
   /* sichtbare Höhe ohne den Mehrabstand oben in der installierten App (Titelleiste), sonst scrollt es ein paar Pixel (Leon 13.12.) */
+  --nav-w: 78px; /* Breite der Seitenleiste */
   --tb-x: env(titlebar-area-x, 0px);
   --tb-y: env(titlebar-area-y, 0px);
   --tb-w: env(titlebar-area-width, 0px);
   --tb-h: env(titlebar-area-height, 0px);
   --vh: calc(100vh - max(0px, var(--tb-h) - 16px));
-  --brett-fit: max(280px, min(var(--brett), calc(100vw - 760px), calc(var(--vh) - 100px)));
+  --brett-fit: max(280px, min(var(--brett), calc(100vw - 704px - var(--nav-w)), calc(var(--vh) - 100px)));
   --bg: #f7f7f5;
   --panel: #ffffff;
   --text: #1f1f1f;
@@ -41,6 +42,55 @@
   color-scheme: dark;
 }
 /* Farbschemata (Optionen › Darstellung), je hell und dunkel; „standard“ = Werte oben */
+/* Leon 24.12.: Rotbraun wie ein Fuchs und Dunkelgrün wie eine Koppel, beide auf warmem Grund */
+:root[data-schema='fuchs']:not(.dark) {
+  --bg: #f8f4ef;
+  --panel: #fffdfa;
+  --text: #2b1d18;
+  --muted: #75625a;
+  --line: #e6dad1;
+  --accent: #9c3f27;
+  --accent-soft: #f3ddd3;
+  --accent-text: #fff;
+  --nav-text: #75625a;
+  --nav-active: #2b1d18;
+}
+:root.dark[data-schema='fuchs'] {
+  --bg: #1a1412;
+  --panel: #251c19;
+  --text: #eee3dd;
+  --muted: #a89a93;
+  --line: #3b2e29;
+  --accent: #e08a6c;
+  --accent-soft: #4b2c21;
+  --accent-text: #1a1412;
+  --nav-text: #a89a93;
+  --nav-active: #eee3dd;
+}
+:root[data-schema='koppel']:not(.dark) {
+  --bg: #f6f4ec;
+  --panel: #fffef9;
+  --text: #1c2420;
+  --muted: #64685d;
+  --line: #dedacb;
+  --accent: #1f5a41;
+  --accent-soft: #dbe7dc;
+  --accent-text: #fff;
+  --nav-text: #64685d;
+  --nav-active: #1c2420;
+}
+:root.dark[data-schema='koppel'] {
+  --bg: #121815;
+  --panel: #1a221e;
+  --text: #e9e6da;
+  --muted: #a0a294;
+  --line: #2e3832;
+  --accent: #7dbd98;
+  --accent-soft: #23402f;
+  --accent-text: #121815;
+  --nav-text: #a0a294;
+  --nav-active: #e9e6da;
+}
 :root[data-schema='nord']:not(.dark) {
   --bg: #eceff4;
   --panel: #ffffff;
@@ -308,6 +358,36 @@ optgroup {
 .muted {
   color: var(--muted);
 }
+a {
+  color: var(--accent);
+}
+/* Leitzahl (Leon 24.12.): genau eine Sache je Ansicht ist groß, die übrigen Werte stehen klein und grau daneben */
+.leit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+.leit b {
+  font-size: 46px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+.neben {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.neben b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .error {
   color: var(--error);
 }
@@ -382,6 +462,9 @@ th .pfeil {
 .bericht-tab h3:first-child {
   margin-top: 0.6rem;
 }
+.leit + .neben {
+  margin: 2px 0 14px;
+}
 .bericht-tab h4.tab-titel {
   margin: 1rem 0 0.3rem;
   font-size: 0.95rem;
@@ -446,6 +529,12 @@ button.ik { display: inline-flex; align-items: center; justify-content: center; 
 
 /* Handy (Leon 15.12.): Brett so breit wie der Bildschirm, Knöpfe ohne Doppeltipp-Zoom */
 @media (max-width: 700px) {
+  .leit {
+    font-size: 15px;
+  }
+  .leit b {
+    font-size: 36px;
+  }
   :root {
     --brett-fit: min(calc(100vw - 20px), calc(var(--vh) - 190px));
   }
@@ -463,8 +552,8 @@ button.ik { display: inline-flex; align-items: center; justify-content: center; 
   html.wco main .titelzeile:not([hidden]) {
     position: fixed;
     top: var(--tb-y);
-    left: calc(var(--tb-x) + 52px + 24px);
-    width: calc(var(--tb-w) - 52px - 24px - 8px);
+    left: calc(var(--tb-x) + var(--nav-w) + 24px);
+    width: calc(var(--tb-w) - var(--nav-w) - 24px - 8px);
     height: var(--tb-h);
     margin: 0;
     padding: 0;
@@ -492,7 +581,7 @@ button.ik { display: inline-flex; align-items: center; justify-content: center; 
   html.wco main:has(> :not([hidden]) .titelzeile:not([hidden])) {
     padding-top: calc(var(--tb-h) + 12px);
     --vh: calc(100vh - max(0px, var(--tb-h) - 16px) + 32px);
-    --brett-fit: max(280px, min(var(--brett-oben, var(--brett)), calc(100vw - 760px), calc(var(--vh) - 100px)));
+    --brett-fit: max(280px, min(var(--brett-oben, var(--brett)), calc(100vw - 704px - var(--nav-w)), calc(var(--vh) - 100px)));
   }
 }
 

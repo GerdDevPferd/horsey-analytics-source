@@ -1,11 +1,11 @@
 <script lang="ts">
-  // Einheitliche Navigationsleiste (Leon 13.12., 15.12.): in allen Reitern mit Brett steht sie unter dem Brett,
-  // dieselben Knöpfe an derselben Stelle: Anfang, zurück, vor, Ende, drehen · Analyse, Editor, Lichess und die
-  // Knöpfe des Reiters · rechts die Zugeingabe · darunter die aktuelle Linie und Meldungen.
+  // Einheitliche Navigationsleiste (Leon 13.12., 15.12.): in allen Reitern mit Brett steht sie unter dem Brett.
+  // Leon 24.12.: nur eine Zeile mit zurück, vor, drehen, dem Menü (Anfang, Ende, Analyse, Editor, Lichess und was der
+  // Reiter beisteuert) und der Zugeingabe; darunter die aktuelle Linie und Meldungen.
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
   import EroeffnungsName from './EroeffnungsName.svelte';
-  import LichessLogo from './LichessLogo.svelte';
+  import BrettMenue, { type BrettPunkt } from './BrettMenue.svelte';
   import { t } from './i18n.svelte';
 
   interface Props {
@@ -20,7 +20,9 @@
     analyse?: () => void;
     editor?: () => void;
     lichess?: () => void;
-    /** Knöpfe des Reiters (gleich gestylt: class „nk-b“) */
+    /** weitere Einträge des Reiters für das Menü */
+    menue?: BrettPunkt[];
+    /** was sichtbar bleiben muss (gleich gestylt: class „nk-b“) */
     extra?: Snippet;
     pfad?: string;
     /** Züge der Linie (UCI oder SAN) ab `start`: darunter steht der Eröffnungsname (Leon 22.12.) */
@@ -33,29 +35,25 @@
     /** unter dem Brett (ohne Rahmen) */
     unten?: boolean;
   }
-  let { eingabe = $bindable(null), mitEingabe = true, anfang, zurueck, vor, ende, drehen, analyse, editor, lichess, extra, pfad = '', zuege = [], start, meldung = '', meldungOk = false, eingebettet = false, unten = true }: Props = $props();
+  let { eingabe = $bindable(null), mitEingabe = true, anfang, zurueck, vor, ende, drehen, analyse, editor, lichess, menue = [], extra, pfad = '', zuege = [], start, meldung = '', meldungOk = false, eingebettet = false, unten = true }: Props = $props();
+
+  const punkte = $derived<BrettPunkt[]>([
+    ...(anfang ? [{ icon: 'first', text: t('nk.anfang'), taste: 'anfang', tun: anfang }] : []),
+    ...(ende ? [{ icon: 'last', text: t('nk.ende'), taste: 'ende', tun: ende }] : []),
+    ...menue,
+    ...(analyse ? [{ icon: 'brett', text: t('nk.analyseT'), taste: 'analyse', tun: analyse }] : []),
+    ...(editor ? [{ icon: 'baum', text: t('nk.editorT'), taste: 'editor', tun: editor }] : []),
+    ...(lichess ? [{ icon: 'lichess', text: t('nk.lichess'), titel: t('ed.lichessT'), tun: lichess }] : []),
+  ]);
 </script>
 
 <section class="nk" class:panel={!eingebettet && !unten} class:unten>
-  <!-- Leon 19.12.: zweizeilig, überall gleich – oben nur Anfang/zurück/vor/Ende (breit), darunter drehen, die Knöpfe des Reiters und die Zugeingabe -->
-  <div class="reihe nav4">
-    <button class="nk-b" disabled={!anfang} title={t('ed.anfangT')} aria-label={t('ed.anfangT')} onclick={() => anfang?.()}><Icon name="first" size={18} /></button>
-    <button class="nk-b" disabled={!zurueck} title={t('ed.zurueckT')} aria-label={t('ed.zurueckT')} onclick={() => zurueck?.()}><Icon name="prev" size={18} /></button>
-    <button class="nk-b" disabled={!vor} title={t('ed.vorT')} aria-label={t('ed.vorT')} onclick={() => vor?.()}><Icon name="next" size={18} /></button>
-    <button class="nk-b" disabled={!ende} title={t('ed.endeT')} aria-label={t('ed.endeT')} onclick={() => ende?.()}><Icon name="last" size={18} /></button>
-  </div>
   <div class="reihe">
-    <span class="gruppe">
-      <button class="nk-b" disabled={!drehen} title={t('ed.drehT')} aria-label={t('ed.drehT')} onclick={() => drehen?.()}><Icon name="flip" size={16} /></button>
-    </span>
-    {#if analyse || editor || lichess || extra}
-      <span class="gruppe">
-        {#if analyse}<button class="nk-b" title={t('nk.analyseT')} aria-label={t('nk.analyseT')} onclick={analyse}><Icon name="brett" size={16} /></button>{/if}
-        {#if editor}<button class="nk-b" title={t('nk.editorT')} aria-label={t('nk.editorT')} onclick={editor}><Icon name="baum" size={16} /></button>{/if}
-        {#if lichess}<button class="nk-b" title={t('ed.lichessT')} aria-label={t('ed.lichessT')} onclick={lichess}><LichessLogo size={16} /></button>{/if}
-        {@render extra?.()}
-      </span>
-    {/if}
+    <button class="nk-b weit" disabled={!zurueck} title={t('ed.zurueckT')} aria-label={t('ed.zurueckT')} onclick={() => zurueck?.()}><Icon name="prev" size={18} /></button>
+    <button class="nk-b weit" disabled={!vor} title={t('ed.vorT')} aria-label={t('ed.vorT')} onclick={() => vor?.()}><Icon name="next" size={18} /></button>
+    <button class="nk-b" disabled={!drehen} title={t('ed.drehT')} aria-label={t('ed.drehT')} onclick={() => drehen?.()}><Icon name="flip" size={16} /></button>
+    <BrettMenue {punkte} />
+    {@render extra?.()}
     {#if mitEingabe}<div class="eingabe" bind:this={eingabe}></div>{/if}
   </div>
   {#if pfad || meldung}
@@ -80,27 +78,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 14px;
-  }
-  .gruppe {
-    display: inline-flex;
-    gap: 4px;
-    align-items: center;
-  }
-  .reihe.nav4 {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
     gap: 6px;
   }
-  .reihe.nav4 .nk-b {
-    height: 34px;
-    width: 100%;
-  }
-  .gruppe > :global(span:empty) {
-    width: 6px;
+  .reihe :global(.nk-b.weit) {
+    width: 72px;
   }
   .eingabe {
-    flex: 1 1 140px;
+    flex: 1 1 90px;
     max-width: 240px;
     margin-left: auto;
   }
@@ -112,8 +96,8 @@
     box-sizing: border-box;
   }
   .reihe :global(.nk-b) {
-    min-width: 34px;
-    height: 30px;
+    min-width: 38px;
+    height: 34px;
     padding: 0 6px;
     display: inline-flex;
     align-items: center;
@@ -123,6 +107,15 @@
   }
   .reihe :global(.nk-b:disabled) {
     opacity: 0.35;
+  }
+  @media (max-width: 700px) {
+    .reihe :global(.nk-b) {
+      min-width: 48px;
+      height: 42px;
+    }
+    .reihe :global(.nk-b.weit) {
+      flex: 1;
+    }
   }
   .info {
     display: flex;

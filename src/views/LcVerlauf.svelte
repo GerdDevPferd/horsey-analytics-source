@@ -101,21 +101,21 @@
     const vt = t('lv.vt', { e: einheit, zr });
     const common = { labels, xTitel: woche ? t('lv.xWeek') : t('lv.xMonth') };
     return [
-      { titel: t('lv.kGames'), wert: LC.tsd(games.length), werte: keys.map((k) => pro.get(k)!.length), farbe: 'var(--accent)', tip: t('lv.tGames', { e: einheit, zr }), yEinheit: t('lv.games'), ...common },
-      { titel: t('lv.kDev'), wert: LC.tsd(zaehl('abweichung')), einheit: anteil('abweichung'), werte: quote('abweichung'), farbe: '#c62828', tip: t('lv.tDev', { vt }), yEinheit: '%', ...common },
-      { titel: t('lv.kNov'), wert: LC.tsd(zaehl('neuerung')), einheit: anteil('neuerung'), werte: quote('neuerung'), farbe: '#2e7d32', tip: t('lv.tNov', { vt }), yEinheit: '%', ...common },
-      { titel: t('lv.kEnd'), wert: LC.tsd(zaehl('ende')), einheit: anteil('ende'), werte: quote('ende'), farbe: '#1565c0', tip: t('lv.tEnd', { vt }), yEinheit: '%', ...common },
       {
         titel: mass === 'median' ? t('lv.kDepthMed') : t('lv.kDepth'),
         wert: tGes,
         einheit: t('lv.moves'),
         werte: tiefen,
-        farbe: '#6a4fb3',
+        farbe: 'var(--accent)',
         tip: t(mass === 'median' ? 'lv.tDepthMed' : 'lv.tDepth', { vt }),
         yEinheit: t('lv.moves'),
         null0: false,
         ...common,
       },
+      { titel: t('lv.kGames'), wert: LC.tsd(games.length), werte: keys.map((k) => pro.get(k)!.length), farbe: 'var(--muted)', tip: t('lv.tGames', { e: einheit, zr }), yEinheit: t('lv.games'), ...common },
+      { titel: t('lv.kDev'), wert: LC.tsd(zaehl('abweichung')), einheit: anteil('abweichung'), werte: quote('abweichung'), farbe: '#c62828', tip: t('lv.tDev', { vt }), yEinheit: '%', ...common },
+      { titel: t('lv.kNov'), wert: LC.tsd(zaehl('neuerung')), einheit: anteil('neuerung'), werte: quote('neuerung'), farbe: '#2e7d32', tip: t('lv.tNov', { vt }), yEinheit: '%', ...common },
+      { titel: t('lv.kEnd'), wert: LC.tsd(zaehl('ende')), einheit: anteil('ende'), werte: quote('ende'), farbe: '#1565c0', tip: t('lv.tEnd', { vt }), yEinheit: '%', ...common },
     ];
   });
 
@@ -236,8 +236,8 @@
 <div class="bericht-tab" use:unsicher>
   {#if karten}
     <div class="karten">
-      {#each karten as k (k.titel)}
-        <KzCard {...k} />
+      {#each karten as k, i (k.titel)}
+        <KzCard {...k} leit={i === 0} />
       {/each}
     </div>
   {/if}
@@ -372,7 +372,7 @@
 <style>
   .karten {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 10px;
     margin: 4px 0 0.4rem;
   }

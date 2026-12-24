@@ -108,6 +108,8 @@
   {#if !vol}
     <p class="muted">{t('le.none')}</p>
   {:else}
+    <div class="leit"><b>{fmt(vol.ges)}</b><span>{t('lsv.h')} {t('gz.stunden')}</span></div>
+    <div class="neben"><span>{t('gz.woche', { h: fmt(vol.ges / NW) })}</span></div>
     <GrafikTabelle id="lsv">
     {#snippet kopf()}{t('lsv.title')}<Help text={hinweis} />{/snippet}
     {#snippet grafik()}
@@ -115,7 +117,6 @@
       <div class="t">
         <b>{t('lsv.chartTitle')}</b>
         <span class="klein">{t('lsv.weekFrom', { d: wochenStart === 'sonntag' ? t('lsv.sunday') : t('lsv.monday') })}</span>
-        <span>{t('lsv.sum', { h: fmt(vol.ges), a: fmt(vol.ges / NW) })}</span>
       </div>
       {#if chart}
         <svg viewBox="0 0 {B} {H}" class="lg" preserveAspectRatio="none" style="height:{H}px">

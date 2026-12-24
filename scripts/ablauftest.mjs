@@ -1045,10 +1045,14 @@ const ABLAEUFE = {
       soll(u <= 0, `${wo}: Name steht ${u} px unter dem Rand`);
     };
     await gehe(p, 'editor');
-    await p.locator('.nav4 button').last().click();
+    const imMenue = async (text) => {
+      await p.locator('.nk [aria-label="Mehr"]:visible').click();
+      await p.locator('.bm .liste button', { hasText: text }).click();
+    };
+    await imMenue('Zum Ende der Linie');
     await name('C60 Spanisch', 'Editor');
     await passt('Editor');
-    await p.locator('.nk button[title*="Analyse"]').first().click();
+    await imMenue('Im Analysebrett öffnen');
     await bis(() => p.evaluate(() => location.hash.startsWith('#analysis')), 'Analyse öffnet nicht');
     await name('C60 Spanisch', 'Analyse');
     await passt('Analyse');
@@ -1339,7 +1343,8 @@ const ABLAEUFE = {
     await diagramm();
     await p.getByRole('button', { name: 'Neben dem Buch öffnen' }).click();
     soll((await zuege()) === erwartet, 'Züge nicht gespeichert: ' + (await zuege()));
-    await p.locator('.bb').getByRole('button', { name: 'In der Analyse öffnen' }).click();
+    await p.locator('.bb').getByRole('button', { name: 'Mehr' }).click();
+    await p.locator('.bb .bm .liste button', { hasText: 'Im Analysebrett öffnen' }).click();
     await bis(async () => /e4/.test(await p.locator('.an .baum').innerText().catch(() => '')) && /e3/.test(await p.locator('.an .baum').innerText()), 'Züge nicht in der Analyse');
     return p;
   },

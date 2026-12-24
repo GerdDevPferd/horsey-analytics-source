@@ -474,10 +474,12 @@
     {#if zahlen && tr}
       {@const erledigt = tr.tag.richtig + tr.tag.falsch}
       <div class="zahlen">
-        <span class="zf faellig" class:null={!zahlen.faellig}><b>{zahlen.faellig}</b>{t('tr.due')}</span>
-        <span class="zf neu"><b>{zahlen.neu}</b>{t('tk.neu')}</span>
-        <span class="zf gelernt"><b>{zahlen.gelernt} / {zahlen.aufgaben}</b>{t('tr.learned')}</span>
-        <span class="zf heute"><b>{tr.tag.richtig} / {erledigt}{#if erledigt}<small class="pz"> {Math.round((100 * tr.tag.richtig) / erledigt)} %</small>{/if}</b>{t('tr.richtigHeute')}</span>
+        <div class="leit"><b>{zahlen.faellig}</b><span>{t(zahlen.faellig === 1 ? 'gz.taktik1' : 'gz.taktik')}</span></div>
+        <div class="neben">
+          <span><b>{zahlen.neu}</b> {t('tk.neu')}</span>
+          <span><b>{zahlen.gelernt} / {zahlen.aufgaben}</b> {t('tr.learned')}</span>
+          {#if erledigt}<span><b>{tr.tag.richtig} / {erledigt}</b> {t('tr.richtigHeute')} ({Math.round((100 * tr.tag.richtig) / erledigt)} %)</span>{/if}
+        </div>
       </div>
     {/if}
     <div class="kasten aufgabe">
@@ -536,19 +538,9 @@
   .auswahl .abst { margin-top: 6px; }
   .klein { font-size: 12.5px; color: var(--muted); }
   .fehler { color: #c62828; }
-  .zahlen { display: flex; gap: 22px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-  .zahlen b { font-size: 22px; display: block; font-weight: 600; line-height: 1.2; }
-  .zf.faellig b { color: #e07b00; }
-  .zf.faellig.null b { color: #2e7d32; }
-  .zf.neu b { color: #1976d2; }
-  .zf.gelernt b { color: #2e7d32; }
-  .zf.heute b { color: var(--text); }
-  .zf .pz { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 6px; }
-  :global(.dark) .zf.faellig b { color: #ffb74d; }
-  :global(.dark) .zf.faellig.null b, :global(.dark) .zf.gelernt b { color: #81c784; }
-  :global(.dark) .zf.neu b { color: #64b5f6; }
+  .zahlen { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
   .aufgabe { padding: 2px 0 0; }
-  .gross { font-size: 15px; line-height: 1.5; }
+  .gross { font-size: 18px; line-height: 1.4; }
   .gross :global(.ok) { color: #2e7d32; font-weight: 600; }
   .gross :global(.falsch) { color: #c62828; font-weight: 600; }
   .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }
@@ -571,7 +563,5 @@
     .tr-r .aufgabe { order: -1; display: flex; flex-direction: column; }
     .aufgabe .knoepfe { order: -1; margin: 0 0 8px; }
     .knoepfe button { min-height: 40px; }
-    .zahlen { justify-content: space-between; gap: 8px; font-size: 11px; }
-    .zahlen b { font-size: 17px; }
   }
 </style>

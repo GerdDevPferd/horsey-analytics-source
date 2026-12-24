@@ -403,9 +403,9 @@
     </details>
     {#if geschaetzt !== null}
       <p class="klein schaetz" title={t('gen.schaetzT')}>
-        {#if e.modus === 'abdeckung' && e.tiefer}{t('gen.schaetzTiefer', { m: rund(e.maxStellungen) })}
-        {:else if geschaetzt > e.maxStellungen}{t('gen.schaetzMax', { n: rund(geschaetzt), m: rund(e.maxStellungen) })}
-        {:else}{t(geschaetzt === 1 ? 'gen.schaetz1' : 'gen.schaetz', { n: rund(geschaetzt) })}{/if}
+        {#if e.modus === 'abdeckung' && e.tiefer}{@html t('gen.schaetzTiefer', { m: `<b>${rund(e.maxStellungen)}</b>` })}
+        {:else if geschaetzt > e.maxStellungen}{@html t('gen.schaetzMax', { n: `<b>${rund(geschaetzt)}</b>`, m: rund(e.maxStellungen) })}
+        {:else}{@html t(geschaetzt === 1 ? 'gen.schaetz1' : 'gen.schaetz', { n: `<b>${rund(geschaetzt)}</b>` })}{/if}
         {#if ziel === 'ergaenzen'}{t('gen.schaetzErg')}{/if}
       </p>
     {/if}
@@ -464,6 +464,12 @@
   }
   .schaetz {
     margin: 0;
+    font-size: 14px;
+  }
+  .schaetz :global(b) {
+    font-size: 28px;
+    letter-spacing: -0.02em;
+    color: var(--text);
   }
   h4 {
     margin: 0;

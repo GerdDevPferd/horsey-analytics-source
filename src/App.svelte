@@ -147,6 +147,7 @@
     {#each views as v, i (v)}
       <button class="nav" data-nav={v} class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={22} stroke={1.75} />
+        <span class="name">{labels[v]()}</span>
       </button>
     {/each}
     <div class="luecke"></div>
@@ -301,7 +302,7 @@
   }
   .profil-pop {
     position: fixed;
-    left: 58px;
+    left: calc(var(--nav-w) + 6px);
     bottom: 12px;
     z-index: 200;
     width: 330px;
@@ -322,14 +323,14 @@
     position: fixed;
     top: var(--tb-y);
     /* erst rechts von der Seitenleiste (52 px), damit die Pfeile über dem Logo klickbar bleiben */
-    left: calc(var(--tb-x) + 52px);
-    width: max(0px, calc(var(--tb-w) - 52px));
+    left: calc(var(--tb-x) + var(--nav-w));
+    width: max(0px, calc(var(--tb-w) - var(--nav-w)));
     height: var(--tb-h);
     -webkit-app-region: drag;
     z-index: 50;
   }
   nav {
-    width: 52px;
+    width: var(--nav-w);
     flex: none;
     background: var(--nav);
     border-right: 1px solid var(--line);
@@ -383,8 +384,11 @@
     cursor: default;
   }
   .nav {
-    width: 40px;
-    height: 40px;
+    width: 100%;
+    height: 54px;
+    flex: none;
+    flex-direction: column;
+    gap: 3px;
     border: none;
     background: none;
     color: var(--nav-text);
@@ -397,6 +401,15 @@
   }
   .nav.klein {
     height: 30px;
+  }
+  /* Leon 24.12.: die vier Hauptreiter mit Namen */
+  .name {
+    font-size: 11px;
+    line-height: 1.2;
+    font-weight: 500;
+  }
+  .nav.active .name {
+    font-weight: 700;
   }
   .luecke {
     flex: 1;
@@ -411,7 +424,7 @@
   .nav.active::before {
     content: '';
     position: absolute;
-    left: -6px;
+    left: 0;
     top: 8px;
     bottom: 8px;
     width: 3px;
@@ -450,6 +463,7 @@
     .verlauf,
     .beta,
     .luecke,
+    .name,
     .nurgross {
       display: none;
     }

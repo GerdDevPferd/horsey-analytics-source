@@ -123,12 +123,15 @@
   const covQ = $derived<S.CovQuelle | null>(st.covQuelle === 'eigene' ? { of: (fen, c) => eigene.get(c + '|' + fen) ?? null, min: S.MIN_EIGENE } : null);
   const res = $derived(bs.length ? S.evaluate(bs, statOf, st.nZug, st.zielZug, covQ) : null);
   const files = $derived(res?.files ?? []);
+  /** Abdeckung je Farbe: die Summe über alle Dateien, bei nur einer Datei deren Wert */
+  const abdVon = (c: Color) => res?.colorCov.find((x) => x.color === c)?.cov.value ?? res?.files.find((f) => f.b.color === c)?.cov.value ?? null;
+  const abdJeFarbe = $derived((['white', 'black'] as Color[]).flatMap((c) => (abdVon(c) === null ? [] : [{ c, v: abdVon(c)! }])));
   // Startseite › Repertoire zeigt die Abdeckung je Farbe (Leon 15.12.): nach jeder fertigen Rechnung merken
   let abdGemerkt = '';
   $effect(() => {
     if (!res || fetching || missing.length) return;
-    const w = res.colorCov.find((c) => c.color === 'white')?.cov.value ?? res.files.find((f) => f.b.color === 'white')?.cov.value ?? null;
-    const b = res.colorCov.find((c) => c.color === 'black')?.cov.value ?? res.files.find((f) => f.b.color === 'black')?.cov.value ?? null;
+    const w = abdVon('white');
+    const b = abdVon('black');
     if (w === null && b === null) return;
     const sig = JSON.stringify([w, b, st.ziel, st.zielZug]);
     if (sig === abdGemerkt) return;
@@ -243,6 +246,9 @@
     {#if error}<span class="error small">{error}</span>{/if}
   </section>
 
+  {#if abdJeFarbe.length}
+    <div class="leit">{#each abdJeFarbe as a (a.c)}<b>{icon(a.c)} {pz(a.v)}</b>{/each}<span>{t('gz.abdeckung', { n: st.zielZug })}</span></div>
+  {/if}
   <h3>{t('rs.overview')}</h3>
   <div class="wrap">
     <table>

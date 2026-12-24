@@ -532,7 +532,7 @@
   .pf :global(svg) { width: 14px; height: 14px; }
   .fen { width: 100%; font-size: 12px; }
   .haken { display: flex; gap: 6px; align-items: center; font-size: 13px; margin-bottom: 4px; }
-  .b-titel .link { background: none; border: none; padding: 0; color: #2f6fd6; cursor: pointer; font-size: 12.5px; font-weight: 400; margin-left: 6px; text-decoration: underline; }
+  .b-titel .link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font-size: 12.5px; font-weight: 400; margin-left: 6px; text-decoration: underline; }
   .erkl-hg { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); z-index: 50; display: flex; align-items: center; justify-content: center; }
   .erkl { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; width: min(860px, 94vw); max-height: 88vh; display: flex; flex-direction: column; }
   .erkl-kopf { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); }
@@ -542,7 +542,7 @@
   .b-titel { font-weight: 600; margin-bottom: 6px; font-size: 13px; }
   .b-zeile { font-size: 12.5px; line-height: 1.35; padding: 3px 6px; border-radius: 5px; border-left: 4px solid transparent; margin-bottom: 2px; }
   .b-lv { display: inline-block; min-width: 14px; font-weight: 700; color: var(--muted); }
-  .b-zeile.an { background: rgba(47, 111, 214, 0.22); font-weight: 600; }
+  .b-zeile.an { background: var(--accent-soft); font-weight: 600; }
   .lv1 { border-left-color: #9e9e9e; }
   .lv2 { border-left-color: #616161; }
   .lv3 { border-left-color: #00acc1; }
@@ -552,7 +552,7 @@
   .sp-status { font-size: 16px; font-weight: 600; min-height: 22px; }
   .sp-status.ende { color: #2e7d32; }
   .regel, .hinweis, .pruef { margin-top: 8px; font-size: 13px; line-height: 1.4; }
-  .hinweis { color: #2f6fd6; }
+  .hinweis { color: var(--accent); }
   .pruef.gut { color: #2e7d32; }
   .pruef.schlecht { color: #c62828; }
   .aend { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.45; }

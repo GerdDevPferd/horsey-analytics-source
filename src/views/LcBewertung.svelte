@@ -41,6 +41,7 @@
   ];
   const FORMATE = ['Classical', 'Rapid', 'Blitz', 'Bullet'];
   const FARBEN: Record<string, string> = { Alle: '#455a64', Classical: '#6a1b9a', Rapid: '#1565c0', Blitz: '#ef6c00', Bullet: '#c62828' };
+  const gesamt = $derived(schnitt(games, 'rep'));
   const tabellen = $derived.by(() => {
     const out: { titel: string; rows: { name: string; cells: [number, number][] }[] }[] = [];
     const add = (titel: string, l: GameEntry[]) =>
@@ -117,6 +118,7 @@
 </script>
 
 <div class="bericht-tab">
+  {#if gesamt[1]}<div class="leit"><b>{txt(gesamt[0])}</b><span>{t(mass === 'median' ? 'gz.bewMed' : 'gz.bew')}</span></div>{/if}
   <h3>{t('lb.title')}<Help text={hint} /></h3>
   <p class="klein">{@html t('lb.count', { a: analysiert.length, n: games.length, li: vonLichess, sf: analysiert.length - vonLichess })}</p>
   {#if !analysiert.length}
@@ -187,7 +189,8 @@
 
 <style>
   .klein {
-    font-size: 0.95rem;
+    font-size: 0.85rem;
+    color: var(--muted);
   }
   .filter {
     margin: 1rem 0;

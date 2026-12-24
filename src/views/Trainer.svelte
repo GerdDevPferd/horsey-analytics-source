@@ -780,11 +780,14 @@
       {#if z && data}
         {@const erledigt = data.tag.richtig + data.tag.falsch}
         {@const offenHeute = z.due + z.newToday}
+        <!-- Leon 24.12.: nur das Fällige ist groß, der Rest klein daneben -->
         <div class="zahlen">
-          <span class="zf faellig" class:null={!z.due}><b>{z.due}</b>{t('tr.due')}</span>
-          <span class="zf neu"><b>{z.newToday}</b>{t('tr.neuHeute')}</span>
-          <span class="zf gelernt"><b>{z.learned} / {z.total}</b>{t('tr.learned')}</span>
-          <span class="zf heute"><b>{data.tag.richtig} / {erledigt}{#if erledigt}<small class="pz"> {Math.round((100 * data.tag.richtig) / erledigt)} %</small>{/if}</b>{t('tr.richtigHeute')}</span>
+          <div class="leit"><b>{z.due}</b><span>{t(z.due === 1 ? 'gz.trainer1' : 'gz.trainer')}</span></div>
+          <div class="neben">
+            <span><b>{z.newToday}</b> {t('tr.neuHeute')}</span>
+            <span><b>{z.learned} / {z.total}</b> {t('tr.learned')}</span>
+            {#if erledigt}<span><b>{data.tag.richtig} / {erledigt}</b> {t('tr.richtigHeute')} ({Math.round((100 * data.tag.richtig) / erledigt)} %)</span>{/if}
+          </div>
         </div>
         <div class="heute-balken" title={t('tr.heuteT', { a: erledigt, b: erledigt + offenHeute })}>
           <div class="hb-spur"><div class="hb-voll" style:width="{erledigt + offenHeute ? (erledigt / (erledigt + offenHeute)) * 100 : 100}%"></div></div>
@@ -889,22 +892,11 @@
   .info :global(.eroeff) { color: var(--accent); font-weight: 600; }
   .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
   .kasten { padding: 2px 0 0; }
-  .zahlen { display: flex; gap: 22px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
-  .zahlen b { font-size: 22px; display: block; font-weight: 600; line-height: 1.2; }
-  .zf.faellig b { color: #e07b00; }
-  .zf.faellig.null b { color: #2e7d32; }
-  .zf.neu b { color: #1976d2; }
-  .zf.gelernt b { color: #2e7d32; }
-  .zf.heute b { color: var(--text); }
-  .zf .pz { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 6px; }
-  :global(.dark) .zf.faellig b { color: #ffb74d; }
-  :global(.dark) .zf.faellig.null b, :global(.dark) .zf.gelernt b { color: #81c784; }
-  :global(.dark) .zf.neu b { color: #64b5f6; }
   .heute-balken { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
   .hb-spur { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
   .hb-voll { height: 100%; background: linear-gradient(90deg, #e07b00, #2e7d32); border-radius: 4px; transition: width 0.3s; }
   .heute-balken .klein { white-space: nowrap; }
-  .gross { font-size: 15px; line-height: 1.5; }
+  .gross { font-size: 18px; line-height: 1.4; }
   .gross :global(.ok) { color: #2e7d32; font-weight: 600; }
   .gross :global(.falsch), .info :global(.falsch) { color: #c62828; font-weight: 600; }
   .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }
@@ -939,8 +931,6 @@
     .knoepfe button { min-height: 40px; }
     .knoepfe .ikon { min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
     .noten button { min-height: 48px; }
-    .zahlen { justify-content: space-between; gap: 8px; font-size: 11px; }
-    .zahlen b { font-size: 17px; }
     /* Handy (Leon 15.12.): Aufgabe gleich unter dem Brett, Zahlen und Kopf danach */
     .tr-r .kasten { order: -1; }
     .heute-balken { padding-bottom: 6px; }

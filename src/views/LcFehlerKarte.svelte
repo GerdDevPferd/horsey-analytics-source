@@ -38,6 +38,9 @@
     f.feld === 'von' && t('fk.von'),
     f.faerben === 'anzahl' && t('fk.nachAnzahl'),
   ]);
+  /** Leitzahl: alle eigenen Züge, unabhängig von den Filtern der Karte */
+  const eigene = $derived(FK.filtern(alle, { seite: 'eigen', farbe: '', figur: '', phase: '', stufe: 'fehler', feld: 'nach' }));
+  const quoteGesamt = $derived(eigene.filter((x) => x.verlust >= FK.STUFEN.fehler).length / (eigene.length || 1));
   const auswahl = $derived(FK.filtern(alle, f));
   const karte = $derived(FK.felder(auswahl, f));
   // Liste sortierbar nach Spalten (Leon 20.12.)
@@ -96,6 +99,7 @@
   const pz = (v: number) => `${Math.round(v * 100)} %`;
 </script>
 
+{#if eigene.length}<div class="leit"><b>{pz(quoteGesamt)}</b><span>{t('gz.fehler')}</span></div>{/if}
 <!-- Leon 22.12.: die Liste steht vor der Karte -->
 <LcFehlerListe {partien} stufe={f.stufe} />
 

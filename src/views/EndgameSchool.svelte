@@ -444,15 +444,15 @@
   .ed-r { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 8px; max-height: calc(var(--vh) - 150px); }
   .kap + .kap { margin-top: 6px; }
   .wdh { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 4px 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; font-size: 13px; }
-  .liste .wdh button.primary { width: auto; background: #2f6fd6; color: #fff; justify-content: center; }
+  .liste .wdh button.primary { width: auto; background: var(--accent); color: var(--accent-text); justify-content: center; }
   .liste .wdh .klein-k { width: auto; font-size: 12.5px; color: var(--muted); text-decoration: underline; }
-  .liste .aus-partien { font-size: 12.5px; color: #2f6fd6; padding-left: 22px; justify-content: flex-start; }
-  .wdh-z { color: #2f6fd6 !important; font-weight: 600; }
+  .liste .aus-partien { font-size: 12.5px; color: var(--accent); padding-left: 22px; justify-content: flex-start; }
+  .wdh-z { color: var(--accent) !important; font-weight: 600; }
   .liste button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: none; border: none; border-radius: 6px; padding: 5px 8px; font: inherit; color: inherit; cursor: pointer; }
   .kap-t { font-weight: 600; font-size: 14px; }
   .lek { font-size: 13px; padding-left: 22px !important; }
-  .liste button:hover { background: rgba(47, 111, 214, 0.12); }
-  .lek.akt { background: rgba(47, 111, 214, 0.22); }
+  .liste button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .lek.akt { background: var(--accent-soft); }
   .st { white-space: nowrap; color: var(--muted); font-size: 12px; }
   .st.voll { color: #2e7d32; font-weight: 600; }
   .prinzip { overflow: auto; flex: 0 1 auto; min-height: 80px; font-size: 14px; line-height: 1.5; }
@@ -466,7 +466,7 @@
   .uebungen { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
   .uebungen .u { min-width: 28px; padding: 2px 6px; }
   .uebungen .u.ok { border-color: #2e7d32; color: #2e7d32; }
-  .uebungen .u.akt { background: #2f6fd6; color: #fff; border-color: #2f6fd6; }
+  .uebungen .u.akt { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   .uebungen .klein { margin-left: 8px; }
   .auftrag { margin-top: 6px; font-size: 13.5px; }
   .sp-status { font-size: 16px; font-weight: 600; min-height: 22px; margin-top: 6px; }

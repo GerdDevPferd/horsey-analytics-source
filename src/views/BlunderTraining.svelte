@@ -337,6 +337,8 @@
     for (let i = ab; i < bis; i++) out.push({ ply: i, text: (i % 2 === 0 || i === ab ? zugNr(i) + ' ' : '') + zeigeSan(fall.san[i]) });
     return out;
   });
+  const nOffen = $derived(BL.offeneFaelle(faelle, st, modus).length);
+  const nFaellig = $derived(BL.anzahlFaellig(faelle, st, modus));
 </script>
 
 {#snippet zugSpan(v: { ply: number; text: string })}
@@ -370,8 +372,15 @@
           {#each liste as f (f.id)}<option value={f.id}>{listenText(f)}</option>{/each}
         </select>
       {/if}
-      <span class="zahlen"><b>{BL.offeneFaelle(faelle, st, modus).length}</b> {t('bl.aufgaben')}{#if reihe === 'sr'}{' · '}<b>{BL.anzahlFaellig(faelle, st, modus)}</b> {t('bl.faellig')}{/if}{#if zahl.n}{' · '}<b>{Math.round((100 * zahl.richtig) / zahl.n)} %</b> {t('bl.richtigQuote', { n: zahl.n })}{/if}</span>
       <span class="rechts"><Help text={t('bl.hilfe')} /></span>
+    </div>
+    <div class="zahlen">
+      {#if reihe === 'sr'}<div class="leit"><b>{nFaellig}</b><span>{t(nFaellig === 1 ? 'gz.faellig1' : 'gz.faellig')}</span></div>
+      {:else}<div class="leit"><b>{nOffen}</b><span>{t(nOffen === 1 ? 'gz.aufgabe1' : 'gz.aufgaben')}</span></div>{/if}
+      <div class="neben">
+        {#if reihe === 'sr'}<span><b>{nOffen}</b> {t('bl.aufgaben')}</span>{/if}
+        {#if zahl.n}<span><b>{Math.round((100 * zahl.richtig) / zahl.n)} %</b> {t('bl.richtigQuote', { n: zahl.n })}</span>{/if}
+      </div>
     </div>
 
     {#if !geladen}
@@ -467,13 +476,6 @@
   .kopf :global(.an) {
     font-weight: 600;
   }
-  .zahlen {
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-  .zahlen b {
-    color: var(--text);
-  }
   .quelle {
     font-size: 12.5px;
     color: var(--muted);
@@ -483,7 +485,8 @@
     text-decoration: none;
   }
   .aufgabe {
-    font-size: 15px;
+    font-size: 18px;
+    line-height: 1.35;
     font-weight: 600;
     margin: 0 0 8px;
   }

@@ -112,6 +112,11 @@
   {#if run.lc.von || run.lc.bis}
     <p class="klein"><b>{t('pq.zr', { von: mt(run.lc.von) || t('pq.zrFrom'), bis: mt(run.lc.bis) || t('pq.zrTo') })}</b> ({p1.all.length})</p>
   {/if}
+  {#if nb.rows.length}
+    {@const g = nb.rows[0]}
+    <div class="leit"><b>{s0(g.elo)}</b><span>{t('gz.elo')}</span></div>
+    <div class="neben">{#if g.spanne}<span title={t('pq.spanne')}>{t('pq.von', { a: s0(g.spanne[0]), b: s0(g.spanne[1]) })}</span>{/if}<span><b>{g.n}</b> {t('gz.partien')}</span></div>
+  {/if}
   <h3>{t('pq.nbT')}<Help text={t('pq.nbH', { cp: LC.fx(P.START_CP / 100, 1) })} /></h3>
   <p class="klein">{nb.mitDb ? t('pq.nbQDb', { f: data?.filterText ?? '' }) : t('pq.nbQ')}</p>
   {#if !nb.rows.length}

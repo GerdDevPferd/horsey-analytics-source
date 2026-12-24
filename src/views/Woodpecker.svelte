@@ -275,10 +275,12 @@
       <p class="muted">…</p>
     {:else if zyklus}
       <div class="zahlen">
-        <span><b>{verlauf.length}</b>{t('wp.zyklus')}</span>
-        <span><b>{zyklus.pos + (status === 'richtig' || status === 'falsch' ? 1 : 0)} / {puzzles.length}</b>{t('wp.geloest')}</span>
-        <span><b>{pct(zyklus.ok, zyklus.ok + zyklus.falsch)}</b>{t('wp.richtig')}</span>
-        <span class:ueber={ziel > 0 && zyklus.sek + laufendSek > ziel}><b>{W.dauer(zyklus.sek + (status === 'du' ? laufendSek : 0))}</b>{ziel ? t('wp.zeitZiel', { z: W.dauer(ziel) }) : t('wp.zeit')}</span>
+        <div class="leit"><b>{zyklus.pos + (status === 'richtig' || status === 'falsch' ? 1 : 0)}</b><span>/ {puzzles.length} {t('wp.geloest')}</span></div>
+        <div class="neben">
+          <span>{t('wp.zyklus')} <b>{verlauf.length}</b></span>
+          <span><b>{pct(zyklus.ok, zyklus.ok + zyklus.falsch)}</b> {t('wp.richtig')}</span>
+          <span class:ueber={ziel > 0 && zyklus.sek + laufendSek > ziel}><b>{W.dauer(zyklus.sek + (status === 'du' ? laufendSek : 0))}</b> {ziel ? t('wp.zeitZiel', { z: W.dauer(ziel) }) : t('wp.zeit')}</span>
+        </div>
       </div>
       {#if pz}
         <div class="aufgabe">
@@ -396,28 +398,11 @@
     color: var(--accent-text);
     border-color: var(--accent);
   }
-  .zahlen {
-    display: flex;
-    gap: 22px;
-    flex-wrap: wrap;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-  .zahlen span {
-    display: flex;
-    flex-direction: column;
-  }
-  .zahlen b {
-    font-size: 20px;
-    color: var(--text);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
   .zahlen .ueber b {
     color: #e07b00;
   }
   .gross {
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 600;
     margin: 0 0 6px;
   }

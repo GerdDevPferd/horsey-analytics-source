@@ -358,7 +358,7 @@
   .gk { border-top: 1px solid var(--line); padding: 10px 2px; }
   .kz { display: flex; gap: 10px; flex-wrap: wrap; }
   .kz > div { padding: 8px 14px; min-width: 140px; }
-  .kz b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .kz b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
   .kz span { font-size: 12px; color: var(--muted); }
   .fs-w { padding: 0; overflow-x: auto; }
   table.fs-t { border-collapse: collapse; width: 100%; font-size: 13px; }

@@ -104,6 +104,9 @@ function anwenden() {
 /** Farbschemata (je hell und dunkel, Werte in app.css unter [data-schema]): Name, Vorschau hell [Grund, Akzent], dunkel [Grund, Akzent]. */
 export const SCHEMATA: [string, [string, string], [string, string]][] = [
   ['standard', ['#f7f7f5', '#3b6ea5'], ['#161616', '#7aa7d6']],
+  // Leon 24.12.: eigene Farben passend zu Pferd und Brett – Rotbraun und Dunkelgrün
+  ['fuchs', ['#f8f4ef', '#9c3f27'], ['#1a1412', '#e08a6c']],
+  ['koppel', ['#f6f4ec', '#1f5a41'], ['#121815', '#7dbd98']],
   ['nord', ['#eceff4', '#5e81ac'], ['#2e3440', '#88c0d0']],
   ['papier', ['#f4efe6', '#8a5a2b'], ['#1f1a15', '#d4a373']],
   ['wald', ['#f1f4f0', '#2f7d4f'], ['#141a16', '#6fcf97']],

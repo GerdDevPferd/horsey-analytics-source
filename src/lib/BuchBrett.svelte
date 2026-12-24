@@ -15,6 +15,7 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import Board from './Board.svelte';
   import Icon from './Icon.svelte';
+  import BrettMenue from './BrettMenue.svelte';
   import { t, zeigeSan } from './i18n.svelte';
   import { tippt } from './tippen';
   import { istAktiv } from './ansicht.svelte';
@@ -108,20 +109,21 @@
 
 <div class="bb">
   <div class="brett kleinbrett"><Board {pos} orientation={stand.dreh ? 'black' : 'white'} {lastMove} onmove={ziehen} inputZiel={eingabe} griff={false} {zeichnung} onzeichnung={zeichnen} /></div>
+  <!-- Leon 24.12.: wie unter den anderen Brettern nur zurück, vor, drehen; der Rest steht im Menü -->
   <div class="reihe">
-    {@render knopf('anfang', 'first', t('an.first'), !stand.akt)}
     {@render knopf('zurueck', 'prev', t('an.prev'), !stand.akt)}
     {@render knopf('vor', 'next', t('an.next'), !node.k.length)}
-    {@render knopf('ende', 'last', t('an.last'), !node.k.length)}
     {@render knopf('drehen', 'flip', t('an.flipT'))}
+    <BrettMenue punkte={[
+      { icon: 'first', text: t('nk.anfang'), taste: 'anfang', aus: !stand.akt, tun: AKTION.anfang },
+      { icon: 'last', text: t('nk.ende'), taste: 'ende', aus: !node.k.length, tun: AKTION.ende },
+      { icon: 'undo', text: t('nk.undo'), taste: 'rueckgaengig', titel: t('an.undo'), tun: AKTION.rueckgaengig },
+      { icon: 'main', text: t('an.main'), titel: t('an.mainT'), aus: !stand.akt, tun: () => tun(() => Z.zurHauptlinie(stand)) },
+      { icon: 'del', text: t('nk.loeschen'), taste: 'loeschen', aus: !stand.akt, tun: AKTION.loeschen },
+      { icon: 'brett', text: t('nk.analyseT'), titel: t('bu.inAnalyse'), tun: onanalyse },
+    ]} />
     <div class="eingabe" bind:this={eingabe}></div>
-  </div>
-  <div class="reihe">
-    {@render knopf('rueckgaengig', 'undo', t('an.undo'))}
-    <button class="ik" title={t('an.mainT')} aria-label={t('an.main')} disabled={!stand.akt} onclick={() => tun(() => Z.zurHauptlinie(stand))}><Icon name="main" size={16} /></button>
-    {@render knopf('loeschen', 'del', t('an.delMoveT'), !stand.akt)}
     <span class="muted seite">{t('bu.s')} {stand.seite}</span>
-    <button class="ik" title={t('bu.inAnalyse')} aria-label={t('bu.inAnalyse')} onclick={onanalyse}><Icon name="ext" size={16} /></button>
     <button class="ik" title={t('bu.brettZu')} aria-label={t('bu.brettZu')} onclick={onzu}>×</button>
   </div>
   <div class="zuege" bind:this={liste}>
@@ -137,9 +139,9 @@
     height: 100%;
     min-height: 0;
   }
-  /* unter dem Brett bleiben immer zwei Knopfreihen und einige Zeilen Züge frei */
+  /* unter dem Brett bleiben immer eine Knopfreihe und einige Zeilen Züge frei */
   .brett {
-    width: min(100%, var(--platz, 100vh) - 170px);
+    width: min(100%, var(--platz, 100vh) - 136px);
     margin: 0 auto;
     flex: none;
   }
@@ -159,8 +161,8 @@
     box-sizing: border-box;
   }
   .seite {
-    margin-left: auto;
-    margin-right: 4px;
+    margin: 0 4px;
+    white-space: nowrap;
     font-size: 12px;
   }
   .zuege {

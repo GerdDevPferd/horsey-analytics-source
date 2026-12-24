@@ -12,11 +12,14 @@
     return run.data ? Object.values(run.data.partien).filter((g) => imZeitraum(g, run.lc.von, run.lc.bis)) : [];
   });
   const data = $derived(run.index ? R.stellungsHaeufigkeit(games, run.index) : []);
+  const gesamt = $derived(data.reduce((a, f) => a + f.gesamt, 0));
+  const erreicht = $derived(data.reduce((a, f) => a + f.erreicht, 0));
   const stufe = (k: string) => (k === 'nie' ? t('ls.never') : k === '50+' ? t('ls.50') : k);
   const bereich = (k: string) => (k === '21+' ? t('ls.from21') : t('ls.moves', { r: k }));
   const pc = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 </script>
 
+{#if gesamt}<div class="leit"><b>{pc(erreicht, gesamt)} %</b><span>{t('gz.erreicht')}</span></div>{/if}
 <h3>{t('ls.title')}<Help text={t('ls.hint')} /></h3>
 {#each data as f (f.farbe)}
   <h4>{f.farbe === 'white' ? t('ed.white') : t('ed.black')}</h4>

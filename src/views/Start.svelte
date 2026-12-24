@@ -423,10 +423,11 @@
       <a class="kopf" href="#trainer"><span class="gross-ik"><Icon name="target" size={34} stroke={1.6} /></span><span>{t('nav.trainer')}</span></a>
       {#if hat('lernen')}<div class="plan-heute"><PlanHeute kompakt /></div>{/if}
       {#if training && training.gesamt}
-        <div class="werte">
-          <a href="#trainer/openings" class="wert"><b class:faellig={training.faellig > 0}>{training.faellig}</b><span>{t('st.faelligHeute')}</span></a>
-          <a href="#trainer/openings" class="wert"><b class="neu">{training.neu}</b><span>{t('st.neuHeute')}</span></a>
-          {#if zeigtTaktik}<a href="#trainer/tactics" class="wert"><b>{training.taktik}</b><span>{t('st.taktik')}</span></a>{/if}
+        <!-- Leon 24.12.: die fälligen Stellungen sind das Größte auf der Startseite -->
+        <a href="#trainer/openings" class="leit"><b>{training.faellig}</b><span>{t(training.faellig === 1 ? 'gz.trainer1' : 'gz.trainer')}</span></a>
+        <div class="neben">
+          <a href="#trainer/openings"><b>{training.neu}</b> {t('st.neuHeute')}</a>
+          {#if zeigtTaktik}<a href="#trainer/tactics"><b>{training.taktik}</b> {t('st.taktik')}</a>{/if}
         </div>
         <div class="balken" title={t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}><i style:width="{(100 * training.gelernt) / training.gesamt}%"></i></div>
         <div class="klein">{t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}</div>
@@ -445,7 +446,7 @@
       <a class="kopf" href="#editor"><span class="gross-ik"><Icon name="baum" size={34} stroke={1.6} /></span><span>{t('nav.editor')}</span></a>
       {#if reps.length}
         <div class="werte">
-          <a href="#positions" class="wert" title={t('st.neueStellungenT')}><b class:neu={!!offen}>{offen ?? '–'}</b><span>{t('st.neueStellungen')}</span></a>
+          <a href="#positions" class="wert" title={t('st.neueStellungenT')}><b>{offen ?? '–'}</b><span>{t('st.neueStellungen')}</span></a>
           <a href="#editor" class="wert"><b>{LC.tsd(stellungen)}</b><span>{t('st.gesamt')}</span></a>
         </div>
         <a class="abd" href="#stats" title={t('st.abdeckungT', { n: abd?.zug ?? 4 })}>
@@ -714,7 +715,8 @@
     text-decoration: none;
   }
   .wert b {
-    font-size: 24px;
+    font-size: 20px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .wert span {
@@ -724,11 +726,14 @@
   .wert:hover span {
     text-decoration: underline;
   }
-  b.faellig {
-    color: #2e7d32;
+  .leit,
+  .neben a {
+    color: inherit;
+    text-decoration: none;
   }
-  b.neu {
-    color: #1e6fd0;
+  .leit:hover span,
+  .neben a:hover {
+    text-decoration: underline;
   }
   .balken {
     height: 6px;
@@ -765,8 +770,8 @@
   .neu-chip {
     font-size: 12px;
     font-weight: 600;
-    color: #fff;
-    background: #1e6fd0;
+    color: var(--accent-text);
+    background: var(--accent);
     border-radius: 10px;
     padding: 1px 8px;
   }

@@ -535,7 +535,7 @@
 <style>
   .weitere { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
   .kopf { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; min-height: 32px; white-space: nowrap; margin-bottom: 8px; font-size: 13px; }
-  .kap-chip { display: inline-flex; align-items: center; gap: 4px; background: rgba(47, 111, 214, 0.15); border-radius: 12px; padding: 2px 4px 2px 10px; }
+  .kap-chip { display: inline-flex; align-items: center; gap: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 12px; padding: 2px 4px 2px 10px; }
   .kap-chip button { border: none; background: none; padding: 0 4px; cursor: pointer; font-size: 14px; }
   .kopf select { font: inherit; font-size: 13px; width: auto; }
   .kopf select.mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12.5px; }
@@ -557,8 +557,8 @@
   table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
   td, th { padding: 3px 4px; border-bottom: 1px solid rgba(128, 128, 128, 0.2); text-align: left; vertical-align: top; }
   tr.es-z { cursor: pointer; }
-  tr.es-z:hover td { background: rgba(47, 111, 214, 0.12); }
-  tr.akt td { background: rgba(47, 111, 214, 0.22); }
+  tr.es-z:hover td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  tr.akt td { background: var(--accent-soft); }
   .ok { color: #2e7d32; font-weight: 600; }
   .nein { color: #c62828; }
   .x { cursor: pointer; color: #999; padding: 0 4px; }

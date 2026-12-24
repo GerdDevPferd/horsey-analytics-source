@@ -11,6 +11,7 @@
     yEinheit = '',
     xTitel = '',
     null0 = true,
+    leit = false,
   }: {
     titel: string;
     wert: string;
@@ -22,6 +23,8 @@
     yEinheit?: string;
     xTitel?: string;
     null0?: boolean;
+    /** die eine große Zahl der Ansicht (Leon 24.12.), die übrigen Karten stehen kleiner daneben */
+    leit?: boolean;
   } = $props();
   let gross = $state(false);
 
@@ -76,9 +79,9 @@
 <svelte:window onkeydown={gross ? onkey : undefined} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="kz" class:klick={klickbar} title={tip} onclick={() => klickbar && (gross = true)}>
+<div class="kz" class:leitkarte={leit} class:klick={klickbar} title={tip} onclick={() => klickbar && (gross = true)}>
   <div class="t"><span>{titel}</span></div>
-  <div class="w" style="color:{farbe}">{wert}<span class="u">{einheit}</span></div>
+  <div class="w">{wert}<span class="u">{einheit}</span></div>
   {#if spark}
     <svg viewBox="0 0 100 30" preserveAspectRatio="none">
       <title>{tip}</title>
@@ -142,13 +145,23 @@
     text-overflow: ellipsis;
   }
   .w {
-    font-size: 1.45rem;
-    font-weight: 650;
+    font-size: 1.2rem;
+    font-weight: 600;
     line-height: 1.25;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .leitkarte .w {
+    font-size: 46px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.05;
+  }
+  .leitkarte .u {
+    font-size: 17px;
+    letter-spacing: 0;
   }
   .u {
     font-size: 0.78rem;
