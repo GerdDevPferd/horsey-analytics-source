@@ -53,6 +53,9 @@
 
   // ---- Brett neben dem Buch: je Buch die Züge zu jedem Diagramm (Schlüssel = FEN), damit nichts verloren geht
   let stand = $state<BuchStand | null>(null);
+  /** Leon 24.12.: Mit offenem Brett gehören die Pfeiltasten dem zuletzt angeklickten Bereich */
+  let buchTasten = $state(false);
+  const blaettertMitPfeil = $derived(!stand || buchTasten);
   let bretter: { offen: string | null; liste: Record<string, BuchStand> } = { offen: null, liste: {} };
   function brettSichern() {
     if (!buch) return;
@@ -66,6 +69,7 @@
   }
   function brettOeffnen(fen: string, von: number) {
     stand = bretter.liste[fen] ? structuredClone(bretter.liste[fen]) : { knoten: [{ f: fen, k: [] }], akt: 0, dreh, seite: von };
+    buchTasten = false;
     brettSichern();
     // am Handy steht das Brett unter der Seite: beides ins Bild holen
     if (matchMedia('(max-width: 700px)').matches) tick().then(() => arbeitEl?.scrollIntoView({ block: 'start' }));
@@ -360,9 +364,9 @@
   });
   function taste(e: KeyboardEvent) {
     if (!ansichtAktiv() || !buch || pruefen || tippt(e.target) || e.altKey || e.ctrlKey || e.metaKey) return;
-    // mit offenem Brett gehören ← → den Zügen, geblättert wird mit Bild↑/Bild↓
-    if ((e.key === 'ArrowRight' && !stand) || e.key === 'PageDown') blaettern(1);
-    else if ((e.key === 'ArrowLeft' && !stand) || e.key === 'PageUp') blaettern(-1);
+    // Bild↑/Bild↓ blättern immer, ← → nur, wenn sie nicht dem Brett gehören
+    if ((e.key === 'ArrowRight' && blaettertMitPfeil) || e.key === 'PageDown') blaettern(1);
+    else if ((e.key === 'ArrowLeft' && blaettertMitPfeil) || e.key === 'PageUp') blaettern(-1);
     else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && seiteEl) {
       // Leon 20.12.: Pfeil hoch/runter scrollen die Seite
       const ziel = seiteEl.scrollHeight > seiteEl.clientHeight + 2 ? seiteEl : (document.scrollingElement as HTMLElement);
@@ -415,7 +419,8 @@
     </div>
   {:else}
     <div class="arbeit" class:geteilt={spalte} bind:this={arbeitEl} bind:clientWidth={arbeitB}>
-    <div class="seite" bind:this={seiteEl} bind:clientWidth={seiteB}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="seite" class:tasten={stand && !pruefen && buchTasten} onpointerdown={() => (buchTasten = true)} bind:this={seiteEl} bind:clientWidth={seiteB}>
       <div class="blatt">
         <canvas bind:this={canvas} style:width="{blattB * faktor}px" onpointerdown={runter} onpointermove={bewegen} onpointerup={hoch} ondblclick={doppelt}></canvas>
         {#if zeichnet}<div class="zeichnet muted">{t('bu.laedt')}</div>{/if}
@@ -425,7 +430,8 @@
     {#if spalte}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="teiler" title={t('bu.breite')} onpointerdown={spalteZiehen} ondblclick={() => { spalteWahl = 0; localStorage.removeItem('bl-spalte'); }}></div>
-      <div class="neben" class:pruefen={!!pruefen} style:--spalte="{spalteB}px">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="neben" class:pruefen={!!pruefen} class:tasten={stand && !pruefen && !buchTasten} onpointerdown={() => (buchTasten = false)} onfocusin={() => (buchTasten = false)} style:--spalte="{spalteB}px">
         {#if pruefen}
           {#key pruefen}
             <StellungAufbauen
@@ -441,7 +447,7 @@
             />
           {/key}
         {:else if stand}
-          <BuchBrett bind:stand onaendern={brettSichern} onzu={brettZu} onanalyse={() => stand && openBaumInAnalysis(stand.knoten, stand.akt, tabName(stand.seite), stand.dreh)} />
+          <BuchBrett bind:stand tasten={!buchTasten} onaendern={brettSichern} onzu={brettZu} onanalyse={() => stand && openBaumInAnalysis(stand.knoten, stand.akt, tabName(stand.seite), stand.dreh)} />
         {/if}
       </div>
     {/if}
@@ -526,6 +532,10 @@
   }
   .geteilt .seite {
     flex: 1;
+  }
+  /* Strich oben: hierhin gehen gerade die Pfeiltasten */
+  .tasten {
+    box-shadow: 0 -2px 0 var(--accent);
   }
   .teiler {
     align-self: stretch;

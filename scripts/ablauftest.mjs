@@ -1321,6 +1321,18 @@ const ABLAEUFE = {
     await p.keyboard.press('PageDown');
     soll((await nr.inputValue()) === '2', 'Bild↓ blättert nicht');
     await p.keyboard.press('PageUp');
+    // Klick ins Buch: ← → blättern, das Brett bleibt stehen; Klick aufs Brett: wieder Züge
+    const aktiv = () => p.locator('.bb .z.akt').innerText();
+    const vorher = await aktiv();
+    await p.locator('.bb .brett-tasten').focus();
+    await blatt.click({ position: { x: 30, y: 200 } });
+    await p.keyboard.press('ArrowRight');
+    soll((await nr.inputValue()) === '2' && (await aktiv()) === vorher, '→ blättert nach Klick ins Buch nicht');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-tasten.png` });
+    await p.keyboard.press('ArrowLeft');
+    await p.locator('.bb .reihe').last().click({ position: { x: 200, y: 10 } });
+    await p.keyboard.press('ArrowRight');
+    soll((await nr.inputValue()) === '1' && (await aktiv()) !== vorher, '→ geht nach Klick aufs Brett nicht durch die Züge');
     // schließen und dasselbe Diagramm wieder öffnen: die Züge sind noch da
     await p.locator('.bb').getByRole('button', { name: /^Brett schließen/ }).click();
     await diagramm();

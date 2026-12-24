@@ -27,8 +27,10 @@
     onaendern: () => void;
     onanalyse: () => void;
     onzu: () => void;
+    /** false: die Tasten gehören gerade dem Buch */
+    tasten?: boolean;
   }
-  let { stand = $bindable(), onaendern, onanalyse, onzu }: Props = $props();
+  let { stand = $bindable(), onaendern, onanalyse, onzu, tasten = true }: Props = $props();
   const ansichtAktiv = istAktiv();
   let eingabe = $state<HTMLDivElement | null>(null);
 
@@ -63,7 +65,7 @@
     loeschen: () => tun(() => Z.loeschen(stand)),
   };
   function taste(e: KeyboardEvent) {
-    if (!ansichtAktiv() || tippt(e.target)) return;
+    if (!tasten || !ansichtAktiv() || tippt(e.target)) return;
     const a = TB.welche(e, Object.keys(AKTION));
     if (!a) return;
     e.preventDefault();
