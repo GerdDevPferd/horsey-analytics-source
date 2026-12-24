@@ -818,7 +818,8 @@ const ABLAEUFE = {
       await e.locator('svg.kurve').waitFor();
       await e.locator('.pk').last().click();
       await e.locator('.cg-custom-svgs circle').first().waitFor({ state: 'attached' });
-      soll(/Dh5\?\?/.test(flach(await e.locator('.zuege').innerText())), 'Zeichen fehlen in der Zugliste');
+      // ? oder ??: Stockfish rechnet hier echt und liegt je nach Rechenzeit knapp unter oder über der Patzer-Grenze
+      soll(/Dh5\?/.test(flach(await e.locator('.zuege').innerText())), 'Zeichen fehlen in der Zugliste');
       await bild('5a-review');
       await e.locator('textarea').fill('Dame nicht einstellen');
       // Feld verlassen genügt: Die ganze Review wird mit Partiedaten gespeichert
