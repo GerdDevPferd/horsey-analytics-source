@@ -369,7 +369,7 @@ const ABLAEUFE = {
     soll((await p.locator('.gabel .stern').count()) >= 2, '★ am Hauptzug fehlt');
     const neue = async (n) => {
       await gehe(p, 'trainer/openings');
-      await bis(async () => flach(await p.locator('main').innerText()).includes(`${n} neu heute`), `Trainer zeigt nicht ${n} neue Stellungen`);
+      await bis(async () => flach(await p.locator('main').innerText()).includes(`noch ${n} heute`), `Trainer zeigt nicht ${n} neue Stellungen`);
     };
     await neue(6);
     await gehe(p, 'editor');
@@ -482,11 +482,14 @@ const ABLAEUFE = {
     await links.getByRole('button', { name: 'Neue Partie' }).click();
     await bis(async () => (await p.locator('.ed-m piece:not(.ghost)').count()) === 3, 'FEN wirkt zugeklappt nicht');
     soll(await p.locator('.ed-r').getByRole('button', { name: 'Aufgeben' }).isVisible(), 'Knöpfe zur Partie fehlen');
-    await links.getByRole('button', { name: 'Regelblatt' }).click();
-    soll((await links.locator('.b-zeile').count()) > 3, 'Regelblatt klappt nicht auf');
-    await links.locator('select').first().selectOption('stockfish');
+    // während der Partie ist nur sie zu sehen; Regelblatt und neue Partie stehen im Menü
+    soll(!(await links.isVisible()), 'Einrichten steht noch neben dem Brett');
     await mehr.click();
-    soll((await drin.locator('select').count()) === 3, 'Stufe für den Regel-Check fehlt bei Stockfish');
+    await p.locator('.am-inhalt .am-p', { hasText: 'Regelblatt' }).click();
+    soll((await links.locator('.b-zeile').count()) > 3, 'Regelblatt klappt nicht auf');
+    await mehr.click();
+    await drin.locator('select').first().selectOption('stockfish');
+    soll((await drin.locator('select').count()) === 6, 'Stufe für den Regel-Check fehlt bei Stockfish');
     return p;
   },
   async 'Volle Reiter: Selteneres eingeklappt, wirkt und nennt Abweichungen'() {
@@ -548,7 +551,7 @@ const ABLAEUFE = {
     await p.getByText('Repertoire-Generator').first().waitFor();
     // Einstellung im Menü ⋯
     await gehe(p, 'trainer/openings');
-    await p.locator('.tr .kopf').waitFor();
+    await p.locator('.tr-r').waitFor();
     await suche('1 klick', '1 Klick');
     await p.locator('.am-inhalt label.gefunden', { hasText: '1 Klick' }).waitFor();
     // Option in den Optionen, auch wenn sie schon offen sind
@@ -563,6 +566,26 @@ const ABLAEUFE = {
     await p.keyboard.press('Control+.');
     await p.locator('.am-inhalt').getByText('Alles durchsuchen').click();
     await feld.waitFor();
+    return p;
+  },
+  async 'Trainer: während der Aufgabe nur die Hauptsache, der Rest im Menü ⋯'() {
+    const p = await seite();
+    await gehe(p, 'trainer/openings');
+    const knoepfe = async () => (await p.locator('.tr-r button:visible').allInnerTexts()).map((x) => x.trim());
+    await p.locator('.tr-r').getByRole('button', { name: 'Lösung zeigen' }).waitFor();
+    soll((await knoepfe()).join() === 'Lösung zeigen', 'neben dem Brett steht mehr: ' + (await knoepfe()));
+    await p.locator('.am-knopf').click();
+    const m = p.locator('.am-inhalt');
+    for (const x of ['Hinweis', 'Überspringen', 'Brett drehen', 'Im Analysebrett öffnen', 'Im Repertoire-Editor öffnen', 'Kommentar bearbeiten', 'Fortschritt ansehen']) soll(await m.locator('.am-p', { hasText: x }).isVisible(), `${x} fehlt im Menü`);
+    soll((await m.locator('select.art option').count()) === 3 && (await m.getByText(/Repertoires:/).isVisible()), 'Auswahl fehlt im Menü');
+    await m.locator('.am-p', { hasText: 'Hinweis' }).click();
+    await bis(async () => (await p.locator('.tr-m .cg-shapes g, .tr-m svg.cg-shapes circle').count()) > 0, 'Hinweis zeigt nichts');
+    await p.getByRole('button', { name: 'Lösung zeigen' }).click();
+    await bis(async () => (await p.locator('.tr-r .ikon:visible').count()) === 3, 'nach der Antwort fehlen Kommentar, Analyse, Editor');
+    // andere Auswahl: steht als Zeile neben dem Brett
+    await p.locator('.am-knopf').click();
+    await m.locator('select.art').selectOption('kritisch');
+    await p.locator('.tr-r .abw', { hasText: 'Kritische Stellungen' }).waitFor();
     return p;
   },
   async 'Analyse: Menü ⋯ enthält alle früheren Knöpfe'() {
@@ -1279,7 +1302,7 @@ const ABLAEUFE = {
       const b = await brett.boundingBox();
       await p.mouse.click(b.x + ((feld.charCodeAt(0) - 97 + 0.5) * b.width) / 8, b.y + ((8 - +feld[1] + 0.5) * b.height) / 8);
     };
-    const neu = async () => +(/(\d+) neu heute/.exec(flach(await p.locator('main').innerText()))?.[1] ?? -1);
+    const neu = async () => +(/noch (\d+) heute/.exec(flach(await p.locator('main').innerText()))?.[1] ?? -1);
     const n = await neu();
     await klick('e4');
     await bis(async () => (await neu()) === n - 1, 'geht nach richtigem Zug nicht weiter');

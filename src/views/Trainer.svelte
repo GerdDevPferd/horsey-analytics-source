@@ -31,6 +31,8 @@
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
   import Menu from '../lib/Menu.svelte';
+  import { anmelden } from '../lib/ansichtMenue.svelte';
+  import Mehr from '../lib/Mehr.svelte';
   import Help from '../lib/Help.svelte';
   import Tactics from './Tactics.svelte';
   import EndgameArea from './EndgameArea.svelte';
@@ -633,6 +635,22 @@
   let eingabeEl = $state<HTMLDivElement | null>(null);
   // Handy: Schalter der Kopfzeile hinter einem Knopf, damit das Brett oben bleibt
   let kopfOffen = $state(false);
+  anmelden({
+    titel: () => t('nav.trainer'),
+    ord: 1,
+    punkte: () =>
+      !ARTEN.includes(modus)
+        ? []
+        : [
+            { icon: 'help', text: t('tr.hint'), titel: t('tr.hintT'), taste: 'hinweis', aus: knoepfe !== 'frage', tun: hinweis },
+            { icon: 'last', text: t('tr.skip'), titel: t('tr.skipT'), taste: 'ueberspringen', aus: knoepfe !== 'frage', tun: () => naechste(card?.key) },
+            { icon: 'flip', text: t('nk.drehen'), taste: 'drehen', tun: () => (umg = !umg) },
+            { icon: 'brett', text: t('nk.analyseT'), taste: 'analyse', aus: !card, tun: zurAnalyse },
+            { icon: 'baum', text: t('mn.editor'), aus: !card, tun: zumEditor },
+            ...(modus === 'wiederholen' ? [{ icon: 'edit', text: t('mn.kommentar'), titel: t('tr.komBearbT'), aus: !card || !fertig, tun: () => (komEdit = card?.kom ?? '') }] : []),
+            { icon: 'chart', text: t('mn.fortschritt'), tun: () => void (location.hash = '#games/tab-volume') },
+          ],
+  });
 </script>
 
 <svelte:window onkeydown={onKey} onhashchange={() => { const m = fromHash(); if (location.hash.startsWith('#trainer') && m !== modus && modi.includes(m)) { if (m === 'fortschritt') location.hash = '#games/tab-volume'; else go(m); } }} />
@@ -698,10 +716,12 @@
     </div>
     <div class="tr-r">
     <div class="kopf" class:offen={kopfOffen}>
+      <!-- Leon 24.12.: neben dem Brett nur die Hauptsache; die Auswahl steht im Menü ⋯, eine besondere Auswahl nennt diese Zeile -->
+      <Mehr titel={t('mn.uebung')} abweichend={[modus !== 'wiederholen' && t(modus === 'fallen' ? 'tr.traps' : 'tr.critical'), modus !== 'fallen' && selected.length < reps.length && t('tr.repsMenu', { x: kurz })]}>
       {#if arten.length > 1}
-        <select class="art" value={modus} title={t('tr.artT')} onchange={(e) => { const m = e.currentTarget.value as Modus; sessionStorage.setItem('tr-art', m); go(m); }}>
+        <label>{t('mn.auswahl')} <select class="art" value={modus} title={t('tr.artT')} onchange={(e) => { const m = e.currentTarget.value as Modus; sessionStorage.setItem('tr-art', m); go(m); }}>
           {#each arten as m (m)}<option value={m}>{t(m === 'wiederholen' ? 'tr.artAlle' : m === 'fallen' ? 'tr.traps' : 'tr.critical')}</option>{/each}
-        </select>
+        </select></label>
       {/if}
       {#if modus !== 'fallen'}
         <Menu label={t('tr.repsMenu', { x: kurz })} bind:open={menuOffen}>
@@ -718,6 +738,7 @@
           </form>
         </Menu>
       {/if}
+      </Mehr>
       <Menu label={t('tr.einstellungen')} oben bind:open={kopfOffen}>
       <label class="schalter m" title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => schalter(false)} /> {t('tr.rating')}</label>
       {#if modus !== 'fallen'}
@@ -754,7 +775,6 @@
       </label>
       <a class="klein" href="#settings" onclick={() => localStorage.setItem('op-gruppe', 'tr')}>{t('tr.mehrOptionen')}</a>
       </Menu>
-      <a class="fs-link" href="#games/tab-volume" title={t('tr.zumFortschritt')} aria-label={t('tr.zumFortschritt')}><Icon name="chart" size={17} /></a>
       <div class="kopf-unten">
       {#if modus === 'kritisch'}
         {#if B.job.kind === 'critical'}
@@ -776,19 +796,11 @@
     </div>
     </div>
 
-      <!-- Leon 15.12.: Zahlen farbig, Fortschrittsbalken für heute -->
       {#if z && data}
         {@const erledigt = data.tag.richtig + data.tag.falsch}
         {@const offenHeute = z.due + z.newToday}
-        <!-- Leon 24.12.: nur das Fällige ist groß, der Rest klein daneben -->
-        <div class="zahlen">
-          <div class="leit"><b>{z.due}</b><span>{t(z.due === 1 ? 'gz.trainer1' : 'gz.trainer')}</span></div>
-          <div class="neben">
-            <span><b>{z.newToday}</b> {t('tr.neuHeute')}</span>
-            <span><b>{z.learned} / {z.total}</b> {t('tr.learned')}</span>
-            {#if erledigt}<span><b>{data.tag.richtig} / {erledigt}</b> {t('tr.richtigHeute')} ({Math.round((100 * data.tag.richtig) / erledigt)} %)</span>{/if}
-          </div>
-        </div>
+        <!-- Leon 24.12.: Ist eine Aufgabe offen, ist sie das Große; sonst die Zahl der fälligen Stellungen -->
+        {#if !card && cards.size}<div class="leit"><b>{z.due}</b><span>{t(z.due === 1 ? 'gz.trainer1' : 'gz.trainer')}</span></div>{/if}
         <div class="heute-balken" title={t('tr.heuteT', { a: erledigt, b: erledigt + offenHeute })}>
           <div class="hb-spur"><div class="hb-voll" style:width="{erledigt + offenHeute ? (erledigt / (erledigt + offenHeute)) * 100 : 100}%"></div></div>
           <span class="klein">{offenHeute ? t('tr.nochHeute', { n: offenHeute }) : t('tr.heuteFertig')}</span>
@@ -802,9 +814,7 @@
             <div class="klein info">{@html info}</div>
             <div class="knoepfe">
               {#if knoepfe === 'frage'}
-                <button title={t('tr.hintT')} onclick={hinweis}>{t('tr.hint')}</button>
                 <button title={t('tr.loesT')} onclick={() => antworten('', true)}>{t('tr.loesZeigen')}</button>
-                <button title={t('tr.skipT')} onclick={() => naechste(card?.key)}>{t('tr.skip')}</button>
               {:else if knoepfe === 'weiter'}
                 <button class="primary weiter" title={t('tr.weiterT')} onclick={() => naechste()}>{istHandy ? t('tr.weiterL').replace(/\s*\([^()]*\)$/, '') : t('tr.weiterL')}</button>
               {:else if knoepfe === 'noten'}
@@ -818,7 +828,7 @@
               {#if card && fertig && modus === 'wiederholen'}
                 <button class="ikon" title={t('tr.komBearbT')} aria-label={t('tr.komBearbT')} onclick={() => (komEdit = komEdit === null ? card?.kom ?? '' : null)}><Icon name="edit" /></button>
               {/if}
-              {#if card}
+              {#if card && fertig}
                 <button class="ikon" title={t('tr.anT')} aria-label={t('tr.anT')} onclick={zurAnalyse}>
                   <Icon name="brett" />
                 </button>
@@ -840,6 +850,14 @@
             {#if komMeldung}<div class="klein">{komMeldung}</div>{/if}
           {/if}
         </div>
+      {#if z && data && (!card || fertig)}
+        {@const erledigt = data.tag.richtig + data.tag.falsch}
+        <div class="neben">
+          <span><b>{z.newToday}</b> {t('tr.neuHeute')}</span>
+          <span><b>{z.learned} / {z.total}</b> {t('tr.learned')}</span>
+          {#if erledigt}<span><b>{data.tag.richtig} / {erledigt}</b> {t('tr.richtigHeute')} ({Math.round((100 * data.tag.richtig) / erledigt)} %)</span>{/if}
+        </div>
+      {/if}
     </div>
   </div>
 {/if}
@@ -851,10 +869,7 @@
   /* eine Zeile, feste Höhe: das Brett steht in allen Trainer-Reitern an derselben Stelle (Leons Liste 10) */
   /* Leon 15.12.: Optionen rechts über der Aufgabe – Auswahl Alle/Fallen/Kritisch, Repertoires, Zahnrad, Link zum Fortschritt */
   .kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 32px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-  .kopf .art { font-weight: 600; }
-  .kopf :global(.menu:has(.sum.ik)) { margin-left: auto; }
-  .fs-link { display: inline-flex; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
-  .fs-link:hover { color: var(--accent); border-color: var(--accent); }
+  .kopf:not(:has(:global(button, span, select, a))) { display: none; }
   .kopf-unten { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .kopf-unten:not(:has(*)) { display: none; }
   .schalter.m { margin-left: 0; white-space: nowrap; }
@@ -898,7 +913,7 @@
   .hb-spur { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
   .hb-voll { height: 100%; background: linear-gradient(90deg, #e07b00, #2e7d32); border-radius: 4px; transition: width 0.3s; }
   .heute-balken .klein { white-space: nowrap; }
-  .gross { font-size: 18px; line-height: 1.4; }
+  .gross { font-size: 20px; line-height: 1.4; }
   .gross :global(.ok) { color: #2e7d32; font-weight: 600; }
   .gross :global(.falsch), .info :global(.falsch) { color: #c62828; font-weight: 600; }
   .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }

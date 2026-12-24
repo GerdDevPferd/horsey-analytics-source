@@ -5,8 +5,8 @@
   import { untrack, type Snippet } from 'svelte';
   import { anmelden, menue } from './ansichtMenue.svelte';
   import { t } from './i18n.svelte';
-  let { abweichend = [], rechts, children }: { abweichend?: (string | false | undefined)[]; rechts?: Snippet; children: Snippet } = $props();
-  anmelden({ titel: () => t('rg.mehr'), ord: 2, inhalt: untrack(() => children) });
+  let { titel, abweichend = [], rechts, children }: { titel?: string; abweichend?: (string | false | undefined)[]; rechts?: Snippet; children: Snippet } = $props();
+  anmelden({ titel: () => titel ?? t('rg.mehr'), ord: 2, inhalt: untrack(() => children) });
   const text = $derived(abweichend.filter(Boolean).join(' · '));
 </script>
 

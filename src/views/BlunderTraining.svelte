@@ -11,6 +11,8 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import Board from '../lib/Board.svelte';
   import Help from '../lib/Help.svelte';
+  import { anmelden } from '../lib/ansichtMenue.svelte';
+  import Mehr from '../lib/Mehr.svelte';
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import { tippt } from '../lib/tippen';
   import { istAktiv } from '../lib/ansicht.svelte';
@@ -339,6 +341,17 @@
   });
   const nOffen = $derived(BL.offeneFaelle(faelle, st, modus).length);
   const nFaellig = $derived(BL.anzahlFaellig(faelle, st, modus));
+  anmelden({
+    titel: () => t('nav.trainer'),
+    ord: 1,
+    punkte: () =>
+      !fall
+        ? []
+        : [
+            { icon: 'brett', text: t('nk.analyseT'), titel: t('bl.analyseT'), tun: imAnalysebrett },
+            { icon: 'ext', text: t(fall.partie.plattform === 'chesscom' ? 'mn.beiCc' : 'nk.lichess'), tun: () => fall && window.open(linkAt(fall.partie, fall.ply + 1), '_blank', 'noopener') },
+          ],
+  });
 </script>
 
 {#snippet zugSpan(v: { ply: number; text: string })}
@@ -361,27 +374,34 @@
     </div>
   </div>
   <div class="tr-r">
+    <!-- Leon 24.12.: neben dem Brett nur die Aufgabe; Reihenfolge und Auswahl stehen im Menü ⋯ -->
     <div class="kopf">
-      <select class="reihe" value={reihe} title={t('bl.reiheT')} onchange={(e) => reiheSetzen(e.currentTarget.value as BL.Reihe)}>
-        <option value="sr">{t('bl.reiheSr')}</option>
-        <option value="neueste">{t('bl.reiheNeu')}</option>
-        <option value="zufall">{t('bl.reiheZufall')}</option>
-      </select>
-      {#if reihe === 'neueste' && liste.length}
-        <select class="wahl" value={fall?.id ?? ''} title={t('bl.wahlT')} onchange={(e) => zeigen(liste.find((f) => f.id === e.currentTarget.value) ?? null)}>
-          {#each liste as f (f.id)}<option value={f.id}>{listenText(f)}</option>{/each}
-        </select>
-      {/if}
-      <span class="rechts"><Help text={t('bl.hilfe')} /></span>
+      <Mehr titel={t('mn.uebung')} abweichend={[reihe !== 'sr' && t(reihe === 'neueste' ? 'bl.reiheNeu' : 'bl.reiheZufall')]}>
+        <label title={t('bl.reiheT')}>{t('mn.reihe')}
+          <select class="reihe" value={reihe} onchange={(e) => reiheSetzen(e.currentTarget.value as BL.Reihe)}>
+            <option value="sr">{t('bl.reiheSr')}</option>
+            <option value="neueste">{t('bl.reiheNeu')}</option>
+            <option value="zufall">{t('bl.reiheZufall')}</option>
+          </select>
+        </label>
+        {#if reihe === 'neueste' && liste.length}
+          <select class="wahl" value={fall?.id ?? ''} title={t('bl.wahlT')} aria-label={t('bl.wahlT')} onchange={(e) => zeigen(liste.find((f) => f.id === e.currentTarget.value) ?? null)}>
+            {#each liste as f (f.id)}<option value={f.id}>{listenText(f)}</option>{/each}
+          </select>
+        {/if}
+        <span>{t('mn.anleitung')} <Help text={t('bl.hilfe')} /></span>
+      </Mehr>
     </div>
+    {#if !fall || phase === 'fertig'}
     <div class="zahlen">
-      {#if reihe === 'sr'}<div class="leit"><b>{nFaellig}</b><span>{t(nFaellig === 1 ? 'gz.faellig1' : 'gz.faellig')}</span></div>
+      {#if fall}<!-- die Aufgabe bleibt das Große -->{:else if reihe === 'sr'}<div class="leit"><b>{nFaellig}</b><span>{t(nFaellig === 1 ? 'gz.faellig1' : 'gz.faellig')}</span></div>
       {:else}<div class="leit"><b>{nOffen}</b><span>{t(nOffen === 1 ? 'gz.aufgabe1' : 'gz.aufgaben')}</span></div>{/if}
       <div class="neben">
         {#if reihe === 'sr'}<span><b>{nOffen}</b> {t('bl.aufgaben')}</span>{/if}
         {#if zahl.n}<span><b>{Math.round((100 * zahl.richtig) / zahl.n)} %</b> {t('bl.richtigQuote', { n: zahl.n })}</span>{/if}
       </div>
     </div>
+    {/if}
 
     {#if !geladen}
       <p class="muted">…</p>
@@ -391,8 +411,10 @@
       <div class="kasten">
         <p class="quelle">
           {t('bl.quelle', { g: gegner, d: datum, f: t(fall.partie.farbe === 'white' ? 'ed.white' : 'ed.black') })}
-          <button type="button" class="ik" title={t('bl.analyseT')} aria-label={t('bl.analyseT')} onclick={imAnalysebrett}><Icon name="brett" size={15} /></button>
-          <a class="ik" href={linkAt(fall.partie, fall.ply + 1)} target="_blank" rel="noopener" title={fall.partie.plattform === 'chesscom' ? 'Chess.com' : 'Lichess'}>{#if fall.partie.plattform === 'chesscom'}<ChesscomLogo size={14} />{:else}<LichessLogo size={14} />{/if}</a>
+          {#if phase === 'fertig'}
+            <button type="button" class="ik" title={t('bl.analyseT')} aria-label={t('bl.analyseT')} onclick={imAnalysebrett}><Icon name="brett" size={15} /></button>
+            <a class="ik" href={linkAt(fall.partie, fall.ply + 1)} target="_blank" rel="noopener" title={fall.partie.plattform === 'chesscom' ? 'Chess.com' : 'Lichess'}>{#if fall.partie.plattform === 'chesscom'}<ChesscomLogo size={14} />{:else}<LichessLogo size={14} />{/if}</a>
+          {/if}
         </p>
 
         {#if modus === 'finden'}
@@ -469,9 +491,6 @@
     align-items: center;
     gap: 16px;
     flex-wrap: wrap;
-  }
-  .kopf .rechts {
-    margin-left: auto;
   }
   .kopf :global(.an) {
     font-weight: 600;

@@ -14,6 +14,7 @@
   import Icon from '../lib/Icon.svelte';
   import Help from '../lib/Help.svelte';
   import Mehr from '../lib/Mehr.svelte';
+  import { anmelden, menue } from '../lib/ansichtMenue.svelte';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { openInAnalysis } from '../lib/analysis';
   import { Engine } from '../lib/engine';
@@ -359,11 +360,15 @@
   ].filter(Boolean) as string[]);
   let zuegeEl = $state<HTMLDivElement | null>(null);
   $effect(() => { void zuege.length; if (zuegeEl) zuegeEl.scrollTop = zuegeEl.scrollHeight; });
+  const spielt = $derived(laeuft && !ergebnis);
+  anmelden({
+    titel: () => t('tr.play'),
+    ord: 1,
+    punkte: () => (art === 'regeln' ? [{ icon: 'log', text: t('rg.blatt'), tun: () => (blattAuf = !blattAuf) }] : []),
+  });
 </script>
 
-<div class="ed">
-  <div class="ed-l">
-    <div class="kasten">
+{#snippet grund()}
       <div class="zeile">
         <span class="lbl">{t('rg.gegner')}</span>
         <select bind:value={art}>
@@ -399,9 +404,8 @@
           <option value="zufall">{t('rg.zufallFarbe')}</option>
         </select>
       </div>
-      <div class="start"><button class="primary" onclick={neu}>{t('rg.neu')}</button>
-      <Mehr {abweichend}>
-      {#snippet rechts()}<Help text={t('rg.hilfe')} />{/snippet}
+{/snippet}
+{#snippet selten()}
       {#if art !== 'regeln'}
       <div class="zeile">
         <span class="lbl">{t('rg.levelCheck')}</span>
@@ -433,11 +437,30 @@
       </div>
       <label class="haken"><input type="checkbox" bind:checked={zufall} /> {t('rg.zufall')}</label>
       <label class="haken"><input type="checkbox" bind:checked={check} /> {t('rg.check')}</label>
+{/snippet}
+
+<div class="ed">
+  <div class="ed-l" class:leer={spielt && !(art === 'regeln' && blattAuf)}>
+    {#if !spielt}
+    <div class="kasten">
+      {@render grund()}
+      <div class="start"><button class="primary" onclick={neu}>{t('rg.neu')}</button>
+      <Mehr {abweichend}>
+      {#snippet rechts()}<Help text={t('rg.hilfe')} />{/snippet}
+      {@render selten()}
       </Mehr>
       </div>
     </div>
+    {:else}
+      <!-- Leon 24.12.: Während der Partie steht neben dem Brett nur die Partie; einrichten geht über das Menü ⋯ -->
+      <Mehr titel={t('rg.neu')}>
+        {@render grund()}
+        <div class="start"><button class="primary" onclick={() => { menue.offen = false; neu(); }}>{t('rg.neu')}</button></div>
+        {@render selten()}
+      </Mehr>
+    {/if}
     <!-- Leon 14.12.: Regelblatt nur beim Rule-Bot -->
-    {#if art === 'regeln'}
+    {#if art === 'regeln' && (!spielt || blattAuf)}
     <div class="kasten blatt">
       <div class="b-titel"><button class="auf" aria-expanded={blattAuf} onclick={() => (blattAuf = !blattAuf)}><span class="pf" class:offen={blattAuf}><Icon name="next" /></span>{t('rg.blatt')}</button> <button class="link" onclick={() => (erklOffen = true)}>{t('rg.alle')}</button></div>
       {#if blattAuf}{#each blattZeilen as b (b.id)}
@@ -516,6 +539,7 @@
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; }
   .ed-l { width: 300px; flex: none; height: calc(var(--vh) - 90px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }
   /* Leon 13.12.: linke Spalte bis ganz unten – der untere Kasten (Regelblatt) füllt den Rest und scrollt selbst */
+  .ed-l.leer { display: none; }
   .ed-l > :last-child { flex: 1 1 auto; min-height: 120px; overflow: auto; }
   .ed-m { order: -3; flex: none; display: flex; flex-direction: column; gap: 8px; }
   .brett { width: var(--fit); min-width: 280px; }

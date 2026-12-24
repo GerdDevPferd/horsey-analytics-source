@@ -18,6 +18,8 @@
   import Board from '../lib/Board.svelte';
   import { einKlickZug } from '../lib/einKlick';
   import Menu from '../lib/Menu.svelte';
+  import { anmelden } from '../lib/ansichtMenue.svelte';
+  import Mehr from '../lib/Mehr.svelte';
   import Icon from '../lib/Icon.svelte';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { openInAnalysis } from '../lib/analysis';
@@ -413,6 +415,18 @@
   );
   const ART_NAME: Record<TK.Art, [string, string]> = { verpasst: ['tk.aVerpasst', 'tk.aVerpasstT'], gefunden: ['tk.aGefunden', 'tk.aGefundenT'], gegner: ['tk.aGegner', 'tk.aGegnerT'], fremd: ['tk.aFremd', 'tk.aFremdT'] };
   let eingabeEl = $state<HTMLDivElement | null>(null);
+  anmelden({
+    titel: () => t('tr.tactics'),
+    ord: 1,
+    punkte: () => [
+      { icon: 'help', text: t('tr.hint'), titel: t('tr.hintT'), taste: 'hinweis', aus: knoepfe !== 'frage', tun: hinweis },
+      { icon: 'last', text: t('tr.skip'), titel: t('tr.skipT'), taste: 'ueberspringen', aus: knoepfe !== 'frage', tun: () => naechste(A?.id) },
+      { icon: 'flip', text: t('nk.drehen'), taste: 'drehen', tun: () => (umg = !umg) },
+      { icon: 'brett', text: t('nk.analyseT'), taste: 'analyse', aus: !A, tun: zurAnalyse },
+      { icon: 'del', text: t('mn.aufgabeWeg'), taste: 'loeschen', aus: !A, tun: loeschen },
+      { icon: 'search', text: d.zeit ? t('tk.suchenNeu') : t('tk.suchen'), titel: standText, aus: B.job.busy || (!!d.zeit && !offenePartien), tun: suchen },
+    ],
+  });
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -435,13 +449,13 @@
   </div>
   <div class="tr-r">
     <div class="kopf">
-      <Menu label={t('tk.menu', { x: kurz })}>
+      <Mehr titel={t('mn.uebung')} abweichend={[s.arten.length < TK.ARTEN.length && t('tk.menu', { x: kurz })]}>
         <div class="auswahl">
           {#each TK.ARTEN as k}
             <label title={t(ART_NAME[k][1] as never)}><input type="checkbox" checked={s.arten.includes(k)} onchange={(e) => artUmschalten(k, e.currentTarget.checked)} /> {t(ART_NAME[k][0] as never)} <span class="klein">({anz[k]})</span></label>
           {/each}
         </div>
-      </Menu>
+      </Mehr>
       <Menu label={t('tr.einstellungen')} oben bind:open={optOffen}>
         <div class="auswahl">
           <label title={t('tk.stufeT')}>{t('tk.stufeL')}
@@ -462,19 +476,19 @@
         {#if B.job.kind === 'tactics'}
           <button onclick={B.cancel}>{t('pg.cancel')}</button> <span class="klein stand">{B.job.text}</span>
         {:else}
-          {#if offenePartien || !d.zeit}
+          {#if !A && (offenePartien || !d.zeit)}
             <button class="primary" title={t('tk.suchenT')} onclick={suchen}>{d.zeit ? t('tk.suchenNeu') : t('tk.suchen')}</button>
           {/if}
-          <span class="klein stand" title={standText}>{standText}</span>
+          {#if !A}<span class="klein stand" title={standText}>{standText}</span>{/if}
         {/if}
         {#if importMeldung}<span class="klein">{importMeldung}</span>{/if}
         {#if B.job.error && !B.job.busy}<span class="fehler">{B.job.error}</span>{/if}
       </div>
     </div>
-    {#if zahlen && tr}
+    {#if zahlen && tr && (!A || knoepfe !== 'frage')}
       {@const erledigt = tr.tag.richtig + tr.tag.falsch}
       <div class="zahlen">
-        <div class="leit"><b>{zahlen.faellig}</b><span>{t(zahlen.faellig === 1 ? 'gz.taktik1' : 'gz.taktik')}</span></div>
+        {#if !A}<div class="leit"><b>{zahlen.faellig}</b><span>{t(zahlen.faellig === 1 ? 'gz.taktik1' : 'gz.taktik')}</span></div>{/if}
         <div class="neben">
           <span><b>{zahlen.neu}</b> {t('tk.neu')}</span>
           <span><b>{zahlen.gelernt} / {zahlen.aufgaben}</b> {t('tr.learned')}</span>
@@ -491,9 +505,7 @@
         {#if motive}<div class="klein info">{motive}</div>{/if}
         <div class="knoepfe">
           {#if knoepfe === 'frage'}
-            <button title={t('tr.hintT')} onclick={hinweis}>{t('tr.hint')}</button>
             <button title={t('tr.loesT')} onclick={aufgeben}>{t('tr.loesZeigen')}</button>
-            <button title={t('tr.skipT')} onclick={() => naechste(A?.id)}>{t('tr.skip')}</button>
           {:else if knoepfe === 'weiter'}
             <button class="primary" title={t('tr.weiterT')} onclick={() => naechste()}>{t('tr.weiterL')}</button>
           {:else if knoepfe === 'noten'}
@@ -504,7 +516,7 @@
             </span>
           {/if}
           <span style="flex:1"></span>
-          {#if A}
+          {#if A && knoepfe && knoepfe !== 'frage'}
             <button class="ikon" title={t('tk.anT')} aria-label={t('tk.anT')} onclick={zurAnalyse}><Icon name="brett" /></button>
             <button class="ikon" title={t('tk.delT')} aria-label={t('tk.delT')} onclick={loeschen}><Icon name="del" /></button>
           {/if}
@@ -527,7 +539,7 @@
   .brett :global(cg-board) { box-shadow: 0 0 0 4px var(--rahmen); }
   .tr-r { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
   .kopf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 32px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-  .kopf :global(.menu:has(.sum.ik)) { margin-left: auto; }
+  .kopf:not(:has(:global(button, span, select, a))) { display: none; }
   .kopf-unten { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; min-width: 0; }
   .kopf-unten:not(:has(*)) { display: none; }
   /* langer Stand-Text wird gekürzt statt die Kopfzeile aus dem Bild zu schieben (Leon 13.12.) */
@@ -541,7 +553,7 @@
   .zahlen { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
   .tr .tr-r .kasten.kasten { border-top: none; }
   .aufgabe { padding: 2px 0 0; }
-  .gross { font-size: 18px; line-height: 1.4; }
+  .gross { font-size: 20px; line-height: 1.4; }
   .gross :global(.ok) { color: #2e7d32; font-weight: 600; }
   .gross :global(.falsch) { color: #c62828; font-weight: 600; }
   .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }

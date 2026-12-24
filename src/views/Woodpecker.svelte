@@ -11,6 +11,7 @@
   import { einKlickZug } from '../lib/einKlick';
   import { trSettings } from '../lib/trainerSettings.svelte';
   import Help from '../lib/Help.svelte';
+  import Mehr from '../lib/Mehr.svelte';
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import { tippt } from '../lib/tippen';
   import { istAktiv } from '../lib/ansicht.svelte';
@@ -244,13 +245,7 @@
 
 <svelte:window onkeydown={taste} />
 
-<div class="tr">
-  <div class="tr-m">
-    <div class="brett" class:ok={status === 'richtig'} class:nein={status === 'falsch'}>
-      <Board {pos} {orientation} {lastMove} {shapes} interactive={status === 'du'} onmove={zug} ontarget={einKlick} keyinput={false} />
-    </div>
-  </div>
-  <div class="tr-r">
+{#snippet auswahl()}
     <div class="kopf">
       <select value={thema} onchange={(e) => waehle(e.currentTarget.value, stufe === 'eigen' ? 'leicht' : stufe)} aria-label={t('wp.thema')}>
         {#each themen as th (th)}<option value={th}>{themaName(th)}</option>{/each}
@@ -268,6 +263,46 @@
     {#if info}
       <p class="muted klein">{t('wp.info', { n: info.n, von: info.von, bis: info.bis })}</p>
     {/if}
+{/snippet}
+{#snippet uebersicht()}
+    {#if verlauf.length}
+      <table class="verlauf">
+        <thead><tr><th>{t('wp.zyklus')}</th><th>{t('wp.geloest')}</th><th>{t('wp.richtig')}</th><th>{t('wp.zeit')}</th></tr></thead>
+        <tbody>
+          {#each verlauf as z, i (z.start)}
+            <tr class:laeuft={!z.ende}>
+              <td>{i + 1}</td>
+              <td>{z.pos} / {puzzles.length || '–'}</td>
+              <td>{pct(z.ok, z.ok + z.falsch)}</td>
+              <td>{W.dauer(z.sek)}{z.ende ? '' : ' …'}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+
+    <details class="verwalten" bind:open={importOffen}>
+      <summary>{t('wp.verwalten')}</summary>
+      <div class="v-inhalt">
+        {#if verlauf.length}<button type="button" onclick={zuruecksetzen}>{t('wp.reset')}</button>{/if}
+        {#if stufe === 'eigen'}<button type="button" onclick={eigeneWeg}>{t('wp.eigenLoeschen')}</button>{/if}
+        <p class="klein">{@html t('wp.importText')}</p>
+        <input type="text" bind:value={importTitel} placeholder={t('wp.importTitel')} />
+        <input type="file" accept=".csv,text/csv,text/plain" onchange={importieren} />
+        {#if importMeldung}<p class="klein">{importMeldung}</p>{/if}
+      </div>
+    </details>
+{/snippet}
+
+<div class="tr">
+  <div class="tr-m">
+    <div class="brett" class:ok={status === 'richtig'} class:nein={status === 'falsch'}>
+      <Board {pos} {orientation} {lastMove} {shapes} interactive={status === 'du'} onmove={zug} ontarget={einKlick} keyinput={false} />
+    </div>
+  </div>
+  <div class="tr-r">
+    <!-- Leon 24.12.: Läuft ein Zyklus, steht neben dem Brett nur die Aufgabe; Auswahl, Verlauf und Verwalten sind dann im Menü ⋯ -->
+    {#if zyklus}<Mehr titel={t('tr.woodpecker')}>{@render auswahl()}{@render uebersicht()}</Mehr>{:else}{@render auswahl()}{/if}
 
     {#if ladeFehler}
       <p class="fehler">{t('wp.ladeFehler')} ({ladeFehler})</p>
@@ -275,8 +310,8 @@
       <p class="muted">…</p>
     {:else if zyklus}
       <div class="zahlen">
-        <div class="leit"><b>{zyklus.pos + (status === 'richtig' || status === 'falsch' ? 1 : 0)}</b><span>/ {puzzles.length} {t('wp.geloest')}</span></div>
         <div class="neben">
+          <span><b>{zyklus.pos + (status === 'richtig' || status === 'falsch' ? 1 : 0)}</b> / {puzzles.length} {t('wp.geloest')}</span>
           <span>{t('wp.zyklus')} <b>{verlauf.length}</b></span>
           <span><b>{pct(zyklus.ok, zyklus.ok + zyklus.falsch)}</b> {t('wp.richtig')}</span>
           <span class:ueber={ziel > 0 && zyklus.sek + laufendSek > ziel}><b>{W.dauer(zyklus.sek + (status === 'du' ? laufendSek : 0))}</b> {ziel ? t('wp.zeitZiel', { z: W.dauer(ziel) }) : t('wp.zeit')}</span>
@@ -310,33 +345,7 @@
       </div>
     {/if}
 
-    {#if verlauf.length}
-      <table class="verlauf">
-        <thead><tr><th>{t('wp.zyklus')}</th><th>{t('wp.geloest')}</th><th>{t('wp.richtig')}</th><th>{t('wp.zeit')}</th></tr></thead>
-        <tbody>
-          {#each verlauf as z, i (z.start)}
-            <tr class:laeuft={!z.ende}>
-              <td>{i + 1}</td>
-              <td>{z.pos} / {puzzles.length || '–'}</td>
-              <td>{pct(z.ok, z.ok + z.falsch)}</td>
-              <td>{W.dauer(z.sek)}{z.ende ? '' : ' …'}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
-
-    <details class="verwalten" bind:open={importOffen}>
-      <summary>{t('wp.verwalten')}</summary>
-      <div class="v-inhalt">
-        {#if verlauf.length}<button type="button" onclick={zuruecksetzen}>{t('wp.reset')}</button>{/if}
-        {#if stufe === 'eigen'}<button type="button" onclick={eigeneWeg}>{t('wp.eigenLoeschen')}</button>{/if}
-        <p class="klein">{@html t('wp.importText')}</p>
-        <input type="text" bind:value={importTitel} placeholder={t('wp.importTitel')} />
-        <input type="file" accept=".csv,text/csv,text/plain" onchange={importieren} />
-        {#if importMeldung}<p class="klein">{importMeldung}</p>{/if}
-      </div>
-    </details>
+    {#if !zyklus}{@render uebersicht()}{/if}
   </div>
 </div>
 
