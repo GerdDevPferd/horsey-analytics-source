@@ -10,6 +10,7 @@
   import { schnellstart, NichtGefunden, type EinstiegStand, type EinstiegErgebnis } from './einstieg';
   import BeispielKnopf from './BeispielKnopf.svelte';
   import { istBeispiel } from './beispiel';
+  import ErstesErgebnis from './ErstesErgebnis.svelte';
   import LichessLogo from './LichessLogo.svelte';
   import ChesscomLogo from './ChesscomLogo.svelte';
 
@@ -81,27 +82,17 @@
       ? ''
       : stand.schritt === 'laden'
         ? t('ei.laden', { n: stand.partien })
-        : stand.schritt === 'bauen'
-          ? t('ei.bauen', { n: stand.partien })
-          : stand.schritt === 'pruefen'
-            ? t('ei.pruefen')
-            : '',
+        : t('ei.bauen', { n: stand.partien }),
   );
 </script>
 
 <section class="einstieg" class:kompakt>
   {#if erg && erg.partien}
-    <h2>{t('ei.fertigT')}</h2>
-    <p>{t('ei.fertig', { n: erg.partien, w: erg.weiss, s: erg.schwarz })}</p>
-    <div class="knoepfe">
-      <a class="button primary" href="#games">{t('ei.abweichungen')}</a>
-      <a class="button" href="#trainer">{t('ei.trainieren')}</a>
-      <a class="button" href="#editor">{t('ei.ansehen')}</a>
-    </div>
+    <ErstesErgebnis {erg} />
+    {#if erg.angelegt.length}<p class="klein">{t(!erg.schwarz ? 'ei.fertigW' : !erg.weiss ? 'ei.fertigS' : 'ei.fertig', { w: erg.weiss, s: erg.schwarz })} {folder.picker ? t('ei.speicherOrdner') : t('ei.speicher')}</p>{/if}
     {#if !lichess.token}
       <div class="nachher"><p>{t('ei.liNachher')}</p><button type="button" onclick={spaeterAnmelden}><LichessLogo /> {t('ei.anmelden')}</button></div>
     {/if}
-    <p class="klein">{folder.picker ? t('ei.speicherOrdner') : t('ei.speicher')}</p>
   {:else}
     <h2>{t('ei.titel')}</h2>
     <p>{t('ei.text')}</p>
@@ -203,12 +194,6 @@
     min-width: 130px;
     font-size: 15px;
     padding: 6px 8px;
-  }
-  .knoepfe {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 12px 0 6px;
   }
   .klein {
     font-size: 12px;

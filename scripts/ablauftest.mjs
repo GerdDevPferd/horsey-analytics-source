@@ -90,6 +90,45 @@ const dialogOk = (p, name) => p.locator('.dlg button', { hasText: name }).click(
 const GENERATOR = { v: 2, farbe: 'white', start: '', modus: 'anzahl', anzahl: 6, sfMs: 50, vorausschau: 1, kandidaten: 2 };
 const generator = (e, mehr = {}) => ({ 'generator-einst': { e: { ...GENERATOR, ...e }, filter: { db: 'lichess', speeds: ['blitz'], ratings: [1800] }, vorgabe: 'solide', mitRep: false, ...mehr } });
 
+/** erster Start mit 44 nachgebauten Partien; eigenes: PGN, das vorher hochgeladen wird */
+async function erstesErgebnis(geraet, eigenes) {
+  const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: 'block' });
+  const kopf = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const zeit = Date.now() - 5 * 86400000;
+  const LINIEN = [
+    [12, true, 'e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#', 'black'],
+    [8, true, 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 d6', 'white'],
+    [8, true, 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', 'white'],
+    [16, false, 'e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5', 'black'],
+  ];
+  const partien = LINIEN.flatMap(([n, weiss, moves, winner]) => Array(n).fill({ weiss, moves, winner })).map(({ weiss, moves, winner }, i) => {
+    const [ich, er] = [{ user: { name: 'Test', id: 'test' }, rating: 1500 }, { user: { name: 'x' + i, id: 'x' + i }, rating: 1500 }];
+    return JSON.stringify({ id: 'li' + i, variant: 'standard', speed: 'blitz', perf: 'blitz', rated: true, createdAt: zeit + i, lastMoveAt: zeit + i + 1, status: 'resign', winner, players: { white: weiss ? ich : er, black: weiss ? er : ich }, moves });
+  });
+  const tsv = 'eco\tname\tpgn\nC50\tItalian Game\t1. e4 e5 2. Nf3 Nc6 3. Bc4\nC50\tItalian Game: Giuoco Pianissimo\t1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. d3\nB20\tSicilian Defense\t1. e4 c5\n';
+  await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => {
+    const u = new URL(r.request().url());
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: kopf });
+    if (u.pathname.startsWith('/api/games/user/')) return r.fulfill({ body: partien.join('\n') + '\n', headers: { ...kopf, 'content-type': 'application/x-ndjson' } });
+    if (u.pathname.endsWith('.tsv')) return r.fulfill({ body: tsv, headers: kopf });
+    return r.abort();
+  });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(15000);
+  p.fehler = [];
+  p.on('pageerror', (x) => p.fehler.push(x.message));
+  await p.goto(url);
+  await p.getByRole('button', { name: 'Deutsch' }).click();
+  for (let i = 0; i < 2; i++) await p.locator('.karte .unten .primary').click();
+  if (eigenes) {
+    await p.locator('.karte .datei input').setInputFiles({ name: 'Weiß.pgn', mimeType: 'application/x-chess-pgn', buffer: Buffer.from(eigenes) });
+    await p.locator('.karte .ok').waitFor();
+  }
+  const e = p.locator('.karte .einstieg');
+  await e.getByLabel('Benutzername bei Lichess').fill('Test');
+  await e.getByRole('button', { name: 'Partien laden' }).click();
+  return { p, e };
+}
 /** vom Beispiel darf nach dem Entfernen nichts übrig sein */
 async function beispielWeg(p) {
   await bis(() => p.evaluate(async () => {
@@ -1141,16 +1180,43 @@ const ABLAEUFE = {
     soll(await p.locator('.karte .unten .link').last().isEnabled(), 'nach dem Fehler hängt der Ablauf');
     await e.getByLabel('Benutzername bei Chess.com').fill('TestCC');
     await e.getByRole('button', { name: 'Partien laden' }).click();
-    await bis(async () => /Aus 8 Partien: 2 Stellungen mit Weiß und 2 mit Schwarz/.test(await e.innerText()), 'nicht beide Plattformen im Repertoire', 30000);
+    await bis(async () => /letzten 8 Partien/.test(await e.innerText()) && /2 Stellungen mit Weiß, 2 mit Schwarz/.test(await e.innerText()), 'nicht beide Plattformen im Repertoire', 30000);
+    // e4 und d5 kamen viermal vor, sind aber keine Fehler
+    await bis(async () => /Kein wiederholter Fehler/.test(await e.innerText()), 'Stockfish-Suche endet nicht', 60000);
     soll(!/Mit Lichess anmelden/.test(await e.innerText()), 'bietet die Anmeldung noch einmal an');
     await bild('3-fertig');
     await e.getByRole('link', { name: 'Abweichungen ansehen' }).click();
     await bis(async () => !(await p.locator('.karte').count()), 'Willkommen bleibt offen');
+    await bis(async () => (await profilDaten(p, 'standard')).partien.length === 8, 'Partien-Check läuft nicht im Hintergrund');
     await p.reload();
     await p.waitForTimeout(800);
     soll(!(await p.locator('.karte').count()), 'Willkommen kommt noch einmal');
     const d = await profilDaten(p, 'standard');
     soll(d.dateien.length === 2 && d.partien.length === 8, 'Daten: ' + JSON.stringify(d));
+    return p;
+  },
+  async 'Erstes Ergebnis: teuerster Zug ohne Repertoire'() {
+    const { p, e } = await erstesErgebnis(PC);
+    await bis(async () => /kostet dich am meisten/.test(await e.innerText()), 'kein Ergebnis', 90000);
+    const text = flach(await e.innerText());
+    soll(/Du spielst 5\.Sxf7, besser wäre 5\.Lxf7\+/.test(text) && /Das kam 12-mal vor, bei 12 Gelegenheiten/.test(text), 'falsche Stelle: ' + text);
+    soll(/Italian Game 20 Partien/.test(text) && /Sicilian Defense 16 Partien/.test(text), 'Eröffnungen fehlen: ' + text);
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/ergebnis-ohne.png` });
+    await e.locator('.knoepfe .primary').click();
+    await bis(async () => !(await p.locator('.karte').count()) && (await p.evaluate(() => location.hash)) === '#analysis', 'öffnet die Analyse nicht');
+    await bis(async () => /Sxf7/.test(await p.locator('main').innerText()), 'Zug steht nicht in der Analyse');
+    return p;
+  },
+  async 'Erstes Ergebnis am Handy: Abweichungen vom eigenen Repertoire'() {
+    const eigenes = '[Event "Weiß"]\n[Orientation "white"]\n\n1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxd4 *\n';
+    const { p, e } = await erstesErgebnis(IPHONE, eigenes);
+    // 12 der 28 Partien mit Weiß; die mit Schwarz zählen ohne schwarzes Repertoire nicht
+    await bis(async () => /letzten 28 Partien mit Weiß\s*43 %\s*deiner Partien: Du verlässt/.test(await e.innerText()), 'Anteil falsch: ' + flach(await e.innerText()), 30000);
+    const text = flach(await e.innerText());
+    soll(/Du spielst 4\.Sxe5, dein Repertoire sagt 4\.Sxd4/.test(text), 'falsche Stelle: ' + text);
+    soll(/Zügen mit Schwarz ist auch/.test(text) && !/Zügen mit Weiß/.test(text), 'zweites Repertoire für Weiß angelegt');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/ergebnis-mit-handy.png` });
+    await bis(async () => (await profilDaten(p, 'standard')).dateien.length === 2, 'Dateien: ' + (await profilDaten(p, 'standard')).dateien);
     return p;
   },
   async 'Trainer: „sofort weiter“ ohne Aufblitzen von Rahmen und „Richtig“'() {

@@ -1,22 +1,27 @@
 // Einstieg in 30 Sekunden (Leon 13.12.): Namen eingeben → eigene Partien laden → Start-Repertoire aus den
-// eigenen Zügen bauen (im Browser-Speicher, ohne Ordner) → Partien-Check → Ergebnis auf der Startseite.
+// eigenen Zügen bauen (im Browser-Speicher, ohne Ordner) → erstes Ergebnis zeigen; der Partien-Check läuft dahinter weiter.
 import { get, set } from './db';
 import { lichess } from './lichess.svelte';
 import * as D from './derive';
 import { folder, browserSpeicher, dateienSchreiben } from './files.svelte';
 import { pruefen, run } from './gamesRun.svelte';
 import { staerkeAusPartien } from './staerke';
+import { loadAll } from './repertoires';
 import * as PF from './profile';
 
 export type Plattform = 'lichess' | 'chesscom';
 export interface EinstiegStand {
-  schritt: 'laden' | 'bauen' | 'pruefen' | 'fertig';
+  schritt: 'laden' | 'bauen';
   partien: number;
 }
 export interface EinstiegErgebnis {
   partien: number;
   weiss: number; // Züge im Repertoire (Stellungen, in denen du am Zug bist)
   schwarz: number;
+  /** die geladenen Partien, neueste zuerst */
+  spiele: D.DGame[];
+  /** Pfade der hier angelegten Repertoires (alle anderen sind eigene) */
+  angelegt: string[];
 }
 
 /** Start-Repertoire: Züge, die du in mindestens 3 Partien und 25 % der Fälle gespielt hast, bis 12 Züge tief */
@@ -74,10 +79,13 @@ export async function schnellstart(konten: Partial<Record<Plattform, string>>, e
   const acc: D.Account = { ...accs[0], spiele: accs.flatMap((a) => a.spiele).sort((a, b) => (b.t ?? 0) - (a.t ?? 0)) };
   stand({ schritt: 'bauen', partien: acc.spiele.length });
   if (folder.status !== 'ready') await browserSpeicher();
+  // Leon 24.12.: Wer für eine Farbe schon ein Repertoire hat, bekommt dafür kein zweites
+  const farben = new Set((await loadAll()).map((r) => r.color));
   const vorhanden = new Set(folder.files.map((f) => f.path.toLowerCase()));
   const dateien: { pfad: string; text: string }[] = [];
   const zahl = { weiss: 0, schwarz: 0 };
   for (const white of [true, false]) {
+    if (farben.has(white ? 'white' : 'black')) continue;
     const baum = D.tree(acc.spiele, white, START_EINST);
     if (!baum.kinder.length) continue;
     zahl[white ? 'weiss' : 'schwarz'] = D.stellungenAmZug(baum);
@@ -88,9 +96,9 @@ export async function schnellstart(konten: Partial<Record<Plattform, string>>, e
     dateien.push({ pfad, text });
   }
   if (dateien.length) await dateienSchreiben(dateien, true);
-  stand({ schritt: 'pruefen', partien: acc.spiele.length });
-  await pruefen('voll');
-  staerkeAusPartien(Object.values(run.data?.partien ?? {}));
-  stand({ schritt: 'fertig', partien: acc.spiele.length });
-  return { partien: acc.spiele.length, ...zahl };
+  // Leon 24.12.: auf das Ergebnis nicht warten lassen, der Partien-Check läuft als Prozess weiter
+  void pruefen('voll')
+    .then(() => staerkeAusPartien(Object.values(run.data?.partien ?? {})))
+    .catch((e) => console.error(e));
+  return { partien: acc.spiele.length, ...zahl, spiele: acc.spiele, angelegt: dateien.map((d) => d.pfad) };
 }

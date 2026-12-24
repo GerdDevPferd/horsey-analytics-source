@@ -12,6 +12,11 @@ let tabelle: Record<string, string> | null = null;
 /** {epd: Name}; einmal geladen und gespeichert (kürzester Name je Stellung, wie Lichess). */
 export async function eroeffnungsTabelle(): Promise<Record<string, string>> {
   if (tabelle) return tabelle;
+  // Einstieg und Partien-Check fragen gleichzeitig: einmal laden genügt
+  return (tabelleLaden ??= tabelleHolen().finally(() => (tabelleLaden = null)));
+}
+let tabelleLaden: Promise<Record<string, string>> | null = null;
+async function tabelleHolen(): Promise<Record<string, string>> {
   const gespeichert = await get<Record<string, string>>('opening-epd');
   if (gespeichert && Object.keys(gespeichert).length) return (tabelle = gespeichert);
   const tab: Record<string, string> = {};

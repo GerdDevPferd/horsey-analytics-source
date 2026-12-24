@@ -68,12 +68,12 @@
         <p class="lead">{t('wk.zweck')}</p>
         <ProfilWahl gross />
       {:else}
-        <h2>{t('wk.datenT')}</h2>
+        {#if !geladen}<h2>{t('wk.datenT')}</h2>{/if}
         {#if !istBeispiel}
           <div class="block"><Einstieg kompakt willkommen onverlassen={gesehen} onstart={() => (repLaeuft = true)} onfertig={(ok) => { repLaeuft = false; geladen ||= ok; }} /></div>
         {/if}
         <div class="dateien">
-          <span class="lead">{t('ko.oder')}</span>
+          <span class="lead">{t(geladen ? 'wk.repSchon' : 'ko.oder')}</span>
           <label class="datei">{t('wk.repDatei')}<input type="file" accept=".pgn" multiple onchange={(e) => hochladen(e.currentTarget.files)} /></label>
           {#if hatOrdnerwahl}<button onclick={chooseFolder}>{t('wk.repOrdner')}</button>{/if}
         </div>
@@ -87,7 +87,8 @@
         {#if schritt === 'daten' && !hatDaten}
           <button class="link" disabled={repLaeuft} onclick={fertig}>{t('wk.ohne')}</button>
         {:else}
-          <button class="primary" disabled={repLaeuft} onclick={weiter}>{schritt === 'daten' ? t('wk.los') : t('wk.weiter')}</button>
+          <!-- steht das Ergebnis da, ist dessen Knopf der wichtigste -->
+          <button class:primary={!geladen || schritt !== 'daten'} disabled={repLaeuft} onclick={weiter}>{schritt !== 'daten' ? t('wk.weiter') : t(geladen ? 'wk.zurStart' : 'wk.los')}</button>
         {/if}
       </div>
     </div>
