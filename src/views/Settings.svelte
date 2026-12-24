@@ -385,6 +385,12 @@
     localStorage.setItem('op-gruppe', id);
     document.querySelector('main')?.scrollTo({ top: 0 });
   }
+  // die Suche (Strg+K) springt auch bei offenen Optionen in eine andere Gruppe
+  $effect(() => {
+    const f = () => springe(localStorage.getItem('op-gruppe') ?? 'allg');
+    addEventListener('op-gruppe', f);
+    return () => removeEventListener('op-gruppe', f);
+  });
   const VORSCHAU = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
   /** Repertoires aus dem Browser-Speicher in einen echten Ordner (Einstieg ohne Ordner, Leon 13.12.) */
   async function verschieben() {

@@ -428,7 +428,7 @@
     {#if kapitel}<span class="kap-chip" title={t('esk.kapFilterT')}>{t('esk.kapFilter', { k: kapName })} <button aria-label="×" onclick={() => onKapitelWeg?.()}>×</button></span>{/if}
     <button class:primary={B.job.kind !== 'endgames'} title={t('es.suchenT')} disabled={B.job.busy && B.job.kind !== 'endgames'} onclick={suchen}>{B.job.kind === 'endgames' ? t('pg.cancel') : t('es.suchen')}</button>
     <span class="klein">{B.job.error && !B.job.busy ? B.job.error : B.job.kind === 'endgames' ? B.job.text : pgnMeldung || standText}</span>
-    <Mehr speicher="es-mehr" abweichend={[!!fSteine && `${t('es.steine')} ≤ ${fSteine}`, !!artWert && `${t('es.art')}: ${artOptionen.find((o) => o.k === artWert)?.text ?? artWert}`, fSort !== 'leicht' && `${t('es.sort')}: ${t(fSort === 'schwer' ? 'es.sortSchwer' : 'es.sortDatum')}`]}>
+    <Mehr abweichend={[!!fSteine && `${t('es.steine')} ≤ ${fSteine}`, !!artWert && `${t('es.art')}: ${artOptionen.find((o) => o.k === artWert)?.text ?? artWert}`, fSort !== 'leicht' && `${t('es.sort')}: ${t(fSort === 'schwer' ? 'es.sortSchwer' : 'es.sortDatum')}`]}>
     <div class="weitere">
     <label title={t('es.steineT')}>{t('es.steine')}
       <select bind:value={fSteine} onchange={() => LS('steine', String(fSteine))}>

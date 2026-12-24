@@ -450,7 +450,7 @@
   <div class="leiste titelzeile">
     <!-- Leon 15.12.: Prüfen ist ein Haken-Knopf, alle Einstellungen hinter dem Zahnrad -->
     <button class="primary ik pruefen" onclick={check} disabled={working} title={t('gm.check') + ': ' + t('gm.checkT')} aria-label={t('gm.check')}><Icon name="check" size={18} stroke={2.4} /></button>
-    <Menu label={t('gm.options')} icon="settings" bind:open={optOpen}>
+    <Menu label={t('gm.options')} oben bind:open={optOpen}>
       <!-- Leon 19.12.: Zugfolgen-Filter (Move order) im Optionen-Knopf statt daneben -->
       <div class="zf-zeile">
         <input type="search" class="zf" bind:value={zf} placeholder={t('gm.zf')} title={t('gm.zfT')} oninput={() => zf && showTab('partien')} />
@@ -778,6 +778,15 @@
     flex-direction: column;
     gap: 8px;
     min-width: 180px;
+  }
+  @media (max-width: 700px) {
+    .opt-raster {
+      flex-direction: column;
+    }
+  }
+  .opt-sp input[type='month'] {
+    width: 130px;
+    box-sizing: border-box;
   }
   .opt-fuss {
     position: sticky;

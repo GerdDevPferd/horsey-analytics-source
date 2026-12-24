@@ -21,6 +21,8 @@ export const AKTIONEN: Aktion[] = [
   { id: 'nav5', b: 'global', std: 'Ctrl+5', de: 'Reiter Export', en: 'Export tab' },
   { id: 'hilfe', b: 'global', std: 'F1', de: 'Hilfe öffnen', en: 'Open help' },
   { id: 'optionen', b: 'global', std: 'Ctrl+,', de: 'Optionen öffnen', en: 'Open settings' },
+  { id: 'suche', b: 'global', std: 'Ctrl+k', de: 'Suche für alles', en: 'Search everything' },
+  { id: 'menue', b: 'global', std: 'Ctrl+.', de: 'Menü ⋯ öffnen oder schließen', en: 'Open or close the ⋯ menu' },
   // Strg+Tab behält der Browser für sich; darum Alt+Bild↓/↑ (in den Optionen änderbar)
   { id: 'reiterVor', b: 'global', std: 'Alt+PageDown', de: 'Nächster Unterreiter bzw. Analyse-Tab', en: 'Next sub-tab or analysis tab' },
   { id: 'reiterZurueck', b: 'global', std: 'Alt+PageUp', de: 'Voriger Unterreiter bzw. Analyse-Tab', en: 'Previous sub-tab or analysis tab' },

@@ -14,6 +14,9 @@
   import Dialog from './lib/Dialog.svelte';
   import Prozesse from './lib/Prozesse.svelte';
   import PlanMeldung from './lib/PlanMeldung.svelte';
+  import AnsichtMenue from './lib/AnsichtMenue.svelte';
+  import Suche from './lib/Suche.svelte';
+  import { menue } from './lib/ansichtMenue.svelte';
   import Icon from './lib/Icon.svelte';
   import Ansicht from './lib/Ansicht.svelte';
   import { modus, hat } from './lib/modus.svelte';
@@ -104,9 +107,11 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    const a = TB.welche(e, ['hilfe', 'optionen', 'nav0', 'nav1', 'nav2', 'nav3', 'nav4', 'nav5', 'verlaufZurueck', 'verlaufVor']);
+    const a = TB.welche(e, ['suche', 'menue', 'hilfe', 'optionen', 'nav0', 'nav1', 'nav2', 'nav3', 'nav4', 'nav5', 'verlaufZurueck', 'verlaufVor']);
     if (!a) return;
     e.preventDefault();
+    if (a === 'suche') return void (menue.suche = true);
+    if (a === 'menue') return void (menue.offen = !menue.offen);
     if (a === 'optionen') return goTo('settings');
     if (a === 'nav0') return goTo('start'); // Leon 21.12.: Tastenkürzel für die Startseite selbst
     if (a === 'verlaufZurueck') return zurueck();
@@ -177,6 +182,7 @@
     </button>
   </nav>
   <main>
+    <AnsichtMenue onhilfe={() => goTo('hilfe')} />
     {#if besucht.trainer || view === 'trainer'}<Ansicht aktiv={view === 'trainer'}><Trainer /></Ansicht>{/if}
     {#if besucht.editor || view === 'editor'}<Ansicht aktiv={view === 'editor'}><Repertoire /></Ansicht>{/if}
     {#if besucht.games || view === 'games'}<Ansicht aktiv={view === 'games'}><Games /></Ansicht>{/if}
@@ -200,6 +206,7 @@
 </div>
 {/if}
 <Dialog />
+{#if !druck}<Suche />{/if}
 <Prozesse />
 <PlanMeldung />
 {#if !druck}<Willkommen /><Rundgang /><HandyHinweis /><DriveHinweis />{/if}
@@ -432,6 +439,7 @@
     background: var(--accent);
   }
   main {
+    position: relative;
     flex: 1;
     padding: max(24px, calc(var(--tb-h) + 8px)) 24px 24px;
     min-width: 0;

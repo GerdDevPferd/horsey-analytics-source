@@ -162,7 +162,7 @@
       <button class:akt={f.farbe === 'white'} title={t('ed.white')} onclick={() => (f.farbe = 'white')}>♔</button>
       <button class:akt={f.farbe === 'black'} title={t('ed.black')} onclick={() => (f.farbe = 'black')}>♚</button>
     </span>
-    <Mehr speicher="fk-mehr" {abweichend}>
+    <Mehr {abweichend}>
     <div class="weitere">
     <label>{t('fk.figur')}
       <select bind:value={f.figur}>

@@ -19,7 +19,6 @@
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
   import NavKachel from '../lib/NavKachel.svelte';
-  import LichessLogo from '../lib/LichessLogo.svelte';
   import * as TB from '../lib/tasten.svelte';
   // Analysebrett wie im alten Programm (ANALYSE_HTML/ANALYSE_JS): Tabs, Variantenbaum, gespeicherte Analysen,
   // Stockfish mit eigener Grenze, Lichess-Datenbank, „In Lichess öffnen“ mit allen Varianten.
@@ -868,14 +867,13 @@
           <button class="ikon primary" title={t('an.save')} aria-label={t('an.save')} onclick={speichern}><Icon name="save" /></button>
           <button class="ikon" title={t('ao.titelT')} aria-label={t('ao.titel')} onclick={() => (oeffnenOffen = true)}><Icon name="open" /></button>
           <!-- Leon 22.12.: Selteneres mit Namen im Menü statt als weitere Symbole -->
-          <Menu label={t('an.mehr')} rechts bind:open={optOffen}>
+          <Menu label={t('nav.analysis')} oben bind:open={optOffen}>
             <button class="m-b" title={t('am.aendernKopfT')} onclick={() => { optOffen = false; aendernAktuell(); }}><Icon name="edit" size={15} /> {t('an.kopfdaten')}</button>
             <button class="m-b" title={t('sa.titelT')} onclick={() => { optOffen = false; aufbauOffen = true; }}><Icon name="aufbau" size={15} /> {t('sa.titel')}</button>
             <button class="m-b" title={t('an.pgnFenT')} onclick={() => { optOffen = false; pgnOffen = !pgnOffen; }}><Icon name="import" size={15} /> {t('an.importKurz')}</button>
             <button class="m-b" title={t('ax.exportT')} onclick={() => { optOffen = false; exportArt = 'pgn'; }}><Icon name="export" size={15} /> {t('an.expPgn')}</button>
             <button class="m-b" onclick={() => { optOffen = false; fenKopieren(); }}><Icon name="copy" size={15} /> {t('an.fenKopieren')}</button>
             <button class="m-b" title={t('ax.pdfT')} onclick={() => { optOffen = false; exportArt = 'pdf'; }}><Icon name="printer" size={15} /> {t('an.expPdf')}</button>
-            <button class="m-b" title={t('an.lichessT')} onclick={() => { optOffen = false; lichess(); }}><LichessLogo size={15} /> {t('an.inLichess')}</button>
           </Menu>
         </span>
       </div>
@@ -1134,31 +1132,6 @@
     display: flex;
     gap: 8px;
     align-items: center;
-  }
-  .leiste :global(.m-b) {
-    text-align: left;
-    border: none;
-    background: none;
-    padding: 4px 8px;
-    border-radius: 5px;
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-  /* Handy: nach oben aufklappen, sonst liegt das Menü unter der Navigationsleiste */
-  @media (max-width: 700px) {
-    .leiste :global(.drop) {
-      top: auto;
-      bottom: calc(100% + 4px);
-    }
-  }
-  .leiste :global(.m-b:hover) {
-    background: var(--accent-soft);
-  }
-  .leiste :global(.sum.ik) {
-    width: 34px;
-    height: 30px;
-    justify-content: center;
   }
   .oben,
   .unten {

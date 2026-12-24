@@ -1,11 +1,11 @@
 <script lang="ts">
   // Einheitliche Navigationsleiste (Leon 13.12., 15.12.): in allen Reitern mit Brett steht sie unter dem Brett.
-  // Leon 24.12.: nur eine Zeile mit zurück, vor, drehen, dem Menü (Anfang, Ende, Analyse, Editor, Lichess und was der
-  // Reiter beisteuert) und der Zugeingabe; darunter die aktuelle Linie und Meldungen.
+  // Leon 24.12.: nur eine Zeile mit zurück, vor, drehen und der Zugeingabe; Anfang, Ende, Analyse, Editor, Lichess und was
+  // der Reiter beisteuert, stehen mit Namen im Menü ⋯ oben rechts. Darunter die aktuelle Linie und Meldungen.
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
   import EroeffnungsName from './EroeffnungsName.svelte';
-  import BrettMenue, { type BrettPunkt } from './BrettMenue.svelte';
+  import { anmelden, type Punkt } from './ansichtMenue.svelte';
   import { t } from './i18n.svelte';
 
   interface Props {
@@ -21,7 +21,7 @@
     editor?: () => void;
     lichess?: () => void;
     /** weitere Einträge des Reiters für das Menü */
-    menue?: BrettPunkt[];
+    menue?: Punkt[];
     /** was sichtbar bleiben muss (gleich gestylt: class „nk-b“) */
     extra?: Snippet;
     pfad?: string;
@@ -37,14 +37,16 @@
   }
   let { eingabe = $bindable(null), mitEingabe = true, anfang, zurueck, vor, ende, drehen, analyse, editor, lichess, menue = [], extra, pfad = '', zuege = [], start, meldung = '', meldungOk = false, eingebettet = false, unten = true }: Props = $props();
 
-  const punkte = $derived<BrettPunkt[]>([
+  const punkte = $derived<Punkt[]>([
     ...(anfang ? [{ icon: 'first', text: t('nk.anfang'), taste: 'anfang', tun: anfang }] : []),
     ...(ende ? [{ icon: 'last', text: t('nk.ende'), taste: 'ende', tun: ende }] : []),
+    ...(drehen ? [{ icon: 'flip', text: t('nk.drehen'), taste: 'drehen', tun: drehen }] : []),
     ...menue,
     ...(analyse ? [{ icon: 'brett', text: t('nk.analyseT'), taste: 'analyse', tun: analyse }] : []),
     ...(editor ? [{ icon: 'baum', text: t('nk.editorT'), taste: 'editor', tun: editor }] : []),
     ...(lichess ? [{ icon: 'lichess', text: t('nk.lichess'), titel: t('ed.lichessT'), tun: lichess }] : []),
   ]);
+  anmelden({ titel: () => t('mn.brett'), ord: 1, punkte: () => punkte });
 </script>
 
 <section class="nk" class:panel={!eingebettet && !unten} class:unten>
@@ -52,7 +54,6 @@
     <button class="nk-b weit" disabled={!zurueck} title={t('ed.zurueckT')} aria-label={t('ed.zurueckT')} onclick={() => zurueck?.()}><Icon name="prev" size={18} /></button>
     <button class="nk-b weit" disabled={!vor} title={t('ed.vorT')} aria-label={t('ed.vorT')} onclick={() => vor?.()}><Icon name="next" size={18} /></button>
     <button class="nk-b" disabled={!drehen} title={t('ed.drehT')} aria-label={t('ed.drehT')} onclick={() => drehen?.()}><Icon name="flip" size={16} /></button>
-    <BrettMenue {punkte} />
     {@render extra?.()}
     {#if mitEingabe}<div class="eingabe" bind:this={eingabe}></div>{/if}
   </div>

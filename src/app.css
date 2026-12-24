@@ -830,3 +830,21 @@ i[class^='fz-'] {
 .kleinbrett .cg-wrap coords.ranks coord { transform: none; }
 .kleinbrett .cg-wrap coords.files { left: 0; bottom: -2px; text-align: right; }
 .kleinbrett .cg-wrap coords.files coord { flex: 0 0 12.5%; box-sizing: border-box; padding-right: 4px; }
+
+/* Platz für das Menü ⋯ oben rechts (lib/AnsichtMenue.svelte) */
+main .titelzeile.titelzeile:not([hidden]) {
+  padding-right: 48px;
+}
+@media (max-width: 700px) {
+  /* Leiste rollt quer: Sie endet vor dem Menü, statt darunter durchzulaufen */
+  main .titelzeile.titelzeile:not([hidden]) {
+    padding-right: 0;
+    margin-right: 48px;
+  }
+}
+/* Von der Suche (Strg+K) angesprungen */
+.gefunden.gefunden {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}

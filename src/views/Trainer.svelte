@@ -718,7 +718,7 @@
           </form>
         </Menu>
       {/if}
-      <Menu label={t('tr.einstellungen')} icon="settings" rechts bind:open={kopfOffen}>
+      <Menu label={t('tr.einstellungen')} oben bind:open={kopfOffen}>
       <label class="schalter m" title={t('tr.notenT')}><input type="checkbox" bind:checked={trSettings.rating} onchange={() => schalter(false)} /> {t('tr.rating')}</label>
       {#if modus !== 'fallen'}
         <label class="schalter m" title={rare ? t('tr.seltenT', { n: selten }) : t('tr.seltenErst')}><input type="checkbox" bind:checked={trSettings.ohneSelten} disabled={!rare} onchange={() => schalter(true)} /> {t('tr.ohneSelten')}</label>

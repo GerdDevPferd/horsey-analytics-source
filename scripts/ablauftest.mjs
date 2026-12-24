@@ -426,7 +426,7 @@ const ABLAEUFE = {
     // als Lesezeichen (frisch geladen)
     await p.goto(url + '#trainer/spielen');
     await p.reload();
-    await p.locator('.ed-l').getByRole('button', { name: 'Mehr Einstellungen' }).waitFor();
+    await p.locator('.ed-l').getByRole('button', { name: 'Neue Partie' }).waitFor();
     soll((await ort()) === '#trainer/play', `Lesezeichen: ${await ort()}`);
     // in der offenen App
     for (const [alt, neu, text] of [
@@ -455,7 +455,7 @@ const ABLAEUFE = {
     for (const s of ['Generator', 'Merger']) soll(await p.locator('main').getByText(s, { exact: true }).first().isVisible(), `${s} nicht zu sehen`);
     return p;
   },
-  async 'Handy im Profil Basis: ⋯ öffnet Funktionen anderer Profile'() {
+  async 'Handy im Profil Basis: ▾ öffnet Funktionen anderer Profile'() {
     const p = await seite({ geraet: IPHONE, profile: [] });
     await gehe(p, 'trainer/openings');
     await p.locator('.punkte').click();
@@ -468,14 +468,15 @@ const ABLAEUFE = {
     const p = await seite();
     await gehe(p, 'trainer/play');
     const links = p.locator('.ed-l');
-    const mehr = links.getByRole('button', { name: 'Mehr Einstellungen' });
-    const fen = links.getByPlaceholder(/Startstellung als FEN/);
+    const mehr = p.locator('.am-knopf');
+    const drin = p.locator('.am-inhalt');
+    const fen = drin.getByPlaceholder(/Startstellung als FEN/);
     soll((await links.locator('select').count()) === 3 && !(await fen.count()), 'zugeklappt sind nicht nur Gegner, Stufe und Farbe zu sehen');
     await mehr.click();
-    for (const s of ['Repertoire', 'Startstellung', 'Regel-Check']) soll(await links.getByText(s).first().isVisible(), `${s} fehlt`);
-    soll((await links.locator('input[type=checkbox]').count()) === 2, 'Häkchen fehlen');
+    for (const s of ['Repertoire', 'Startstellung', 'Regel-Check']) soll(await drin.getByText(s).first().isVisible(), `${s} fehlt`);
+    soll((await drin.locator('input[type=checkbox]').count()) === 2, 'Häkchen fehlen');
     await fen.fill('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1');
-    await links.locator('input[type=checkbox]').last().uncheck();
+    await drin.locator('input[type=checkbox]').last().uncheck();
     await mehr.click();
     soll(/FEN.*ohne Regel-Check/.test(await links.innerText()), 'Abweichungen stehen nicht da');
     await links.getByRole('button', { name: 'Neue Partie' }).click();
@@ -485,54 +486,95 @@ const ABLAEUFE = {
     soll((await links.locator('.b-zeile').count()) > 3, 'Regelblatt klappt nicht auf');
     await links.locator('select').first().selectOption('stockfish');
     await mehr.click();
-    soll((await links.locator('select').count()) === 6, 'Stufe für den Regel-Check fehlt bei Stockfish');
+    soll((await drin.locator('select').count()) === 3, 'Stufe für den Regel-Check fehlt bei Stockfish');
     return p;
   },
   async 'Volle Reiter: Selteneres eingeklappt, wirkt und nennt Abweichungen'() {
     const p = await seite();
-    const mehr = p.locator('main .mehr .auf:visible');
+    const mehr = p.locator('.am-knopf');
+    const drin = p.locator('.am-inhalt section', { hasText: 'Mehr Einstellungen' });
     const abw = async (muster, was) => {
       await mehr.click();
-      await bis(async () => muster.test(flach(await p.locator('main div.mehr:visible').innerText())), `${was}: Abweichung steht nicht da`);
+      await bis(async () => muster.test(flach(await p.locator('main .abw:visible').innerText())), `${was}: Abweichung steht nicht da`);
     };
     // Reiter → Zahl der eingeklappten Bedienfelder (Auswahl, Eingaben, Knöpfe), damit keines verloren geht
     const felder = { 'positions/new': 5, 'positions/rare': 5, 'positions/weak': 3, 'positions/traps': 2, derive: 15, search: 2, 'games/tab-mistakes': 7 };
     for (const [ziel, n] of Object.entries(felder)) {
       await gehe(p, ziel);
-      await mehr.waitFor();
-      if ((await mehr.getAttribute('aria-expanded')) === 'true') await mehr.click();
-      soll(!(await p.locator('main .mehr .inh:visible').count()), `${ziel}: nicht eingeklappt`);
+      soll(!(await p.locator('.am-inhalt').count()), `${ziel}: Menü nicht zu`);
       await mehr.click();
-      const da = await p.locator('main .mehr .inh:visible').locator('select, input, button').count();
+      await drin.waitFor();
+      const da = await drin.locator('select, input, button').count();
       soll(da === n, `${ziel}: ${da} statt ${n} Bedienfelder unter „Mehr Einstellungen“`);
     }
-    await p.locator('div.mehr:visible select').first().selectOption('knight');
+    await drin.locator('select').first().selectOption('knight');
     await abw(/Springer/, 'Fehler');
     await gehe(p, 'positions/weak');
-    if ((await mehr.getAttribute('aria-expanded')) !== 'true') await mehr.click();
-    await p.locator('div.mehr:visible select').nth(1).selectOption('20');
+    await mehr.click();
+    await drin.locator('select').nth(1).selectOption('20');
     await abw(/schlechter um −20/, 'Stellungen');
     await gehe(p, 'derive');
-    if ((await mehr.getAttribute('aria-expanded')) !== 'true') await mehr.click();
-    await p.locator('div.mehr:visible .ab-e input[type=number]').first().fill('300');
+    await mehr.click();
+    await drin.locator('.ab-e input[type=number]').first().fill('300');
     await abw(/letzte 300 Partien/, 'Ableiten');
     // Endspiele aus Partien
     await gehe(p, 'trainer/endgames');
     await p.getByRole('tab', { name: 'Aus deinen Partien' }).click();
     await mehr.click();
-    soll((await p.locator('div.mehr:visible select').count()) === 3 && (await p.locator('div.mehr:visible input[type=file]').count()) === 1, 'Endspiele: Filter oder Import fehlen');
+    soll((await drin.locator('select').count()) === 3 && (await drin.locator('input[type=file]').count()) === 1, 'Endspiele: Filter oder Import fehlen');
     return p;
   },
-  async 'Analyse: Menü „Mehr“ enthält alle früheren Knöpfe'() {
+  async 'Suche mit Strg+K: findet Knöpfe, Einstellungen, Reiter und Optionen'() {
+    const p = await seite({ profile: [] });
+    const feld = p.locator('.su input');
+    const erster = p.locator('.su [aria-selected="true"]');
+    const suche = async (wort, text) => {
+      await p.keyboard.press('Control+k');
+      await feld.fill(wort);
+      await bis(async () => (await erster.innerText()).includes(text), `„${wort}“ findet nicht zuerst „${text}“`);
+      await p.keyboard.press('Enter');
+      await feld.waitFor({ state: 'detached' });
+    };
+    await gehe(p, 'editor');
+    await p.locator('.nk').waitFor();
+    // Knopf der Ansicht
+    const schwarz = () => p.locator('.cg-wrap.orientation-black:visible').count();
+    const vorher = await schwarz();
+    await suche('brett drehen', 'Brett drehen');
+    await bis(async () => (await schwarz()) !== vorher, 'Brett nicht gedreht');
+    // Reiter aus einem anderen Profil: schaltet es dazu
+    await suche('generator', 'Generator');
+    await bis(() => p.evaluate(() => location.hash === '#generator'), 'Generator öffnet nicht');
+    await p.getByText('Repertoire-Generator').first().waitFor();
+    // Einstellung im Menü ⋯
+    await gehe(p, 'trainer/openings');
+    await p.locator('.tr .kopf').waitFor();
+    await suche('1 klick', '1 Klick');
+    await p.locator('.am-inhalt label.gefunden', { hasText: '1 Klick' }).waitFor();
+    // Option in den Optionen, auch wenn sie schon offen sind
+    await suche('farbschema', 'Farbschema');
+    await p.locator('.zeile.gefunden', { hasText: 'Farbschema' }).waitFor();
+    await suche('google drive', 'Automatisch über Google Drive');
+    await p.locator('.zeile.gefunden', { hasText: 'Google Drive' }).waitFor();
+    // Esc schließt, ohne etwas zu tun; Strg+. öffnet das Menü
+    await p.keyboard.press('Control+k');
+    await p.keyboard.press('Escape');
+    soll(!(await feld.count()), 'Esc schließt die Suche nicht');
+    await p.keyboard.press('Control+.');
+    await p.locator('.am-inhalt').getByText('Alles durchsuchen').click();
+    await feld.waitFor();
+    return p;
+  },
+  async 'Analyse: Menü ⋯ enthält alle früheren Knöpfe'() {
     const p = await seite();
     await gehe(p, 'analysis');
-    const menue = p.locator('.leiste .menu .sum');
+    const menue = p.locator('.am-knopf');
     const wahl = async (name) => {
       await menue.click();
-      await p.locator('.leiste .m-b', { hasText: name }).click();
+      await p.locator('.am-inhalt .m-b', { hasText: name }).click();
     };
     await menue.click();
-    soll((await p.locator('.leiste .m-b').count()) === 7, 'nicht alle Einträge da');
+    soll((await p.locator('.am-inhalt .m-b').count()) === 6, 'nicht alle Einträge da');
     await menue.click();
     await wahl('PGN oder FEN importieren');
     await p.locator('main textarea').first().fill('1. d4 d5 2. c4 *');
@@ -716,8 +758,8 @@ const ABLAEUFE = {
       soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 11, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
       if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/auswertung-${breite}${en ? '-en' : ''}.png` });
     }
-    await p.locator('.leiste .menu .sum').first().click();
-    const m = p.locator('.leiste .menu .drop');
+    await p.locator('.am-knopf').click();
+    const m = p.locator('.am-inhalt');
     soll((await m.getByRole('button', { name: 'Apply' }).count()) === 1, 'nicht genau ein Übernehmen');
     if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/auswertung-menue.png` });
     await m.locator('input[type=number]').first().fill('1800');
@@ -727,7 +769,7 @@ const ABLAEUFE = {
     await m.getByRole('button', { name: 'Apply' }).click();
     // die Partienliste zeigt immer alle Konten, das Rating wirkt auch dort
     await bis(async () => (await p.locator('.partie').count()) === 2, 'Rating wirkt nicht');
-    await p.locator('.leiste .menu .sum').first().click();
+    await p.locator('.am-knopf').click();
     soll(/Accounts: eins\b/.test(await m.innerText()) && /Repertoires: 1 of 2/.test(await m.innerText()), 'Konto oder Repertoires nicht übernommen: ' + flach(await m.innerText()));
     await p.keyboard.press('Escape');
     await gehe(p, 'games/tab-forecast');
@@ -1085,8 +1127,8 @@ const ABLAEUFE = {
     };
     await gehe(p, 'editor');
     const imMenue = async (text) => {
-      await p.locator('.nk [aria-label="Mehr"]:visible').click();
-      await p.locator('.bm .liste button', { hasText: text }).click();
+      await p.locator('.am-knopf').click();
+      await p.locator('.am-inhalt .am-p', { hasText: text }).click();
     };
     await imMenue('Zum Ende der Linie');
     await name('C60 Spanisch', 'Editor');
@@ -1409,8 +1451,8 @@ const ABLAEUFE = {
     await diagramm();
     await p.getByRole('button', { name: 'Neben dem Buch öffnen' }).click();
     soll((await zuege()) === erwartet, 'Züge nicht gespeichert: ' + (await zuege()));
-    await p.locator('.bb').getByRole('button', { name: 'Mehr' }).click();
-    await p.locator('.bb .bm .liste button', { hasText: 'Im Analysebrett öffnen' }).click();
+    await p.locator('.am-knopf').click();
+    await p.locator('.am-inhalt .am-p', { hasText: 'Im Analysebrett öffnen' }).click();
     await bis(async () => /e4/.test(await p.locator('.an .baum').innerText().catch(() => '')) && /e3/.test(await p.locator('.an .baum').innerText()), 'Züge nicht in der Analyse');
     return p;
   },

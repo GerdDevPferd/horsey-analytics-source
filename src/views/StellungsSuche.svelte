@@ -171,7 +171,7 @@
         <button class="primary" disabled={S.musterLeer(s.boardFen) || (!s.rep && !s.eigene && !s.dbs.length)} onclick={suchen}>{t('ss.suchen')}</button>
         {#if S.musterLeer(s.boardFen)}<span class="muted">{t('ss.leer')}</span>{/if}
       {/if}
-      <Mehr speicher="ss-mehr" abweichend={[s.gespiegelt && t('ss.gespiegelt'), s.bisPly !== 40 && `${t('ss.bis')} ${s.bisPly} ${t('ss.halbzuege')}`]}>
+      <Mehr abweichend={[s.gespiegelt && t('ss.gespiegelt'), s.bisPly !== 40 && `${t('ss.bis')} ${s.bisPly} ${t('ss.halbzuege')}`]}>
         <div class="weitere">
           <label class="neben"><input type="checkbox" bind:checked={s.gespiegelt} /> {t('ss.gespiegelt')}</label>
           <label class="neben">{t('ss.bis')} <input type="number" min="2" max="200" bind:value={s.bisPly} /> {t('ss.halbzuege')}</label>

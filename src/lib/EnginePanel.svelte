@@ -239,7 +239,7 @@
     {#if on && lines[0]}<span class="muted depth">{t('an.depth')} {lines[0].depth}</span>{/if}
     <!-- Leon 20.12.: die kleinen Einstellungen hinter einem Zahnrad -->
     <span class="sf-menu">
-      <Menu label={t('an.sfEinst')} icon="settings" rechts bind:open={einstOffen}>
+      <Menu label={t('an.sfEinst')} oben ord={4} bind:open={einstOffen}>
         <div class="sf-einst">
           {#if limit !== null}
             <label title={t('an.limTitle')}>{t('an.limL')}

@@ -442,7 +442,7 @@
           {/each}
         </div>
       </Menu>
-      <Menu label={t('tr.einstellungen')} icon="settings" rechts bind:open={optOffen}>
+      <Menu label={t('tr.einstellungen')} oben bind:open={optOffen}>
         <div class="auswahl">
           <label title={t('tk.stufeT')}>{t('tk.stufeL')}
             <select bind:value={s.stufe} onchange={einstellen}>

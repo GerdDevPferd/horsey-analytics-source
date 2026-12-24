@@ -400,7 +400,7 @@
         </select>
       </div>
       <div class="start"><button class="primary" onclick={neu}>{t('rg.neu')}</button>
-      <Mehr speicher="sp-mehr" {abweichend}>
+      <Mehr {abweichend}>
       {#snippet rechts()}<Help text={t('rg.hilfe')} />{/snippet}
       {#if art !== 'regeln'}
       <div class="zeile">

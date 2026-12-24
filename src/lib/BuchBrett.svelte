@@ -15,7 +15,7 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import Board from './Board.svelte';
   import Icon from './Icon.svelte';
-  import BrettMenue from './BrettMenue.svelte';
+  import { anmelden } from './ansichtMenue.svelte';
   import { t, zeigeSan } from './i18n.svelte';
   import { tippt } from './tippen';
   import { istAktiv } from './ansicht.svelte';
@@ -84,6 +84,19 @@
     else if (r.bottom > l.bottom) liste.scrollTop += r.bottom - l.bottom + 4;
   });
   const nr = (f: string) => f.split(' ')[5] + (f.split(' ')[1] === 'w' ? '.' : '…');
+  anmelden({
+    titel: () => t('mn.brett'),
+    ord: 1,
+    punkte: () => [
+      { icon: 'flip', text: t('nk.drehen'), taste: 'drehen', tun: AKTION.drehen },
+      { icon: 'first', text: t('nk.anfang'), taste: 'anfang', aus: !stand.akt, tun: AKTION.anfang },
+      { icon: 'last', text: t('nk.ende'), taste: 'ende', aus: !node.k.length, tun: AKTION.ende },
+      { icon: 'undo', text: t('nk.undo'), taste: 'rueckgaengig', titel: t('an.undo'), tun: AKTION.rueckgaengig },
+      { icon: 'main', text: t('an.main'), titel: t('an.mainT'), aus: !stand.akt, tun: () => tun(() => Z.zurHauptlinie(stand)) },
+      { icon: 'del', text: t('nk.loeschen'), taste: 'loeschen', aus: !stand.akt, tun: AKTION.loeschen },
+      { icon: 'brett', text: t('nk.analyseT'), titel: t('bu.inAnalyse'), tun: onanalyse },
+    ],
+  });
 </script>
 
 <svelte:window onkeydown={taste} />
@@ -109,19 +122,11 @@
 
 <div class="bb">
   <div class="brett kleinbrett"><Board {pos} orientation={stand.dreh ? 'black' : 'white'} {lastMove} onmove={ziehen} inputZiel={eingabe} griff={false} {zeichnung} onzeichnung={zeichnen} /></div>
-  <!-- Leon 24.12.: wie unter den anderen Brettern nur zurück, vor, drehen; der Rest steht im Menü -->
+  <!-- Leon 24.12.: wie unter den anderen Brettern nur zurück, vor, drehen; der Rest steht im Menü ⋯ oben rechts -->
   <div class="reihe">
     {@render knopf('zurueck', 'prev', t('an.prev'), !stand.akt)}
     {@render knopf('vor', 'next', t('an.next'), !node.k.length)}
     {@render knopf('drehen', 'flip', t('an.flipT'))}
-    <BrettMenue punkte={[
-      { icon: 'first', text: t('nk.anfang'), taste: 'anfang', aus: !stand.akt, tun: AKTION.anfang },
-      { icon: 'last', text: t('nk.ende'), taste: 'ende', aus: !node.k.length, tun: AKTION.ende },
-      { icon: 'undo', text: t('nk.undo'), taste: 'rueckgaengig', titel: t('an.undo'), tun: AKTION.rueckgaengig },
-      { icon: 'main', text: t('an.main'), titel: t('an.mainT'), aus: !stand.akt, tun: () => tun(() => Z.zurHauptlinie(stand)) },
-      { icon: 'del', text: t('nk.loeschen'), taste: 'loeschen', aus: !stand.akt, tun: AKTION.loeschen },
-      { icon: 'brett', text: t('nk.analyseT'), titel: t('bu.inAnalyse'), tun: onanalyse },
-    ]} />
     <div class="eingabe" bind:this={eingabe}></div>
     <span class="muted seite">{t('bu.s')} {stand.seite}</span>
     <button class="ik" title={t('bu.brettZu')} aria-label={t('bu.brettZu')} onclick={onzu}>×</button>

@@ -207,7 +207,7 @@
   {#if loading}<button type="button" onclick={() => ctrl?.abort()}>{t('pg.cancel')}</button>
   {:else}<button class="primary">{t('ab.load')}</button>{/if}
 </form>
-  <Mehr speicher="ab-mehr" {abweichend}>
+  <Mehr {abweichend}>
     <div class="ab-e">
   {t('ab.letzte')} <input type="number" bind:value={ld.anzahl} min="50" max={D.MAX_GAMES} step="50" class="anz" /> {t('rp.games')}
   <span class="klein">{#each D.TEMPI as x}<label><input type="checkbox" checked={ld.tempi.includes(x)} onchange={() => (ld.tempi = ld.tempi.includes(x) ? ld.tempi.filter((y) => y !== x) : [...ld.tempi, x])} /> {x}</label> {/each}</span>

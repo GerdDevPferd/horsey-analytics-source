@@ -1071,7 +1071,7 @@
           {#if schwarzeDateien.length}<optgroup label={t('ed.black')}>{#each schwarzeDateien as f (f.path)}<option value={f.path}>{f.name}</option>{/each}</optgroup>{/if}
         </select>
         <span class="stand muted">{stand}</span>
-        <Menu label={t('ed.optionen')} icon="settings" rechts bind:open={optOffen}>
+        <Menu label={t('nav.editor')} oben bind:open={optOffen}>
           <button class="m-b" title={t('ed.neuRepT')} onclick={() => { optOffen = false; neueDatei(); }}>{t('ed.neuRep')}</button>
           <button class="m-b" title={t('ed.neuKapT')} onclick={() => { optOffen = false; neuesKapitel(); }} disabled={!file}>{t('ed.neuKapK')}</button>
           <button class="m-b" title={t('ed.varHerausT')} onclick={() => { optOffen = false; varianteHerausloesen(); }} disabled={!cur?.parent}>{t('ed.varHeraus')}</button>
@@ -1286,25 +1286,6 @@
   }
   .fpunkt.schwarz {
     background: #111;
-  }
-  .kopf :global(.menu) {
-    margin-left: auto;
-  }
-  .kopf :global(.m-b) {
-    text-align: left;
-    border: none;
-    background: none;
-    padding: 4px 8px;
-    border-radius: 5px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .kopf :global(.m-b:hover:not(:disabled)) {
-    background: var(--accent-soft);
-  }
-  .kopf :global(.m-b.gefahr) {
-    color: var(--error);
   }
   .stand {
     font-size: 12px;

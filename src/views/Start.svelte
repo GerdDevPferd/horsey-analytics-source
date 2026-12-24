@@ -12,6 +12,7 @@
   import * as GD from '../lib/drive.svelte';
   import Paarung from '../lib/Paarung.svelte';
   import Icon from '../lib/Icon.svelte';
+  import { anmelden } from '../lib/ansichtMenue.svelte';
   import ProfilMenu from '../lib/ProfilMenu.svelte';
   import Einstieg from '../lib/Einstieg.svelte';
   import ChesscomLogo from '../lib/ChesscomLogo.svelte';
@@ -374,6 +375,11 @@
     else return;
     e.preventDefault();
   }
+  anmelden({
+    titel: () => t('nav.start'),
+    ord: 1,
+    punkte: () => [{ icon: 'undo', text: t('mn.aktualisieren'), taste: 'stAkt', tun: () => void alleAktualisieren() }],
+  });
   async function alleAktualisieren() {
     if (laeuft) return;
     // Leon 20.12.: erst die roten, dann die orangen, zuletzt die grünen

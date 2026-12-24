@@ -959,7 +959,7 @@
           {:else if aheadState === 'wartet'}<span class="klein">{t('st.vorausschau')}: {t('st.wartet')}</span>
           {:else if aheadState === 'login'}<span class="klein">{t('ps.login')}</span>
           {:else if aheadState === 'error'}<span class="fehler">{aheadText}</span>{/if}
-    <Mehr speicher="st-mehr" abweichend={abw}><div class="weitere">
+    <Mehr abweichend={abw}><div class="weitere">
           <form onsubmit={saveSettings}>
             {t('st.aufnehmen')} <input type="number" min="1" bind:value={sEingabe.schwelle} class="n" />× {t('st.gesehenVoraus')}
             <input type="number" min="0" step="100" bind:value={sEingabe.horizont} class="n w" /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
@@ -1009,7 +1009,7 @@
             {:else if rare}{t('st.rareStand', { z: zeit(rare.zeit), n: rare.abfragen ?? 0 })}
             {:else}{t('st.rareNoch')}{/if}
           </span>
-    <Mehr speicher="st-mehr" abweichend={abw}><div class="weitere">
+    <Mehr abweichend={abw}><div class="weitere">
           <form onsubmit={saveRare}>
             {t('st.seltenerAls')} <input bind:value={rareEingabe.s} inputmode="decimal" class="n" title={t('st.seltenerT')} />× {t('st.gesehenIn')}
             <input type="number" min="100" step="1000" bind:value={rareEingabe.n} class="n w" title={t('st.haelfte')} /> {t('st.partien')} <button>{t('st.uebernehmenK')}</button>
@@ -1046,7 +1046,7 @@
             <span class="klein">{weak.zeit ? t('st.stand', { z: zeit(weak.zeit) }) : t('st.nochNichtGeprueft')}</span>
           {/if}
           {#if B.job.error && B.job.kind === 'weak'}<span class="fehler">{B.job.error}</span>{/if}
-    <Mehr speicher="st-mehr" abweichend={abw}><div class="weitere">
+    <Mehr abweichend={abw}><div class="weitere">
           <label title={t('st.massT')}>{t('st.mass')}
             <select bind:value={wkS.einheit} onchange={saveWeak}><option value="pp">{t('st.gewinnchance')}</option><option value="cp">Centipawns</option></select></label>
           {#if wkS.einheit === 'cp'}
@@ -1071,7 +1071,7 @@
             <span class="klein">{traps.zeit ? t('st.stand', { z: zeit(traps.zeit) }) : t('st.nochNichtGesucht')}</span>
           {/if}
           {#if B.job.error && B.job.kind === 'traps'}<span class="fehler">{B.job.error}</span>{/if}
-    <Mehr speicher="st-mehr" abweichend={abw}><div class="weitere">
+    <Mehr abweichend={abw}><div class="weitere">
           <label title={t('st.faAnteilT')}>{t('st.faAnteil')}
             <select bind:value={faS.share} onchange={saveTraps}>{#each [5, 10, 15, 20, 30] as v}<option value={v}>{v} %</option>{/each}</select></label>
           <label title={t('st.faVerlustT')}>{t('st.faVerlust')}

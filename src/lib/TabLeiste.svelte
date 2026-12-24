@@ -87,6 +87,11 @@
     addEventListener('erster-reiter', f);
     return () => removeEventListener('erster-reiter', f);
   });
+  // Handy: die Leiste rollt quer; der gewählte Reiter soll zu sehen sein
+  $effect(() => {
+    void aktiv;
+    if (ansichtAktiv() && matchMedia('(max-width: 700px)').matches) tick().then(() => el?.parentElement?.querySelector('.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
+  });
   function aussen(e: PointerEvent) {
     if (offen && el && !el.contains(e.target as Node)) offen = false;
   }
@@ -96,11 +101,11 @@
 
 {#each direkt as [k, label] (k)}{@render knopf(k, label(), aktiv === k, () => onwahl(k))}{/each}
 <!-- Leon 14.12.: „Mehr ▾“ nahm zu viel Platz – liegt der gewählte Reiter im Menü, steht er als normaler Reiter da;
-     das Menü selbst ist nur noch ein kleines ⋯ (im Einfach-Modus ganz weg, wenn nichts versteckt ist) -->
+     das Menü selbst ist nur noch ein kleines ▾ (im Einfach-Modus ganz weg, wenn nichts versteckt ist) -->
 {#if aktivImMehr}{@render knopf(aktivImMehr[0], aktivImMehr[1](), true, () => {})}{/if}
 {#if mehr.length || weitere.length || hat('alles')}
 <span class="mehr" bind:this={el}>
-  <button class="punkte" class:offen title={mehr.length ? t('tl.mehrN', { n: mehr.length }) : t('tl.pinT')} aria-label={t('tl.mehr')} onclick={() => (offen = !offen)}>⋯{#if mehr.length}<span class="n">{mehr.length}</span>{/if}</button>
+  <button class="punkte" class:offen title={mehr.length ? t('tl.mehrN', { n: mehr.length }) : t('tl.pinT')} aria-label={t('tl.mehr')} onclick={() => (offen = !offen)}>▾{#if mehr.length}<span class="n">{mehr.length}</span>{/if}</button>
   {#if offen}
     <div class="drop" role="menu">
       {#each tabs as [k, label] (k)}
@@ -146,7 +151,7 @@
     color: var(--muted);
     font-size: 18px;
     line-height: 1;
-    padding: 2px 8px 8px;
+    padding: 0 8px 10px;
     border-radius: 6px;
     cursor: pointer;
     position: relative;
@@ -178,9 +183,10 @@
     min-width: 210px;
   }
   @media (max-width: 700px) {
-    /* am Handy bleibt ⋯ am rechten Rand stehen, auch wenn die Reiter darunter wegrollen */
+    /* am Handy bleibt ▾ am rechten Rand stehen, auch wenn die Reiter darunter wegrollen */
     .mehr {
       position: sticky;
+      order: 9;
       right: 0;
       z-index: 30;
       background: var(--bg);
