@@ -23,7 +23,7 @@ import { loadTasten } from './lib/tasten.svelte';
 import { loadOptionen, opt } from './lib/options.svelte';
 import { get } from './lib/db';
 import { pruefen, names } from './lib/gamesRun.svelte';
-import { rateGames } from './lib/batch.svelte';
+import { nachPartienCheck } from './lib/batch.svelte';
 import { initLog } from './lib/log.svelte';
 import { fassungenBeobachten } from './lib/neuladen.svelte';
 import { bildschirmWache } from './lib/takt.svelte';
@@ -76,7 +76,7 @@ async function start() {
   if ((await get<boolean>('lc-autostart')) === false) return;
   if (willkommen.offen) return; // der Einstieg lädt die Partien selbst
   const n = await names();
-  if (n.lichess || n.chesscom) await pruefen('voll', () => rateGames());
+  if (n.lichess || n.chesscom) await pruefen('voll', nachPartienCheck);
 }
 
 start();

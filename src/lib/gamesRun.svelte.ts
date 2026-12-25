@@ -141,15 +141,16 @@ export function cancel() {
 }
 
 /** „Prüfen“: voller Lauf. mode „repertoires“ prüft nur die gespeicherten Partien neu (Repertoires ▾ › Übernehmen). */
-export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?: () => Promise<unknown>) {
+export async function pruefen(mode: 'voll' | 'repertoires' = 'voll', afterwards?: (neu: number) => Promise<unknown>) {
   // Leon 20.12.: in die Warteschlange; der Nachlauf (Stockfish, Taktik) reiht sich danach selbst ein
   const nach = await einreihen(t('pr.partien'), () => pruefenInnen(mode), { key: 'partien', args: [mode] });
-  if (nach && afterwards) await afterwards();
+  if (nach?.weiter && afterwards) await afterwards(nach.neu);
 }
 
-async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<boolean> {
+/** weiter: der Nachlauf darf rechnen; neu: Zahl der neu geladenen Partien */
+async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<{ weiter: boolean; neu: number }> {
   const data = await ensureLoaded();
-  if (run.busy) return false;
+  if (run.busy) return { weiter: false, neu: 0 };
   run.busy = true;
   run.error = '';
   run.abort = new AbortController();
@@ -267,7 +268,7 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<boolean> {
     run.version++;
   }
   // danach Stockfish für Partien ohne Lichess-Analyse (der Bericht ist schon fertig, Abbrechen schadet nicht)
-  return mode === 'voll' && !opt.ohneStockfish && optionen.lc_lokale_analyse && (!run.error || run.error === ccFehler);
+  return { weiter: mode === 'voll' && !opt.ohneStockfish && optionen.lc_lokale_analyse && (!run.error || run.error === ccFehler), neu: n };
 }
 
 /** Für die Startseite (Autostart): wie „Prüfen“. */

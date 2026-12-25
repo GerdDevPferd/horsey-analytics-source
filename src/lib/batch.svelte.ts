@@ -21,6 +21,7 @@ import { abwarten, datenbankAbfrage, exploreWarten, peek, NeedsLogin, type Explo
 import { parseUci } from 'chessops/util';
 import { gereiht } from './prozesse.svelte';
 import { parallel } from './parallel';
+import { hat } from './modus.svelte';
 
 export const RATE_MS = 1000; // wie lc_analyse_zeit im alten Programm (1 s je Stellung)
 const rateMs = () => Math.max(100, (opt.lc_analyse_zeit || RATE_MS / 1000) * 1000); // Optionen: Partien-Check: Sekunden pro Stellung
@@ -495,11 +496,16 @@ async function runVorteil_(onSaved: (d: VT.VorteilDaten) => void) {
 import * as BL from './blunder';
 import { menschlichWennDa } from './verlockend';
 
+/** Partien der letzten 60 Tage: Ältere rechnet der Trainer erst, wenn sie drankommen */
+const letztePartien = async () => {
+  const seit = Date.now() - 60 * 86400000;
+  return Object.values((await G.loadGames()).partien).filter((g) => (g.zeit_ms || 0) >= seit);
+};
+
 /** Nach dem Partien-Check: für die neuesten Fehler den besten Zug und die Bewertungen schon einmal rechnen. */
 async function runBlunderVor_(max = 30) {
   if (job.busy) return;
-  const partien = Object.values((await G.loadGames()).partien);
-  const faelle = BL.faelleSuchen(partien, 10);
+  const faelle = BL.faelleSuchen(await letztePartien(), 10);
   if (!faelle.length) return;
   Object.assign(job, { busy: true, kind: 'blunder', text: '', error: '', abort: false });
   const e = eng();
@@ -513,13 +519,12 @@ async function runBlunderVor_(max = 30) {
   }
 }
 
-/** Nach dem Partien-Check (Leon 20.12.): Bewertungen, Taktik-Aufgaben aus neuen Partien, Blunder vorrechnen. */
-export async function nachPartienCheck(mitTaktik: boolean) {
+/** Nach dem Partien-Check, auch dem beim Start: Bewertungen, Taktik-Aufgaben aus neuen Partien, Blunder vorrechnen (Leon 20.12.).
+ *  Leon 25.12.: ohne neue Partien rechnet danach nichts. Was ein Abbruch übrig ließ, kommt mit den nächsten neuen Partien dran. */
+export async function nachPartienCheck(neu: number) {
   await rateGames();
-  if (!mitTaktik) return;
-  // nur die neuesten Partien (60 Tage), damit der Check nicht stundenlang nachläuft
-  const seit = Date.now() - 60 * 86400000;
-  const neue = Object.values((await G.loadGames()).partien).filter((g) => (g.zeit_ms || 0) >= seit);
+  if (!neu || !hat('lernen', 'vorbereiten')) return;
+  const neue = await letztePartien();
   if (neue.length) await runTactics(() => {}, undefined, neue);
   await runBlunderVor();
 }

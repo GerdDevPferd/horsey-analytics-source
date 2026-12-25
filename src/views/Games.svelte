@@ -229,7 +229,7 @@
   );
 
   // Leon 20.12.: Taktik-Aufgaben und Blunder-Übungen der neuesten Partien gleich mitrechnen
-  const afterRun = () => B.nachPartienCheck(hat('lernen', 'vorbereiten'));
+  const afterRun = B.nachPartienCheck;
   async function check() {
     optOpen = false;
     await pruefen('voll', afterRun);

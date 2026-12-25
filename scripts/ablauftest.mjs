@@ -1738,6 +1738,77 @@ const ABLAEUFE = {
     soll(!(await p.locator('.sync-meldung').count()), 'Meldung: ' + (await p.locator('.sync-meldung').allInnerTexts()));
     return p;
   },
+  async 'Drive: Zeiten des Trainingsplans kommen ohne Meldung an, eigenes Paket nach Abbruch nicht'() {
+    const drive = new DriveAttrappe();
+    const d = new Date();
+    const heute = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const plan = { trainingsplan: { an: true, uebertragen: false, buecher: [], seit: heute, zeit: 1, aufgaben: [{ id: 't', art: 'taktik', titel: 'Taktik üben', ziel: 30, zeitraum: 'tag', tage: [] }] } };
+    const pc = await seite({ drive, ls: DRIVE_LS, kv: { ...lernDaten('a'), ...plan, probe: 1 } });
+    await bis(() => drive.dateien.some((x) => x.inhalt), 'kein erster Abgleich');
+    const h = await seite({ geraet: IPHONE, drive, ls: DRIVE_LS, kv: { ...lernDaten('a'), ...plan, probe: 1, 'plan-log': { [heute]: { '@taktik': { sek: 720 } } } } });
+    await bis(() => drive.hochgeladen >= 2, 'Handy lädt nicht hoch');
+    await h.context().close();
+    await gleicheAb(pc, drive);
+    soll(!(await pc.locator('.sync-meldung').count()), 'Meldung trotz bloßer Übungszeit');
+    await gehe(pc, 'start');
+    await bis(async () => /12/.test(await pc.locator('.ph li', { hasText: 'Taktik üben' }).innerText()), 'Zeit vom Handy fehlt ohne Neuladen');
+    await gehe(pc, 'log');
+    soll(/vom Gerät „Handy“.*Trainingsplan/.test(await pc.locator('main').innerText()), 'Protokoll nennt die Herkunft nicht');
+    // Hochladen kommt in Drive an, die Antwort geht verloren (App geschlossen); danach etwas gelöscht
+    const antworten = drive.antworten.bind(drive);
+    drive.antworten = async (r) => {
+      if (!r.request().url().includes('/upload/')) return antworten(r);
+      drive.dateien[0].inhalt = r.request().postDataBuffer();
+      drive.hochgeladen++;
+      return r.abort();
+    };
+    await gleicheAb(pc, drive);
+    drive.antworten = antworten;
+    await pc.evaluate(() => new Promise((ok) => { const r = indexedDB.open('horsey-analytics'); r.onsuccess = () => { const tx = r.result.transaction('kv', 'readwrite'); tx.objectStore('kv').delete('probe'); tx.oncomplete = () => (r.result.close(), ok()); }; }));
+    await gleicheAb(pc, drive);
+    soll(!(await pc.locator('.sync-meldung').count()), 'liest das eigene Paket als fremdes');
+    return pc;
+  },
+  async 'Partien-Check: Taktik und Blunder nur nach neuen Partien, Prozess-Fenster neben der Drive-Meldung'() {
+    const drive = new DriveAttrappe();
+    const zeit = Date.now() - 3600e3;
+    const spiel = (id, ab) => ({ id, variant: 'standard', speed: 'blitz', perf: 'blitz', rated: true, createdAt: ab, lastMoveAt: ab + 1e5, status: 'resign', winner: 'white', players: { white: { user: { name: 'Test', id: 'test' }, rating: 1500 }, black: { user: { name: 'x', id: 'x' }, rating: 1500 } }, moves: 'e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#', clock: { initial: 300, increment: 0, totalTime: 300 } });
+    let neu = [];
+    const netz = (u) => (u.pathname.startsWith('/api/games/user/') ? { text: neu.map((g) => JSON.stringify(g) + '\n').join('') } : null);
+    const alt = { id: 'alt', zeit_ms: zeit - 864e5, farbe: 'white', gegner: 'y', ergebnis: '0-1', tempo: 'Blitz', plattform: 'lichess', tc: '300+0', uhr: null, evals: null, evals_lokal: { 6: 20, 8: 20, 10: 0, 14: -900 }, moves: spiel('', 0).moves };
+    const p = await seite({ drive, netz, ls: DRIVE_LS, kv: { 'lichess-name': 'Test', 'lc-autostart': true, games: { partien: { alt }, letzte_partie_ms: alt.zeit_ms, letzte_cc_ms: 0 } } });
+    const protokoll = async () => {
+      await gehe(p, 'log');
+      return p.locator('main').innerText();
+    };
+    await bis(async () => /✓ Partien prüfen/.test(await protokoll()), 'kein Check beim Start', 30000);
+    await gehe(p, 'games');
+    const knopf = p.getByRole('button', { name: 'Prüfen', exact: true }).first();
+    await bis(() => knopf.isEnabled(), 'Lauf endet nicht', 60000);
+    await knopf.click();
+    await bis(async () => (await protokoll()).split('✓ Partien prüfen').length === 3, 'zweiter Check fehlt', 30000);
+    await p.waitForTimeout(3000);
+    soll(!/▶ (Taktik|Blunder)/.test(await protokoll()), 'rechnet ohne neue Partie: ' + (await protokoll()));
+    // eine neue Partie, beim Start geladen: jetzt läuft der Nachlauf, samt der liegen gebliebenen Partie
+    neu = [spiel('neu1', zeit)];
+    await p.reload();
+    await bis(async () => /▶ Taktik-Aufgaben suchen/.test(await protokoll()), 'kein Nachlauf nach neuer Partie', 60000);
+    await bis(async () => /✓ Taktik-Aufgaben suchen: Partie 2\/2/.test(await protokoll()), 'Taktik endet nicht', 60000);
+    // Daten vom Handy, während etwas läuft: beide Fenster sichtbar
+    const h = await seite({ geraet: IPHONE, drive, ls: DRIVE_LS, kv: lernDaten('handy') });
+    await bis(() => drive.hochgeladen >= 3, 'Handy lädt nicht hoch');
+    await h.waitForTimeout(500);
+    await h.context().close();
+    await gleicheAb(p, drive);
+    await p.locator('.sync-meldung').waitFor();
+    await gehe(p, 'games');
+    await knopf.click();
+    await p.locator('.schwebend').waitFor();
+    const [a, b] = [await p.locator('.sync-meldung').boundingBox(), await p.locator('.schwebend').boundingBox()];
+    if (process.env.BILDER) await p.screenshot({ path: process.env.BILDER + '/ecke.png' });
+    soll(a.y + a.height <= b.y && b.y + b.height <= 690, 'Meldung verdeckt das Prozess-Fenster: ' + JSON.stringify([a, b]));
+    return p;
+  },
   async 'Neue Fassung lädt erst neu, wenn der Generator fertig ist'() {
     // eigener Server vor der Vorschau, der auf Wunsch eine neue Fassung des Service Workers ausliefert
     let fassung = '';

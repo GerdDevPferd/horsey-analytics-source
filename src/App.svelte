@@ -207,43 +207,56 @@
 {/if}
 <Dialog />
 {#if !druck}<Suche />{/if}
-<Prozesse />
-<PlanMeldung />
 {#if !druck}<Willkommen /><Rundgang /><HandyHinweis /><DriveHinweis />{/if}
-{#if drive.abgelaufen && !drive.neuLaden && !druck}
-  <!-- Leon 21.12.: nach einer Stunde läuft die Google-Anmeldung ab; dann pausiert der automatische Abgleich bis zum Klick -->
-  <div class="sync-meldung panel" role="status">
-    <span>{t('gd.abgelaufen')}</span>
-    <button class="primary" onclick={() => GDJ.jetztAbgleichen()}>{t('gd.neuAnmelden')}</button>
-    <button onclick={() => GDJ.ablaufAusblenden()} aria-label="✕">✕</button>
-  </div>
-{/if}
-{#if drive.wahl && !drive.abgelaufen && !drive.neuLaden && !druck}
-  <!-- Leon 22.12.: jedes Profil hat einen eigenen Stand; auf einem neuen Gerät weiß die App nicht, welcher gemeint ist -->
-  <div class="sync-meldung wahl panel" role="status">
-    <span>{t('gd.wahl')}</span>
-    <DriveWahl staende={drive.wahl} />
-  </div>
-{:else if drive.gemischt && !drive.abgelaufen && !drive.neuLaden && !druck}
-  <div class="sync-meldung panel" role="status">
-    <span>{t('gd.gemischt')}</span>
-    <button class="primary" onclick={() => GDJ.gemischtGelesen()}>OK</button>
-  </div>
-{/if}
-{#if drive.neuLaden && !druck}
-  <div class="sync-meldung panel" role="status">
-    <span>{t('gd.meldung')}{#if drive.letzterBericht}<br /><small>{berichtText(drive.letzterBericht)}</small>{/if}</span>
-    <button class="primary" disabled={neuladen.wartet} title={neuladen.wartet ? t('gd.meldungWartet') : undefined} onclick={() => neuLadenWennFrei()}>{t(neuladen.wartet ? 'gd.meldungWartet' : 'gd.meldungKnopf')}</button>
-  </div>
-{/if}
+<!-- Leon 25.12.: Meldungen stapeln sich über dem Prozess-Fenster, statt es zu verdecken -->
+<div class="ecke">
+  <PlanMeldung />
+  {#if drive.abgelaufen && !drive.neuLaden && !druck}
+    <!-- Leon 21.12.: nach einer Stunde läuft die Google-Anmeldung ab; dann pausiert der automatische Abgleich bis zum Klick -->
+    <div class="sync-meldung panel" role="status">
+      <span>{t('gd.abgelaufen')}</span>
+      <button class="primary" onclick={() => GDJ.jetztAbgleichen()}>{t('gd.neuAnmelden')}</button>
+      <button onclick={() => GDJ.ablaufAusblenden()} aria-label="✕">✕</button>
+    </div>
+  {/if}
+  {#if drive.wahl && !drive.abgelaufen && !drive.neuLaden && !druck}
+    <!-- Leon 22.12.: jedes Profil hat einen eigenen Stand; auf einem neuen Gerät weiß die App nicht, welcher gemeint ist -->
+    <div class="sync-meldung wahl panel" role="status">
+      <span>{t('gd.wahl')}</span>
+      <DriveWahl staende={drive.wahl} />
+    </div>
+  {:else if drive.gemischt && !drive.abgelaufen && !drive.neuLaden && !druck}
+    <div class="sync-meldung panel" role="status">
+      <span>{t('gd.gemischt')}</span>
+      <button class="primary" onclick={() => GDJ.gemischtGelesen()}>OK</button>
+    </div>
+  {/if}
+  {#if drive.neuLaden && !druck}
+    <div class="sync-meldung panel" role="status">
+      <span>{t('gd.meldung')}{#if drive.letzterBericht}<br /><small>{berichtText(drive.letzterBericht)}</small>{/if}</span>
+      <button class="primary" disabled={neuladen.wartet} title={neuladen.wartet ? t('gd.meldungWartet') : undefined} onclick={() => neuLadenWennFrei()}>{t(neuladen.wartet ? 'gd.meldungWartet' : 'gd.meldungKnopf')}</button>
+    </div>
+  {/if}
+  <Prozesse />
+</div>
 <svelte:document onpointerdown={(e) => { if (profilOffen && profilEl && !profilEl.contains(e.target as Node)) profilOffen = false; }} onkeydown={(e) => { if (profilOffen && e.key === 'Escape') profilOffen = false; }} />
 
 <style>
-  .sync-meldung {
+  .ecke {
     position: fixed;
     right: 16px;
     bottom: 16px;
     z-index: 180;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .ecke > :global(*) {
+    pointer-events: auto;
+  }
+  .sync-meldung {
     max-width: 560px;
     display: flex;
     align-items: center;
@@ -255,10 +268,13 @@
     align-items: flex-start;
   }
   @media (max-width: 700px) {
-    .sync-meldung {
+    .ecke {
       left: 8px;
       right: 8px;
       bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    }
+    .sync-meldung {
+      align-self: stretch;
       justify-content: space-between;
     }
   }

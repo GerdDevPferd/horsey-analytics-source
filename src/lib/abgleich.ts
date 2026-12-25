@@ -60,7 +60,7 @@ export interface Bericht {
 export const berichtLeer = (): Bericht => ({ karten: 0, eintraege: 0, partien: 0, schluessel: [], dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] });
 
 const LISTEN: Record<string, Key> = {
-  tactics: 'ab.taktik', endgames: 'ab.endspiele', vorteil: 'ab.vorteil', 'es-schule': 'ab.lektionen', analyses: 'ab.analysen', plan: 'ab.plan', 'plan-log': 'ab.plan',
+  tactics: 'ab.taktik', endgames: 'ab.endspiele', vorteil: 'ab.vorteil', 'es-schule': 'ab.lektionen', analyses: 'ab.analysen', trainingsplan: 'ab.plan', 'plan-log': 'ab.plan',
   'stellungs-labels': 'ab.labels', critical: 'ab.stellungen', traps: 'ab.stellungen', weak: 'ab.stellungen', positions: 'ab.stellungen', rare: 'ab.stellungen',
   fazits: 'ab.fazits', prognose: 'ab.prognose', opponents: 'ab.gegner',
 };
@@ -140,8 +140,15 @@ export async function paketBauen(): Promise<Paket> {
 // inzwischen Gelöschtes für Neues. Die Kennung liegt in der Datenbank des Profils, geht also mit den Daten verloren;
 // danach wird das Paket wieder gelesen.
 const EIGENES = 'sync-paket';
-export const istEigenesPaket = async (p: Paket) => !!p.id && (await get<string>(EIGENES)) === p.id;
-export const eigenesPaketMerken = (p: Paket) => set(EIGENES, p.id);
+const eigene = async () => [(await get<string | string[]>(EIGENES)) ?? []].flat();
+export const istEigenesPaket = async (p: Paket) => !!p.id && (await eigene()).includes(p.id);
+/** Vor dem Hochladen aufrufen: Schließt sich die App währenddessen, läse sie ihr Paket sonst als fremdes zurück (Leon 25.12.).
+ *  Mehrere Kennungen, weil nach einem gescheiterten Hochladen noch das vorige Paket in Drive liegt. */
+export const eigenesPaketMerken = async (p: Paket) => p.id && set(EIGENES, [p.id, ...(await eigene())].slice(0, 5));
+
+/** Nur Zeiten und Häkchen des Trainingsplans: übernimmt die App im Betrieb, ohne Meldung und Neuladen (Leon 25.12.) */
+export const nurPlan = (b: Bericht) =>
+  !(b.karten + b.dateienNeu + b.dateienAktualisiert + b.dateienGeloescht + b.konflikte.length) && b.schluessel.every((k) => k === 'plan-log' || k === 'trainingsplan');
 
 export async function paketAlsDatei(p: Paket): Promise<File> {
   const blob = await packen(JSON.stringify(p, ersetzer));

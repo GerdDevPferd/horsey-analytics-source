@@ -45,10 +45,6 @@
 
 <style>
   .pm {
-    position: fixed;
-    right: 16px;
-    bottom: 64px;
-    z-index: 190;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -110,13 +106,6 @@
     to {
       transform: none;
       opacity: 1;
-    }
-  }
-  @media (max-width: 700px) {
-    .pm {
-      left: 8px;
-      right: 8px;
-      bottom: calc(110px + env(safe-area-inset-bottom, 0px));
     }
   }
 </style>

@@ -140,10 +140,6 @@
 <style>
   .wach { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0; font-size: 12.5px; }
   .schwebend {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 60;
     max-width: min(720px, calc(100vw - 32px));
     border-radius: 10px;
     overflow: hidden;

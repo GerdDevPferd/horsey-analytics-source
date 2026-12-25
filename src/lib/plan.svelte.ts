@@ -87,6 +87,15 @@ export function planLaden(): Promise<void> {
   return laden;
 }
 
+/** nach dem Drive-Abgleich: Plan und Zeiten vom anderen Gerät übernehmen, ohne neu zu laden */
+export async function planAuffrischen() {
+  if (!laden) return;
+  await laden;
+  const [p, l] = await Promise.all([get<Plan>(KEY), get<Log>(LOG)]);
+  if (p && (p.zeit ?? 0) > plan.p.zeit) plan.p = { ...plan.p, ...p };
+  if (l) plan.log = logZusammen(l, $state.snapshot(plan.log) as Log)[0];
+}
+
 export async function planSpeichern() {
   plan.p.zeit = Date.now();
   await set(KEY, $state.snapshot(plan.p));
@@ -152,6 +161,30 @@ export function artDerAnsicht(hash: string): Art | null {
 const TAKT = 5; // Sekunden
 const RUHE = 120; // ohne Eingabe länger als das: keine Übungszeit
 const RUHE_BUCH = 600;
+/** Leon 25.12.: kurz in einen Reiter schauen ist keine Übungszeit. Erst ab so vielen Sekunden zählt ein Bereich, dann von Anfang an */
+export const MINDEST_SEK = 60;
+/** so lange darf man dazwischen weg sein, ohne dass die Mindestzeit neu beginnt */
+const PAUSE = 120;
+
+/** Hält die Zeit eines Besuchs zurück, bis er als Übung gilt: Mindestzeit erreicht und im Bereich etwas getan (nicht nur geöffnet) */
+export class Besuche {
+  private offen = new Map<Art, { seit: number; zuletzt: number; sek: number; partien: Record<string, number>; zaehlt: boolean }>();
+  /** ein Takt im Bereich; gibt zurück, was jetzt gutzuschreiben ist */
+  takt(art: Art, partie: string, jetzt: number, eingabe: number, sek = TAKT): { sek: number; partien: Record<string, number> } | null {
+    let b = this.offen.get(art);
+    if (!b || jetzt - b.zuletzt > PAUSE * 1000) this.offen.set(art, (b = { seit: jetzt, zuletzt: jetzt, sek: 0, partien: {}, zaehlt: false }));
+    b.zuletzt = jetzt;
+    b.sek += sek;
+    if (partie) b.partien[partie] = (b.partien[partie] ?? 0) + sek;
+    b.zaehlt ||= b.sek >= MINDEST_SEK && eingabe > b.seit;
+    if (!b.zaehlt) return null;
+    const gut = { sek: b.sek, partien: b.partien };
+    b.sek = 0;
+    b.partien = {};
+    return gut;
+  }
+}
+const besuche = new Besuche();
 let letzteEingabe = Date.now();
 let gestartet = false;
 /** Messung starten (einmal, aus main.ts) */
@@ -169,16 +202,17 @@ export function zeitMessen() {
     if (Date.now() - letzteEingabe > (art === 'buecher' ? RUHE_BUCH : RUHE) * 1000) return;
     // Leon 21.12.: Partieanalyse zählt nur, wenn eine eigene Partie im Analysebrett offen ist
     if (art === 'analyse' && !analyseJetzt.partie) return;
+    const gut = besuche.takt(art, art === 'analyse' ? analyseJetzt.partie : '', Date.now(), letzteEingabe);
+    if (!gut) return;
     const t = heute();
     const tag = (plan.log[t] ??= {});
     const e = (tag['@' + art] ??= {});
-    e.sek = (e.sek ?? 0) + TAKT;
+    e.sek = (e.sek ?? 0) + gut.sek;
     // eigene Partie im Analysebrett: Zeit je Partie; ab ANALYSE_MIN_SEK (über alle Tage) gilt sie als analysiert –
     // an dem Tag, an dem die Grenze erreicht wird, und nur einmal
-    if (art === 'analyse' && analyseJetzt.partie) {
-      const id = analyseJetzt.partie;
+    for (const [id, sek] of Object.entries(gut.partien)) {
       const p = (tag['@an|' + id] ??= {});
-      p.sek = (p.sek ?? 0) + TAKT;
+      p.sek = (p.sek ?? 0) + sek;
       if (!analysiertAm(id)) {
         let gesamt = 0;
         for (const l of Object.values(plan.log)) gesamt += l['@an|' + id]?.sek ?? 0;
