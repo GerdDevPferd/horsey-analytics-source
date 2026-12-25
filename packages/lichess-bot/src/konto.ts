@@ -17,6 +17,8 @@ type Ereignis =
 
 /** Voreinstellung der Tagesgrenze (Leon 25.12.); der Abstand zu 100 lässt Platz für Neustarts und fremde Zählweise */
 export const BOT_PARTIEN = 70;
+/** Schnellschach und Blitz, denn in beiden nimmt der Bot auch Menschen an */
+export const BEDENKZEITEN = '10+0, 5+0';
 
 export interface KontoEinstellung {
   name: string;
@@ -34,7 +36,7 @@ export interface KontoEinstellung {
   sucheBots?: boolean;
   /** höchstens so viele Partien gegen Bots in 24 Stunden (Lichess erlaubt 100); fehlt = 70 */
   botPartienAmTag?: number;
-  /** Bedenkzeit dieser Partien, Minuten+Sekunden; fehlt = 10+0 */
+  /** Bedenkzeiten dieser Partien, Minuten+Sekunden, mit Komma getrennt; fehlt = 10+0 und 5+0 */
   bedenkzeit?: string;
 }
 
@@ -92,7 +94,7 @@ export async function bediene(o: KontoOpt): Promise<void> {
   const partien = new Map<string, Promise<void>>();
 
   const suche = konto.sucheBots && konto.gewerteteStufe !== null && plaetze.anzahl > 1
-    ? new Suche({ ich: konto.name, eigene: o.eigene, lichess, plaetze, stufe: konto.gewerteteStufe, bedenkzeit: konto.bedenkzeit ?? '10+0', amTag: konto.botPartienAmTag ?? BOT_PARTIEN, stand: o.suche.stand, speichere: o.suche.speichere, melde: o.melde })
+    ? new Suche({ ich: konto.name, eigene: o.eigene, lichess, plaetze, stufe: konto.gewerteteStufe, bedenkzeit: konto.bedenkzeit ?? BEDENKZEITEN, amTag: konto.botPartienAmTag ?? BOT_PARTIEN, stand: o.suche.stand, speichere: o.suche.speichere, melde: o.melde })
     : null;
   if (konto.sucheBots && !suche) o.melde(konto.gewerteteStufe === null ? 'Er sucht keine Bots, weil gewerteteStufe auf null steht.' : 'Er sucht keine Bots, weil gleichzeitigePartien auf 1 steht: Der einzige Platz bleibt für Menschen frei.');
   const berichte = () => { if (konto.gewerteteStufe !== null) for (const z of bericht(o.ergebnisse.alle, konto.name, konto.gewerteteStufe)) o.melde(z); };

@@ -14,7 +14,7 @@ import { lies, teile, MAX_LAENGE, TEXT } from '../packages/lichess-bot/src/chat'
 import { bericht, leistung, type Ergebnis } from '../packages/lichess-bot/src/auswertung';
 import { ablehnen, bediene, Plaetze, type Herausforderung } from '../packages/lichess-bot/src/konto';
 import { Lichess, LichessFehler, ZEITEN } from '../packages/lichess-bot/src/lichess';
-import { leererStand, liesBedenkzeit, pause, Suche, TAG, waehleGegner, zielRating, type BotProfil } from '../packages/lichess-bot/src/suche';
+import { leererStand, liesBedenkzeit, liesBedenkzeiten, pause, Suche, TAG, waehleBedenkzeit, waehleGegner, zielRating, type BotProfil } from '../packages/lichess-bot/src/suche';
 import { kurzschrift } from '../packages/lichess-bot/src/partie';
 import { STUFEN, waehle } from '../packages/regel-engine/src/engine';
 import { erklaere, erklaereKurz } from '../packages/regel-engine/src/texte';
@@ -118,6 +118,27 @@ describe('Bot-Suche', () => {
     expect(liesBedenkzeit('10+0')).toEqual({ limit: 600, increment: 0, tempo: 'rapid' });
     expect(liesBedenkzeit('3+2')?.tempo).toBe('blitz');
     for (const s of ['1+0', '60+0', '10', 'zehn']) expect(liesBedenkzeit(s), s).toBe(null);
+  });
+  it('spielt erst das Tempo mit vorläufigem Rating, dann das mit weniger Partien', () => {
+    expect(liesBedenkzeiten('10+0, zehn')).toBe(null);
+    const l = liesBedenkzeiten('10+0, 5+0')!;
+    const p = (games: number, prov = false) => ({ games, rating: 1900, prov });
+    const tempo = (rapid?: ReturnType<typeof p>, blitz?: ReturnType<typeof p>) => waehleBedenkzeit(l, { rapid, blitz }).tempo;
+    expect(tempo(p(10, true), p(0, true))).toBe('blitz');
+    expect(tempo(p(10, true), p(12, true))).toBe('rapid');
+    expect(tempo(p(20), p(25, true))).toBe('blitz');
+    expect(tempo(p(20), p(25))).toBe('rapid');
+    expect(tempo(p(20))).toBe('blitz');
+  });
+  it('sperrt bei „falsche Bedenkzeit“ nur dieses Tempo', async () => {
+    const a = aufbau(() => 'ok');
+    await a.schritt();
+    a.s.abgelehnt(a.nr(), 'timecontrol');
+    expect(Object.keys(a.stand.gesperrt)).toEqual(['B1@rapid'.toLowerCase()]);
+    a.vor(pause(1));
+    await a.schritt();
+    expect(a.gefordert).toEqual(['B1', 'B2']);
+    expect(a.zeilen.at(-1)).toContain('10+0');
   });
   it('wählt nahe, gefestigte Gegner', () => {
     const nah = ['a', 'b', 'c', 'd', 'e'].map((n, i) => bot(n, 1950 + i * 20));
@@ -340,7 +361,7 @@ class Schein {
     const json = (s: number, o: unknown) => { a.writeHead(s, { 'content-type': 'application/json' }); a.end(JSON.stringify(o)); };
     const strom = () => { a.writeHead(200, { 'content-type': 'application/x-ndjson' }); a.write('\n'); };
     if (m === 'POST') this.posts.push(`${wer} ${url}${form.get('reason') ? ' ' + form.get('reason') : ''}`);
-    if (url === '/api/account') return json(200, { username: wer, title: this.konto.title, count: { all: this.konto.spiele }, perfs: { rapid: { games: 40, rating: 1900 } } });
+    if (url === '/api/account') return json(200, { username: wer, title: this.konto.title, count: { all: this.konto.spiele }, perfs: { rapid: { games: 40, rating: 1900 }, blitz: { games: 90, rating: 1700 } } });
     if (url.startsWith('/api/bot/online')) { strom(); a.end(JSON.stringify({ username: 'FremderBot', perfs: { rapid: { games: 500, rating: 1950 } } }) + '\n'); return; }
     if (url === '/api/bot/account/upgrade') { this.konto.title = 'BOT'; return json(200, { ok: true }); }
     if (url === '/api/stream/event') { strom(); this.ereignisse.set(wer, a); return; }
@@ -464,7 +485,7 @@ describe('Bot-Programm', () => {
 
   it('hebt die alte Tagesgrenze von 20 einmal auf 70 an', async () => {
     const datei = join(ordner, 'konten.json');
-    const k = { name: 'BotA', token: 'BotA', gewerteteStufe: 11, freieStufe: 6, sucheBots: false };
+    const k = { name: 'BotA', token: 'BotA', gewerteteStufe: 11, freieStufe: 6, sucheBots: false, bedenkzeit: '10+0' };
     const liesN = () => JSON.parse(readFileSync(datei, 'utf8')).konten.map((x: { botPartienAmTag?: number }) => x.botPartienAmTag);
     writeFileSync(datei, JSON.stringify({ gleichzeitigePartien: 3, konten: [{ ...k, botPartienAmTag: 20 }, { ...k, name: 'BotB', token: 'BotB', botPartienAmTag: 35 }] }));
     los();
@@ -473,11 +494,16 @@ describe('Bot-Programm', () => {
     prozess.kill('SIGKILL');
     schein.ereignisse.clear();
     const e = JSON.parse(readFileSync(datei, 'utf8'));
+    expect(e.konten[0].bedenkzeit).toBe('10+0, 5+0');
     e.konten[0].botPartienAmTag = 20;
+    e.konten[1].bedenkzeit = '10+0';
+    // so sieht die Datei der vorigen Zip aus
+    e.fassung = 2;
     writeFileSync(datei, JSON.stringify(e));
     los();
     await bis(() => schein.ereignisse.size === 2, 'wieder online');
     expect(liesN()).toEqual([20, 35]);
+    expect(JSON.parse(readFileSync(datei, 'utf8')).konten[1].bedenkzeit).toBe('10+0, 5+0');
   }, 30_000);
 
   it('bedient zwei Konten, jedes gewertet auf seiner festen Stufe', async () => {

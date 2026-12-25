@@ -3,12 +3,12 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { bediene, BOT_PARTIEN, Plaetze, type KontoEinstellung } from './konto';
+import { bediene, BEDENKZEITEN, BOT_PARTIEN, Plaetze, type KontoEinstellung } from './konto';
 import { Lichess, LichessFehler } from './lichess';
 import { Maschine } from './maschine';
 import type { Wunsch } from './partie';
 import { halteWach } from './wach';
-import { leererStand, liesBedenkzeit, type SucheStand } from './suche';
+import { leererStand, liesBedenkzeiten, type SucheStand } from './suche';
 import type { Ergebnis } from './auswertung';
 
 const HIER = dirname(fileURLToPath(import.meta.url));
@@ -21,7 +21,7 @@ const ENGINE = join(HIER, 'engine.mjs');
 const BASIS = process.env.LICHESS_URL ?? 'https://lichess.org';
 const TOKEN_SEITE = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Rule-Bot';
 
-/** fassung: 2 = die alte Voreinstellung von 20 Bot-Partien am Tag ist schon angehoben */
+/** Bis hierher sind alte Voreinstellungen schon angehoben: 2 = 70 statt 20 Bot-Partien am Tag, 3 = auch Blitz */
 interface Einstellungen { fassung?: number; gleichzeitigePartien: number; konten: KontoEinstellung[] }
 interface Profil { username: string; title?: string; count?: { all?: number } }
 
@@ -98,7 +98,7 @@ async function frageBotSuche(e: Einstellungen, hoechste: number): Promise<void> 
 Bei Ja spielt er alle gewerteten Partien auf Stufe ${hoechste}, auch gegen Menschen${k.gewerteteStufe === null ? ' (bisher nur ungewertet)' : k.gewerteteStufe !== hoechste ? ` (bisher Stufe ${k.gewerteteStufe})` : ''}.
 [j/n, Enter = ja]: `)).trim().toLowerCase();
       k.sucheBots = !a.startsWith('n');
-      if (k.sucheBots) { k.gewerteteStufe = hoechste; k.bedenkzeit ??= '10+0'; k.botPartienAmTag ??= BOT_PARTIEN; }
+      if (k.sucheBots) { k.gewerteteStufe = hoechste; k.bedenkzeit ??= BEDENKZEITEN; k.botPartienAmTag ??= BOT_PARTIEN; }
       speichere(KONTEN, e);
       console.log(k.sucheBots ? 'Gut, er sucht. Ändern kannst du das in konten.json bei sucheBots.\n' : 'Gut, er sucht nicht. Ändern kannst du das in konten.json bei sucheBots.\n');
     }
@@ -109,11 +109,13 @@ async function start() {
   const m = new Maschine(ENGINE);
   const hoechste = await m.hoechsteStufe();
   m.ende();
-  const e = lade<Einstellungen>(KONTEN, { fassung: 2, gleichzeitigePartien: 3, konten: [] });
-  // Nur einmal: Wer danach selbst wieder 20 einträgt, behält sie
-  if (e.fassung === undefined) {
-    e.fassung = 2;
-    for (const k of e.konten) if (k.botPartienAmTag === 20) { k.botPartienAmTag = BOT_PARTIEN; console.log(`${k.name} spielt jetzt bis zu ${BOT_PARTIEN} statt 20 Partien am Tag gegen Bots.`); }
+  const e = lade<Einstellungen>(KONTEN, { fassung: 3, gleichzeitigePartien: 3, konten: [] });
+  // Jeweils nur einmal: Wer danach selbst wieder den alten Wert einträgt, behält ihn
+  const fassung = e.fassung ?? 1;
+  if (fassung < 3) {
+    e.fassung = 3;
+    if (fassung < 2) for (const k of e.konten) if (k.botPartienAmTag === 20) { k.botPartienAmTag = BOT_PARTIEN; console.log(`${k.name} spielt jetzt bis zu ${BOT_PARTIEN} statt 20 Partien am Tag gegen Bots.`); }
+    for (const k of e.konten) if (k.bedenkzeit === '10+0') { k.bedenkzeit = BEDENKZEITEN; console.log(`${k.name} spielt gegen Bots jetzt auch Blitz (5+0).`); }
     speichere(KONTEN, e);
   }
   if (process.argv[2] === 'hinzufuegen') return hinzufuegen(e, hoechste);
@@ -125,7 +127,7 @@ async function start() {
   // Die erste Fassung merkte sich nur die Stufe als Zahl
   await frageBotSuche(e, hoechste);
   for (const k of e.konten) {
-    if (k.bedenkzeit !== undefined && !liesBedenkzeit(k.bedenkzeit)) throw new Error(`konten.json: bedenkzeit von ${k.name} muss wie "10+0" aussehen (3 bis 30 Minuten, höchstens 30 Sekunden pro Zug).`);
+    if (k.bedenkzeit !== undefined && !liesBedenkzeiten(k.bedenkzeit)) throw new Error(`konten.json: bedenkzeit von ${k.name} muss wie "10+0" oder "10+0, 5+0" aussehen (je 3 bis 30 Minuten, höchstens 30 Sekunden pro Zug).`);
     if (k.zuschauer !== undefined && !['alle', 'menschen', 'aus'].includes(k.zuschauer)) throw new Error(`konten.json: zuschauer von ${k.name} muss "alle", "menschen" oder "aus" sein.`);
     const n = k.botPartienAmTag;
     if (n !== undefined && !(Number.isInteger(n) && n >= 0 && n <= 90)) throw new Error(`konten.json: botPartienAmTag von ${k.name} muss zwischen 0 und 90 liegen. Lichess erlaubt 100 Partien zwischen Bots am Tag.`);

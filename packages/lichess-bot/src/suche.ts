@@ -15,7 +15,7 @@ export interface SucheStand {
   partien: Record<string, { zeit: number; gegner: string }>;
   /** Name → alle bisherigen Partien gegeneinander, egal wer herausgefordert hat; fehlt in Dateien der ersten Fassung */
   gespielt?: Record<string, number>;
-  /** Bots, die abgelehnt oder nicht geantwortet haben: Name → gesperrt bis */
+  /** Bots, die abgelehnt oder nicht geantwortet haben: Name → gesperrt bis; „name@blitz“ nur für dieses Tempo */
   gesperrt: Record<string, number>;
   /** Bots, die nicht geantwortet haben: Name → wie oft in Folge; eine Partie löscht den Eintrag */
   stumm?: Record<string, number>;
@@ -36,13 +36,25 @@ export interface BotProfil {
 }
 
 /** „10+0“ → Sekunden; null, wenn es kein Format ist, das der Bot auch selbst annimmt */
-export function liesBedenkzeit(s: string): { limit: number; increment: number; tempo: 'blitz' | 'rapid' | 'classical' } | null {
+export interface Bedenkzeit { limit: number; increment: number; tempo: 'blitz' | 'rapid' | 'classical' }
+export function liesBedenkzeit(s: string): Bedenkzeit | null {
   const m = s.trim().match(/^(\d{1,2})\s*\+\s*(\d{1,2})$/);
   if (!m) return null;
   const limit = Number(m[1]) * 60, increment = Number(m[2]);
   const dauer = limit + 40 * increment;
   if (limit < 60 || dauer < 180 || limit > 1800 || increment > 30) return null;
   return { limit, increment, tempo: dauer < 480 ? 'blitz' : dauer < 1500 ? 'rapid' : 'classical' };
+}
+/** „10+0, 5+0“ → beide; null, wenn eine davon nicht stimmt */
+export function liesBedenkzeiten(s: string): Bedenkzeit[] | null {
+  const l = s.split(',').map(liesBedenkzeit);
+  return l.every((x) => x !== null) ? l : null;
+}
+/** Welche Bedenkzeit als Nächstes: erst die mit vorläufigem Rating, dann die mit weniger Partien. So bekommt jedes Rating, unter dem
+ *  Menschen den Bot fordern können, einen echten Wert (Leon 25.12.). */
+export function waehleBedenkzeit(l: Bedenkzeit[], perfs: BotProfil['perfs']): Bedenkzeit {
+  const rang = (b: Bedenkzeit) => { const p = perfs?.[b.tempo]; return (p && !p.prov ? 1e9 : 0) + (p?.games ?? 0); };
+  return l.reduce((a, b) => (rang(b) < rang(a) ? b : a));
 }
 
 const WEITESTER = 500;
@@ -97,7 +109,7 @@ export interface SucheOpt {
 }
 
 export class Suche {
-  private offen: { id: string; name: string; bis: number } | null = null;
+  private offen: { id: string; name: string; tempo: string; bis: number } | null = null;
   /** Absagen, die schneller da waren als die Antwort auf die Herausforderung selbst */
   private frueh = new Map<string, string | undefined>();
   private laeuft = false;
@@ -148,12 +160,13 @@ export class Suche {
 
   abgelehnt(id: string, grund?: string) {
     if (this.offen?.id !== id) { this.frueh.set(id, grund); return; }
-    const { name } = this.offen;
+    const { name, tempo } = this.offen;
     this.offen = null;
     this.o.plaetze.gib(id);
     this.o.melde(`${name} lehnt ab${grund ? ` (${grund})` : ''}`);
     // „später“ heißt nur gerade nicht; andere Gründe gelten auch morgen noch
-    this.sperre(name, grund === 'later' ? WIEDER : 7 * TAG);
+    const nurTempo = /^(timecontrol|toofast|tooslow)$/i.test(grund ?? '');
+    this.sperre(nurTempo ? `${name}@${tempo}` : name, grund === 'later' ? WIEDER : 7 * TAG);
     this.fehlschlag();
   }
 
@@ -193,12 +206,11 @@ export class Suche {
 
   private async fordereHeraus() {
     const { o } = this;
-    const zeit = liesBedenkzeit(o.bedenkzeit)!;
     // Platz sofort belegen, damit nicht zwei Konten gleichzeitig suchen
     const platz = `suche-${o.ich}`;
     o.plaetze.nimm(platz);
     try {
-      for (let i = 1; await this.versuche(zeit); i++) if (i === AM_STUECK) { this.fehlschlag(); break; }
+      for (let i = 1; await this.versuche(); i++) if (i === AM_STUECK) { this.fehlschlag(); break; }
     } finally { o.plaetze.gib(platz); }
   }
 
@@ -209,7 +221,7 @@ export class Suche {
   }
 
   /** true: Der gewählte Bot hatte seine 100 Partien schon, gleich den nächsten nehmen */
-  private async versuche(zeit: NonNullable<ReturnType<typeof liesBedenkzeit>>): Promise<boolean> {
+  private async versuche(): Promise<boolean> {
     const { o } = this;
     let name = '';
     try {
@@ -219,10 +231,11 @@ export class Suche {
         for await (const b of o.lichess.stream<BotProfil>('/api/bot/online?nb=512')) liste.push(b);
         this.bots = { zeit: this.jetzt(), liste };
       }
+      const zeit = waehleBedenkzeit(liesBedenkzeiten(o.bedenkzeit)!, ich.perfs);
       const s = o.stand;
       const eigene = new Set(o.eigene.map((x) => x.toLowerCase()));
       const neulich = new Set(Object.values(s.partien).filter((p) => p.zeit > this.jetzt() - WIEDER).map((p) => p.gegner));
-      const g = waehleGegner(this.bots.liste, zeit.tempo, zielRating(o.stufe, zeit.tempo, ich.perfs?.[zeit.tempo]), (n) => eigene.has(n) || neulich.has(n) || (s.gesperrt[n] ?? 0) > this.jetzt(), (n) => s.gespielt![n] ?? 0);
+      const g = waehleGegner(this.bots.liste, zeit.tempo, zielRating(o.stufe, zeit.tempo, ich.perfs?.[zeit.tempo]), (n) => eigene.has(n) || neulich.has(n) || [n, `${n}@${zeit.tempo}`].some((x) => (s.gesperrt[x] ?? 0) > this.jetzt()), (n) => s.gespielt![n] ?? 0);
       if (!g) { o.melde('Gerade ist kein passender Bot online.'); this.fehlschlag(15 * 60_000); return false; }
       // Ist inzwischen jemand gekommen, geht der vor (der eigene Platz ist hier schon mitgezählt)
       if (o.plaetze.schluss || o.plaetze.laufend >= o.plaetze.anzahl) return false;
@@ -233,11 +246,11 @@ export class Suche {
       const id = h.id ?? h.challenge?.id;
       if (!id) throw new Error('Lichess nennt keine Partie-Kennung');
       const bisher = s.gespielt![name.toLowerCase()] ?? 0;
-      o.melde(`fordert ${name} heraus (${g.perfs![zeit.tempo]!.rating}, ${o.bedenkzeit}, gewertet, bisher ${bisher} ${bisher === 1 ? 'Partie' : 'Partien'} gegeneinander)`);
+      o.melde(`fordert ${name} heraus (${g.perfs![zeit.tempo]!.rating}, ${zeit.limit / 60}+${zeit.increment}, gewertet, bisher ${bisher} ${bisher === 1 ? 'Partie' : 'Partien'} gegeneinander)`);
       // Die Partie kann schon laufen, bevor diese Antwort da ist
       if (s.partien[id]) { s.fehlversuche = 0; o.speichere(); return false; }
       o.plaetze.nimm(id);
-      this.offen = { id, name, bis: this.jetzt() + o.lichess.zeiten.antwort };
+      this.offen = { id, name, tempo: zeit.tempo, bis: this.jetzt() + o.lichess.zeiten.antwort };
       if (this.frueh.has(id)) this.abgelehnt(id, this.frueh.get(id));
       this.frueh.clear();
     } catch (e) {

@@ -98,7 +98,9 @@ drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
 Beim ersten Start fragt das Programm, ob der Bot selbst gewertete Partien
 gegen andere Bots suchen soll. Bei Ja:
 
-- Er fordert Bots heraus, 10+0, gewertet, auf Stufe 11. Einer der 3 Plätze
+- Er fordert Bots heraus, gewertet, auf Stufe 11, im Schnellschach (10+0) und
+  im Blitz (5+0). Zuerst kommt das Tempo dran, dessen Rating noch vorläufig ist,
+  sonst das mit weniger Partien. Einer der 3 Plätze
   bleibt immer für Menschen frei: Er spielt also bis zu zwei Partien gegen Bots
   zugleich, und eine, wenn schon ein Mensch gegen ihn spielt.
 - Nach jedem Beginn und Ende einer Partie wartet er 30 Sekunden.
@@ -106,7 +108,8 @@ gegen andere Bots suchen soll. Bei Ja:
   (Rating-Abstand + 50) x (bisherige Partien gegeneinander + 1)²,
   höchstens 500 Punkte entfernt. Es zählt auch, wenn der andere gefordert hat.
 - Solange sein Rating vorläufig ist (auf Lichess mit Fragezeichen), sucht er
-  Gegner um die geschätzte Stärke seiner Stufe, bei Stufe 11 um 1975.
+  Gegner um die geschätzte Stärke seiner Stufe, bei Stufe 11 um 1975, im Blitz
+  um 1745.
 - Bots, die ihre 100 Partien am Tag schon hatten, überspringt er.
 - Höchstens 70 Partien in 24 Stunden, denselben Bot frühestens nach 6 Stunden
   wieder.
@@ -128,7 +131,8 @@ letzten steht ein Komma:
 
   "gewerteteStufe": 11,
   "sucheBots": true,         false = nicht suchen
-  "bedenkzeit": "10+0",      Minuten + Sekunden pro Zug, zum Beispiel "10+5"
+  "bedenkzeit": "10+0, 5+0", Minuten + Sekunden pro Zug. Nur "10+0" heißt:
+                             kein Blitz gegen Bots.
   "botPartienAmTag": 70      höchstens 90, Lichess erlaubt 100
 
 
