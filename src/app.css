@@ -558,10 +558,11 @@ button.ik { display: inline-flex; align-items: center; justify-content: center; 
     position: fixed;
     top: var(--tb-y);
     left: calc(var(--tb-x) + var(--nav-w) + 24px);
-    width: calc(var(--tb-w) - var(--nav-w) - 24px - 8px);
+    /* endet vor dem Menü ⋯: Eine später gezeichnete Ziehfläche schluckt sonst dessen Klicks, auch wenn es darüber liegt */
+    width: calc(var(--tb-w) - var(--nav-w) - 24px - 56px);
     height: var(--tb-h);
     margin: 0;
-    padding: 0 48px 0 0; /* rechts steht das Menü ⋯ */
+    padding: 0;
     border: none;
     background: transparent;
     display: flex;
