@@ -16,7 +16,7 @@
   import Help from '../lib/Help.svelte';
   import * as TB from '../lib/tasten.svelte';
   import { ton, TON_SAETZE } from '../lib/toene';
-  import { opt, saveOptionen, ladeFiguren, FIGUREN, SCHEMATA, setzeSchema, type Optionen } from '../lib/options.svelte';
+  import { opt, saveOptionen, FIGUREN, SCHEMATA, type Optionen } from '../lib/options.svelte';
   import { kerne } from '../lib/engine';
   import { extraOrdner, chooseExtraOrdner, extraZugriff, sicherung, sichernAlle } from '../lib/files.svelte';
   import { t, i18n, setLang, setEnNotation, type Lang } from '../lib/i18n.svelte';
@@ -34,7 +34,6 @@
 
   let lichessName = $state('');
   let wochenStart = $state('montag');
-  get<string>('wochen-start').then((v) => v && (wochenStart = v));
   let gamesMsg = $state('');
   let gamesErr = $state('');
 
@@ -263,21 +262,12 @@
   }
 
   let chesscom = $state('');
-  let savedNote = $state(false);
   let storage = $state<StorageInfo | null>(null);
   const multi = globalThis.crossOriginIsolated === true;
 
   onMount(async () => {
-    chesscom = (await get<string>('chesscom-name')) ?? '';
-    lichessName = (await get<string>('lichess-name')) ?? '';
     storage = await storageInfo();
   });
-
-  async function saveChesscom() {
-    await set('chesscom-name', chesscom.trim());
-    savedNote = true;
-    setTimeout(() => (savedNote = false), 1500);
-  }
 
   async function persist() {
     await requestPersistence();
@@ -286,7 +276,7 @@
 
   const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(1)} MB`);
 
-  // ------------------------------------------------------------ Formular wie im alten Programm (Speichern-Knopf)
+  // ------------------------------------------------------------ Formular; Änderungen speichern sich selbst (Leon 25.12.), siehe unten
   let f = $state<Optionen>({ ...$state.snapshot(opt) });
   let autostart = $state(true);
   let startWochen = $state(12);
@@ -301,7 +291,6 @@
   }
   let sprache = $state<Lang | 'auto'>(i18n.auto ? 'auto' : i18n.lang);
   let design = $state<Theme>(theme.value);
-  let gespeichert = $state(false);
   // Tastenkürzel: eigene Belegung (nur Abweichungen), Erfassen per Klick auf die Taste
   let fT = $state<Record<string, string>>({ ...TB.tasten.eigene });
   let erfasse = $state('');
@@ -323,33 +312,92 @@
   const tName = (id: string) => (i18n.lang === 'en' ? TB.AKTIONEN.find((a) => a.id === id)?.en : TB.AKTIONEN.find((a) => a.id === id)?.de) ?? id;
   const hwKerne = navigator.hardwareConcurrency || 2;
   onMount(async () => {
-    autostart = (await get<boolean>('lc-autostart')) !== false;
-    startWochen = (await get<number>('start-wochen')) || 12;
+    const [cc, li, auto, wochen, start] = await Promise.all([
+      get<string>('chesscom-name'),
+      get<string>('lichess-name'),
+      get<boolean>('lc-autostart'),
+      get<number>('start-wochen'),
+      get<string>('wochen-start'),
+    ]);
+    chesscom = cc ?? '';
+    lichessName = li ?? '';
+    autostart = auto !== false;
+    startWochen = wochenAlt = wochen || 12;
+    if (start) wochenStart = start;
     if (!f.threads) f.threads = kerne();
-  });
-  // Figuren-Vorschau beim Auswählen; ohne Speichern gilt beim Verlassen wieder der gespeicherte Satz
-  $effect(() => ladeFiguren(f.figuren));
-  $effect(() => setzeSchema(f.schema));
-  onDestroy(() => {
-    ladeFiguren(opt.figuren);
-    setzeSchema(opt.schema);
+    stand = staende();
   });
 
+  // ------------------------------------------------------------ Speichern von selbst: Auswahl sofort, Getipptes nach kurzer Pause
+  let wochenAlt = 12;
+  /** Leeres Zahlenfeld (beim Tippen): der gespeicherte Wert bleibt */
+  const zahl = (v: number | null | undefined, alt: number) => (typeof v === 'number' && Number.isFinite(v) ? v : alt);
+  const optionen = (): Optionen => {
+    const o = $state.snapshot(f) as Optionen;
+    for (const k in o) {
+      const key = k as keyof Optionen;
+      if (typeof opt[key] === 'number') (o as unknown as Record<string, number>)[key] = zahl(o[key] as number, opt[key] as number);
+    }
+    // automatisch gewählte Kerne bleiben automatisch
+    if (!opt.threads && o.threads === kerne()) o.threads = 0;
+    return o;
+  };
+  const wochen = () => Math.max(4, Math.min(104, zahl(startWochen, wochenAlt)));
+  const neuAlt = () => (trSettings.newPerDay < 0 ? 20 : trSettings.newPerDay);
+  const trainer = () => ({ ...$state.snapshot(trF), newPerDay: neuOhneGrenze ? -1 : Math.max(0, zahl(neuProTag, neuAlt())) });
+  /** Was gespeichert wird: Wert aus dem Formular und wie er abgelegt wird. Geschrieben wird nur, was sich geändert hat. */
+  const FELDER: Record<string, [() => unknown, () => unknown]> = {
+    tasten: [() => $state.snapshot(fT), () => TB.saveTasten($state.snapshot(fT))],
+    optionen: [optionen, () => saveOptionen(optionen())],
+    lichess: [() => lichessName.trim(), () => set('lichess-name', lichessName.trim())],
+    chesscom: [() => chesscom.trim(), () => set('chesscom-name', chesscom.trim())],
+    autostart: [() => autostart, () => set('lc-autostart', autostart)],
+    wochenStart: [() => wochenStart, () => set('wochen-start', wochenStart)],
+    startWochen: [wochen, () => set('start-wochen', (wochenAlt = wochen()))],
+    trainer: [trainer, () => (Object.assign(trSettings, trainer()), saveTrSettings())],
+    sprache: [() => sprache, () => setLang(sprache)],
+    design: [() => design, () => setTheme(design)],
+  };
+  const staende = () => Object.fromEntries(Object.entries(FELDER).map(([k, [wert]]) => [k, JSON.stringify(wert())]));
+  /** zuletzt gespeicherter Stand; null, solange die Werte noch geladen werden */
+  let stand: Record<string, string> | null = null;
+  let meldung = $state<'' | 'gut' | 'fehler'>('');
+  let warten: ReturnType<typeof setTimeout> | undefined;
+  let meldungWeg: ReturnType<typeof setTimeout> | undefined;
+
   async function speichern() {
-    await TB.saveTasten($state.snapshot(fT));
-    await saveOptionen({ ...$state.snapshot(f), threads: f.threads === kerne() && !opt.threads ? 0 : f.threads });
-    await set('lichess-name', lichessName.trim());
-    await set('chesscom-name', chesscom.trim());
-    await set('lc-autostart', autostart);
-    await set('wochen-start', wochenStart);
-    await set('start-wochen', Math.max(4, Math.min(104, startWochen || 12)));
-    trSettings.newPerDay = neuOhneGrenze ? -1 : Math.max(0, neuProTag || 0);
-    Object.assign(trSettings, $state.snapshot(trF));
-    await saveTrSettings();
-    await setLang(sprache);
-    await setTheme(design);
-    gespeichert = true;
-    setTimeout(() => (gespeichert = false), 2500);
+    clearTimeout(warten);
+    if (!stand) return;
+    const alt = stand;
+    const neu = staende();
+    const geaendert = Object.keys(FELDER).filter((k) => neu[k] !== alt[k]);
+    if (!geaendert.length) return;
+    stand = neu;
+    const erg = await Promise.allSettled(geaendert.map(async (k) => FELDER[k][1]()));
+    // was nicht geklappt hat, kommt bei der nächsten Änderung noch einmal dran
+    erg.forEach((e, i) => e.status === 'rejected' && stand && (stand[geaendert[i]] = ''));
+    meldung = erg.some((e) => e.status === 'rejected') ? 'fehler' : 'gut';
+    clearTimeout(meldungWeg);
+    if (meldung === 'gut') meldungWeg = setTimeout(() => (meldung = ''), 2500);
+  }
+  /** Auswahl getroffen oder Feld verlassen: leere Zahlenfelder zeigen wieder den gespeicherten Wert */
+  function geaendert() {
+    if (!stand) return;
+    Object.assign(f, optionen());
+    if (!f.threads) f.threads = kerne();
+    startWochen = wochen();
+    neuProTag = Math.max(0, zahl(neuProTag, neuAlt()));
+    speichern();
+  }
+  $effect(() => {
+    staende();
+    clearTimeout(warten);
+    warten = setTimeout(speichern, 500);
+  });
+  onDestroy(speichern);
+
+  async function tastenWeg() {
+    if (Object.keys(fT).length && (await ask(t('op.tbAlleFrage'), t('op.tbAlleJa'), undefined, undefined, true))) fT = {};
   }
 
   let sichernLaeuft = $state(false);
@@ -403,16 +451,18 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={erfassen} />
+<svelte:window onkeydowncapture={erfassen} onpagehide={speichern} />
+<svelte:document onvisibilitychange={speichern} />
 
-<div class="einst">
+{#snippet hinweis()}
+  <span class={meldung === 'fehler' ? 'error' : 'muted'} role="status">{t(meldung === 'fehler' ? 'op.saveErr' : meldung ? 'op.saved' : 'op.selbst')}</span>
+{/snippet}
+
+<div class="einst" onchange={geaendert}>
   <nav class="seite" aria-label={t('nav.settings')}>
     <h1>{t('nav.settings')}</h1>
     {#each GRUPPEN as [id, k]}<button type="button" class:akt={gruppe === id} aria-current={gruppe === id ? 'page' : undefined} onclick={() => springe(id)}>{t(k as never)}</button>{/each}
-    <div class="speichern">
-      <button class="primary" onclick={speichern}>{t('op.save')}</button>
-      {#if gespeichert}<span class="muted">{t('op.saved')}</span>{/if}
-    </div>
+    <div class="speichern">{@render hinweis()}</div>
   </nav>
   <div class="inhalt">
 
@@ -659,7 +709,7 @@
             style="--hb:{hell[0]};--ha:{hell[1]};--db:{dunkel[0]};--da:{dunkel[1]}"
             title={t(('op.sch.' + k) as never)}
             aria-label={t(('op.sch.' + k) as never)}
-            onclick={() => (f.schema = k)}
+            onclick={() => ((f.schema = k), speichern())}
           ><span class="hell"><i></i></span><span class="dunkel"><i></i></span><em>{t(('op.sch.' + k) as never)}</em></button>
         {/each}
       </span>
@@ -745,7 +795,7 @@
         </div>
       {/each}
     {/each}
-    <div class="zeile"><span class="lab"></span><span class="feld"><button type="button" onclick={() => (fT = {})}>{t('op.tbAlle')}</button></span></div>
+    <div class="zeile"><span class="lab"></span><span class="feld"><button type="button" onclick={tastenWeg}>{t('op.tbAlle')}</button></span></div>
   </section>
 
   <!-- Sicherungskopien -->
@@ -875,7 +925,7 @@
     </div>
   </section>
 
-  <div class="fuss"><button class="primary" onclick={speichern}>{t('op.save')}</button>{#if gespeichert}<span class="muted">{t('op.saved')}</span>{/if}</div>
+  <div class="fuss">{@render hinweis()}</div>
   </div>
 </div>
 
@@ -989,11 +1039,10 @@
     font-size: 12px;
     padding: 2px 10px;
   }
+  /* Speicher-Hinweis: am PC links unter den Gruppen, schmal unter den Optionen */
   .fuss {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 32px;
+    display: none;
+    margin: 8px 0 32px;
   }
   .fig-vorschau {
     display: grid;
@@ -1048,8 +1097,10 @@
       flex: none;
     }
     .speichern {
-      margin: 0;
-      flex: none;
+      display: none;
+    }
+    .fuss {
+      display: block;
     }
   }
   @media (max-width: 700px) {

@@ -570,6 +570,58 @@ const ABLAEUFE = {
     await feld.waitFor();
     return p;
   },
+  async 'Optionen speichern sich selbst'() {
+    const p = await seite({ kv: { 'start-wochen': 20, 'chesscom-name': 'alt', 'lc-autostart': false } });
+    const kv = (k) =>
+      p.evaluate((k) => new Promise((ok) => {
+        const r = indexedDB.open('horsey-analytics');
+        r.onsuccess = () => {
+          const g = r.result.transaction('kv').objectStore('kv').get(k);
+          g.onsuccess = () => (r.result.close(), ok(g.result));
+        };
+      }), k);
+    const gruppe = (n) => p.locator('.einst .seite button', { hasText: n }).click();
+    const zeile = (n) => p.locator('.einst .zeile:visible').filter({ has: p.locator('.lab', { hasText: n }) }).first();
+    await gehe(p, 'settings');
+    // nur ansehen speichert nichts
+    await p.waitForTimeout(900);
+    soll((await kv('optionen')) === undefined && (await kv('trainer-settings')) === undefined, 'Ansehen allein schreibt Einstellungen');
+    // Getipptes nach kurzer Pause, ohne das Feld zu verlassen
+    await gruppe('Allgemein');
+    await zeile('Lichess-Name').locator('input').pressSequentially('pferd');
+    await bis(async () => (await kv('lichess-name')) === 'pferd', 'Name nicht gespeichert');
+    await p.locator('.einst .seite').getByText('Gespeichert').waitFor();
+    soll((await kv('chesscom-name')) === 'alt', 'Chess.com-Name verändert');
+    // gleich nach dem Tippen in eine andere Ansicht
+    await zeile('Lichess-Name').locator('input').pressSequentially('chen');
+    await p.evaluate(() => (location.hash = 'help'));
+    await bis(async () => (await kv('lichess-name')) === 'pferdchen', 'Verlassen der Optionen verliert den Namen');
+    // Auswahl gilt und bleibt nach dem Neuladen
+    await gehe(p, 'settings');
+    await gruppe('Darstellung');
+    await zeile('Brett').locator('select').first().selectOption('gruen');
+    await p.locator('html.brett-gruen').waitFor({ state: 'attached' });
+    await p.locator('.schema[title="Koppel"]').click();
+    await gruppe('Trainer');
+    await zeile('Neue').locator('input.zahl').fill('7');
+    // leeres Zahlenfeld: der alte Wert bleibt
+    await gruppe('Auswertung');
+    const wochen = p.locator('.zeile:visible input.zahl');
+    await wochen.fill('');
+    await p.waitForTimeout(700);
+    await wochen.blur();
+    soll((await wochen.inputValue()) === '20' && (await kv('start-wochen')) === 20, 'leeres Feld überschreibt die Wochen');
+    await p.reload();
+    await p.locator('html.brett-gruen[data-schema="koppel"]').waitFor({ state: 'attached' });
+    soll((await kv('optionen')).threads === 0, 'automatische Kerne wurden festgeschrieben');
+    soll((await kv('trainer-settings')).newPerDay === 7, 'Neue pro Tag nicht gespeichert');
+    // Sprache wechselt sofort
+    await gruppe('Darstellung');
+    await zeile('Sprache').locator('select').selectOption('en');
+    await p.getByText('Changes are saved automatically').first().waitFor();
+    soll((await kv('lang')) === 'en', 'Sprache nicht gespeichert');
+    return p;
+  },
   async 'Trainer: während der Aufgabe nur die Hauptsache, der Rest im Menü ⋯'() {
     const p = await seite();
     await gehe(p, 'trainer/openings');
