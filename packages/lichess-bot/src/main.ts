@@ -119,6 +119,7 @@ async function start() {
   await frageBotSuche(e, hoechste);
   for (const k of e.konten) {
     if (k.bedenkzeit !== undefined && !liesBedenkzeit(k.bedenkzeit)) throw new Error(`konten.json: bedenkzeit von ${k.name} muss wie "10+0" aussehen (3 bis 30 Minuten, höchstens 30 Sekunden pro Zug).`);
+    if (k.zuschauer !== undefined && !['alle', 'menschen', 'aus'].includes(k.zuschauer)) throw new Error(`konten.json: zuschauer von ${k.name} muss "alle", "menschen" oder "aus" sein.`);
     const n = k.botPartienAmTag;
     if (n !== undefined && !(Number.isInteger(n) && n >= 0 && n <= 90)) throw new Error(`konten.json: botPartienAmTag von ${k.name} muss zwischen 0 und 90 liegen. Lichess erlaubt 100 Partien zwischen Bots am Tag.`);
   }

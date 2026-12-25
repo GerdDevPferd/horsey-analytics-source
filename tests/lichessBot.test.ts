@@ -122,9 +122,17 @@ describe('Bot-Suche', () => {
   it('wählt nahe, gefestigte Gegner', () => {
     const nah = ['a', 'b', 'c', 'd', 'e'].map((n, i) => bot(n, 1950 + i * 20));
     const l = [bot('weit', 2200), bot('neu', 1960, { prov: true }), ...nah];
-    for (const z of [0, 0.5, 0.99]) expect('abcde').toContain(waehleGegner(l, 'rapid', 1975, () => false, () => z)!.username);
-    expect(waehleGegner(l, 'rapid', 1975, (n) => 'abcde'.includes(n), () => 0)!.username).toBe('weit');
-    expect(waehleGegner(l, 'rapid', 1000, () => false)).toBe(null);
+    const wahl = (rating: number, gesperrt = '', gespielt: Record<string, number> = {}, prov = false) => waehleGegner(l, 'rapid', { rating, prov }, (n) => !!gesperrt && gesperrt.includes(n), (n) => gespielt[n] ?? 0)?.username;
+    expect(wahl(1975)).toBe('b');
+    expect(wahl(1975, 'abcde')).toBe('weit');
+    expect(wahl(1000)).toBe(undefined);
+    // Wer schon oft dran war, muss warten, auch wenn sein Rating am nächsten liegt
+    expect(wahl(1975, '', { b: 1 })).toBe('c');
+    expect(wahl(1975, '', { a: 2, b: 2, c: 2, d: 2, e: 3 })).toBe('b');
+    expect(wahl(1975, '', { a: 3, b: 3, c: 3, d: 3, e: 3 })).toBe('weit');
+    // Vorläufiges Rating weit über allen Bots: trotzdem findet er jemanden
+    expect(wahl(2900)).toBe(undefined);
+    expect(wahl(2900, '', {}, true)).toBe('weit');
   });
 
   /** Suche mit eigener Uhr; antwort bestimmt, was Lichess auf eine Herausforderung sagt */
@@ -180,6 +188,20 @@ describe('Bot-Suche', () => {
     await b.schritt();
     expect(b.gefordert).toHaveLength(1);
   });
+  it('zählt Partien gegeneinander dauerhaft, übernimmt alte Dateien und lässt Abbrüche weg', async () => {
+    const alt = { ...leererStand(), partien: { p0: { zeit: 1_000_000_000 - 2 * TAG, gegner: 'b1' } } };
+    const a = aufbau(() => 'ok', alt);
+    a.s.beginnt('fremd', 'B2');
+    a.s.beginnt('fremd', 'B2');
+    a.s.beginnt('ab', 'B3');
+    a.s.abgebrochen('B3');
+    a.vor(30 * TAG);
+    a.s.beginnt('neu', 'B1');
+    expect(a.stand.partien).not.toHaveProperty('p0');
+    expect(a.stand.gespielt).toEqual({ b1: 2, b2: 1, b3: 0 });
+    a.vor(2 * TAG);
+    for (const n of ['B3', 'B4', 'B5', 'B6', 'B2', 'B1']) { await a.schritt(); expect(a.gefordert.at(-1)).toBe(n); a.s.abgelehnt(a.nr(), 'later'); a.vor(pause(9)); }
+  });
   it('pausiert eine Stunde, wenn Lichess uns bremst, aber nicht, wenn nur der Gegner voll ist', async () => {
     const wir = aufbau(() => new LichessFehler(429, '{"error":"You played 100 games against other bots today, please wait before challenging another bot."}'));
     await wir.schritt(); wir.vor(59 * 60_000); await wir.schritt();
@@ -223,7 +245,7 @@ class Schein {
   url = '';
   ereignisse = new Map<string, ServerResponse>();
   partien = new Map<string, { bot: string; rated: boolean; moves: string[]; status: string; strom?: ServerResponse; verbunden: number; gegner?: string }>();
-  chat: { id: string; text: string }[] = [];
+  chat: { id: string; text: string; raum: string }[] = [];
   posts: string[] = [];
   konto = { title: 'BOT' as string | undefined, spiele: 0 };
   chatFehler = 0;
@@ -275,7 +297,7 @@ class Schein {
       this.sende(id, { type: 'gameFull', rated: p.rated, speed: 'rapid', white: p.gegner ? { id: p.gegner.toLowerCase(), name: p.gegner, title: 'BOT', rating: 1950 } : { id: 'mensch', name: 'Mensch', rating: 1700 }, black: { id: p.bot.toLowerCase(), name: p.bot, title: 'BOT' }, initialFen: 'startpos', state: this.stand(id) });
       return;
     }
-    if (was === 'chat') { if (this.chatFehler) return json(this.chatFehler, { error: 'nein' }); this.chat.push({ id, text: form.get('text')! }); return json(200, { ok: true }); }
+    if (was === 'chat') { if (this.chatFehler) return json(this.chatFehler, { error: 'nein' }); this.chat.push({ id, text: form.get('text')!, raum: form.get('room')! }); return json(200, { ok: true }); }
     if (was === 'move') {
       const pos = Chess.default();
       for (const u of p.moves) pos.play(normalizeMove(pos, parseUci(u)!));
@@ -387,6 +409,10 @@ describe('Bot-Programm', () => {
     schein.mensch('gA', 'd2d4');
     schein.mensch('gB', 'e2e4');
     await bis(() => zuege('gA') === 2 && zuege('gB') === 2, 'beide ziehen');
+    // Ungefragt erklärt er gewertet nur den Zuschauern
+    const grund = (id: string) => schein.chat.filter((c) => c.id === id && /^[a-hNBRQKO][^ ]*: \S/.test(c.text));
+    await bis(() => grund('gA').length && grund('gB').length, 'Erklärung für Zuschauer');
+    expect([...grund('gA'), ...grund('gB')].every((c) => c.raum === 'spectator')).toBe(true);
     // Beide Plätze belegt
     schein.fordere('BotA', 'g3');
     await bis(() => schein.posts.includes('BotA /api/challenge/g3/decline later'), 'voll');
@@ -408,6 +434,12 @@ describe('Bot-Programm', () => {
       expect(schein.partien.get('gesucht')!.rated).toBe(true);
       schein.mensch('gesucht', 'e2e4');
       await bis(() => zuege('gesucht') === 2, 'zieht gegen den Bot');
+      // Der andere Bot bekommt die Erklärung erst nach seiner Antwort
+      await new Promise((r) => setTimeout(r, 4500));
+      expect(schein.chat).toEqual([]);
+      schein.mensch('gesucht', 'a2a3');
+      await bis(() => schein.chat.some((c) => c.id === 'gesucht' && c.raum === 'spectator'), 'Erklärung nach der Antwort');
+      expect(schein.chat.some((c) => c.raum === 'player')).toBe(false);
       schein.fordere('BotA', 'mensch1', true);
       await bis(() => sagt('mensch1', /always on level 9/), 'Mensch darf dazu');
       schein.ereignisse.get('BotA')!.write(JSON.stringify({ type: 'challenge', challenge: { id: 'bot2', challenger: { id: 'x', name: 'X', title: 'BOT' }, variant: { key: 'standard' }, rated: true, timeControl: { type: 'clock', limit: 600, increment: 0 } } }) + '\n');

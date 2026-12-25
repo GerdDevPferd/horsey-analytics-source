@@ -29,6 +29,8 @@ export interface PartieOpt {
   frei: number;
   /** auch in gewerteten Partien jeden Zug von selbst erklären */
   erklaereGewertet: boolean;
+  /** wo gewertete Partien im Zuschauerraum erklärt werden */
+  zuschauer: 'alle' | 'menschen' | 'aus';
   /** was der Gegner früher eingestellt hat, und Merken einer neuen Wahl */
   wunsch: (gegner: string) => Wunsch;
   merke: (gegner: string, neu: Wunsch) => void;
@@ -43,6 +45,10 @@ const LAEUFT = new Set(['created', 'started']);
 
 /** Bremst Lichess den Chat, schweigen alle Partien eine Weile */
 let chatPauseBis = 0;
+/** Lichess verwirft mehr als 5 Nachrichten in 10 s je Konto, über alle Partien und beide Räume zusammen */
+let letzteNachricht = 0;
+const ALLE_PARTIEN = 2_500;
+type Raum = 'player' | 'spectator';
 
 /** Kurzschrift des Zugs nach dieser Zugfolge, z. B. „Nf3“ bzw. „Sf3“ */
 export function kurzschrift(startFen: string, zuege: string[], zug: string, sprache: Sprache): string {
@@ -69,13 +75,15 @@ export async function spiele(o: PartieOpt): Promise<void> {
   let zuletztGesagt = 0;
   let letzterGrund = '';
   let geplant: ReturnType<typeof setTimeout> | undefined;
+  /** Erklärung, die erst nach der Antwort des Gegners kommt */
+  let danach: (() => void) | null = null;
 
-  const sage = async (texte: readonly string[]) => {
+  const sage = async (texte: readonly string[], room: Raum = 'player') => {
     for (const text of texte) {
       if (Date.now() < chatPauseBis) return;
-      zuletztGesagt = Date.now();
+      zuletztGesagt = letzteNachricht = Date.now();
       // Der Chat ist Beiwerk: ein Fehler dort darf die Partie nicht stören
-      try { await lichess.anfrage('POST', `/api/bot/game/${id}/chat`, { room: 'player', text }, true); } catch (e) {
+      try { await lichess.anfrage('POST', `/api/bot/game/${id}/chat`, { room, text }, true); } catch (e) {
         if (e instanceof LichessFehler && e.status === 429) chatPauseBis = Date.now() + lichess.zeiten.pause429;
         o.melde(`Chat ging nicht: ${(e as Error).message}`);
         return;
@@ -84,16 +92,26 @@ export async function spiele(o: PartieOpt): Promise<void> {
   };
 
   const erklaertSelbst = () => !!voll && !ruhig && !gegnerIstBot && (!voll.rated || o.erklaereGewertet);
+  /** Wohin die Erklärung von selbst geht; null = nirgends */
+  const raum = (): Raum | null => erklaertSelbst() ? 'player'
+    : voll?.rated && (o.zuschauer === 'alle' || (o.zuschauer === 'menschen' && !gegnerIstBot)) ? 'spectator' : null;
 
   /** Erklärt den eigenen Zug von selbst. Folgen Züge schneller als der Mindestabstand, kommt nur der neueste dran,
    *  und derselbe Grund wird nicht zweimal nacheinander gesagt: So bleibt der Bot unter dem Spamschutz von Lichess. */
   const erklaere = (zuege: string[], a: Antwort) => {
     clearTimeout(geplant);
-    geplant = setTimeout(() => {
-      if (!erklaertSelbst() || a.kurz.en === letzterGrund) return;
+    const rest = () => Math.max(zuletztGesagt + lichess.zeiten.chat, letzteNachricht + ALLE_PARTIEN) - Date.now();
+    const versuche = () => {
+      const wo = raum();
+      if (!wo || a.kurz.en === letzterGrund) return;
+      // Inzwischen kann eine andere Partie geschrieben haben
+      if (rest() > 0) { geplant = setTimeout(versuche, rest()); return; }
       letzterGrund = a.kurz.en;
-      void sage(teile(`${kurzschrift(voll!.initialFen, zuege, a.zug, sprache)}: ${a.kurz[sprache]}`, 1));
-    }, Math.max(0, zuletztGesagt + lichess.zeiten.chat - Date.now()));
+      // Zuschauer kennen die Sprachwahl des Gegners nicht
+      const s = wo === 'player' ? sprache : 'en';
+      void sage(teile(`${kurzschrift(voll!.initialFen, zuege, a.zug, s)}: ${a.kurz[s]}`, 1), wo);
+    };
+    geplant = setTimeout(versuche, Math.max(0, rest()));
   };
 
   const ziehe = async (moves: string) => {
@@ -103,13 +121,18 @@ export async function spiele(o: PartieOpt): Promise<void> {
     const weissAmZug = (zuege.length % 2 === 0) !== schwarzBeginnt;
     if (weissAmZug !== (voll.white.name?.toLowerCase() === o.ich.toLowerCase())) return;
     bearbeitet = moves;
+    danach?.();
+    danach = null;
     try {
       if (!maschine?.lebt) maschine = new Maschine(o.engine);
       const a = await maschine.denke(voll.initialFen, zuege, stufe);
       if (zuEnde) return;
       await lichess.anfrage('POST', `/api/bot/game/${id}/move/${a.zug}`);
       zuletzt = a;
-      if (erklaertSelbst()) erklaere(zuege, a);
+      if (raum()) {
+        // Programme von Bots bekommen auch den Zuschauerraum geschickt, darum dort erst nach ihrer Antwort
+        if (gegnerIstBot) danach = () => erklaere(zuege, a); else erklaere(zuege, a);
+      }
     } catch (e) {
       if (zuEnde) return;
       // Partie gerade vorbei (400) meldet gleich der Stream; sonst beim nächsten Verbinden noch einmal versuchen
@@ -145,6 +168,8 @@ export async function spiele(o: PartieOpt): Promise<void> {
   const stand = (s: Stand) => {
     if (LAEUFT.has(s.status)) { void ziehe(s.moves); return; }
     zuEnde = true;
+    danach?.();
+    danach = null;
     const gewonnen = (s.winner === 'white') === (voll?.white.name?.toLowerCase() === o.ich.toLowerCase());
     o.melde(`Partie ${id} gegen ${gegner} beendet: ${s.status}${s.winner ? (gewonnen ? ', gewonnen' : ', verloren') : ''}`);
     const punkte = s.winner ? (gewonnen ? 1 : 0) : ['aborted', 'noStart', 'unknownFinish'].includes(s.status) ? null : 0.5;

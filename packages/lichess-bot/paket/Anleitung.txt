@@ -54,7 +54,7 @@ Zum Ausprobieren: Fordere ihn von deinem eigenen Konto aus ungewertet heraus.
 In ungewerteten Partien schreibt der Bot nach jedem eigenen Zug von selbst den
 Grund, zum Beispiel "Nf3: Knights before bishops". Bei sehr schnellen Zügen
 erklärt er nur den neuesten, damit Lichess ihn nicht als Spam bremst. Gegen
-andere Bots schweigt er.
+andere Bots schweigt er dort. Gewertete Partien: siehe Punkt 4.
 
 Das können Gegner schreiben:
 
@@ -82,6 +82,13 @@ drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
   "erklaereGewertet": true   auch in gewerteten Partien jeden Zug erklären.
                              Das verrät dem Gegner Pläne und Drohungen und
                              macht das Rating vermutlich zu niedrig.
+  "zuschauer": "alle"        In gewerteten Partien erklärt er seine Züge auf
+                             Englisch im Zuschauerraum. Menschen zeigt Lichess
+                             den erst nach der Partie. Programme von Bots
+                             bekommen ihn geschickt, darum erklärt er dort
+                             jeden Zug erst nach ihrer Antwort.
+                             "menschen" = nicht gegen Bots, "aus" = nie.
+                             Fehlt die Zeile, gilt "alle".
   "freieStufe": 6            Anfangsstufe in ungewerteten Partien
   "gleichzeitigePartien": 3  für alle Konten zusammen
 
@@ -91,8 +98,11 @@ drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
 Beim ersten Start fragt das Programm, ob der Bot selbst gewertete Partien
 gegen andere Bots suchen soll. Bei Ja:
 
-- Spielt 30 Sekunden lang niemand gegen ihn, fordert er einen Bot mit ähnlichem
-  Rating heraus, 10+0, gewertet, auf Stufe 11.
+- Spielt 30 Sekunden lang niemand gegen ihn, fordert er einen Bot heraus,
+  10+0, gewertet, auf Stufe 11.
+- Zuerst kommen Bots mit nahem Rating, gegen die er selten oder nie gespielt
+  hat. Jede bisherige Partie gegeneinander zählt so viel wie 100 Punkte
+  Abstand, egal wer herausgefordert hat.
 - Immer nur eine Bot-Partie zur Zeit, höchstens 20 in 24 Stunden, und denselben
   Bot in dieser Zeit nur einmal. Die übrigen Plätze sind für Menschen frei.
 - Lehnt ein Bot ab oder antwortet nicht, wartet er 1 Minute, dann 2, 4, 8 und

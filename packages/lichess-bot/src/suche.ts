@@ -9,6 +9,8 @@ export const TAG = 24 * STUNDE;
 export interface SucheStand {
   /** Partien gegen Bots: id → Beginn und Gegner */
   partien: Record<string, { zeit: number; gegner: string }>;
+  /** Name → alle bisherigen Partien gegeneinander, egal wer herausgefordert hat; fehlt in Dateien der ersten Fassung */
+  gespielt?: Record<string, number>;
   /** Bots, die abgelehnt oder nicht geantwortet haben: Name → gesperrt bis */
   gesperrt: Record<string, number>;
   /** vorher keine neue Herausforderung */
@@ -35,16 +37,21 @@ export function liesBedenkzeit(s: string): { limit: number; increment: number; t
   return { limit, increment, tempo: dauer < 480 ? 'blitz' : dauer < 1500 ? 'rapid' : 'classical' };
 }
 
-/** Gegner mit ähnlichem Rating, zufällig aus dem engsten Bereich, in dem es genug Auswahl gibt */
-export function waehleGegner(bots: BotProfil[], tempo: string, meins: number, gesperrt: (name: string) => boolean, zufall = Math.random): BotProfil | null {
+/** Jede bisherige Partie gegeneinander zählt so viel wie dieser Rating-Abstand */
+const JE_PARTIE = 100;
+const WEITESTER = 500;
+
+/** Gegner mit wenigen bisherigen Partien und nahem Rating. Solange das eigene Rating vorläufig ist,
+ *  gibt es keinen Höchstabstand: Es kann weit über allen Bots liegen und fiele sonst nie. */
+export function waehleGegner(bots: BotProfil[], tempo: string, ich: { rating: number; prov?: boolean }, gesperrt: (name: string) => boolean, gespielt: (name: string) => number = () => 0): BotProfil | null {
+  const abstand = (b: BotProfil) => Math.abs(b.perfs![tempo]!.rating - ich.rating);
+  const kosten = (b: BotProfil) => abstand(b) + JE_PARTIE * gespielt(b.username.toLowerCase());
   const geeignet = bots.filter((b) => {
     const p = b.perfs?.[tempo];
     // Nur gefestigte Ratings: ein Gegner mit vorläufigem Rating sagt wenig über die eigene Stärke
-    return p && !p.prov && p.games >= 30 && !b.disabled && !b.tosViolation && !gesperrt(b.username.toLowerCase());
+    return p && !p.prov && p.games >= 30 && !b.disabled && !b.tosViolation && !gesperrt(b.username.toLowerCase()) && (ich.prov || abstand(b) <= WEITESTER);
   });
-  const nah = (d: number) => geeignet.filter((b) => Math.abs(b.perfs![tempo]!.rating - meins) <= d);
-  const auswahl = [150, 300].map(nah).find((l) => l.length >= 5) ?? nah(500);
-  return auswahl.length ? auswahl[Math.floor(zufall() * auswahl.length)] : null;
+  return geeignet.reduce<BotProfil | null>((best, b) => (best && kosten(best) <= kosten(b) ? best : b), null);
 }
 
 /** Pause nach dem n-ten Fehlversuch in Folge: 1, 2, 4, 8, dann 15 Minuten */
@@ -72,7 +79,18 @@ export class Suche {
   private bots: { zeit: number; liste: BotProfil[] } | null = null;
   private vollGemeldet = false;
   private jetzt: () => number;
-  constructor(private o: SucheOpt) { this.jetzt = o.jetzt ?? Date.now; }
+  constructor(private o: SucheOpt) {
+    this.jetzt = o.jetzt ?? Date.now;
+    if (!o.stand.gespielt) {
+      o.stand.gespielt = {};
+      for (const p of Object.values(o.stand.partien)) this.zaehle(p.gegner, 1);
+    }
+  }
+
+  private zaehle(gegner: string, n: number) {
+    const g = this.o.stand.gespielt!, name = gegner.toLowerCase();
+    g[name] = Math.max(0, (g[name] ?? 0) + n);
+  }
 
   /** Partien gegen Bots in den letzten 24 Stunden (so zählt auch Lichess) */
   heute(): number { return Object.values(this.o.stand.partien).filter((p) => p.zeit > this.jetzt() - TAG).length; }
@@ -81,12 +99,15 @@ export class Suche {
   /** Eine Partie gegen einen Bot hat begonnen, gesucht oder angenommen */
   beginnt(id: string, gegner: string) {
     const s = this.o.stand;
-    if (!s.partien[id]) s.partien[id] = { zeit: this.jetzt(), gegner: gegner.toLowerCase() };
+    if (!s.partien[id]) { s.partien[id] = { zeit: this.jetzt(), gegner: gegner.toLowerCase() }; this.zaehle(gegner, 1); }
     for (const [k, p] of Object.entries(s.partien)) if (p.zeit < this.jetzt() - 7 * TAG) delete s.partien[k];
     for (const [k, bis] of Object.entries(s.gesperrt)) if (bis < this.jetzt()) delete s.gesperrt[k];
     if (this.offen?.id === id) { this.offen = null; s.fehlversuche = 0; }
     this.o.speichere();
   }
+
+  /** Abgebrochen: zählt nicht als Partie gegeneinander, und derselbe Bot kommt eine Woche nicht dran */
+  abgebrochen(gegner: string) { this.zaehle(gegner, -1); this.sperre(gegner, 7 * TAG); this.o.speichere(); }
 
   private sperre(name: string, dauer: number) { this.o.stand.gesperrt[name.toLowerCase()] = this.jetzt() + dauer; }
   private fehlschlag(mindestens = 0) {
@@ -156,7 +177,7 @@ export class Suche {
       const s = o.stand;
       const eigene = new Set(o.eigene.map((x) => x.toLowerCase()));
       const neulich = new Set(Object.values(s.partien).filter((p) => p.zeit > this.jetzt() - TAG).map((p) => p.gegner));
-      const g = waehleGegner(this.bots.liste, zeit.tempo, ich.perfs?.[zeit.tempo]?.rating ?? 1500, (n) => eigene.has(n) || neulich.has(n) || (s.gesperrt[n] ?? 0) > this.jetzt());
+      const g = waehleGegner(this.bots.liste, zeit.tempo, ich.perfs?.[zeit.tempo] ?? { rating: 1500, prov: true }, (n) => eigene.has(n) || neulich.has(n) || (s.gesperrt[n] ?? 0) > this.jetzt(), (n) => s.gespielt![n] ?? 0);
       if (!g) { o.melde('Gerade ist kein passender Bot online.'); this.fehlschlag(15 * 60_000); return; }
       // Ist inzwischen jemand gekommen, geht der vor
       if (o.plaetze.schluss || o.plaetze.laufend > 1) return;
@@ -166,7 +187,8 @@ export class Suche {
       }, true);
       const id = h.id ?? h.challenge?.id;
       if (!id) throw new Error('Lichess nennt keine Partie-Kennung');
-      o.melde(`fordert ${name} heraus (${g.perfs![zeit.tempo]!.rating}, ${o.bedenkzeit}, gewertet)`);
+      const bisher = s.gespielt![name.toLowerCase()] ?? 0;
+      o.melde(`fordert ${name} heraus (${g.perfs![zeit.tempo]!.rating}, ${o.bedenkzeit}, gewertet, bisher ${bisher} ${bisher === 1 ? 'Partie' : 'Partien'} gegeneinander)`);
       // Die Partie kann schon laufen, bevor diese Antwort da ist
       if (s.partien[id]) { s.fehlversuche = 0; o.speichere(); return; }
       o.plaetze.nimm(id);

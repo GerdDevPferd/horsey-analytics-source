@@ -1,7 +1,7 @@
 // Ein Bot-Konto: Herausforderungen annehmen oder ablehnen und Partien starten.
 import { Lichess, LichessFehler, warte, wartezeit } from './lichess';
 import { spiele, type Wunsch } from './partie';
-import { Suche, TAG, type SucheStand } from './suche';
+import { Suche, type SucheStand } from './suche';
 import { bericht, type Ergebnis } from './auswertung';
 
 export interface Herausforderung {
@@ -24,6 +24,9 @@ export interface KontoEinstellung {
   freieStufe: number;
   /** auch in gewerteten Partien jeden Zug von selbst erklären; fehlt = nein */
   erklaereGewertet?: boolean;
+  /** erklärt in gewerteten Partien im Zuschauerraum; fehlt = alle. Menschen zeigt Lichess diesen Chat
+   *  während der Partie nicht, Programme von Bots bekommen ihn geschickt: dort erst nach ihrer Antwort */
+  zuschauer?: 'alle' | 'menschen' | 'aus';
   /** sucht im Leerlauf selbst gewertete Partien gegen Bots; fehlt = noch nicht gefragt */
   sucheBots?: boolean;
   /** höchstens so viele Partien gegen Bots in 24 Stunden (Lichess erlaubt 100); fehlt = 20 */
@@ -98,11 +101,11 @@ export async function bediene(o: KontoOpt): Promise<void> {
     partien.set(id, spiele({
       lichess, id, engine: o.engine, ich: konto.name, hoechste: o.hoechste,
       gewertet: Math.min(konto.gewerteteStufe ?? konto.freieStufe, o.hoechste),
-      frei: konto.freieStufe, erklaereGewertet: konto.erklaereGewertet ?? false,
+      frei: konto.freieStufe, erklaereGewertet: konto.erklaereGewertet ?? false, zuschauer: konto.zuschauer ?? 'alle',
       wunsch: o.wuensche.lies, merke: o.wuensche.merke, melde: o.melde,
       beginnt: (gegner, bot) => { if (bot) { plaetze.bots.add(id); suche?.beginnt(id, gegner); } },
       fertig: (e) => {
-        if (e.punkte === null) { if (e.bot && suche) { o.suche.stand.gesperrt[e.gegner.toLowerCase()] = Date.now() + 7 * TAG; o.suche.speichere(); } return; }
+        if (e.punkte === null) { if (e.bot) suche?.abgebrochen(e.gegner); return; }
         if (!e.gewertet) return;
         o.ergebnisse.neu(id, { zeit: new Date().toISOString(), konto: konto.name, gegner: e.gegner, bot: e.bot, tempo: e.tempo, stufe: e.stufe, gegnerRating: e.gegnerRating, punkte: e.punkte });
         berichte();
