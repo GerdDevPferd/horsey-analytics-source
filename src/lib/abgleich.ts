@@ -60,7 +60,7 @@ export interface Bericht {
 export const berichtLeer = (): Bericht => ({ karten: 0, eintraege: 0, partien: 0, schluessel: [], dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] });
 
 const LISTEN: Record<string, Key> = {
-  tactics: 'ab.taktik', endgames: 'ab.endspiele', 'es-schule': 'ab.lektionen', analyses: 'ab.analysen', plan: 'ab.plan', 'plan-log': 'ab.plan',
+  tactics: 'ab.taktik', endgames: 'ab.endspiele', vorteil: 'ab.vorteil', 'es-schule': 'ab.lektionen', analyses: 'ab.analysen', plan: 'ab.plan', 'plan-log': 'ab.plan',
   'stellungs-labels': 'ab.labels', critical: 'ab.stellungen', traps: 'ab.stellungen', weak: 'ab.stellungen', positions: 'ab.stellungen', rare: 'ab.stellungen',
   fazits: 'ab.fazits', prognose: 'ab.prognose', opponents: 'ab.gegner',
 };
@@ -227,11 +227,11 @@ const istObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.
 const zeitVon = (v: unknown) => (istObj(v) ? +(v.zeit as number) || +(v.zuletzt as number) || 0 : 0);
 
 /** Vereinigung je Schlüssel; bei beiden vorhanden gewinnt der neuere (zeit/zuletzt), sonst der eigene */
-function mapZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number] {
+function mapZusammen(a: Obj | undefined, b: Obj | undefined, zeit: (v: unknown) => number = zeitVon): [Obj, number] {
   const out: Obj = { ...(a ?? {}) };
   let n = 0;
   for (const [k, v] of Object.entries(b ?? {})) {
-    if (!(k in out) || zeitVon(v) > zeitVon(out[k])) {
+    if (!(k in out) || zeit(v) > zeit(out[k])) {
       if (JSON.stringify(out[k], ersetzer) !== JSON.stringify(v, ersetzer)) n++;
       out[k] = v;
     }
@@ -286,7 +286,7 @@ function partienZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number] 
 export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unknown, number] {
   if (lokal === undefined) return [fremd, 1];
   if (k === 'es-schule' && istObj(lokal) && istObj(fremd)) return mapZusammen(lokal, fremd);
-  if ((k === 'tactics' || k === 'endgames') && istObj(lokal) && istObj(fremd)) {
+  if ((k === 'tactics' || k === 'endgames' || k === 'vorteil') && istObj(lokal) && istObj(fremd)) {
     const out: Obj = { ...lokal };
     let n = 0;
     for (const f of ['partien', 'aufgaben', 'geloescht', 'papierkorb']) {
@@ -297,7 +297,8 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
         n += neu.length - alt.size;
         out[f] = neu;
       } else {
-        const [m, d] = mapZusammen(lokal[f] as Obj, fremd[f] as Obj);
+        // „zeit“ ist hier das Datum der Partie, also auf beiden Geräten gleich: es zählt, wo zuletzt geübt wurde
+        const [m, d] = mapZusammen(lokal[f] as Obj, fremd[f] as Obj, k === 'tactics' ? zeitVon : (v) => (istObj(v) ? +(v.zuletzt as number) || 0 : 0));
         out[f] = m;
         n += d;
       }

@@ -27,7 +27,7 @@ const rateMs = () => Math.max(100, (opt.lc_analyse_zeit || RATE_MS / 1000) * 100
 
 class Job {
   busy = $state(false);
-  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps' | 'critical' | 'tactics' | 'endgames' | 'blunder'>('');
+  kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps' | 'critical' | 'tactics' | 'endgames' | 'vorteil' | 'blunder'>('');
   text = $state('');
   error = $state('');
   abort = false;
@@ -453,6 +453,38 @@ async function runEndgames_(onSaved: (d: ES.EsData) => void, fremde?: G.GameEntr
   }
 }
 
+// ---------------------------------------------------------------- Vorteil verwerten (Leon 25.12.)
+import * as VT from './vorteil';
+
+async function runVorteil_(onSaved: (d: VT.VorteilDaten) => void) {
+  if (job.busy) return;
+  Object.assign(job, { busy: true, kind: 'vorteil', text: t('es.vorb'), error: '', abort: false });
+  const d = await VT.laden();
+  const e = eng();
+  const sichern = async (x: VT.VorteilDaten) => {
+    VT.zusammenfuehren(x, await VT.laden());
+    await VT.speichern(x);
+    onSaved({ ...x });
+  };
+  try {
+    const partien = Object.values((await G.loadGames()).partien);
+    if (!partien.length) throw new Error(t('tk.keinePartien'));
+    await e.whenReady();
+    await VT.suchen(partien, d, {
+      ev: (...a) => e.evalOnce(...a),
+      aborted: () => job.abort,
+      progress: (x) => (job.text = t('vv.fortschritt', x)),
+      save: sichern,
+    });
+    d.zeit = Date.now();
+  } catch (err) {
+    job.error = String((err as Error).message ?? err);
+  } finally {
+    await sichern(d);
+    Object.assign(job, { busy: false, kind: '', text: '' });
+  }
+}
+
 // ---------------------------------------------------------------- Blunder/Besserer Zug vorrechnen (Leon 20.12.)
 import * as BL from './blunder';
 import { menschlichWennDa } from './verlockend';
@@ -495,4 +527,5 @@ export const runTraps = gereiht(() => t('pr.traps'), runTraps_, (...a) => ({ key
 export const runCritical = gereiht(() => t('pr.critical'), runCritical_, () => ({ key: 'critical' }));
 export const runTactics = gereiht(() => t('pr.tactics'), runTactics_, (...a) => (a[1] || a[2] ? null : { key: 'tactics' }));
 export const runEndgames = gereiht(() => t('pr.endgames'), runEndgames_, (...a) => (a[1] ? null : { key: 'endgames' }));
+export const runVorteil = gereiht(() => t('pr.vorteil'), runVorteil_, () => ({ key: 'vorteil' }));
 export const runBlunderVor = gereiht(() => t('pr.blunder'), runBlunderVor_, (...a) => ({ key: 'blunder', args: [a[0] ?? 30] }));

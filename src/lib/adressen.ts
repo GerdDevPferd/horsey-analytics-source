@@ -12,7 +12,7 @@ export const KOPF: Record<string, string> = { hilfe: 'help', suche: 'search' };
 export const TEILE: Record<string, Record<string, string>> = {
   trainer: {
     wiederholen: 'openings', taktik: 'tactics', kritisch: 'critical', fallen: 'traps', blunder: 'blunders', besser: 'better-move',
-    buch: 'books', endspiele: 'endgames', spielen: 'play', fortschritt: 'progress',
+    buch: 'books', endspiele: 'endgames', verwerten: 'conversion', spielen: 'play', fortschritt: 'progress',
   },
   positions: { neu: 'new', selten: 'rare', schwach: 'weak', fallen: 'traps' },
   log: { daten: 'data' },
@@ -21,7 +21,7 @@ export const TEILE: Record<string, Record<string, string>> = {
     'tab-stats': 'tab-coverage', 'tab-check': 'tab-repertoire-check', 'tab-bew': 'tab-evaluation', 'tab-verlauf': 'tab-course', 'tab-vol': 'tab-volume', 'tab-prog': 'tab-forecast',
   },
   hilfe: {
-    ueberblick: 'overview', ablauf: 'workflow', startseite: 'home', taktik: 'tactics', blunder: 'blunders', buch: 'books', endspiele: 'endgames',
+    ueberblick: 'overview', ablauf: 'workflow', startseite: 'home', taktik: 'tactics', blunder: 'blunders', buch: 'books', endspiele: 'endgames', verwerten: 'conversion',
     spielen: 'play', stellungen: 'positions', bauer: 'new-positions', selten: 'rare-positions', suche: 'search', ableiten: 'derive', gegner: 'opponent',
     lc: 'game-check', fehlerkarte: 'mistakes', fortschritt: 'progress', auswertung: 'coverage', rc: 'repertoire-check', analyse: 'analysis',
     edb: 'databases', darstellung: 'display', prozesse: 'processes', sicherung: 'backups', tasten: 'shortcuts', dateien: 'files',

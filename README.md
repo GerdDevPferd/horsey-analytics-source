@@ -15,7 +15,7 @@ Source code: [GerdDevPferd/horsey-analytics-source](https://github.com/GerdDevPf
 - **Repertoire editor** – your PGN files as a move tree, live Stockfish, the Lichess database or your own games next
   to the board, repertoire arrows, transpositions marked ⇄, comments, opening explanations from Wikibooks.
 - **Trainer** – your repertoire with spaced repetition, line by line; games you actually played count as reviews.
-  Plus critical positions, traps, tactics and endgames from your own games, and a progress page.
+  Plus critical positions, traps, tactics, endgames and unconverted advantages from your own games, and a progress page.
 - **Positions** – new positions from your games that your repertoire does not cover yet, rare lines, weak moves
   (Stockfish) and traps you can set.
 - **Check** – conflicts, gaps and transpositions across all files of one colour; take them over with one click.
@@ -103,7 +103,7 @@ Daten bleiben auf deinem Rechner. In Edge oder Chrome als App installierbar. Deu
 - **Editor**: PGN-Repertoires als Zugbaum mit Stockfish, Lichess-Datenbank oder eigenen Partien, Zugumstellungen ⇄,
   Kommentare, Erklärungen aus Wikibooks.
 - **Trainer**: Spaced Repetition Linie für Linie, echte Partien zählen als Wiederholung; kritische Stellungen, Fallen,
-  Taktik und Endspiele aus deinen Partien, Fortschritt.
+  Taktik, Endspiele und verschenkte Vorteile aus deinen Partien, Fortschritt.
 - **Stellungen** (neu, selten, schwach, Fallen), **Prüfen**, **Merger**, **Ableiten**, **Gegner**.
 - **Partien** von Lichess und Chess.com mit Abgleich gegen das Repertoire und Prognose.
 - **Analysebrett** mit Stockfish 19, Partie-Review, praktischen Zügen, Maia 3 und sichtbarer Bewertung; **Export** als

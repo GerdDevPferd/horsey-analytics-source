@@ -140,7 +140,7 @@ export function artDerAnsicht(hash: string): Art | null {
   if (v === 'trainer') {
     if (unter === 'taktik' || unter === 'woodpecker' || unter === 'blunder') return 'taktik';
     if (unter === 'endspiele') return 'endspiele';
-    if (unter === 'spielen') return 'spielen';
+    if (unter === 'spielen' || unter === 'verwerten') return 'spielen';
     if (unter === 'plan' || unter === 'fortschritt') return null;
     if (unter === 'buch') return 'buecher';
     return 'eroeffnungen';

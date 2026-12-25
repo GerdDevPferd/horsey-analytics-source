@@ -134,3 +134,20 @@ export async function vorhersage(pos: Position, eloSelf: number, eloOppo = eloSe
   const vs = ve[0] + ve[1] + ve[2];
   return { zuege, wdl: [ve[0] / vs, ve[1] / vs, ve[2] / vs] };
 }
+
+/** „Weniger Ausrutscher“: jede Wahrscheinlichkeit quadrieren und neu normieren. Seltene Züge fallen fast weg, trotzdem
+ *  ist nicht jede Partie gleich. Das ist dann kein echtes Maia der gewählten Stärke mehr, sondern etwas stärker. */
+export function geschaerft<Z extends { p: number }>(zuege: Z[]): Z[] {
+  const summe = zuege.reduce((a, z) => a + z.p * z.p, 0);
+  return summe > 0 ? zuege.map((z) => ({ ...z, p: (z.p * z.p) / summe })) : zuege;
+}
+
+/** Einen Zug nach seiner Wahrscheinlichkeit auslosen (die Summe muss nicht 1 sein) */
+export function auslosen<Z extends { p: number }>(zuege: Z[], zufall: () => number = Math.random): Z | undefined {
+  let x = zufall() * zuege.reduce((a, z) => a + z.p, 0);
+  for (const z of zuege) {
+    x -= z.p;
+    if (x <= 0) return z;
+  }
+  return zuege[0];
+}

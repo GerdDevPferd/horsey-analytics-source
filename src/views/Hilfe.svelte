@@ -12,7 +12,7 @@
   // Leon 21.12.: nach der heutigen Navigation sortiert
   const GRUPPEN: [string, string[]][] = [
     ['hl.gStart', ['ueberblick', 'start', 'ablauf', 'startseite']],
-    ['nav.trainer', ['trainer', 'taktik', 'woodpecker', 'blunder', 'buch', 'endspiele', 'spielen', 'plan']],
+    ['nav.trainer', ['trainer', 'taktik', 'woodpecker', 'blunder', 'buch', 'endspiele', 'verwerten', 'spielen', 'plan']],
     ['nav.editor', ['editor', 'stellungen', 'bauer', 'selten', 'generator', 'suche', 'merger', 'ableiten', 'gegner']],
     ['nav.games', ['lc', 'fehlerkarte', 'fortschritt', 'auswertung', 'rc']],
     ['nav.analysis', ['analyse', 'review', 'edb']],

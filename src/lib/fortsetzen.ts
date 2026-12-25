@@ -36,6 +36,9 @@ export async function fortsetzen(m: Merk): Promise<void> {
     case 'endgames':
       await B.runEndgames(() => {});
       return;
+    case 'vorteil':
+      await B.runVorteil(() => {});
+      return;
     case 'blunder':
       await B.runBlunderVor(Number(a[0]) || 30);
       return;

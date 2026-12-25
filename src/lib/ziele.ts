@@ -26,6 +26,7 @@ export const REITER: Ziel[] = [
   { k: 'tr.woodpecker', in: 'nav.trainer', icon: 'target', hash: '#trainer/woodpecker', profil: ['lernen'], auch: 'specht' },
   { k: 'tr.buch', in: 'nav.trainer', icon: 'target', hash: '#trainer/books', profil: ['lernen'], auch: 'pdf lesen buch' },
   { k: 'tr.endgames', in: 'nav.trainer', icon: 'target', hash: '#trainer/endgames', profil: ['lernen', 'vorbereiten'], auch: 'lektionen lessons' },
+  { k: 'tr.verwerten', in: 'nav.trainer', icon: 'target', hash: '#trainer/conversion', profil: ['lernen', 'vorbereiten'], auch: 'gewonnene stellung gewinnen technik mittelspiel winning positions convert maia' },
   { k: 'tr.play', in: 'nav.trainer', icon: 'target', hash: '#trainer/play', auch: 'bot gegner computer partie blind' },
   { k: 'tr.plan', in: 'nav.trainer', icon: 'target', hash: '#trainer/plan', profil: ['lernen'], auch: 'trainingsplan training plan' },
   { k: 'rep.editor', in: 'nav.editor', icon: 'baum', hash: '#editor', auch: 'pgn bearbeiten edit' },

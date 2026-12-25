@@ -42,6 +42,7 @@ const EINTRAEGE: Eintrag[] = [
   { key: 'kritisch', de: 'Kritische Stellungen', en: 'Critical positions', qDe: 'Trainer › Kritisch „Suchen“', qEn: 'Trainer › Critical “Search”', idb: ['critical'], zs: true, laeuft: () => job.kind === 'critical' },
   { key: 'taktik', de: 'Taktik', en: 'Tactics', qDe: 'Trainer › Taktik „Suchen“', qEn: 'Trainer › Tactics “Search”', idb: ['tactics'], zs: true, laeuft: () => job.kind === 'tactics' },
   { key: 'endspiele', de: 'Endspiele', en: 'Endgames', qDe: 'Trainer › Endspiele „Suchen“', qEn: 'Trainer › Endgames “Search”', idb: ['endgames'], zs: true, laeuft: () => job.kind === 'endgames' },
+  { key: 'vorteil', de: 'Vorteil verwerten', en: 'Conversion', qDe: 'Trainer › Vorteil verwerten (beim Öffnen und „Partien durchsuchen“)', qEn: 'Trainer › Conversion (on opening and “Search games”)', idb: ['vorteil'], zs: true, laeuft: () => job.kind === 'vorteil' },
   { key: 'explorer', de: 'Lichess-Datenbank-Zahlen', en: 'Lichess database figures', qDe: 'Lichess-Datenbank, bei jeder Abfrage', qEn: 'Lichess database, with every query', idb: ['ex|*'], zs: true, laeuft: () => job.busy || run.busy },
   { key: 'schlecht', de: 'Schwache Stellungen', en: 'Weak positions', qDe: 'Repertoire › Stellungen › Schwache „Prüfen“', qEn: 'Repertoire › Positions › Weak “Check”', idb: ['weak'], zs: true, laeuft: () => job.kind === 'weak' },
   { key: 'fallen', de: 'Fallen', en: 'Traps', qDe: 'Repertoire › Stellungen › Fallen „Suchen“', qEn: 'Repertoire › Positions › Traps “Search”', idb: ['traps'], zs: true, laeuft: () => job.kind === 'traps' },
@@ -90,8 +91,9 @@ function umfang(key: string, d: D, en: boolean, anzahl: number, aeltester = 0): 
       return en ? `${z(k)} critical of ${z(Object.keys(g).length)} checked positions` : `${z(k)} kritische von ${z(Object.keys(g).length)} geprüften Stellungen`;
     }
     case 'taktik':
+    case 'vorteil':
     case 'endspiele': {
-      const was = key === 'taktik' ? (en ? 'puzzles' : 'Aufgaben') : en ? 'endgames' : 'Endspiele';
+      const was = key !== 'endspiele' ? (en ? 'puzzles' : 'Aufgaben') : en ? 'endgames' : 'Endspiele';
       const g = n(d, 'geloescht');
       return (en ? `${z(n(d, 'aufgaben'))} ${was} from ${z(n(d, 'partien'))} games` : `${z(n(d, 'aufgaben'))} ${was} aus ${z(n(d, 'partien'))} Partien`) + (g ? (en ? `, ${g} deleted` : `, ${g} gelöscht`) : '');
     }

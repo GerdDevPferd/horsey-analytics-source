@@ -1,6 +1,7 @@
 // Ablauftest der gebauten App (vorher: npm run build): klickt durch, was früher auf der Prüf-Checkliste stand.
 // Die Lichess-Datenbank ist nachgebaut, es wird nichts Fremdes abgefragt. Einzelne Abläufe: npm run ablauftest -- Editor
 import { createRequire } from 'node:module';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { preview } from 'vite';
 import { Chess } from 'chessops/chess';
@@ -527,6 +528,79 @@ const ABLAEUFE = {
     await p.getByRole('tab', { name: 'Aus deinen Partien' }).click();
     await mehr.click();
     soll((await drin.locator('select').count()) === 3 && (await drin.locator('input[type=file]').count()) === 1, 'Endspiele: Filter oder Import fehlen');
+    return p;
+  },
+  async 'Maia: die Threads der ONNX-Runtime laden nicht die ganze App mit'() {
+    const p = await seite();
+    const name = readdirSync('dist/assets').find((n) => /^ort\..*\.js$/.test(n));
+    const text = readFileSync('dist/assets/' + name, 'utf8');
+    const holt = [...text.matchAll(/from\s*["'`](\.\/[^"'`]+)/g)].map((x) => x[1]);
+    soll(holt.every((x) => x.includes('rolldown-runtime')), `${name} lädt ${holt.join(', ')}: Maia bliebe hängen`);
+    return p;
+  },
+  async 'Vorteil verwerten: Stellung aus der eigenen Partie, Zurücknehmen, Ergebnis, Reihenfolge'() {
+    // Weiß steht ab dem 4. Zug auf Gewinn und verliert den Vorteil mit 8. Db3; die zweite Partie ist gewonnen
+    const moves = 'e4 e5 Nf3 f6 Nxe5 fxe5 Qh5+ g6 Qxe5+ Qe7 Qxh8 Nf6 b3 d5 Ba3 Qxe4+ Be2 Bxa3';
+    const evals = [30, 30, 30, 180, 180, 170, 300, 320, 320, 320, 350, 330, 320, 340, 320, -400, -400, -410];
+    const partie = (id, ergebnis) => ({ id, link: 'https://lichess.org/' + id, zeit_ms: Date.now(), farbe: 'white', gegner: 'Gegner' + id, gegnerElo: 1540, eigeneElo: 1500, ergebnis, tempo: 'Blitz', plattform: 'lichess', moves, evals });
+    const p = await seite({ kv: { games: { partien: { A: partie('A', '0-1'), B: partie('B', '1-0'), C: { ...partie('C', '1/2-1/2'), evals: null } } } } });
+    await gehe(p, 'trainer/conversion');
+    const r = p.locator('.tr-r:visible');
+    await r.getByRole('button', { name: 'Üben', exact: true }).waitFor();
+    soll((await r.locator('tbody tr').count()) === 1 && /GegnerA/.test(await r.innerText()), 'nicht genau die verschenkte Partie');
+    await r.getByRole('button', { name: '1 Partie ohne Analyse durchsuchen' }).waitFor();
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/vorteil-liste.png` });
+    await r.getByRole('button', { name: 'Üben', exact: true }).click();
+    await r.getByText('Du stehst klar besser').waitFor();
+    // Zug tippen; ohne Netz lädt Maia nicht, dann verteidigt Stockfish und das steht auch da
+    const zug = async (s) => {
+      await p.keyboard.press('m');
+      await p.keyboard.type(s);
+      await p.keyboard.press('Enter');
+    };
+    await zug('d4');
+    await r.getByText('Es verteidigt: Stockfish').waitFor();
+    await bis(async () => (await r.locator('.verlauf span').count()) === 2, 'keine Antwort', 20000);
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/vorteil-partie.png` });
+    // 6. d4 verliert die Dame: das wird gemeldet, und es geht vor diesen Zug zurück
+    await r.getByText('Der Vorteil ist weg: Nach 6. d4').waitFor();
+    await r.getByRole('button', { name: 'Zurück vor diesen Zug' }).click();
+    soll((await r.locator('.verlauf span').count()) === 0, 'Zurücknehmen wirkt nicht');
+    await zug('Dxh8');
+    await bis(async () => (await r.locator('.verlauf span').count()) === 2, 'keine zweite Antwort', 20000);
+    soll(!(await r.getByText('Der Vorteil ist weg').count()), 'Meldung trotz Vorteil');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/vorteil-weiter.png` });
+    await r.getByRole('button', { name: 'Aufgeben' }).click();
+    await r.getByText('In der Partie ging der Vorteil mit').waitFor();
+    soll(/Verloren/.test(await r.innerText()), 'Ergebnis fehlt');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/vorteil-ergebnis.png` });
+    await r.getByRole('button', { name: 'Zur Liste' }).click();
+    await bis(async () => /0\/1/.test(await r.locator('tbody').innerText()), 'Versuch nicht vermerkt');
+    // Uhr: steht bis zum ersten Zug, läuft dann und beendet die Partie
+    await p.locator('.am-knopf').click();
+    await p.locator('.am-inhalt label', { hasText: 'Uhr' }).locator('select').selectOption('1+2');
+    await p.keyboard.press('Escape');
+    await p.clock.install();
+    await r.locator('tbody tr').first().click();
+    await p.clock.runFor(3000);
+    soll((await r.locator('.uhr').innerText()) === '1:00', 'Uhr läuft vor dem ersten Zug');
+    await zug('Dxh8');
+    await bis(async () => (await p.clock.runFor(200), (await r.locator('.verlauf span').count()) === 2), 'keine Antwort mit Uhr', 20000);
+    await p.clock.runFor(5000);
+    soll(/^0:5\d$/.test(await r.locator('.uhr').innerText()), 'Uhr läuft nicht');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/vorteil-uhr.png` });
+    await p.clock.runFor(60000);
+    await r.getByText('Zeit abgelaufen').waitFor();
+    await r.getByRole('button', { name: 'Zur Liste' }).click();
+    await bis(async () => /0\/2/.test(await r.locator('tbody').innerText()), 'Zeitverlust nicht vermerkt');
+    // bleibt nach dem Neuladen; Entferntes kommt nicht wieder
+    await p.reload();
+    await bis(async () => /0\/2/.test(await r.locator('tbody').innerText()), 'Versuch nach Neuladen weg');
+    await p.locator('.am-knopf').click();
+    await p.locator('.am-inhalt .am-p', { hasText: 'Stellung entfernen' }).click();
+    await r.getByText('Noch keine Stellungen').waitFor();
+    await p.reload();
+    await r.getByText('Noch keine Stellungen').waitFor();
     return p;
   },
   async 'Suche mit Strg+K: findet Knöpfe, Einstellungen, Reiter und Optionen'() {

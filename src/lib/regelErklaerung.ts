@@ -5,7 +5,7 @@ import { stufe } from '../../packages/regel-engine/src/engine';
 const E = (nr: number) => stufe(nr).elo;
 
 const de = `
-<p>Unter Trainer › <b>Spielen</b> spielst du gegen den <b>Rule-Bot</b> in neun Stufen, gegen <b>Maia</b> (spielt wie Menschen der gewählten Wertung, 1100–1900) oder gegen <b>Stockfish</b> in acht Stufen. Der Rule-Bot beruht auf einem Schachblatt mit Faustregeln: Er zieht nicht „stark“, sondern <b>nachvollziehbar</b>. Ziel ist, dass du seine Regeln übernimmst und damit selbst besser spielst.</p>
+<p>Unter Trainer › <b>Spielen</b> spielst du gegen den <b>Rule-Bot</b> in neun Stufen, gegen <b>Maia</b> (spielt wie Menschen der gewählten Wertung, 1100–1900; mit „weniger Ausrutscher“ kommen seltene Züge kaum noch vor, dann spielt Maia etwas stärker) oder gegen <b>Stockfish</b> in acht Stufen. Der Rule-Bot beruht auf einem Schachblatt mit Faustregeln: Er zieht nicht „stark“, sondern <b>nachvollziehbar</b>. Ziel ist, dass du seine Regeln übernimmst und damit selbst besser spielst.</p>
 
 <h3>Wie der Rule-Bot entscheidet</h3>
 <ul>
@@ -82,7 +82,7 @@ const de = `
 `;
 
 const en = `
-<p>Under Trainer › <b>Play</b> you play against the <b>Rule-Bot</b> in nine levels, against <b>Maia</b> (plays like humans of the chosen rating, 1100–1900) or against <b>Stockfish</b> in eight levels. The Rule-Bot is based on a chess sheet of rules of thumb: it does not play “strong” moves but <b>understandable</b> ones. The aim is that you adopt its rules and play better yourself.</p>
+<p>Under Trainer › <b>Play</b> you play against the <b>Rule-Bot</b> in nine levels, against <b>Maia</b> (plays like humans of the chosen rating, 1100–1900; with “fewer slips” rare moves hardly ever appear, which makes Maia a little stronger) or against <b>Stockfish</b> in eight levels. The Rule-Bot is based on a chess sheet of rules of thumb: it does not play “strong” moves but <b>understandable</b> ones. The aim is that you adopt its rules and play better yourself.</p>
 
 <h3>How the Rule-Bot decides</h3>
 <ul>

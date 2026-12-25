@@ -52,6 +52,8 @@
   const stufe = $derived(RG.stufe(stufeNr));
   const level = $derived(stufe.level);
   let maiaElo = $state(Number(LS('maia')) || 1500);
+  // Leon 25.12.: „natürlich“ lost nach Maias Wahrscheinlichkeiten aus, „weniger Ausrutscher“ nach ihren Quadraten
+  let maiaArt = $state<'natuerlich' | 'scharf'>(LS('maiaArt') === 'scharf' ? 'scharf' : 'natuerlich');
   let sfStufe = $state(Number(LS('sf')) || 3);
   let farbeWahl = $state<'white' | 'black' | 'zufall'>((LS('farbe') as 'white') ?? 'white');
   let zufall = $state(LS('zufall') !== '0');
@@ -163,12 +165,7 @@
       } else if (art === 'maia') {
         const M = await import('../lib/maia');
         const r = await M.vorhersage(p, maiaElo, maiaElo);
-        let w = r.zuege[0];
-        if (zufall) {
-          let x = Math.random();
-          for (const z of r.zuege) { x -= z.p; if (x <= 0) { w = z; break; } }
-        }
-        uci = w?.uci ?? '';
+        uci = (zufall ? M.auslosen(maiaArt === 'scharf' ? M.geschaerft(r.zuege) : r.zuege) : r.zuege[0])?.uci ?? '';
       } else {
         engine ??= new Engine();
         await engine.whenReady();
@@ -284,7 +281,7 @@
   }
   function gegnerText() {
     if (art === 'regeln') return t('rg.gegnerRegeln', { l: stufeNr, name: RG.stufeName(stufeNr, sp) });
-    if (art === 'maia') return 'Maia ' + maiaElo;
+    if (art === 'maia') return 'Maia ' + maiaElo + (zufall && maiaArt === 'scharf' ? ` (${t('rg.maiaScharf')})` : '');
     return t('rg.gegnerSf', { n: sfStufe });
   }
   function stellungSpeichern() {
@@ -335,10 +332,10 @@
     openInAnalysis(startFen, zuege.map((z) => z.uci), zuege.length, gegnerName, ich === 'black');
   }
   const speichern = () => {
-    LS('art', art); LS('stufe', String(stufeNr)); LS('maia', String(maiaElo)); LS('sf', String(sfStufe));
+    LS('art', art); LS('stufe', String(stufeNr)); LS('maia', String(maiaElo)); LS('maiaArt', maiaArt); LS('sf', String(sfStufe));
     LS('farbe', farbeWahl); LS('zufall', zufall ? '1' : '0'); LS('check', check ? '1' : '0'); LS('rep', repModus);
   };
-  $effect(() => { void [art, stufeNr, maiaElo, sfStufe, farbeWahl, zufall, check, repModus]; speichern(); });
+  $effect(() => { void [art, stufeNr, maiaElo, maiaArt, sfStufe, farbeWahl, zufall, check, repModus]; speichern(); });
 
   const statusText = $derived.by(() => {
     if (!laeuft) return { kl: '', txt: t('rg.waehle') };
@@ -390,6 +387,12 @@
           <span class="lbl">{t('rg.staerke')}</span>
           <select bind:value={maiaElo}>{#each MAIA_ELO as e}<option value={e}>{e}</option>{/each}</select>
         </div>
+        {#if zufall}
+        <div class="zeile" title={t('rg.maiaArtT')}>
+          <span class="lbl">{t('rg.maiaArt')}</span>
+          <select bind:value={maiaArt}><option value="natuerlich">{t('rg.maiaNatuerlich')}</option><option value="scharf">{t('rg.maiaScharf')}</option></select>
+        </div>
+        {/if}
       {:else if art === 'stockfish'}
         <div class="zeile">
           <span class="lbl">{t('rg.stufe')}</span>
