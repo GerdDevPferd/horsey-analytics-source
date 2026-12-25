@@ -1,6 +1,6 @@
 // Das Pferd aus dem Logo bewegt sich (Leon 25.12.). Hier nur Rechnen: Haltung → SVG-Pfad, Zeit → Haltung.
-// Umriss wie public/icons/logo.svg: Kopf und Ohr bleiben starr, der Hals biegt sich. Rücken und Kehle sind je EINE
-// Kurve zwischen Boden und Kopf; stückweise gebogen wanderte sonst beim Beugen eine Ecke über den Rücken (Leon 25.12.).
+// Umriss wie public/icons/logo.svg: Kopf und Ohr bleiben starr, der Hals biegt sich. Er
+// behält dabei seine Dicke (sonst wirkt er wie Gummi) und biegt sich ohne Ecke im Rücken (beides Leon 25.12.).
 
 export interface Haltung {
   /** Hals nach vorn gebeugt (rad) */
@@ -11,6 +11,8 @@ export interface Haltung {
   richtung?: number;
   /** ganzes Pferd nach vorn gekippt (rad) */
   kipp?: number;
+  /** ganzes Pferd aus dem Boden heraus geneigt (rad): der Fuß reicht dafür unter den Boden, wo er abgeschnitten ist */
+  neig?: number;
   breit?: number;
   hoch?: number;
   /** Höhe über dem Boden, in Pferdehöhen */
@@ -26,18 +28,26 @@ type P = [number, number];
 /** Logo: 90 hoch, steht bei y = 94, Hals um x = 66, Kopf beginnt bei y = 42 */
 const LOGO_H = 90;
 const HALS = 52;
+const STUECKE = 26;
+/** Rückenlinie des Logos (Kurve 82 94 · 86 64 · 84 34 · Ohr 70 4), je ein Punkt auf der Höhe jedes Halsstücks, dann bis zum Ohr */
+const RUECKEN: P[] = Array.from({ length: 45 + 1 }, (_, i) => {
+  // y fällt auf dieser Kurve gleichmäßig von 94 auf 4
+  const t = Math.min(1, (i * (HALS / STUECKE)) / LOGO_H);
+  return [82 * (1 - t) ** 3 + 258 * (1 - t) ** 2 * t + 252 * (1 - t) * t * t + 70 * t ** 3, 94 - LOGO_H * t];
+});
 
 export interface Bild {
   d: string;
-  /** Rücken als Kurve (für den Test) */
-  ruecken: [P, P, P, P];
+  /** Rückenlinie (für den Test) */
+  ruecken: P[];
   auge: { x: number; y: number; rx: number; ry: number; dreh: number };
   maul: P;
 }
 
 /** Pferd der Höhe h, steht mit der Mitte auf (0, 0); y nach unten */
 export function zeichne(h: number, z: Haltung = {}): Bild {
-  const { hals = 0, nick = 0, richtung = 1, kipp = 0, breit = 1, hoch = 1, sprung = 0, x: vx = 0, lid = 0 } = z;
+  const { hals = 0, nick = 0, richtung = 1, neig = 0, breit = 1, hoch = 1, sprung = 0, x: vx = 0, lid = 0 } = z;
+  const kipp = (z.kipp ?? 0) + neig;
   const s = h / LOGO_H;
   const ck = Math.cos(kipp * richtung);
   const sk = Math.sin(kipp * richtung);
@@ -46,28 +56,36 @@ export function zeichne(h: number, z: Haltung = {}): Bild {
     const v = (y - 94) * s * hoch;
     return [vx + u * ck + v * sk, -sprung * h - u * sk + v * ck];
   };
-  // Ende der Halsmitte: Kreisbogen fester Länge
-  const klein = Math.abs(hals) < 1e-4;
-  const jx = 66 - (klein ? 0 : (HALS / hals) * (1 - Math.cos(hals)));
-  const jy = 94 - (klein ? HALS : (HALS / hals) * Math.sin(hals));
+  // Halsmitte Stück für Stück nach oben: Die Biegung setzt unten weich ein und läuft bis zum Kopf weich aus. Rücken und
+  // Kehle liegen immer gleich weit neben der Mitte, der Hals behält also überall seine Dicke
   const w = hals + nick;
-  const c = Math.cos(w);
-  const n = Math.sin(w);
-  /** Punkt des Kopfes (Logo-Koordinaten) mit dem Hals mitdrehen */
+  const mitte: { x: number; y: number; c: number; n: number }[] = [];
+  let mx = 66;
+  let my = 94;
+  for (let i = 0; i <= STUECKE; i++) {
+    const u = i / STUECKE;
+    const v = hals * weich(u) + nick * weich((u - 0.35) / 0.65);
+    const c = Math.cos(v);
+    const n = Math.sin(v);
+    if (i) {
+      const l = mitte[i - 1];
+      mx -= ((HALS / STUECKE) * (n + l.n)) / 2;
+      my -= ((HALS / STUECKE) * (c + l.c)) / 2;
+    }
+    mitte.push({ x: mx, y: my, c, n });
+  }
+  /** Punkt der Halsmitte Nr. i, um q nach hinten versetzt */
+  const neben = (i: number, q: number): P => [mitte[i].x + q * mitte[i].c, mitte[i].y - q * mitte[i].n];
+  const { x: jx, y: jy, c, n } = mitte[STUECKE];
+  /** Punkt des Kopfes (Logo-Koordinaten) mit dem Halsende mitdrehen */
   const kopf = ([x, y]: P): P => [jx + (x - 66) * c + (y - 42) * n, jy - (x - 66) * n + (y - 42) * c];
-  const weg = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const ohr = kopf([70, 4]);
-  const kehle = kopf([50, 42]);
-  // Griffe der Kurven kürzer, wenn Anfang und Ende näher zusammenrücken
-  const kr = weg([82, 94], ohr) / weg([82, 94], [70, 4]);
-  const kk = weg([50, 94], kehle) / HALS;
-  const ruecken = ([[82, 94], [82 + 4 * kr, 94 - 30 * kr], kopf([70 + 14 * kr, 4 + 30 * kr]), ohr] as P[]).map(welt) as [P, P, P, P];
+  const ruecken = RUECKEN.map(([x, y], i) => welt(i <= STUECKE ? neben(i, x - 66) : kopf([x, y])));
   const f = (...p: P[]) => p.map((q) => welt(q).map((v) => v.toFixed(2)).join(' ')).join(' ');
-  const r = (...p: P[]) => p.map((q) => q.map((v) => v.toFixed(2)).join(' ')).join(' ');
+  const kehle = Array.from({ length: STUECKE }, (_, i) => f(neben(STUECKE - 1 - i, -16)));
+  const fuss = neig ? 94 + 60 * Math.abs(Math.sin(neig)) : 94;
   const d =
-    `M${f([50, 94])}L${r(ruecken[0])}C${r(ruecken[1], ruecken[2], ruecken[3])}L${f(kopf([61, 17]), kopf([28, 26]))}` +
-    `Q${f(kopf([20, 28]), kopf([20, 36]))}L${f(kopf([20, 43]))}Q${f(kopf([20, 50]), kopf([28, 48]))}L${f(kehle)}` +
-    `C${f(kopf([50, 42 + 17 * kk]), [50, 94 - 17 * kk], [50, 94])}Z`;
+    `M${f([50, 94])}${neig ? `L${f([50, fuss], [82 - (fuss - 94) * 0.13, fuss])}` : ''}L${ruecken.map((p) => p.map((v) => v.toFixed(2)).join(' ')).join('L')}L${f(kopf([61, 17]), kopf([28, 26]))}` +
+    `Q${f(kopf([20, 28]), kopf([20, 36]))}L${f(kopf([20, 43]))}Q${f(kopf([20, 50]), kopf([28, 48]))}L${f(kopf([50, 42]))}L${kehle.join('L')}Z`;
   const [ax, ay] = welt(kopf([44, 31]));
   return {
     d,
@@ -113,7 +131,7 @@ export function grasen(t: number): Haltung {
   const unten = ab(u, 0.35, 0.85) * (1 - ab(u, 2.75, 0.8));
   const frisst = u > 1.15 && u < 2.75 ? Math.sin((u - 1.15) * Math.PI * 2 * 1.875) * 0.07 : 0;
   const kaut = u > 3.5 ? Math.sin((u - 3.5) * Math.PI * 2 * 2.1) * 0.035 * (1 - klemm((u - 4.3) / 0.3)) : 0;
-  return { hals: 0.76 * unten, kipp: 0.05 * unten, nick: 0.45 * unten + frisst + kaut, lid: Math.max(0.35 * unten, zwinker(u, 3.9)), halm: ab(u, 2.7, 0.3) * (1 - ab(u, 3.6, 0.6)) };
+  return { neig: 0.58 * unten, hals: 0.32 * unten, nick: 0.2 * unten + frisst + kaut, lid: Math.max(0.35 * unten, zwinker(u, 3.9)), halm: ab(u, 2.7, 0.3) * (1 - ab(u, 3.6, 0.6)) };
 }
 /** Berechnung läuft: trabt auf der Stelle, die Anzeige schiebt es weiter */
 export function trab(t: number): Haltung {
@@ -125,13 +143,13 @@ export function trab(t: number): Haltung {
 export function schauen(t: number): Haltung {
   const d = 1 - 2 * ab(t, 0.7, 0.4);
   const schief = ab(t, 1.05, 0.35) * (1 - ab(t, 2.5, 0.35));
-  return { sprung: -1.1 * (1 - ab(t, 0.05, 0.45)), richtung: Math.abs(d) < 0.08 ? 0.08 * Math.sign(d || 1) : d, hals: -0.1 * schief, nick: -0.2 * schief, lid: zwinker(t, 1.5, 1.75) };
+  return { sprung: -1.1 * (1 - ab(t, 0.05, 0.45)), richtung: Math.abs(d) < 0.08 ? 0.08 * Math.sign(d || 1) : d, neig: -0.12 * schief, hals: 0, nick: -0.12 * schief, lid: zwinker(t, 1.5, 1.75) };
 }
 /** Fehler: bleibt stehen, lässt den Kopf hängen, atmet zweimal */
 export function haengt(t: number): Haltung {
   const s = ab(t, 0.15, 1.1);
   const atem = Math.sin(Math.max(0, t - 1.25) * Math.PI * 2 * 0.5) * (1 - ab(t, 4.2, 1));
-  return { richtung: -1, hals: (0.62 + 0.04 * atem) * s, nick: 0.42 * s, hoch: 1 - 0.05 * s + 0.012 * atem * s, lid: Math.max(0.5 * s, zwinker(t, 2.4)) };
+  return { richtung: -1, neig: (0.26 + 0.02 * atem) * s, hals: (0.36 + 0.02 * atem) * s, nick: 0.3 * s, lid: Math.max(0.5 * s, zwinker(t, 2.4)) };
 }
 
 /** Anteil aus dem Text eines Laufs: „Partie 3/20“, „Stellung 3 von 20“, „50 von bis zu 200“. null: keiner genannt */

@@ -6,8 +6,6 @@
   import { run, cancel as runCancel } from './gamesRun.svelte';
   import { t } from './i18n.svelte';
   import { untrack } from 'svelte';
-  import { opt } from './options.svelte';
-  import Pferd from './Pferd.svelte';
   import { bildschirm, bildschirmSetzen, kannBildschirm } from './takt.svelte';
 
   // Hintergrund-Läufe aus batch (Bewerten, Prognose, Schwache, Fallen, Kritische, Taktik, Endspiele)
@@ -63,9 +61,8 @@
   // Leon 22.12.: Im Titel steht nur, was gerade läuft. Fertige stehen in der aufgeklappten Liste, Fehler als Zahl
   const imTitel = $derived(laeuft ? sichtbar.filter((p) => p.laeuft) : sichtbar.filter((p) => p.fehler));
   const nFehler = $derived(sichtbar.filter((p) => p.fehler).length);
-  // Leon 25.12.: Balken, sobald der Lauf seinen Fortschritt nennt, sonst der Kreis. Kein Pferd, solange etwas läuft (störte);
-  // nur bei Fehlern steht es da und lässt den Kopf hängen
-  const balken = $derived(laeuft ? sichtbar.find((p) => p.laeuft && p.anteil !== null) : opt.pferd ? sichtbar.find((p) => p.fehler) : undefined);
+  // Balken, sobald der Lauf seinen Fortschritt nennt, sonst der Kreis. Kein Pferd hier (Leon 25.12.: störte)
+  const balken = $derived(sichtbar.find((p) => p.laeuft && p.anteil !== null));
   let pre = $state<HTMLPreElement>();
   $effect(() => {
     void sichtbar.map((p) => p.zeilen.length);
@@ -97,9 +94,8 @@
         <span class="zu" role="button" tabindex="0" title={t('pr.ausblenden')} onclick={(e) => { e.preventDefault(); e.stopPropagation(); weg = [...weg, ...sichtbar.map((p) => p.id)]; offen = false; }} onkeydown={() => {}}>✕</span>
       {/if}
       {#if balken}
-        <span class="bahn" class:mitpferd={!laeuft}>
+        <span class="bahn">
           <span class="voll" style:width="{(balken.anteil ?? 0) * 100}%"></span>
-          {#if !laeuft}<span class="reiter" style:left="{(balken.anteil ?? 0.5) * 100}%"><Pferd art="haengt" h={30} /></span>{/if}
         </span>
       {/if}
     </summary>
@@ -184,31 +180,12 @@
     border-radius: 2px;
     background: #4a4a4a;
   }
-  /* Platz fürs Pferd, auch links und rechts */
-  .bahn.mitpferd {
-    flex-basis: calc(100% - 32px);
-    margin: 32px 16px 4px;
-  }
   .bahn .voll {
     position: absolute;
     inset: 0 auto 0 0;
     border-radius: 2px;
     background: #8ab4ff;
     transition: width 0.4s linear;
-  }
-  .bahn .reiter {
-    position: absolute;
-    bottom: 4px;
-    color: #fff;
-  }
-  .mitfehler .bahn {
-    background: #935050;
-  }
-  .mitfehler .voll {
-    background: #c99;
-  }
-  .mitfehler .reiter {
-    --auge: #7a2323;
   }
   .st {
     flex: 1;

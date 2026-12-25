@@ -713,7 +713,7 @@ const ABLAEUFE = {
     await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
     await bis(() => p.evaluate(() => window.sperren === 1), 'keine Bildschirmsperre');
     // Leon 25.12.: das trabende Pferd störte hier
-    soll(!(await p.locator('.schwebend .pferd').count()), 'Pferd im Prozess-Fenster, obwohl nur etwas läuft');
+    soll(!(await p.locator('.schwebend .pferd').count()), 'Pferd im Prozess-Fenster');
     await p.getByRole('button', { name: 'Beenden und verwenden' }).click();
     await bis(() => p.evaluate(() => window.sperren === 0), 'Sperre bleibt nach dem Ende');
     return p;

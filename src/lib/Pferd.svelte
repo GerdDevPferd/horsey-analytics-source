@@ -69,7 +69,7 @@
     Array.from({ length: 34 }, (_, i) => {
       const r = Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1;
       const x = h * (-1.25 + i * 0.064 + r * 0.03);
-      return halm(x, 0, h * (0.09 + 0.1 * r) * (Math.abs(x + h * 0.55) < h * 0.14 ? 0.6 : 1), h * (r - 0.5) * 0.06, h * 0.021);
+      return halm(x, 0, h * (0.09 + 0.1 * r) * (Math.abs(x + h * 0.62) < h * 0.14 ? 0.6 : 1), h * (r - 0.5) * 0.06, h * 0.021);
     }).join(''),
   );
   const imMaul = $derived(!z.halm || z.halm < 0.02 ? '' : halm(b.maul[0], b.maul[1], -h * 0.13 * z.halm, -h * 0.05, h * 0.021) + halm(b.maul[0] + h * 0.03, b.maul[1], -h * 0.1 * z.halm, h * 0.04, h * 0.021));

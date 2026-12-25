@@ -148,7 +148,7 @@
     --auge: var(--bg);
   }
   .pferd-sagt span {
-    margin: 0 0 16px 48px;
+    margin: 0 0 16px 64px;
     font-size: 16px;
   }
   .beispiel {

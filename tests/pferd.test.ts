@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as P from '../src/lib/pferd';
 
 type Pt = [number, number];
-const kurve = ([a, b, c, d]: Pt[], t: number): Pt => [0, 1].map((i) => (1 - t) ** 3 * a[i] + 3 * (1 - t) ** 2 * t * b[i] + 3 * (1 - t) * t * t * c[i] + t ** 3 * d[i]) as Pt;
 /** größter Knick (Grad) zwischen zwei Nachbarstücken des Rückens */
-function knick(r: Pt[]) {
-  const p = Array.from({ length: 41 }, (_, i) => kurve(r, i / 40));
+function knick(p: Pt[]) {
   const w = p.slice(1).map((q, i) => Math.atan2(q[1] - p[i][1], q[0] - p[i][0]));
   return Math.max(...w.slice(1).map((x, i) => Math.abs(Math.atan2(Math.sin(x - w[i]), Math.cos(x - w[i]))) * 57.3));
 }
@@ -13,8 +11,11 @@ function knick(r: Pt[]) {
 describe('Pferd', () => {
   it('steht in Ruhe genau wie das Logo', () => {
     const b = P.zeichne(90);
-    // 50 94 → -16 0, 82 94 → 16 0, Ohr 70 4 → 4 -90, Auge 44 31 → -22 -63
-    expect(b.d).toMatch(/^M-16\.00 0\.00L16\.00 0\.00C20\.00 -30\.00 18\.00 -60\.00 4\.00 -90\.00L/);
+    // 50 94 → -16 0, 82 94 → 16 0, Ohr 70 4 → 4 -90, Auge 44 31 → -22 -63; Rücken in halber Höhe auf der Kurve des Logos
+    expect(b.d).toMatch(/^M-16\.00 0\.00L16\.00 0\.00L/);
+    expect(b.d).toContain('L4.00 -90.00L-5.00 -77.00 -38.00 -68.00Q');
+    const mitte = b.ruecken.reduce((a, q) => (Math.abs(q[1] + 45) < Math.abs(a[1] + 45) ? q : a));
+    expect(mitte[0]).toBeCloseTo((16 + 3 * 20 + 3 * 18 + 4) / 8, 0);
     expect(b.auge.x).toBeCloseTo(-22);
     expect(b.auge.y).toBeCloseTo(-63);
   });
@@ -34,6 +35,19 @@ describe('Pferd', () => {
         if (Math.abs(z.richtung ?? 1) < 0.3) continue; // dreht sich gerade, fast von vorn
         expect(knick(P.zeichne(90, z).ruecken), `${name} bei ${t.toFixed(2)} s`).toBeLessThan(9);
       }
+  });
+
+  it('der Hals behält beim Beugen seine Dicke (Leon 25.12.: „gummiartig“, „unnatürlich schmal“)', () => {
+    // Abstand jedes Kehlenpunkts zum Rücken
+    const duenn = (z: P.Haltung) => {
+      const b = P.zeichne(90, z);
+      const kehle = b.d.slice(b.d.lastIndexOf('Q')).split('L').slice(2, -1).map((q) => q.split(' ').map(Number) as Pt);
+      expect(kehle.length).toBeGreaterThan(20);
+      return Math.min(...kehle.map((k) => Math.min(...b.ruecken.map((r) => Math.hypot(r[0] - k[0], r[1] - k[1])))));
+    };
+    const ruhe = duenn({});
+    for (const [f, d] of [[P.grasen, 4.6], [P.haengt, 5.2]] as [(t: number) => P.Haltung, number][])
+      for (let t = 0; t <= d; t += 0.05) expect(duenn(f(t)), `${f.name} bei ${t.toFixed(2)} s`).toBeGreaterThan(ruhe * 0.93);
   });
 
   it('endet still: Endhaltung bleibt, Sprung ist verschwunden', () => {
