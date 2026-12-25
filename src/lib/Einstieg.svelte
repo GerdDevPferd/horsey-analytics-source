@@ -10,12 +10,16 @@
   import { schnellstart, NichtGefunden, type EinstiegStand, type EinstiegErgebnis } from './einstieg';
   import BeispielKnopf from './BeispielKnopf.svelte';
   import { istBeispiel } from './beispiel';
+  import Pferd from './Pferd.svelte';
+  import { opt } from './options.svelte';
   import ErstesErgebnis from './ErstesErgebnis.svelte';
   import LichessLogo from './LichessLogo.svelte';
   import ChesscomLogo from './ChesscomLogo.svelte';
 
   interface Props {
     kompakt?: boolean;
+    /** leere Ansicht: das Pferd steht auf der Karte und sagt, was hier entsteht (Leon 25.12.) */
+    pferd?: boolean;
     /** steht im Willkommen: nach der Anmeldung dort weitermachen */
     willkommen?: boolean;
     onstart?: () => void;
@@ -24,7 +28,7 @@
     /** bevor die Seite endgültig verlassen wird (Beispiel, Anmeldung nach dem Laden) */
     onverlassen?: () => void;
   }
-  let { kompakt = false, willkommen = false, onstart, onfertig, onverlassen }: Props = $props();
+  let { kompakt = false, pferd = false, willkommen = false, onstart, onfertig, onverlassen }: Props = $props();
 
   let li = $state('');
   let cc = $state(einstiegRest?.chesscom ?? '');
@@ -32,6 +36,8 @@
   let fehler = $state('');
   let erg = $state<EinstiegErgebnis | null>(null);
   let gesperrt = $state(false);
+  let tippt = $state(false);
+  const mitPferd = $derived(pferd && opt.pferd && !gesperrt && !erg?.partien);
   let ctl: AbortController | null = null;
 
   const erster = (s: string | undefined) => (s ?? '').split(',')[0].trim();
@@ -86,6 +92,9 @@
   );
 </script>
 
+{#if mitPferd}
+  <div class="pferd-sagt"><Pferd art={stand ? 'trab' : fehler ? 'haengt' : 'schauen'} h={64} runter={tippt} /><span>{t('ei.pferd')}</span></div>
+{/if}
 <section class="einstieg" class:kompakt>
   {#if erg && erg.partien}
     <ErstesErgebnis {erg} />
@@ -97,7 +106,7 @@
     <h2>{t('ei.titel')}</h2>
     <p>{t('ei.text')}</p>
     {#if gesperrt}<p class="sperre" role="alert">{t('ei.privat')}</p>{/if}
-    <form onsubmit={los}>
+    <form onsubmit={los} onfocusin={(e) => (tippt = e.target instanceof HTMLInputElement)} onfocusout={() => (tippt = false)}>
       <div class="konto">
         <span class="pl"><LichessLogo /> Lichess</span>
         {#if angemeldet}
@@ -119,7 +128,7 @@
     </form>
     {#if !angemeldet}<p class="klein">{t('ei.liWozu')}</p>{/if}
     {#if lichess.error && !lichess.token}<p class="fehler">{t('ei.liFehler', { m: lichess.error })}</p>{/if}
-    {#if stand}<p class="stand"><span class="spin"></span> {schrittText}</p>{/if}
+    {#if stand}<p class="stand">{#if !mitPferd}<span class="spin"></span>{/if} {schrittText}</p>{/if}
     {#if fehler}<p class="fehler">{fehler}</p>{/if}
     <p class="klein">{t('ei.hinweis')}</p>
     {#if !stand && !istBeispiel && !gesperrt}
@@ -129,6 +138,17 @@
 </section>
 
 <style>
+  /* steht mit den Füßen auf der Oberkante der Karte */
+  .pferd-sagt {
+    display: flex;
+    align-items: flex-end;
+    padding-left: 40px;
+    --auge: var(--bg);
+  }
+  .pferd-sagt span {
+    margin: 0 0 16px 48px;
+    font-size: 16px;
+  }
   .beispiel {
     border-top: 1px solid var(--line);
     margin-top: 16px;

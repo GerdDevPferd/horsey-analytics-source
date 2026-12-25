@@ -715,6 +715,10 @@
       </span>
     </div>
     <div class="zeile">
+      <span class="lab">{t('op.pferd')}<Help text={t('op.pferdH')} /></span>
+      <span class="feld"><label><input type="checkbox" bind:checked={f.pferd} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
       <span class="lab">{t('op.toene')}<Help text={t('op.toeneH')} /></span>
       <span class="feld">
         <select bind:value={f.ton_satz} onchange={() => ton('Move', f.ton_satz, f.ton_lautstaerke)}>

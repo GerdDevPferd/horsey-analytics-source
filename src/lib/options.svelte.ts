@@ -38,6 +38,8 @@ export interface Optionen {
   ton_satz: string;
   /** Bewertungsbalken neben dem Brett (Analyse, Editor, Stellungen) */
   bewertungsbalken: boolean;
+  /** Leon 25.12.: das Logo-Pferd tritt auf (Tagesziel, alles gelernt, Berechnung, leere Ansicht, Fehler) */
+  pferd: boolean;
   ton_lautstaerke: number;
   figuren: string;
   unsicher: 'grau' | 'aus';
@@ -68,6 +70,7 @@ export const OPT_STANDARD: Optionen = {
   schema: 'standard',
   ton_satz: 'sfx',
   bewertungsbalken: true,
+  pferd: true,
   ton_lautstaerke: 50,
   figuren: 'standard',
   unsicher: 'grau',

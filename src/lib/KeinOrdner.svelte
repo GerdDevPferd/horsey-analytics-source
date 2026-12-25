@@ -18,7 +18,7 @@
 
 <div class="kein-ordner">
   {#if bereich}<p class="wozu">{t(('ko.' + bereich) as never)}</p>{/if}
-  <Einstieg kompakt />
+  <Einstieg kompakt pferd />
   <div class="panel oder">
     <h3>{t('ko.oder')}</h3>
     <div class="knoepfe">

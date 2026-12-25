@@ -421,7 +421,7 @@
       <button onclick={() => (hinweisWeg(), (hinweisAn = false))}>{t('st.instNein')}</button>
     </div>
   {/if}
-  {#if einstiegAn}<p class="satz">{t('wk.satz')}</p><Einstieg onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{/if}
+  {#if einstiegAn}<p class="satz">{t('wk.satz')}</p><Einstieg pferd onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{/if}
 
   <div class="spalten">
     <!-- Trainer -->

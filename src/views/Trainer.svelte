@@ -18,6 +18,8 @@
   import { schritt } from '../lib/verlauf.svelte';
   import * as TB from '../lib/tasten.svelte';
   import Icon from '../lib/Icon.svelte';
+  import Pferd from '../lib/Pferd.svelte';
+  import { opt } from '../lib/options.svelte';
   // Trainer wie seite_trainer im alten Programm: Unterreiter Eröffnungen, Kritische Stellungen, Fallen, Fortschritt.
   // Ablauf wie TRAINER_JS (Züge davor vorspielen, Antwort, Bewertung 1–4 oder „Kommt wieder“, Hinweis in drei Stufen),
   // Rechnung wie tr_naechste/tr_antwort/tr_bewerten/tr_partien_einarbeiten.
@@ -134,6 +136,14 @@
   const askPos = $derived(card ? TR.positionOf(card) : null);
   const orientation = $derived<'white' | 'black'>(((card?.farbe ?? 'white') === 'black') !== umg ? 'black' : 'white');
   const z = $derived(data ? TR.counts(data, zKarten, trSettings.newPerDay) : null);
+  /** Leon 25.12.: heute ist nichts mehr fällig oder neu. Nicht, wenn die Auswahl leer ist oder eine falsch gespielte
+   *  Stellung gleich wiederkommt */
+  const allesGelernt = $derived.by(() => {
+    if (modus !== 'wiederholen' || !data || !z || !cards.size || z.due + z.newToday) return false;
+    const bald = Date.now() / 1000 + 3600;
+    for (const k of zKarten.keys()) if ((data.karten[k]?.faellig ?? Infinity) <= bald) return false;
+    return true;
+  });
   const selected = $derived(reps.filter((r) => !trSettings.files.length || trSettings.files.includes(r.file.path)));
   const kurz = $derived(selected.length === reps.length ? t('tr.alle') : t('tr.nVon', { n: selected.length, m: reps.length }));
 
@@ -352,7 +362,7 @@
       card = null;
       leer = true;
       shown = null;
-      aufgabe = esc(t('tr.leer'));
+      aufgabe = esc(t(allesGelernt ? 'tr.allesGelernt' : 'tr.leer'));
       info = '';
       knoepfe = '';
       return;
@@ -812,6 +822,7 @@
           {:else}
             <div class="gross">{@html aufgabe}</div>
             <div class="klein info">{@html info}</div>
+            {#if !card && allesGelernt && opt.pferd}<div class="wiese"><Pferd art="grasen" h={istHandy ? 84 : 112} /></div>{/if}
             <div class="knoepfe">
               {#if knoepfe === 'frage'}
                 <button title={t('tr.loesT')} onclick={() => antworten('', true)}>{t('tr.loesZeigen')}</button>
@@ -880,6 +891,7 @@
   .auswahl { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 260px; }
   .auswahl label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
   .zeile { margin-top: 8px; }
+  .wiese { padding: 32px 0 0 150px; --auge: var(--bg); }
   .klein { font-size: 12.5px; color: var(--muted); }
   .unterreiter { display: inline-flex; gap: 2px; margin-left: 16px; padding-left: 16px; border-left: 1px solid var(--line); align-self: center; }
   .unterreiter button { border: none; background: none; padding: 3px 8px; font-size: 13px; color: var(--muted); border-radius: 5px; cursor: pointer; }

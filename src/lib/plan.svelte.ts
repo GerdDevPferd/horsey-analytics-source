@@ -203,7 +203,7 @@ export const ZIEL_HASH: Partial<Record<Art, string>> = {
   partien: '#games',
 };
 type Naechste = { art: Art; titel?: string; hash: string };
-export const planMeldung = $state({ liste: [] as { id: string; art: Art; titel?: string; ziel: number; minuten: boolean; naechste?: Naechste }[] });
+export const planMeldung = $state({ liste: [] as { id: string; art: Art; titel?: string; ziel: number; minuten: boolean; naechste?: Naechste; alle: boolean }[] });
 let gemeldet: { tag: string; ids: string[] } | null = null;
 function fertigPruefen() {
   const t = heute();
@@ -220,8 +220,15 @@ function fertigPruefen() {
     if (!s.fertig || gemeldet!.ids.includes(s.a.id) || !(GEMESSEN.includes(s.a.art) || (s.a.art === 'frei' && !s.a.haken))) continue;
     gemeldet!.ids.push(s.a.id);
     // beim ersten Blick des Tages (App frisch gestartet) nicht melden, was schon vorher geschafft war
-    if (!erst) planMeldung.liste = [...planMeldung.liste, { id: s.a.id, art: s.a.art, titel: s.a.titel, ziel: s.ziel, minuten: !zaehltPartien(s.a), naechste: naechsteVon(s.a.id) }];
+    if (!erst) planMeldung.liste = [...planMeldung.liste, { id: s.a.id, art: s.a.art, titel: s.a.titel, ziel: s.ziel, minuten: !zaehltPartien(s.a), naechste: naechsteVon(s.a.id), alle: alle.every((x) => x.fertig) }];
   }
+}
+
+/** Leon 25.12.: Ist alles für heute geschafft, springt das Pferd einmal am Tag. true: jetzt */
+export function tagesSprung(): boolean {
+  if (localStorage.getItem('pferd-sprung') === heute()) return false;
+  localStorage.setItem('pferd-sprung', heute());
+  return true;
 }
 
 /** Aufgabe von Hand als erledigt markieren (oder wieder öffnen) */

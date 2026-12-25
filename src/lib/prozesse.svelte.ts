@@ -2,11 +2,14 @@
 // solange etwas läuft oder bei Fehlern; jeder Schritt steht außerdem im Protokoll.
 import { log } from './log.svelte';
 import { t } from './i18n.svelte';
+import { anteilAus } from './pferd';
 
 export interface Prozess {
   id: number;
   name: string;
   status: string;
+  /** Fortschritt 0–1, sobald der Stand ihn nennt */
+  anteil: number | null;
   zeilen: string[];
   laeuft: boolean;
   fehler: string;
@@ -43,7 +46,7 @@ export interface Griff {
 
 export function starte(name: string, abbrechen?: () => void): Griff {
   const id = naechste++;
-  prozesse.liste = [...prozesse.liste.filter((p) => p.laeuft || Date.now() - p.ende < 60000), { id, name, status: '', zeilen: [], laeuft: true, fehler: '', start: Date.now(), ende: 0, abbrechen, merk: jetztMerk ?? undefined }];
+  prozesse.liste = [...prozesse.liste.filter((p) => p.laeuft || Date.now() - p.ende < 60000), { id, name, status: '', anteil: null, zeilen: [], laeuft: true, fehler: '', start: Date.now(), ende: 0, abbrechen, merk: jetztMerk ?? undefined }];
   log(`▶ ${name}`);
   let geloggt = 0;
   let letzter = '';
@@ -57,6 +60,7 @@ export function starte(name: string, abbrechen?: () => void): Griff {
       const x = p();
       if (!x || !x.laeuft || text === x.status) return;
       x.status = text;
+      x.anteil = anteilAus(text) ?? x.anteil;
       letzter = text;
       if (Date.now() - geloggt > LOG_ABSTAND) {
         geloggt = Date.now();

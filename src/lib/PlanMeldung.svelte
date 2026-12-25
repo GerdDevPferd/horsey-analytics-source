@@ -1,7 +1,15 @@
 <script lang="ts">
   // Leon 21.12.: auffällige Meldung, wenn eine Aufgabe des Trainingsplans geschafft ist (über dem Prozess-Fenster)
-  import { planMeldung } from './plan.svelte';
+  import { planMeldung, tagesSprung } from './plan.svelte';
+  import Pferd from './Pferd.svelte';
   import { t } from './i18n.svelte';
+
+  // die letzte Aufgabe des Tages ist geschafft: das Pferd springt über die Meldung
+  let springt = $state('');
+  $effect(() => {
+    const m = planMeldung.liste.at(-1);
+    if (m?.alle && tagesSprung()) springt = m.id;
+  });
 
   const name = (m: { art: string; titel?: string }) => m.titel?.trim() || t(('pl.art.' + m.art) as never);
   const weg = (id: string) => (planMeldung.liste = planMeldung.liste.filter((x) => x.id !== id));
@@ -18,6 +26,7 @@
   <div class="pm" role="status">
     {#each planMeldung.liste as m (m.id)}
       <div class="karte">
+        {#if springt === m.id}<span class="sprung"><Pferd art="sprung" h={44} von={32} bis={208} onende={() => (springt = '')} /></span>{/if}
         <span class="pokal" aria-hidden="true">🏆</span>
         <div class="txt">
           <b>{t('pl.geschafft')}</b>
@@ -46,6 +55,7 @@
     align-items: flex-end;
   }
   .karte {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 16px;
@@ -56,6 +66,12 @@
     box-shadow: 0 10px 30px rgba(31, 138, 59, 0.45);
     animation: rein 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
     max-width: min(460px, calc(100vw - 32px));
+  }
+  .sprung {
+    position: absolute;
+    left: 0;
+    bottom: 100%;
+    color: var(--text);
   }
   .pokal {
     font-size: 30px;

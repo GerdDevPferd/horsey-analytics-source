@@ -1,7 +1,8 @@
 <script lang="ts">
   // Aufgaben des Trainingsplans für heute (Trainer › Plan und Startseite)
   import { t } from './i18n.svelte';
-  import { plan, planLaden, heuteAufgaben, freiSetzen, erledigtAm, heute, partienZaehler, abhaken, zaehltPartien, ZIEL_HASH, type Stand, type Art, type PartienZaehler } from './plan.svelte';
+  import { plan, planLaden, heuteAufgaben, freiSetzen, erledigtAm, tagesSprung, heute, partienZaehler, abhaken, zaehltPartien, ZIEL_HASH, type Stand, type Art, type PartienZaehler } from './plan.svelte';
+  import Pferd from './Pferd.svelte';
   import { run, ensureLoaded } from './gamesRun.svelte';
 
   let { kompakt = false }: { kompakt?: boolean } = $props();
@@ -27,6 +28,32 @@
   });
   const fertigN = $derived(liste.filter((s) => s.fertig).length);
 
+  // Leon 25.12.: Tagesziel geschafft → das Pferd springt über die zuletzt erledigte Aufgabe. Einmal am Tag von selbst,
+  // außerdem jedes Mal, wenn man die letzte Aufgabe hier von Hand abhakt.
+  let el = $state<HTMLElement>();
+  let geklickt = '';
+  let sprung = $state<{ id: string; x: number; y: number; von: number; bis: number } | null>(null);
+  let warAlles = false;
+  $effect(() => {
+    const alles = liste.length > 0 && fertigN === liste.length;
+    if (alles && !warAlles) {
+      const id = geklickt || liste.at(-1)!.a.id;
+      const r = el?.querySelectorAll('li')[liste.findIndex((s) => s.a.id === id)]?.getBoundingClientRect();
+      if (!r?.width) return; // Ansicht ist gerade ausgeblendet
+      const jetzt = tagesSprung();
+      // am PC in den Rändern neben der Aufgabe landen, am Handy darin
+      const rand = r.left > 60 ? -16 : 16;
+      if (jetzt || geklickt) sprung = { id, x: r.left, y: innerHeight - r.bottom, von: rand, bis: r.width + (rand < 0 ? 6 : -rand) };
+    }
+    warAlles = alles;
+    geklickt = '';
+  });
+  const haken = (s: Stand, an: boolean) => {
+    geklickt = an ? s.a.id : '';
+    if (s.a.art === 'frei' && s.a.haken) freiSetzen(s.a, heute(), { fertig: an });
+    else abhaken(s.a, heute(), an);
+  };
+
   const ZIEL = ZIEL_HASH;
   const name = (s: Stand) => s.a.titel?.trim() || (s.a.art === 'partien' ? t('pl.partienT', { tempo: s.a.tempo && s.a.tempo !== 'alle' ? s.a.tempo : '' }).trim() : t(('pl.art.' + s.a.art) as never));
   const einheit = (s: Stand) => (s.a.art === 'partien' ? '' : zaehltPartien(s.a) ? ' ' + t('pl.partienKurz') : ' ' + t('pl.min'));
@@ -36,7 +63,7 @@
 </script>
 
 {#if plan.geladen && plan.p.an && liste.length}
-  <div class="ph" class:kompakt>
+  <div class="ph" class:kompakt bind:this={el}>
     {#if kompakt}<div class="kopf"><a href="#trainer/plan">{t('pl.heute')}</a><span class="muted">{t('pl.nVon', { a: fertigN, b: liste.length })}</span></div>{/if}
     <ul>
       {#each liste as s (s.a.id)}
@@ -46,14 +73,14 @@
             <span class="haken" aria-hidden="true">{s.fertig ? '✓' : ''}</span>
           {:else}
             <!-- Leon 20.12.: jede Aufgabe abhakbar (z. B. außerhalb der App erledigt) -->
-            <input class="hk" type="checkbox" checked={s.fertig} disabled={s.fertig && !vonHand(s)} title={t('pl.abhakenT')} aria-label={t('pl.abhaken')} onchange={(e) => abhaken(s.a, heute(), e.currentTarget.checked)} />
+            <input class="hk" type="checkbox" checked={s.fertig} disabled={s.fertig && !vonHand(s)} title={t('pl.abhakenT')} aria-label={t('pl.abhaken')} onchange={(e) => haken(s, e.currentTarget.checked)} />
           {/if}
           <span class="name">
             {name(s)}{#if s.a.buch && buchName(s.a.buch)}<span class="muted"> · {buchName(s.a.buch)}</span>{/if}
             {#if s.a.zeitraum === 'woche'}<span class="muted klein"> · {t('pl.dieseWoche')}</span>{/if}
           </span>
           {#if s.a.art === 'frei' && s.a.haken}
-            <input type="checkbox" checked={s.fertig} onchange={(e) => freiSetzen(s.a, heute(), { fertig: e.currentTarget.checked })} aria-label={t('pl.abhaken')} />
+            <input type="checkbox" checked={s.fertig} onchange={(e) => haken(s, e.currentTarget.checked)} aria-label={t('pl.abhaken')} />
           {:else}
             <span class="wert" title={s.uebertrag ? t('pl.uebertragT', { n: zahl(s.uebertrag) }) : ''}>
               {#if s.a.art === 'frei'}
@@ -64,6 +91,7 @@
           {/if}
           <span class="balken"><i style:width="{Math.min(100, (100 * s.erledigt) / Math.max(s.ziel, 0.01))}%"></i></span>
           {#if ziel && !s.fertig}<a class="los" href={ziel} title={t('pl.losT')}>›</a>{:else}<span class="los"></span>{/if}
+          {#if sprung?.id === s.a.id}<span class="sprung" style:left="{sprung.x}px" style:bottom="{sprung.y}px"><Pferd art="sprung" h={40} von={sprung.von} bis={sprung.bis} onende={() => (sprung = null)} /></span>{/if}
         </li>
       {/each}
     </ul>
@@ -92,6 +120,11 @@
   .kopf .muted {
     font-weight: 400;
     font-size: 12px;
+  }
+  .sprung {
+    /* am Fenster statt an der Zeile: die Spalten der Startseite schneiden ab, was in den Rand ragt */
+    position: fixed;
+    z-index: 50;
   }
   li {
     display: grid;

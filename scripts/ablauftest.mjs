@@ -661,6 +661,46 @@ const ABLAEUFE = {
     await p.getByRole('dialog').first().waitFor();
     return p;
   },
+  async 'Pferd: springt beim Tagesziel, grast, wenn alles gelernt ist, in den Optionen abschaltbar'() {
+    const d = new Date();
+    const heute = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const frei = (id, titel) => ({ id, art: 'frei', titel, haken: true, ziel: 1, zeitraum: 'tag', tage: [] });
+    const p = await seite({
+      kv: {
+        trainingsplan: { an: true, uebertragen: false, buecher: [], seit: heute, zeit: 1, aufgaben: [frei('a', 'Lesen'), frei('b', 'Partie ansehen')] },
+        'trainer-settings': { newPerDay: 0 },
+      },
+    });
+    const haken = (n) => p.locator('.ph li', { hasText: n }).locator('input[type=checkbox]');
+    const sprung = p.locator('.ph .pferd.sprung');
+    await haken('Lesen').click();
+    await p.waitForTimeout(300);
+    soll(!(await sprung.count()), 'springt schon nach der ersten von zwei Aufgaben');
+    await haken('Partie ansehen').click();
+    await sprung.waitFor({ state: 'attached' });
+    soll((await p.locator('.ph li', { hasText: 'Partie ansehen' }).locator('.pferd').count()) === 1, 'springt über die falsche Aufgabe');
+    // landet rechts neben der Zeile und darf dort nicht von der Spalte abgeschnitten sein (li ohne Rand)
+    soll((await p.locator('.ph span.sprung').evaluate((e) => getComputedStyle(e).position)) === 'fixed', 'Pferd wird am Spaltenrand abgeschnitten');
+    await bis(async () => !(await sprung.count()), 'Pferd bleibt nach dem Sprung stehen');
+    await p.reload();
+    await p.locator('.ph').waitFor();
+    await p.waitForTimeout(500);
+    soll(!(await sprung.count()), 'springt am selben Tag nach dem Neuladen noch einmal');
+    await gehe(p, 'trainer/openings');
+    await p.locator('.kasten', { hasText: 'Alles gelernt. Morgen geht es weiter.' }).locator('.pferd.grasen').waitFor({ state: 'attached' });
+    // abschalten: nirgends ein Pferd
+    await p.evaluate(() => localStorage.setItem('op-gruppe', 'dar'));
+    await gehe(p, 'settings');
+    const zeile = p.locator('.zeile', { hasText: 'Pferd-Animationen' });
+    await zeile.locator('input[type=checkbox]').uncheck();
+    const speichern = p.getByRole('button', { name: 'Speichern', exact: true });
+    if (await speichern.count()) await speichern.first().click();
+    await p.waitForTimeout(800);
+    await gehe(p, 'trainer/openings');
+    await p.locator('.kasten', { hasText: 'Alles gelernt.' }).waitFor();
+    soll(!(await p.locator('.pferd').count()), 'Pferd trotz Ausschalten');
+    return p;
+  },
   async 'Bildschirm bleibt an, solange ein Prozess läuft'() {
     const p = await seite({
       kv: generator({ anzahl: 500 }),
@@ -672,6 +712,8 @@ const ABLAEUFE = {
     await gehe(p, 'generator');
     await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
     await bis(() => p.evaluate(() => window.sperren === 1), 'keine Bildschirmsperre');
+    // Leon 25.12.: statt des Kreises trabt das Pferd mit
+    soll((await p.locator('.schwebend .pferd.trab').count()) === 1 && !(await p.locator('.schwebend .dreh').count()), 'Pferd trabt nicht mit');
     await p.getByRole('button', { name: 'Beenden und verwenden' }).click();
     await bis(() => p.evaluate(() => window.sperren === 0), 'Sperre bleibt nach dem Ende');
     return p;

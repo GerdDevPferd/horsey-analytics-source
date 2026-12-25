@@ -6,6 +6,8 @@
   import { run, cancel as runCancel } from './gamesRun.svelte';
   import { t } from './i18n.svelte';
   import { untrack } from 'svelte';
+  import { opt } from './options.svelte';
+  import Pferd from './Pferd.svelte';
   import { bildschirm, bildschirmSetzen, kannBildschirm } from './takt.svelte';
 
   // Hintergrund-Läufe aus batch (Bewerten, Prognose, Schwache, Fallen, Kritische, Taktik, Endspiele)
@@ -61,6 +63,8 @@
   // Leon 22.12.: Im Titel steht nur, was gerade läuft. Fertige stehen in der aufgeklappten Liste, Fehler als Zahl
   const imTitel = $derived(laeuft ? sichtbar.filter((p) => p.laeuft) : sichtbar.filter((p) => p.fehler));
   const nFehler = $derived(sichtbar.filter((p) => p.fehler).length);
+  // Leon 25.12.: statt des drehenden Kreises trabt das Pferd auf dem Fortschrittsbalken mit; bei Fehlern lässt es den Kopf hängen
+  const pferdLauf = $derived(laeuft ? (sichtbar.find((p) => p.laeuft && p.anteil !== null) ?? sichtbar.find((p) => p.laeuft)) : sichtbar.find((p) => p.fehler));
   let pre = $state<HTMLPreElement>();
   $effect(() => {
     void sichtbar.map((p) => p.zeilen.length);
@@ -71,7 +75,7 @@
 {#if sichtbar.length || wartend.length || alt.length}
   <details class="schwebend" class:mitfehler={fehler && !laeuft} bind:open={offen}>
     <summary>
-      {#if laeuft}<span class="dreh"></span>{/if}
+      {#if laeuft && !opt.pferd}<span class="dreh"></span>{/if}
       <span class="st">
         {#if alt.length && !sichtbar.length}<b>{t('pr.unfertig')}</b>: {altNamen}{/if}
         {#each imTitel as p, i (p.id)}{i ? ' · ' : ''}<b>{p.name}</b>{p.fehler ? ': ' + p.fehler : p.status ? ': ' + p.status : ' …'}{:else}{#if sichtbar.length}{t('pr.allesFertig')}{/if}{/each}
@@ -90,6 +94,12 @@
       {/if}
       {#if !laeuft && !alt.length}
         <span class="zu" role="button" tabindex="0" title={t('pr.ausblenden')} onclick={(e) => { e.preventDefault(); e.stopPropagation(); weg = [...weg, ...sichtbar.map((p) => p.id)]; offen = false; }} onkeydown={() => {}}>✕</span>
+      {/if}
+      {#if opt.pferd && pferdLauf}
+        <span class="bahn" class:ohne={pferdLauf.anteil === null}>
+          <span class="voll" style:width="{(pferdLauf.anteil ?? 0) * 100}%"></span>
+          <span class="reiter" style:left="{(pferdLauf.anteil ?? 0.5) * 100}%"><Pferd art={laeuft ? 'trab' : 'haengt'} h={30} /></span>
+        </span>
       {/if}
     </summary>
     <!-- Leon 20.12.: aufgeklappt jeder Prozess mit Stand und Abbrechen, dann die Warteschlange -->
@@ -144,12 +154,16 @@
     background: #1e1e1e;
     color: #ddd;
   }
+  .schwebend:has(.bahn) {
+    min-width: min(320px, calc(100vw - 32px));
+  }
   .schwebend[open] {
     width: min(720px, calc(100vw - 32px));
   }
   summary {
     list-style: none;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: center;
     padding: 7px 12px;
@@ -160,7 +174,40 @@
   summary::-webkit-details-marker {
     display: none;
   }
+  /* Bahn in eigener Zeile unter dem Text, darauf das Pferd; Platz links und rechts, damit es nicht über den Rand ragt */
+  .bahn {
+    position: relative;
+    flex: 0 0 calc(100% - 32px);
+    height: 4px;
+    margin: 32px 16px 4px;
+    border-radius: 2px;
+    background: #4a4a4a;
+  }
+  .bahn .voll {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 2px;
+    background: #8ab4ff;
+    transition: width 0.4s linear;
+  }
+  .bahn .reiter {
+    position: absolute;
+    bottom: 4px;
+    color: #fff;
+    --auge: #2b2b2b;
+    transition: left 0.4s linear;
+  }
+  .mitfehler .bahn {
+    background: #935050;
+  }
+  .mitfehler .voll {
+    background: #c99;
+  }
+  .mitfehler .reiter {
+    --auge: #7a2323;
+  }
   .st {
+    flex: 1;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
