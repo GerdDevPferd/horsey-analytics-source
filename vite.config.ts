@@ -97,7 +97,7 @@ export default defineConfig({
         ],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         // eigene Seiten (Google-Branding): nicht auf die App umleiten
-        navigateFallbackDenylist: [/^\/(privacy|terms|google[0-9a-f]+)\.html$/],
+        navigateFallbackDenylist: [/^\/rulesheets\//, /^\/(privacy|terms|google[0-9a-f]+)\.html$/],
       },
     }),
   ],

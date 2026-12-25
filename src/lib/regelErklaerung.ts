@@ -14,6 +14,7 @@ const tiefen = (wort: string) => (STUFEN_MIT_PRUEFUNG.length > 1 ? ` (${STUFEN_M
 
 const de = `
 <p>Unter Trainer › <b>Spielen</b> spielst du gegen den <b>Rule-Bot</b> in ${OBEN} Stufen, gegen <b>Maia</b> (spielt wie Menschen der gewählten Wertung, 1100–1900; mit „weniger Ausrutscher“ kommen seltene Züge kaum noch vor, dann spielt Maia etwas stärker) oder gegen <b>Stockfish</b> in acht Stufen. Der Rule-Bot beruht auf einem Schachblatt mit Faustregeln: Er zieht nicht „stark“, sondern <b>nachvollziehbar</b>. Ziel ist, dass du seine Regeln übernimmst und damit selbst besser spielst.</p>
+<p><b>Regelblatt zum Ausdrucken (PDF)</b>, um die Stufen selbst nachzuspielen: <a href="rulesheets/Regelblatt-Einstieg.pdf" download>Einstieg, Stufe 1–4</a> (eine Seite) · <a href="rulesheets/Regelblatt-alle-Stufen.pdf" download>alle ${OBEN} Stufen</a> (zwei Seiten)</p>
 
 <h3>Wie der Rule-Bot entscheidet</h3>
 <ul>
@@ -124,6 +125,7 @@ const de = `
 
 const en = `
 <p>Under Trainer › <b>Play</b> you play against the <b>Rule-Bot</b> in ${OBEN} levels, against <b>Maia</b> (plays like humans of the chosen rating, 1100–1900; with “fewer slips” rare moves hardly ever appear, which makes Maia a little stronger) or against <b>Stockfish</b> in eight levels. The Rule-Bot is based on a chess sheet of rules of thumb: it does not play “strong” moves but <b>understandable</b> ones. The aim is that you adopt its rules and play better yourself.</p>
+<p><b>Printable rule sheet (PDF)</b> for playing the levels yourself: <a href="rulesheets/Rule-sheet-beginners.pdf" download>beginners, levels 1–4</a> (one page) · <a href="rulesheets/Rule-sheet-all-levels.pdf" download>all ${OBEN} levels</a> (two pages)</p>
 
 <h3>How the Rule-Bot decides</h3>
 <ul>
