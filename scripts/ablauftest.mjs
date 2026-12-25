@@ -1769,6 +1769,35 @@ const ABLAEUFE = {
     soll(!(await pc.locator('.sync-meldung').count()), 'liest das eigene Paket als fremdes');
     return pc;
   },
+  async 'Trainingsplan: Häkchen lässt sich entfernen, auch wenn das Handy es noch hat'() {
+    const drive = new DriveAttrappe();
+    const d = new Date();
+    const heute = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const aufgabe = (id, mehr) => ({ id, ziel: 30, zeitraum: 'tag', tage: [], ...mehr });
+    const aufgaben = [aufgabe('t', { art: 'taktik', titel: 'Taktik üben' }), aufgabe('f', { art: 'frei', haken: true, titel: 'Lesen' })];
+    // beide Häkchen stammen von vor der Umstellung und liegen auf beiden Geräten
+    const kv = { ...lernDaten('a'), trainingsplan: { an: true, uebertragen: false, buecher: [], seit: heute, zeit: 1, aufgaben }, 'plan-log': { [heute]: { t: { fertig: true }, f: { fertig: true } } } };
+    const p = await seite({ drive, ls: DRIVE_LS, kv });
+    const haken = (n) => p.locator('.ph li', { hasText: n }).locator('input[type=checkbox]');
+    const stand = async (soll_, wann) => {
+      for (const n of ['Taktik üben', 'Lesen']) await bis(async () => (await haken(n).isChecked()) === soll_, `${n} ${wann}`, 5000);
+    };
+    await stand(true, 'nicht abgehakt');
+    for (const n of ['Taktik üben', 'Lesen']) await haken(n).click();
+    await p.waitForTimeout(500);
+    await stand(false, 'springt zurück');
+    const vorher = drive.hochgeladen;
+    const h = await seite({ geraet: IPHONE, drive, ls: DRIVE_LS, kv });
+    await bis(() => drive.hochgeladen > vorher, 'Handy lädt nicht hoch');
+    await h.context().close();
+    await gleicheAb(p, drive);
+    await stand(false, 'kommt vom Handy zurück');
+    await haken('Lesen').click();
+    await p.waitForTimeout(500);
+    await p.reload();
+    await bis(() => haken('Lesen').isChecked(), 'neues Häkchen geht verloren');
+    return p;
+  },
   async 'Partien-Check: Taktik und Blunder nur nach neuen Partien, Prozess-Fenster neben der Drive-Meldung'() {
     const drive = new DriveAttrappe();
     const zeit = Date.now() - 3600e3;

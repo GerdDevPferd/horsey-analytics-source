@@ -54,8 +54,9 @@ export interface Plan {
   zeit: number;
 }
 
-/** je Tag (JJJJ-MM-TT) und Aufgabe bzw. gemessener Art: Sekunden, abgehakt */
-export type Log = Record<string, Record<string, { sek?: number; fertig?: boolean }>>;
+/** je Tag (JJJJ-MM-TT) und Aufgabe bzw. gemessener Art: Sekunden, abgehakt.
+ *  z: wann von Hand geändert (abgehakt, Häkchen entfernt, Minuten eingetragen); beim Zusammenführen gilt dann das Neuere */
+export type Log = Record<string, Record<string, { sek?: number; fertig?: boolean; z?: number }>>;
 
 const KEY = 'trainingsplan';
 const LOG = 'plan-log';
@@ -270,6 +271,7 @@ export function abhaken(a: Aufgabe, tag: string, fertig: boolean) {
   const t = (plan.log[tag] ??= {});
   const e = (t[a.id] ??= {});
   e.fertig = fertig || undefined;
+  e.z = Date.now();
   logSpeichern(true);
 }
 
@@ -279,6 +281,7 @@ export function freiSetzen(a: Aufgabe, tag: string, wert: { fertig?: boolean; mi
   const e = (t[a.id] ??= {});
   if (wert.fertig !== undefined) e.fertig = wert.fertig;
   if (wert.minuten !== undefined) e.sek = Math.max(0, Math.round(wert.minuten * 60));
+  e.z = Date.now();
   logSpeichern(true);
 }
 
@@ -385,7 +388,8 @@ export function heuteAufgaben(partien?: PartienZaehler): Stand[] {
   return plan.p.aufgaben.map((a) => standAm(a, d, partien)).filter((s) => s.ziel > 0);
 }
 
-/** Zusammenführen für den Drive-Abgleich: je Tag und Eintrag das Größere, abgehakt bleibt abgehakt */
+/** Zusammenführen für den Drive-Abgleich: je Tag und Eintrag das Größere; von Hand Geändertes: das Neuere,
+ *  sonst ließe sich ein Häkchen nicht mehr entfernen (Leon 25.12.) */
 export function logZusammen(a: Log, b: Log): [Log, number] {
   const out: Log = { ...a };
   let n = 0;
@@ -394,6 +398,13 @@ export function logZusammen(a: Log, b: Log): [Log, number] {
     const ziel = { ...(out[tag] ?? {}) };
     for (const [k, v] of Object.entries(eintraege)) {
       const h = ziel[k] ?? {};
+      if ((h.z ?? 0) !== (v.z ?? 0)) {
+        if ((v.z ?? 0) > (h.z ?? 0)) {
+          ziel[k] = v;
+          n++;
+        }
+        continue;
+      }
       const neu = { sek: Math.max(h.sek ?? 0, v.sek ?? 0) || undefined, fertig: h.fertig || v.fertig || undefined };
       if (neu.sek !== h.sek || neu.fertig !== h.fertig) {
         ziel[k] = neu;
