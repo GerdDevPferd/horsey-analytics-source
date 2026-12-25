@@ -175,6 +175,23 @@
     margin-top: 4px;
     box-shadow: none;
   }
+  /* Installierte App: Steht die Kopfzeile in der Titelleiste (app.css, html.wco), gehört das Menü an deren rechtes Ende.
+     Darunter beginnt gleich der Inhalt, dort verdeckte es die obersten Knöpfe (Leon 25.12.: „Öffnen“ in der Analyse). */
+  @media (min-width: 1100px) {
+    :global(html.wco) .am {
+      position: fixed;
+      top: var(--tb-y);
+      left: calc(var(--tb-x) + var(--tb-w) - 44px);
+      right: auto;
+      display: flex;
+      align-items: center;
+      height: var(--tb-h);
+      -webkit-app-region: no-drag;
+    }
+    :global(html.wco) .am-knopf {
+      height: min(32px, calc(var(--tb-h) - 4px));
+    }
+  }
   @media (max-width: 700px) {
     .am {
       top: calc(6px + env(safe-area-inset-top, 0px));

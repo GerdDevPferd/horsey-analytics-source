@@ -1985,6 +1985,34 @@ ABLAEUFE['Feedback: senden, Fehler, ohne Netzdienst'] = async () => {
   return p;
 };
 
+ABLAEUFE['Installierte App: Menü ⋯ verdeckt nichts'] = async () => {
+  const p = await seite();
+  // So meldet sich die Titelleiste der installierten App (Window Controls Overlay), rechts 140 px Fensterknöpfe
+  await p.evaluate(() => {
+    const h = document.documentElement;
+    h.classList.add('wco');
+    for (const [k, v] of Object.entries({ '--tb-w': '1140px', '--tb-h': '33px' })) h.style.setProperty(k, v);
+  });
+  for (const ziel of ['analysis', 'editor', 'trainer/play', 'games', 'settings', 'start']) {
+    await gehe(p, ziel);
+    const verdeckt = await p.evaluate(() => {
+      const m = document.querySelector('.am-knopf').getBoundingClientRect();
+      return [...document.querySelectorAll('main button, main a, main input, main select')]
+        .filter((e) => !e.closest('.am') && e.checkVisibility({ visibilityProperty: true }))
+        .filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.width && r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top;
+        })
+        .map((e) => e.getAttribute('aria-label') || e.textContent.trim());
+    });
+    soll(!verdeckt.length, `${ziel}: ⋯ verdeckt ${verdeckt.join(', ')}`);
+  }
+  await gehe(p, 'analysis');
+  await p.getByRole('button', { name: 'Gespeicherte Analysen' }).first().click();
+  await p.getByRole('dialog').waitFor();
+  return p;
+};
+
 const nur = process.argv.slice(2).join(' ').toLowerCase();
 const fehler = [];
 let gut = 0;

@@ -561,7 +561,7 @@ button.ik { display: inline-flex; align-items: center; justify-content: center; 
     width: calc(var(--tb-w) - var(--nav-w) - 24px - 8px);
     height: var(--tb-h);
     margin: 0;
-    padding: 0;
+    padding: 0 48px 0 0; /* rechts steht das Menü ⋯ */
     border: none;
     background: transparent;
     display: flex;
