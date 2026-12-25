@@ -2,6 +2,7 @@
 // UCI-Schnittstelle der Regel-Engine – für Schach-GUIs (Arena, Cute Chess, En Croissant …) und lichess-bot.
 // Option „Skill“ (Stufe 1–9, mit Zwischenstufen) oder „Level“ (1–6), „Random“ (Zufall bei Gleichstand), „Language“ (en/de) für die Begründung in „info string“.
 import { createInterface } from 'node:readline';
+import { erklaere } from './texte';
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen, INITIAL_FEN } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
@@ -10,6 +11,8 @@ import { zugFuerFen, stufe, stufeVonLevel, type Level, type Sprache } from './in
 let stufeNr = stufeVonLevel(3);
 let zufall = true;
 let sprache: Sprache = 'en';
+/** Language „both“: zusätzlich eine zweite Zeile „info string de | …“ (für den Lichess-Bot) */
+let beide = false;
 let fen = INITIAL_FEN;
 
 const aus = (s: string) => process.stdout.write(s + '\n');
@@ -36,7 +39,7 @@ rl.on('line', (zeile) => {
       aus('option name Skill type spin default 6 min 1 max 9');
       aus('option name Level type spin default 3 min 1 max 6');
       aus('option name Random type check default true');
-      aus('option name Language type combo default en var en var de');
+      aus('option name Language type combo default en var en var de var both');
       aus('uciok');
       break;
     case 'isready':
@@ -50,7 +53,7 @@ rl.on('line', (zeile) => {
       if (name === 'skill') stufeNr = Math.min(9, Math.max(1, Number(wert) || 6));
       else if (name === 'level') stufeNr = stufeVonLevel(Math.min(6, Math.max(1, Number(wert) || 3)) as Level);
       else if (name === 'random') zufall = wert !== 'false';
-      else if (name === 'language') sprache = wert === 'de' ? 'de' : 'en';
+      else if (name === 'language') { sprache = wert === 'de' ? 'de' : 'en'; beide = wert === 'both'; }
       break;
     }
     case 'ucinewgame':
@@ -64,6 +67,7 @@ rl.on('line', (zeile) => {
       const z = zugFuerFen(fen, st.level, { zufall, sprache, aus: st.aus });
       if (!z) { aus('bestmove 0000'); break; }
       aus(`info string skill ${stufeNr} | rule ${z.name} | ${z.begruendung}`);
+      if (beide) aus(`info string de | ${erklaere(z.entscheidung, 'de')}`);
       aus(`bestmove ${z.uci}`);
       break;
     }

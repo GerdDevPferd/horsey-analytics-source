@@ -1,0 +1,82 @@
+RULE-BOT AUF LICHESS
+====================
+
+Was du brauchst: einen Windows-PC und ein neues Lichess-Konto für den Bot.
+
+
+1. EINRICHTEN (einmal, etwa 5 Minuten)
+
+- Entpacke den ganzen Ordner, zum Beispiel nach "Dokumente".
+- Lege auf lichess.org ein NEUES Konto an, zum Beispiel "HorseyRuleBot".
+
+  ACHTUNG: Nimm auf keinen Fall dein eigenes Konto. Ein Bot-Konto wird nie
+  wieder ein normales Konto, das kann niemand rückgängig machen.
+
+- Spiele mit dem neuen Konto keine Partie, sonst lehnt Lichess es als Bot ab.
+- Doppelklicke auf "Rule-Bot starten". Das Programm führt dich durch den Rest:
+  Token anlegen, einfügen, Kontonamen zur Bestätigung eintippen.
+  Fehlt Node.js, lädt es das einmalig in diesen Ordner (etwa 35 MB).
+  Warnt Windows vor der Datei: "Weitere Informationen", "Trotzdem ausführen".
+
+Der Token ist wie ein Passwort. Er steht nur in konten.json in diesem Ordner.
+Gib diese Datei nicht weiter und schicke sie niemandem.
+
+
+2. SPIELEN LASSEN
+
+- Doppelklicke auf "Rule-Bot starten". Solange das Fenster offen ist, ist der
+  Bot online. Der PC darf dabei nicht in den Energiesparmodus gehen.
+- Beenden: Strg+C. Laufende Partien spielt er noch zu Ende. Schließt du
+  das Fenster einfach, verliert er sie auf Zeit.
+
+Der Bot nimmt an:   3 bis 30 Minuten Bedenkzeit, normales Schach, höchstens
+                    3 Partien gleichzeitig (alle Konten zusammen).
+Der Bot lehnt ab:   Bullet, Fernschach, Varianten, gewertete Partien gegen
+                    andere Bots.
+
+Zum Ausprobieren: Fordere ihn von deinem eigenen Konto aus ungewertet heraus.
+
+
+3. WAS GEGNER IM CHAT SCHREIBEN KÖNNEN
+
+  5  oder  level 5     Stufe 5 (nur in ungewerteten Partien, jederzeit).
+                       Er merkt sich die Stufe für die nächste Partie.
+  why  oder  warum     Grund für seinen letzten Zug
+  help  oder  hilfe    kurze Erklärung
+  deutsch / english    Sprache
+
+Bei "Stufe 5", "warum" und "hilfe" antwortet er gleich auf Deutsch.
+
+
+4. GEWERTETE PARTIEN
+
+Sie laufen immer auf einer festen Stufe, sonst sagt das Rating nichts aus.
+Am Anfang spielt der Bot nur ungewertet, wenn du beim Einrichten einfach Enter
+drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
+
+Ändern: konten.json mit dem Editor öffnen, speichern, Bot neu starten.
+
+  "gewerteteStufe": null     nur ungewertete Partien
+  "gewerteteStufe": 9        gewertete Partien immer auf Stufe 9
+  "freieStufe": 6            Anfangsstufe in ungewerteten Partien
+  "gleichzeitigePartien": 3  für alle Konten zusammen
+
+
+5. MEHRERE KONTEN
+
+Doppelklicke auf "Konto hinzufuegen". Jedes Konto bekommt seine eigene feste
+Stufe, ein Fenster bedient alle.
+
+Die Lichess-Regeln erlauben normalerweise nur ein Konto pro Person und in der
+Regel nie mehr als drei, geschlossene zählen mit. Bot-Konten erwähnen sie nicht.
+Frag bei mehreren Bot-Konten besser vorher bei Lichess nach:
+https://lichess.org/contact
+
+
+6. NEUE FASSUNG
+
+Ersetze alle Dateien durch die neuen, behalte aber konten.json und
+gewaehlte-stufen.json. Neue Stufen sind dann von selbst wählbar.
+
+
+Quellcode (AGPL-3.0): https://github.com/GerdDevPferd/horsey-analytics-source

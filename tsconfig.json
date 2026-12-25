@@ -9,5 +9,5 @@
     "types": ["vite/client", "vite-plugin-pwa/client"]
   },
   "include": ["src/**/*.ts", "src/**/*.svelte", "packages/*/src/**/*.ts"],
-  "exclude": ["packages/*/src/uci.ts"]
+  "exclude": ["packages/*/src/uci.ts", "packages/lichess-bot"]
 }

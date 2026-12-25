@@ -1,0 +1,12 @@
+{
+  "name": "rule-bot-lichess",
+  "version": "0.1.0",
+  "description": "Runs the Rule-Bot (packages/regel-engine) on one or more Lichess bot accounts.",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "scripts": {
+    "build": "node bauen.mjs",
+    "start": "node dist/rule-bot-lichess/rule-bot.mjs"
+  }
+}

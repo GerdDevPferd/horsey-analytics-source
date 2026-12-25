@@ -95,7 +95,7 @@ or in [lichess-bot](https://github.com/lichess-bot-devs/lichess-bot). Options:
 | `Skill` | spin 1–9 | 6 | skill step (overrides `Level` when set later) |
 | `Level` | spin 1–6 | 3 | rule level |
 | `Random` | check | true | random choice among equally good moves |
-| `Language` | combo en/de | en | language of the reason |
+| `Language` | combo en/de/both | en | language of the reason; `both` adds a second line `info string de \| …` |
 
 On `go` it answers at once (time controls are ignored) and prints the reason first:
 

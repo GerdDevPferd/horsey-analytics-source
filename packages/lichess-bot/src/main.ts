@@ -1,0 +1,112 @@
+// Startet den Rule-Bot für alle eingerichteten Lichess-Konten. „hinzufuegen“ als Argument richtet ein weiteres Konto ein.
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { fileURLToPath } from 'node:url';
+import { bediene, Plaetze, type KontoEinstellung } from './konto';
+import { Lichess, LichessFehler } from './lichess';
+import { Maschine } from './maschine';
+
+const HIER = dirname(fileURLToPath(import.meta.url));
+const ORT = process.env.RULE_BOT_ORDNER ?? HIER;
+const KONTEN = join(ORT, 'konten.json');
+const STUFEN = join(ORT, 'gewaehlte-stufen.json');
+const ENGINE = join(HIER, 'engine.mjs');
+const BASIS = process.env.LICHESS_URL ?? 'https://lichess.org';
+const TOKEN_SEITE = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Rule-Bot';
+
+interface Einstellungen { gleichzeitigePartien: number; konten: KontoEinstellung[] }
+interface Profil { username: string; title?: string; count?: { all?: number } }
+
+const lade = <T>(datei: string, sonst: T): T => (existsSync(datei) ? (JSON.parse(readFileSync(datei, 'utf8').replace(/^\uFEFF/, '')) as T) : sonst);
+/** erst daneben schreiben, dann tauschen: ein Absturz hinterlässt keine halbe Datei */
+function speichere(datei: string, inhalt: unknown) {
+  writeFileSync(datei + '.neu', JSON.stringify(inhalt, null, 2) + '\n');
+  renameSync(datei + '.neu', datei);
+}
+const melde = (s: string) => console.log(`${new Date().toLocaleTimeString('de-DE')}  ${s}`);
+
+async function hinzufuegen(e: Einstellungen, hoechste: number): Promise<void> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  // Zeilen selbst sammeln, damit auch eingefügte Eingaben mit mehreren Zeilen ankommen
+  const zeilen = rl[Symbol.asyncIterator]();
+  const frage = async (t: string) => { process.stdout.write(t); const z = await zeilen.next(); if (z.done) throw new Error('Eingabe beendet.'); return z.value.trim(); };
+  try {
+    console.log(`
+Lichess-Konto einrichten
+------------------------
+1. Lege auf lichess.org ein NEUES Konto für den Bot an. Nimm nicht dein eigenes:
+   Ein Bot-Konto wird nie wieder ein normales Konto.
+2. Spiele mit dem neuen Konto keine einzige Partie.
+3. Öffne dort, im neuen Konto angemeldet, diese Seite und klicke auf "Erstellen":
+   ${TOKEN_SEITE}
+4. Kopiere den Token (er beginnt mit lip_) und füge ihn hier ein.
+   Er wird nur in der Datei konten.json auf diesem PC gespeichert.
+`);
+    const token = await frage('Token: ');
+    if (!token) throw new Error('Kein Token eingegeben.');
+    const lichess = new Lichess(token, BASIS);
+    const profil = await lichess.anfrage<Profil>('GET', '/api/account');
+    if (profil.title !== 'BOT') {
+      if (profil.count?.all) throw new Error(`Mit dem Konto „${profil.username}“ wurde schon gespielt (${profil.count.all} Partien). Lichess erlaubt die Umwandlung nur bei unbenutzten Konten. Nichts wurde geändert.`);
+      console.log(`
+ACHTUNG: „${profil.username}“ wird jetzt für immer ein Bot-Konto.
+Du kannst damit nie wieder selbst spielen, und niemand kann das rückgängig machen.
+`);
+      const antwort = await frage(`Tippe zum Bestätigen den Kontonamen „${profil.username}“ ein (Enter = abbrechen): `);
+      if (antwort.toLowerCase() !== profil.username.toLowerCase()) throw new Error('Abgebrochen, das Konto ist unverändert.');
+      await lichess.anfrage('POST', '/api/bot/account/upgrade');
+      console.log(`„${profil.username}“ ist jetzt ein Bot-Konto.`);
+    }
+    let gewerteteStufe: number | null = null;
+    for (;;) {
+      const a = await frage(`Feste Stufe für gewertete Partien, 1 bis ${hoechste} (Enter = vorerst nur ungewertet): `);
+      if (!a) break;
+      const n = Number(a);
+      if (Number.isInteger(n) && n >= 1 && n <= hoechste) { gewerteteStufe = n; break; }
+      console.log(`Bitte eine Zahl von 1 bis ${hoechste}.`);
+    }
+    const neu: KontoEinstellung = { name: profil.username, token, gewerteteStufe, freieStufe: Math.min(6, hoechste) };
+    e.konten = [...e.konten.filter((k) => k.name.toLowerCase() !== neu.name.toLowerCase()), neu];
+    speichere(KONTEN, e);
+    console.log(`\nGespeichert. ${e.konten.length === 1 ? 'Ein Konto ist' : `${e.konten.length} Konten sind`} eingerichtet.\n`);
+  } finally { rl.close(); }
+}
+
+async function start() {
+  const m = new Maschine(ENGINE);
+  const hoechste = await m.hoechsteStufe();
+  m.ende();
+  const e = lade<Einstellungen>(KONTEN, { gleichzeitigePartien: 3, konten: [] });
+  if (process.argv[2] === 'hinzufuegen') return hinzufuegen(e, hoechste);
+  if (!e.konten.length) await hinzufuegen(e, hoechste);
+  for (const k of e.konten) {
+    for (const s of [k.freieStufe, k.gewerteteStufe]) if (s !== null && !(Number.isInteger(s) && s >= 1 && s <= hoechste)) throw new Error(`konten.json: Die Stufen von ${k.name} müssen zwischen 1 und ${hoechste} liegen (gewerteteStufe darf auch null sein).`);
+  }
+
+  const gewaehlt = lade<Record<string, number>>(STUFEN, {});
+  const plaetze = new Plaetze(e.gleichzeitigePartien);
+  const ende = new AbortController();
+  let strgC = 0;
+  process.on('SIGINT', () => {
+    if (++strgC > 1 || !plaetze.laufend) process.exit(0);
+    plaetze.schluss = true;
+    melde('Keine neuen Partien mehr, das Programm endet nach den laufenden. Noch einmal Strg+C beendet sofort, laufende Partien gehen dann verloren.');
+    setInterval(() => { if (!plaetze.laufend) process.exit(0); }, 500);
+  });
+
+  console.log('Rule-Bot läuft, solange dieses Fenster offen ist. Beenden mit Strg+C.\n');
+  await Promise.all(e.konten.map((k) => {
+    const sag = (s: string) => melde(`[${k.name}] ${s}`);
+    sag(`online: ${BASIS}/@/${k.name} – ${k.gewerteteStufe === null ? 'nur ungewertete Partien' : `gewertet auf Stufe ${k.gewerteteStufe}`}, ungewertet per Chat 1 bis ${hoechste}`);
+    return bediene({
+      konto: k, lichess: new Lichess(k.token, BASIS), engine: ENGINE, hoechste, plaetze, melde: sag, ende: ende.signal,
+      stufen: { lies: (g) => gewaehlt[`${k.name}/${g}`.toLowerCase()], merke: (g, s) => { gewaehlt[`${k.name}/${g}`.toLowerCase()] = s; speichere(STUFEN, gewaehlt); } },
+    });
+  }));
+}
+
+start().catch((f) => {
+  console.error(f instanceof LichessFehler && f.status === 401 ? 'Lichess kennt diesen Token nicht. Bitte noch einmal kopieren.' : (f as Error).message);
+  process.exitCode = 1;
+});
