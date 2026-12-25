@@ -46,7 +46,7 @@ andere Bots schweigt er.
 
 Das können Gegner schreiben:
 
-  5  oder  level 5     Stufe 5 (nur in ungewerteten Partien, jederzeit).
+  5  oder  level 5     Stufe 5 von 11 (nur ungewertet, jederzeit).
                        Er merkt sich die Stufe für die nächste Partie.
   why  oder  warum     ausführlicher Grund für seinen letzten Zug
   quiet  oder  ruhig   nicht mehr jeden Zug erklären (merkt er sich)
@@ -66,7 +66,7 @@ drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
 Ändern: konten.json mit dem Editor öffnen, speichern, Bot neu starten.
 
   "gewerteteStufe": null     nur ungewertete Partien
-  "gewerteteStufe": 9        gewertete Partien immer auf Stufe 9
+  "gewerteteStufe": 9        gewertete Partien immer auf Stufe 9 (1 bis 11)
   "erklaereGewertet": true   auch in gewerteten Partien jeden Zug erklären.
                              Das verrät dem Gegner Pläne und Drohungen und
                              macht das Rating vermutlich zu niedrig.

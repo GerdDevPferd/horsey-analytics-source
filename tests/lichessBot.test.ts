@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Chess, normalizeMove } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { lies, teile, MAX_LAENGE, TEXT } from '../packages/lichess-bot/src/chat';
@@ -54,6 +55,37 @@ describe('Zugerklärung', () => {
     const e = waehle(pos, 1, { zufall: false, aus: STUFEN[0].aus })!;
     expect(erklaere(e, 'en')).toContain('takes a pawn');
     expect(erklaereKurz({ ...e, gleich: 3, auch: ['e4d5', 'a2a3'] }, 'en')).toBe('If you can capture, do it: pawn e4–d5 takes a pawn.');
+  });
+});
+
+describe('Kurzfassung auf den geprüften Stufen', () => {
+  it('nennt nur, warum der Regelzug durchfiel, und passt meist in eine Nachricht', () => {
+    let geprueft = 0;
+    for (const st of STUFEN.filter((x) => x.pruefTiefe === 2)) {
+      const pos = Chess.default();
+      let saat = 7;
+      const rng = () => (saat = (saat * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 50 && !pos.isEnd(); i++) {
+        const e = waehle(pos, st.level, { zufall: true, rng, aus: st.aus, pruefTiefe: i % 2 ? 0 : st.pruefTiefe })!;
+        if (e.pruefung) {
+          geprueft++;
+          for (const l of ['en', 'de'] as const) {
+            const k = erklaereKurz(e, l);
+            expect(k).not.toMatch(/Deshalb|Therefore|[{}]/);
+            expect(erklaere(e, l).startsWith(k), k).toBe(true);
+          }
+        }
+        pos.play(e.move);
+      }
+    }
+    expect(geprueft).toBeGreaterThan(0);
+  });
+  it('nennt ein drohendes Abzugsschach statt einer leeren Figur', () => {
+    const pos = Chess.fromSetup(parseFen('2k3r1/pp4pp/4P3/2b1Bp2/1pbr4/5P2/P6P/R4RK1 w - - 3 20').unwrap()).unwrap();
+    const e = waehle(pos, STUFEN[8].level, { zufall: false })!;
+    expect(e.p.bedroht).toBe('');
+    expect(erklaereKurz(e, 'en')).toContain('discovered check (piece to d1)');
+    expect(erklaereKurz(e, 'de')).toContain('Abzugsschach nach d1');
   });
 });
 
@@ -209,6 +241,8 @@ describe('Bot-Programm', () => {
     await bis(() => sagt('erkl', grund), 'Erklärung');
     expect(Date.now() - vorher).toBeGreaterThan(3000);
     for (const c of schein.chat) expect(c.text.length).toBeLessThanOrEqual(MAX_LAENGE);
+    schein.schreibt('erkl', String(STUFEN.length));
+    await bis(() => sagt('erkl', new RegExp(`level ${STUFEN.length} of ${STUFEN.length}`)), 'oberste Stufe');
     schein.schreibt('erkl', 'ruhig');
     await bis(() => sagt('erkl', /ich bin still/), 'ruhig');
     schein.chat.length = 0;
@@ -216,7 +250,7 @@ describe('Bot-Programm', () => {
     await bis(() => zuege('erkl') === 4, 'zweiter Zug');
     await new Promise((r) => setTimeout(r, 4500));
     expect(schein.chat).toEqual([]);
-    expect(JSON.parse(readFileSync(join(ordner, 'gewaehlte-stufen.json'), 'utf8'))).toEqual({ 'bota/mensch': { stufe: 9, ruhig: true } });
+    expect(JSON.parse(readFileSync(join(ordner, 'gewaehlte-stufen.json'), 'utf8'))).toEqual({ 'bota/mensch': { stufe: STUFEN.length, ruhig: true } });
   }, 30_000);
 
   it('bedient zwei Konten, jedes gewertet auf seiner festen Stufe', async () => {

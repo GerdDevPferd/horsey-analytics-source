@@ -100,6 +100,8 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.mattAbwehr": "Der Gegner drohte Matt auf {feld}. Dieser Zug verhindert es.",
     "r.angreiferSchlagen": "{bedroht} auf {feld} war bedroht. Der Angreifer wird geschlagen.",
     "r.wegziehen": "{bedroht} auf {feld} war bedroht und zieht weg nach {nach}.",
+    "r.angreiferSchlagenAbzug": "Der Gegner drohte ein Abzugsschach nach {feld} mit Materialgewinn. Der Angreifer wird geschlagen.",
+    "r.deckenAbzug": "Der Gegner drohte ein Abzugsschach nach {feld} mit Materialgewinn. {figur} {von}–{nach} verhindert es.",
     "r.decken": "{bedroht} auf {feld} war bedroht. {figur} {von}–{nach} deckt.",
     "r.mattDame": "Nur noch der König: Die Dame macht seinen Kasten kleiner ({vorher} → {nachher} Felder), ohne Patt.",
     "r.mattTurm": "Nur noch der König: Der Turm macht seinen Kasten kleiner ({vorher} → {nachher} Felder), ohne Patt.",
@@ -328,6 +330,8 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.mattAbwehr": "The opponent threatened mate on {feld}. This move stops it.",
     "r.angreiferSchlagen": "The {bedroht} on {feld} was attacked. The attacker gets captured.",
     "r.wegziehen": "The {bedroht} on {feld} was attacked and moves away to {nach}.",
+    "r.angreiferSchlagenAbzug": "The opponent threatened a discovered check (piece to {feld}) that wins material. The attacker gets captured.",
+    "r.deckenAbzug": "The opponent threatened a discovered check (piece to {feld}) that wins material. {figur} {von}–{nach} prevents it.",
     "r.decken": "The {bedroht} on {feld} was attacked. {figur} {von}–{nach} defends it.",
     "r.mattDame": "Only the king is left: the queen shrinks its box ({vorher} → {nachher} squares) without stalemate.",
     "r.mattTurm": "Only the king is left: the rook shrinks its box ({vorher} → {nachher} squares) without stalemate.",
@@ -500,7 +504,9 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
     const art = e.pruefung?.art === 'wiederholung' ? 'Wdh' : Number(e.p.zahl) > 1 ? 'Mehrere' : '';
     return einwandText(e, lang) + ' ' + text('r.pruefung' + art, lang, p);
   }
-  let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel === 'plan' ? 'plan.' + e.p.plan + (e.p.plan === 'vorposten' && Number(e.p.zuege) > 1 ? 'Weg' : '') : e.regel), lang, p);
+  // droht ein Abzugsschach, steht auf dem Zielfeld noch nichts, das angegriffen wäre
+  const abzug = e.p.bedroht === '' && (e.regel === 'decken' || e.regel === 'angreiferSchlagen') ? 'Abzug' : '';
+  let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel === 'plan' ? 'plan.' + e.p.plan + (e.p.plan === 'vorposten' && Number(e.p.zuege) > 1 ? 'Weg' : '') : e.regel + abzug), lang, p);
   if (e.regel === 'schlagen' && e.p.tausch) s += ' ' + text('tausch', lang);
   if (e.p.aus && e.regel !== 'l6') s += ' ' + text('l6wahl', lang, p);
   if (e.gleich > 1 && e.regel !== 'zufall') s += ' ' + text(e.zufall ? 'gleichZufall' : 'gleich', lang, { n: e.gleich });
@@ -568,8 +574,11 @@ export function andereZuege(e: Entscheidung, lang: Sprache = 'en'): string {
   return namen.join(', ') + (rest.length > 6 ? ' …' : '');
 }
 
-/** Nur der Grund, ohne die Sätze zu Gleichstand, Prinzipien und anderen möglichen Zügen (für den Chat) */
+/** Nur der Grund, ohne die Sätze zu Gleichstand, Prinzipien und anderen möglichen Zügen (für den Chat).
+ *  Hat die Prüfung den Regelzug verworfen, ist das der Grund; „Deshalb …“ und die Ersatzregel entfallen. */
 export function erklaereKurz(e: Entscheidung, lang: Sprache = 'en'): string {
+  const einwand = einwandText(e, lang).replace(/ (Deshalb|Therefore) \S+:$/, '');
+  if (einwand) return einwand;
   const p = { ...e.p };
   if (e.regel !== 'l6') delete p.aus;
   return erklaere({ ...e, p, gleich: 1, auch: [] }, lang);
