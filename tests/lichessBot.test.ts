@@ -258,6 +258,30 @@ describe('Bot-Suche', () => {
     expect(gemeldet).toHaveLength(1);
     expect(m.offen()).toEqual([]);
   });
+  it('wechselt bei Messpartien die Gegner allein über die Formel, je Stufe gezählt', async () => {
+    const stand = leereMessung();
+    const m = new Messung({ stufen: [9, 10], partien: 20, stand, speichere: () => {}, melde: () => {}, bereit: () => true });
+    const a = aufbau(() => 'ok', leererStand(), 90, m);
+    const wer: Record<number, string[]> = { 9: [], 10: [] };
+    for (let i = 0; i < 40; i++) {
+      a.vor(pause(1));
+      await a.schritt();
+      expect(a.gefordert).toHaveLength(i + 1);
+      const id = a.nr(), gegner = a.gefordert[i];
+      const nr = m.beginnt(id, gegner)!;
+      expect(m.spieltGerade(gegner.toLowerCase())).toBe(true);
+      a.s.beginnt(id, gegner);
+      wer[nr].push(gegner);
+      m.fertig(id, { zeit: '', konto: 'Ich', gegner, bot: true, tempo: 'rapid', stufe: nr, gegnerRating: 1900, punkte: i % 4 < 2 ? 1 : 0 });
+      a.plaetze.gib(id);
+    }
+    // sechs gleich starke Bots, je Stufe 20 Partien: alle kommen reihum dran, keiner mehr als viermal
+    for (const nr of [9, 10]) {
+      expect(new Set(wer[nr].slice(0, 6)).size).toBe(6);
+      for (const n of new Set(wer[nr])) expect(wer[nr].filter((x) => x === n).length).toBeLessThanOrEqual(4);
+    }
+    expect(a.gewertet.every((x) => x === 'false')).toBe(true);
+  });
   it('liest die Messstufen und schätzt die Leistung', () => {
     expect(liesStufen('1, 3,3, 9', 13)).toEqual([1, 3, 9]);
     expect(liesStufen('', 13)).toEqual([]);

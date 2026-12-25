@@ -245,13 +245,17 @@ export class Suche {
       const s = o.stand;
       const eigene = new Set(o.eigene.map((x) => x.toLowerCase()));
       const neulich = new Set(Object.values(s.partien).filter((p) => p.zeit > this.jetzt() - WIEDER).map((p) => p.gegner));
-      const waehle = (tempo: string, ziel: number, frei: boolean) => waehleGegner(bots, tempo, ziel, (n) => eigene.has(n) || neulich.has(n) || [n, `${n}@${tempo}`, ...(frei ? [`${n}@frei`] : [])].some((x) => (s.gesperrt[x] ?? 0) > this.jetzt()), (n) => s.gespielt![n] ?? 0);
+      // Messpartien kennen keine Wartezeit bis zum nächsten Mal gegen denselben Bot, dort sorgt allein die Formel für Abwechslung
+      const waehle = (tempo: string, ziel: number, messStufe?: number) => waehleGegner(bots, tempo, ziel,
+        (n) => eigene.has(n) || (messStufe === undefined ? neulich.has(n) : o.messung!.spieltGerade(n))
+          || [n, `${n}@${tempo}`, ...(messStufe === undefined ? [] : [`${n}@frei`])].some((x) => (s.gesperrt[x] ?? 0) > this.jetzt()),
+        (n) => (messStufe === undefined ? s.gespielt![n] ?? 0 : o.messung!.gespielt(messStufe, n)));
       // Fehlen Messpartien, gehen sie vor; findet sich für keine Stufe ein Gegner, sucht er gewertet weiter
       let zeit = MESSZEIT, g: BotProfil | null = null, mess: number | undefined;
-      for (const m of o.messung?.offen() ?? []) if ((g = waehle(zeit.tempo, m.ziel, true))) { mess = m.stufe; break; }
+      for (const m of o.messung?.offen() ?? []) if ((g = waehle(zeit.tempo, m.ziel, m.stufe))) { mess = m.stufe; break; }
       if (!g) {
         zeit = waehleBedenkzeit(liesBedenkzeiten(o.bedenkzeit)!, ich.perfs);
-        g = waehle(zeit.tempo, zielRating(o.stufe, zeit.tempo, ich.perfs?.[zeit.tempo]), false);
+        g = waehle(zeit.tempo, zielRating(o.stufe, zeit.tempo, ich.perfs?.[zeit.tempo]));
       }
       if (!g) { o.melde('Gerade ist kein passender Bot online.'); this.fehlschlag(15 * 60_000); return false; }
       // Ist inzwischen jemand gekommen, geht der vor (der eigene Platz ist hier schon mitgezählt)
@@ -263,7 +267,7 @@ export class Suche {
       }, true);
       const id = h.id ?? h.challenge?.id;
       if (!id) throw new Error('Lichess nennt keine Partie-Kennung');
-      const bisher = s.gespielt![name.toLowerCase()] ?? 0;
+      const bisher = mess === undefined ? s.gespielt![name.toLowerCase()] ?? 0 : o.messung!.gespielt(mess, name.toLowerCase());
       o.melde(`fordert ${name} heraus (${g.perfs![zeit.tempo]!.rating}, ${zeit.limit / 60}+${zeit.increment}, ${mess === undefined ? 'gewertet' : `ungewertet, Messung Stufe ${mess}`}, bisher ${bisher} ${bisher === 1 ? 'Partie' : 'Partien'} gegeneinander)`);
       // Die Partie kann schon laufen, bevor diese Antwort da ist
       if (s.partien[id]) { s.fehlversuche = 0; o.speichere(); return false; }

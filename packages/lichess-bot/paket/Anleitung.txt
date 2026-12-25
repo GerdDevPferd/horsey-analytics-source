@@ -143,7 +143,8 @@ letzten steht ein Komma:
 
 UNTERE STUFEN MESSEN: Danach fragt das Programm einmal beim Start. Die
 Messpartien sind ungewertet, im Schnellschach (10+0) und gegen Bots, die etwa so
-stark sind wie die Stufe. Sie beginnen, sobald die gewertete Stufe 40 Partien
+stark sind wie die Stufe. Die Formel für die Gegner zählt dabei nur Partien
+derselben Stufe, und derselbe Bot darf gleich wieder drankommen. Sie beginnen, sobald die gewertete Stufe 40 Partien
 gegen Bots hat, und zählen zu botPartienAmTag. Sind alle gespielt, meldet das
 Fenster es, und er sucht wieder gewertet. Die Ergebnisse stehen in messung.json.
 

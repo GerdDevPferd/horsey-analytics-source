@@ -12,8 +12,8 @@ export const MESS_AB = 40;
 export interface MessStand {
   /** beendete Messpartien: id → Ergebnis */
   ergebnisse: Record<string, Ergebnis>;
-  /** laufende Messpartien: id → Stufe und Beginn, damit sie nach einem Neustart auf derselben Stufe weitergehen */
-  laufend: Record<string, { stufe: number; zeit: number }>;
+  /** laufende Messpartien: id → Stufe, Beginn und Gegner, damit sie nach einem Neustart auf derselben Stufe weitergehen */
+  laufend: Record<string, { stufe: number; zeit: number; gegner?: string }>;
   /** schon gemeldet, dass alles gespielt ist */
   gemeldet?: boolean;
 }
@@ -56,7 +56,8 @@ export class Messung {
   constructor(private o: MessOpt) {}
 
   private fertige = (nr: number) => Object.values(this.o.stand.ergebnisse).filter((e) => e.stufe === nr);
-  private anzahl = (nr: number) => this.fertige(nr).length + [...Object.values(this.o.stand.laufend).filter((x) => x.zeit > Date.now() - VERFALL).map((x) => x.stufe), ...this.vorgemerkt.values()].filter((x) => x === nr).length;
+  private laufende = () => Object.values(this.o.stand.laufend).filter((x) => x.zeit > Date.now() - VERFALL);
+  private anzahl = (nr: number) => this.fertige(nr).length + [...this.laufende().map((x) => x.stufe), ...this.vorgemerkt.values()].filter((x) => x === nr).length;
 
   /** Stufen, denen noch Partien fehlen, die mit den wenigsten zuerst, je mit dem Rating, um das herum gesucht wird */
   offen(): { stufe: number; ziel: number }[] {
@@ -64,6 +65,11 @@ export class Messung {
     return this.o.stufen.filter((nr) => this.anzahl(nr) < this.o.partien).sort((a, b) => this.anzahl(a) - this.anzahl(b))
       .map((nr) => ({ stufe: nr, ziel: leistung(stufe(nr).elo, this.fertige(nr)) }));
   }
+
+  /** Messpartien dieser Stufe gegen diesen Bot. Nur sie zählen für die Gegnerwahl: Jede Stufe ist wie ein eigener Spieler (Leon 25.12.) */
+  gespielt(nr: number, name: string): number { return this.fertige(nr).filter((e) => e.gegner.toLowerCase() === name).length; }
+  /** Läuft gerade eine Messpartie gegen diesen Bot? */
+  spieltGerade(name: string): boolean { return this.laufende().some((x) => x.gegner === name); }
 
   merkeVor(gegner: string, nr: number) { this.vorgemerkt.set(gegner.toLowerCase(), nr); }
   vergiss(gegner: string) { this.vorgemerkt.delete(gegner.toLowerCase()); }
@@ -73,7 +79,7 @@ export class Messung {
     const nr = this.o.stand.laufend[id]?.stufe ?? this.vorgemerkt.get(gegner.toLowerCase());
     if (nr === undefined) return undefined;
     this.vergiss(gegner);
-    this.o.stand.laufend[id] ??= { stufe: nr, zeit: Date.now() };
+    this.o.stand.laufend[id] ??= { stufe: nr, zeit: Date.now(), gegner: gegner.toLowerCase() };
     this.o.speichere();
     return nr;
   }
