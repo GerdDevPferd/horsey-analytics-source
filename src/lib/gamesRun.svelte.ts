@@ -10,6 +10,7 @@ import { folder } from './files.svelte';
 import { loadAll, type LoadedRep } from './repertoires';
 import * as G from './games';
 import * as LC from './lc';
+import * as LS from './ladestand';
 import * as TR from './trainer';
 import { trSettings } from './trainerSettings.svelte';
 import { t } from './i18n.svelte';
@@ -124,6 +125,17 @@ function monthStart(m: string): number {
   return new Date(y, mo - 1, 1).getTime();
 }
 
+/** Filter, mit denen geladen wird (Optionen › Partien-Check) */
+const ladeArt = () => `${optionen.lc_tempo || G.TEMPO}|${optionen.lc_nur_gewertet ? 1 : 0}`;
+
+/** Beginnt der gewählte Zeitraum vor dem, was für ein Konto geladen ist? */
+export async function aeltereFehlen(): Promise<boolean> {
+  if (!run.lc.von || !run.data || istBeispiel) return false;
+  const k = await kontoNamen();
+  const keys = [...k.lichess.map((n) => 'li:' + n.toLowerCase()), ...k.chesscom.map((n) => 'cc:' + n.toLowerCase())];
+  return keys.some((key) => LS.reichtNicht(run.data!.staende?.[key], monthStart(run.lc.von), ladeArt()));
+}
+
 export function cancel() {
   run.abort?.abort();
 }
@@ -145,16 +157,35 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<boolean> {
   const opt = run.lc;
   let n = 0;
   let ccFehler = '';
-  const add = (neu: boolean) => (g: G.GameEntry) => {
-    if (g.plattform === 'lichess') {
-      if (neu) data.letzte_partie_ms = Math.max(data.letzte_partie_ms, g.zeit_ms);
-    } else data.letzte_cc_ms = Math.max(data.letzte_cc_ms, g.zeit_ms);
+  const add = (g: G.GameEntry) => {
     if (data.partien[g.id]) return;
-    g.neu = neu;
     if (run.index) g.check = G.checkGame(g, run.index);
     data.partien[g.id] = g;
     n++;
     run.progress = t('gm.loaded', { n });
+  };
+  /** Neues und, wenn der Zeitraum früher beginnt, Älteres. Gemerkt wird der Stand erst, wenn ein Abschnitt ganz da ist. */
+  const nachladen = async (key: string, erstes: boolean, holen: (a: LS.Abschnitt, auf: (g: G.GameEntry) => void) => Promise<unknown>) => {
+    const feld = key.startsWith('cc:') ? 'letzte_cc_ms' : 'letzte_partie_ms';
+    const je = (data.letzte_je ??= {});
+    const staende = (data.staende ??= {});
+    const alt = (erstes ? data[feld] : je[key]) || 0;
+    const bisher = staende[key]?.bis ?? alt;
+    for (const a of LS.fehlend(staende[key], opt.von ? monthStart(opt.von) : 0, alt, ladeArt())) {
+      if (a.vor !== undefined) run.progress = t('gm.loadingOlder');
+      const zeiten: number[] = [];
+      await holen(a, (g) => {
+        zeiten.push(g.zeit_ms);
+        g.konto = key;
+        g.neu = bisher ? g.zeit_ms > bisher : erstes;
+        add(g);
+      });
+      const stand = LS.geladen(staende[key], a, alt, ladeArt(), zeiten);
+      if (stand) staende[key] = stand;
+      const neueste = zeiten.reduce((x, z) => Math.max(x, z), alt);
+      if (erstes) data[feld] = Math.max(data[feld], neueste);
+      else je[key] = Math.max(je[key] ?? 0, neueste);
+    }
   };
   try {
     for (const g of Object.values(data.partien)) g.vorher = undefined;
@@ -165,48 +196,20 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<boolean> {
       const ln = konten.lichess[0] ?? '';
       if (!konten.lichess.length && !konten.chesscom.length) throw new Error(t('gm.noName'));
       console.info(`Partien laden: Lichess ${konten.lichess.join(', ') || '–'}, Chess.com ${konten.chesscom.join(', ') || '– (kein Name in den Optionen)'}`);
-      data.letzte_je ??= {};
-      const je = data.letzte_je;
       for (const [i, name] of konten.lichess.entries()) {
         const key = 'li:' + name.toLowerCase();
         run.progress = t('gm.loadingLichess') + (konten.lichess.length > 1 ? ` (${name})` : '');
-        const seit = i === 0 ? data.letzte_partie_ms : (je[key] ?? 0);
-        await G.fetchLichess(name, seit ? seit + 1000 : 0, lichess.token, (g) => {
-          g.konto = key;
-          if (i > 0) je[key] = Math.max(je[key] ?? 0, g.zeit_ms);
-          add(i === 0)(g);
-          if (i > 0) g.neu = !!seit;
-        }, signal);
-        // Zeitraum ▾ „von“ vor der ältesten Partie: ältere Partien nachladen (gelten nicht als neu; nur erstes Konto)
-        if (i > 0) continue;
-        const oldest = data.aeltestes_ms || Math.min(...Object.values(data.partien).filter((g) => g.plattform === 'lichess' && g.zeit_ms).map((g) => g.zeit_ms));
-        if (run.lc.von && Number.isFinite(oldest) && monthStart(run.lc.von) < oldest - 1000) {
-          run.progress = t('gm.loadingOlder');
-          await G.fetchLichess(name, monthStart(run.lc.von), lichess.token, (g) => {
-            g.konto = key;
-            add(false)(g);
-          }, signal, oldest - 1);
-          data.aeltestes_ms = monthStart(run.lc.von);
-        }
+        await nachladen(key, i === 0, (a, auf) => G.fetchLichess(name, a.nach && a.nach + 1, lichess.token, auf, signal, a.vor));
       }
       for (const [i, name] of konten.chesscom.entries()) {
         const key = 'cc:' + name.toLowerCase();
         run.progress = t('gm.loadingChesscom') + (konten.chesscom.length > 1 ? ` (${name})` : '');
         try {
-          const seit = i === 0 ? data.letzte_cc_ms : (je[key] ?? 0);
-          await G.fetchChesscom(name, seit, (g) => {
-            g.konto = key;
-            if (i > 0) {
-              je[key] = Math.max(je[key] ?? 0, g.zeit_ms);
-              const vorher = data.letzte_cc_ms;
-              add(true)(g);
-              data.letzte_cc_ms = vorher;
-            } else add(true)(g);
-          }, signal);
+          await nachladen(key, i === 0, (a, auf) => G.fetchChesscom(name, a.nach, auf, signal, a.vor));
         } catch (e) {
           // Chess.com-Fehler sollen den Lichess-Teil nicht verhindern; Meldung am Ende
           if ((e as Error).name === 'AbortError') throw e;
-          ccFehler = String((e as Error).message ?? e);
+          ccFehler = e instanceof G.ChesscomLuecke ? t('gm.ccFehlt', { m: e.monate.join(', ') }) : String((e as Error).message ?? e);
           console.error(ccFehler);
         }
       }

@@ -96,6 +96,7 @@
       if (!a.spiele.length) throw new Error(t('ab.noGames'));
       pr.fertig(t('ab.progress', { n: a.spiele.length, max: q.anzahl }));
       await store(a);
+      if (a.fehlend) error = t('ab.fehlt', { m: a.fehlend.join(', ') });
       sel = D.kontoKey(a);
       saveSettings();
     } catch (e) {

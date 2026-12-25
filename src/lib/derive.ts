@@ -4,7 +4,7 @@ import { Chess, type Position } from 'chessops/chess';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import { makeFen } from 'chessops/fen';
-import { ndjson } from './games';
+import { ndjson, chesscomHolen } from './games';
 import { parsePgn, makePgn, ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
 import { get, set } from './db';
 
@@ -25,6 +25,10 @@ export interface Account {
   fertig: boolean;
   /** Herkunft (Leons Liste 27); fehlt = Lichess */
   plattform?: 'lichess' | 'chesscom' | 'pgn';
+  /** bei `anzahl` oder durch Abbrechen aufgehört: im Zeitraum gibt es vielleicht noch ältere Partien */
+  begrenzt?: boolean;
+  /** Monate („2026-03“), die Chess.com auch nach mehreren Versuchen nicht geliefert hat */
+  fehlend?: string[];
 }
 
 /** Schlüssel eines Kontos in den gespeicherten Listen: Chess.com-Konten mit „cc:“ davor */
@@ -104,6 +108,7 @@ export async function fetchAccount(
   } catch (e) {
     if ((e as Error).name !== 'AbortError') throw e;
   }
+  acc.begrenzt = !acc.fertig || read >= Math.min(MAX_GAMES, q.anzahl);
   onProgress(read);
   return acc;
 }
@@ -119,7 +124,7 @@ export async function fetchAccountChesscom(
 ): Promise<Account> {
   if (!/^[A-Za-z0-9_-]{2,30}$/.test(name)) throw new Error('name');
   const base = `https://api.chess.com/pub/player/${encodeURIComponent(name.toLowerCase())}`;
-  const res = await fetch(`${base}/games/archives`, { signal });
+  const res = await chesscomHolen(`${base}/games/archives`, signal);
   if (res.status === 404) throw new Error('notfound');
   if (!res.ok) throw new Error(`Chess.com: ${res.status}`);
   const since = monthMs(q.von);
@@ -133,11 +138,22 @@ export async function fetchAccountChesscom(
   const acc: Account = { name, zeit: Date.now(), spiele: [], quelle: q, fertig: false, plattform: 'chesscom' };
   const me = name.toLowerCase();
   const max = Math.min(MAX_GAMES, q.anzahl);
+  const fehlend: string[] = [];
   try {
     for (const url of archive.reverse()) {
       if (acc.spiele.length >= max) break;
-      const r = await fetch(url, { signal });
-      if (!r.ok) continue;
+      let r: Response | null = null;
+      try {
+        // fehlt schon ein Monat, bei den übrigen nicht jedes Mal lange warten
+        r = await chesscomHolen(url, signal, fehlend.length ? [2000] : undefined);
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') throw e;
+      }
+      if (r?.status === 404 || r?.status === 410) continue; // diesen Monat gibt es dort nicht (mehr)
+      if (!r?.ok) {
+        fehlend.push(url.split('/').slice(-2).join('-'));
+        continue;
+      }
       const games = (((await r.json()).games ?? []) as Record<string, any>[]).sort((a, b) => (b.end_time ?? 0) - (a.end_time ?? 0));
       for (const g of games) {
         if (acc.spiele.length >= max) break;
@@ -171,6 +187,10 @@ export async function fetchAccountChesscom(
   } catch (e) {
     if ((e as Error).name !== 'AbortError') throw e;
   }
+  // gar nichts bekommen: das ist ein Fehler, nicht „keine Partien“
+  if (fehlend.length && !acc.spiele.length) throw new Error(`Chess.com: ${fehlend.join(', ')}`);
+  if (fehlend.length) acc.fehlend = fehlend.sort();
+  acc.begrenzt = !acc.fertig || acc.spiele.length >= max;
   return acc;
 }
 

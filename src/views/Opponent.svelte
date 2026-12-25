@@ -144,6 +144,7 @@
       stand = t('gg.werteAus');
       pr.fertig(t('ab.progress', { n: a.spiele.length, max: n }));
       if (!a.spiele.length) throw new Error(t('ab.noGames'));
+      if (a.fehlend) error = t('ab.fehlt', { m: a.fehlend.join(', ') });
       accounts = { ...accounts, [D.kontoKey(a)]: a };
       await O.saveOpponents(accounts);
       s.sel = D.kontoKey(a);

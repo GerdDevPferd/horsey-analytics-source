@@ -1302,6 +1302,10 @@ const ABLAEUFE = {
     const kopf = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     const gefragt = [];
     const zeit = Date.now() - 5 * 86400000;
+    let ausfaelle = 0;
+    const vormonat = new Date(zeit);
+    vormonat.setUTCDate(0);
+    const davor = `${vormonat.getUTCFullYear()}/${String(vormonat.getUTCMonth() + 1).padStart(2, '0')}`;
     const lichessPartie = (i) => JSON.stringify({ id: 'li' + i, variant: 'standard', speed: 'blitz', perf: 'blitz', rated: true, createdAt: zeit + i, lastMoveAt: zeit + i + 1, status: 'resign', winner: 'white', players: { white: { user: { name: 'Test', id: 'test' }, rating: 1500 }, black: { user: { name: 'x' + i, id: 'x' + i }, rating: 1500 } }, moves: 'e4 e5 Nf3 Nc6' });
     const ccPartie = (i) => ({ url: 'https://www.chess.com/game/live/' + i, rules: 'chess', time_class: 'blitz', time_control: '180', end_time: Math.round(zeit / 1000) + i, rated: true, uuid: 'cc' + i, white: { username: 'y' + i, rating: 1500, result: 'resigned' }, black: { username: 'TestCC', rating: 1500, result: 'win' }, pgn: '[Event "x"]\n[White "y"]\n[Black "TestCC"]\n[Result "0-1"]\n\n1. d4 d5 2. c4 e6 0-1' });
     await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => {
@@ -1316,7 +1320,9 @@ const ABLAEUFE = {
       const d = new Date(zeit);
       const monat = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
       if (/player\/falsch\//.test(u.pathname)) return json({}, 404);
-      if (u.pathname.endsWith('/games/archives')) return json({ archives: ['https://api.chess.com/pub/player/testcc/games/' + monat] });
+      if (u.pathname.endsWith('/games/archives')) return json({ archives: [davor, monat].map((m) => 'https://api.chess.com/pub/player/testcc/games/' + m) });
+      // ein Monat antwortet bei der Begrüßung nie, beim Partien-Check danach schon
+      if (u.pathname.endsWith(davor)) return ++ausfaelle <= 4 ? json({}, 503) : json({ games: [] });
       if (u.hostname === 'api.chess.com') return json({ games: [1, 2, 3, 4].map(ccPartie) });
       return r.abort();
     });
@@ -1341,7 +1347,9 @@ const ABLAEUFE = {
     soll(await p.locator('.karte .unten .link').last().isEnabled(), 'nach dem Fehler hängt der Ablauf');
     await e.getByLabel('Benutzername bei Chess.com').fill('TestCC');
     await e.getByRole('button', { name: 'Partien laden' }).click();
-    await bis(async () => /letzten 8 Partien/.test(await e.innerText()) && /2 Stellungen mit Weiß, 2 mit Schwarz/.test(await e.innerText()), 'nicht beide Plattformen im Repertoire', 30000);
+    await bis(async () => /letzten 8 Partien/.test(await e.innerText()) && /2 Stellungen mit Weiß, 2 mit Schwarz/.test(await e.innerText()), 'nicht beide Plattformen im Repertoire', 60000);
+    const quellen = flach(await e.locator('.quellen').innerText());
+    soll(/Lichess: 4 Partien aus den letzten 12 Monaten Chess\.com: 4 Partien/.test(quellen) && quellen.includes('Es fehlen Partien aus: ' + davor.replace('/', '-')), 'Herkunft: ' + quellen);
     // e4 und d5 kamen viermal vor, sind aber keine Fehler
     await bis(async () => /Kein wiederholter Fehler/.test(await e.innerText()), 'Stockfish-Suche endet nicht', 60000);
     soll(!/Mit Lichess anmelden/.test(await e.innerText()), 'bietet die Anmeldung noch einmal an');
@@ -1356,6 +1364,46 @@ const ABLAEUFE = {
     soll(!(await p.locator('.karte').count()), 'Willkommen kommt noch einmal');
     const d = await profilDaten(p, 'standard');
     soll(d.dateien.length === 2 && d.partien.length === 8, 'Daten: ' + JSON.stringify(d));
+    return p;
+  },
+  async 'Partien-Check: alter Bestand bekommt die fehlenden Partien seit dem Zeitraum'() {
+    // wie bei Leon am 25.12.: von Chess.com nur die neuesten Partien da, die Monate davor nie geladen
+    const tag = 86400000;
+    const jetzt = Date.now();
+    const li = Array.from({ length: 30 }, (_, i) => ({ id: 'li' + i, variant: 'standard', speed: 'blitz', perf: 'blitz', rated: true, createdAt: jetzt - (i + 1) * 6 * tag, lastMoveAt: jetzt - (i + 1) * 6 * tag + 1, status: 'resign', winner: 'white', players: { white: { user: { name: 'Test', id: 'test' }, rating: 1500 }, black: { user: { name: 'x', id: 'x' }, rating: 1500 } }, moves: 'e4 e5 Nf3 Nc6', analysis: [{ eval: 20 }] }));
+    const cc = Array.from({ length: 30 }, (_, i) => ({ url: 'https://www.chess.com/game/live/' + i, rules: 'chess', time_class: 'blitz', end_time: Math.round((jetzt - (i + 1) * 6 * tag) / 1000), rated: true, white: { username: 'y', rating: 1500, result: 'resigned' }, black: { username: 'TestCC', rating: 1500, result: 'win' }, pgn: '[Event "x"]\n[Result "0-1"]\n\n1. d4 d5 2. c4 e6 0-1' }));
+    const monat = (ms) => new Date(ms).toISOString().slice(0, 7).replace('-', '/');
+    const gefragt = [];
+    const netz = (u) => {
+      if (u.pathname.startsWith('/api/games/user/')) {
+        gefragt.push('li');
+        const [ab, bis] = [+(u.searchParams.get('since') ?? 0), +(u.searchParams.get('until') ?? Infinity)];
+        return { text: li.filter((g) => g.createdAt >= ab && g.createdAt <= bis).map((g) => JSON.stringify(g)).join('\n') + '\n' };
+      }
+      if (u.pathname.endsWith('/games/archives')) return { archives: [...new Set(cc.map((g) => monat(g.end_time * 1000)))].sort().map((m) => 'https://api.chess.com/pub/player/testcc/games/' + m) };
+      if (u.hostname === 'api.chess.com') {
+        gefragt.push('cc');
+        return { games: cc.filter((g) => u.pathname.endsWith(monat(g.end_time * 1000))) };
+      }
+    };
+    const partie = (id, plattform, zeit_ms) => ({ id, link: 'x', zeit_ms, farbe: 'white', gegner: 'x', ergebnis: '1-0', tempo: 'Blitz', plattform, moves: 'e4 e5', evals: null, tc: '180' });
+    const alt = Object.fromEntries([...[2, 3, 9].map((i) => partie('li' + i, 'lichess', li[i].createdAt)), ...[2, 3].map((i) => partie('cc-' + i, 'chesscom', cc[i].end_time * 1000))].map((g) => [g.id, g]));
+    const von = new Date(jetzt - 100 * tag).toISOString().slice(0, 7);
+    const p = await seite({ netz, kv: { 'lichess-name': 'Test', 'chesscom-name': 'TestCC', 'lc-autostart': false, 'lc-settings': { von, ohneStockfish: true }, games: { partien: alt, letzte_partie_ms: li[2].createdAt, letzte_cc_ms: cc[2].end_time * 1000, aeltestes_ms: 1 } } });
+    await gehe(p, 'games');
+    const pruefen = () => p.getByRole('button', { name: 'Prüfen', exact: true }).first().click();
+    await pruefen();
+    const ab = new Date(von + '-01T00:00').getTime();
+    const sollIds = [...li.filter((g) => g.createdAt >= ab).map((g) => g.id), ...cc.filter((g) => g.end_time * 1000 >= ab).map((_, i) => 'cc-' + i)].sort().join();
+    await bis(async () => (await profilDaten(p, 'standard')).partien.sort().join() === sollIds, 'nicht alle Partien da', 30000);
+    // der nächste Lauf fragt nur noch nach Neuem
+    await bis(async () => p.getByRole('button', { name: 'Prüfen', exact: true }).first().isEnabled(), 'Lauf endet nicht');
+    await p.waitForTimeout(500);
+    gefragt.length = 0;
+    await pruefen();
+    await bis(() => gefragt.includes('cc'), 'zweiter Lauf fragt nicht');
+    await p.waitForTimeout(1500);
+    soll(gefragt.filter((x) => x === 'li').length === 1 && gefragt.filter((x) => x === 'cc').length <= 2, 'zweiter Lauf lädt zu viel: ' + gefragt);
     return p;
   },
   async 'Erstes Ergebnis: teuerster Zug ohne Repertoire'() {
@@ -1392,7 +1440,7 @@ const ABLAEUFE = {
     const eigenes = '[Event "Weiß"]\n[Orientation "white"]\n\n1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxd4 *\n';
     const { p, e } = await erstesErgebnis(IPHONE, eigenes);
     // 12 der 28 Partien mit Weiß; die mit Schwarz zählen ohne schwarzes Repertoire nicht
-    await bis(async () => /letzten 28 Partien mit Weiß\s*43 %\s*deiner Partien: Du verlässt/.test(await e.innerText()), 'Anteil falsch: ' + flach(await e.innerText()), 30000);
+    await bis(async () => /letzten 28 Partien mit Weiß[\s\S]*43 %\s*deiner Partien: Du verlässt/.test(await e.innerText()), 'Anteil falsch: ' + flach(await e.innerText()), 30000);
     const text = flach(await e.innerText());
     soll(/Du spielst 4\.Sxe5, dein Repertoire sagt 4\.Sxd4/.test(text), 'falsche Stelle: ' + text);
     soll(/Zügen mit Schwarz ist auch/.test(text) && !/Zügen mit Weiß/.test(text), 'zweites Repertoire für Weiß angelegt');

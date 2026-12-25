@@ -42,8 +42,10 @@
 
   const erster = (s: string | undefined) => (s ?? '').split(',')[0].trim();
   (async () => {
-    li ||= erster(await get<string>('lichess-name').catch(() => ''));
-    cc ||= erster(await get<string>('chesscom-name').catch(() => ''));
+    // erst lesen, dann prüfen: „li ||= await …“ überschreibt, was inzwischen eingetippt wurde
+    const [l, c] = await Promise.all([get<string>('lichess-name').catch(() => ''), get<string>('chesscom-name').catch(() => '')]);
+    li ||= erster(l);
+    cc ||= erster(c);
   })();
   speicherGeht().then((ok) => (gesperrt = !ok));
 

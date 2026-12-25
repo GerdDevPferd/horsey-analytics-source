@@ -27,7 +27,7 @@
   import * as LC from '../lib/lc';
   import * as R from '../lib/report';
   import * as B from '../lib/batch.svelte';
-  import { run, ensureLoaded, pruefen, saveLc, names, cancel, kontoNamen, kontoFilterSetzen } from '../lib/gamesRun.svelte';
+  import { run, aeltereFehlen, ensureLoaded, pruefen, saveLc, names, cancel, kontoNamen, kontoFilterSetzen } from '../lib/gamesRun.svelte';
   import { openInEditor } from '../lib/nav';
   import LcBewertung from './LcBewertung.svelte';
   import LcFehlerKarte from './LcFehlerKarte.svelte';
@@ -210,10 +210,8 @@
     }
     kontoFilterSetzen();
     await saveLc();
-    // „von“ vor der ältesten geladenen Lichess-Partie: ältere Partien nachladen
-    const lich = list.filter((g) => g.plattform === 'lichess' && g.zeit_ms);
-    const oldest = run.data?.aeltestes_ms || lich[lich.length - 1]?.zeit_ms || 0;
-    if (zrVon && oldest && new Date(+zrVon.slice(0, 4), +zrVon.slice(5, 7) - 1, 1).getTime() < oldest - 1000) {
+    // „von“ vor dem, was geladen ist: ältere Partien nachladen
+    if (await aeltereFehlen()) {
       const off = run.lc.offline;
       run.lc.offline = false;
       await pruefen('voll', afterRun);

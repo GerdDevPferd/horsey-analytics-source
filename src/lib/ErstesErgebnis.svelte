@@ -7,7 +7,7 @@
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
   import Board from './Board.svelte';
-  import { t, zeigeSan } from './i18n.svelte';
+  import { t, i18n, zeigeSan } from './i18n.svelte';
   import { openInAnalysis, START } from './analysis';
   import { buildIndex, type Color } from './games';
   import { folder } from './files.svelte';
@@ -16,7 +16,7 @@
   import { Engine } from './engine';
   import { url } from './adressen';
   import * as EE from './erstesErgebnis';
-  import type { EinstiegErgebnis } from './einstieg';
+  import type { EinstiegErgebnis, Quelle } from './einstieg';
 
   let { erg }: { erg: EinstiegErgebnis } = $props();
 
@@ -89,6 +89,12 @@
   const sucht = $derived(!abw?.haeufigste && teuer === undefined);
   const nr = (s: EE.Stelle, san: string) => `${s.pos.fullmoves}.${s.pos.turn === 'black' ? '..' : ''}${zeigeSan(san)}`;
 
+  const name = (q: Quelle) => (q.plattform === 'chesscom' ? 'Chess.com' : 'Lichess');
+  const herkunft = (q: Quelle) =>
+    q.begrenzt && q.seit
+      ? t('ee.qNeueste', { p: name(q), n: q.n, d: new Date(q.seit * 1000).toLocaleDateString(i18n.lang) })
+      : t(q.n === 1 ? 'ee.qAlle1' : 'ee.qAlle', { p: name(q), n: q.n });
+
   /** Auswertung › Stellungen, dort die Tabelle der Eröffnungen */
   const zurTabelle = (farbe: Color, name: string) => url(`#games/tab-stell/openings-${farbe === 'white' ? 'w' : 's'}-${encodeURIComponent(name)}`);
 
@@ -107,6 +113,11 @@
 
 <div class="ee">
   <p class="aus">{t(!abw?.farbe ? 'ee.aus' : abw.farbe === 'white' ? 'ee.ausWeiss' : 'ee.ausSchwarz', { n: abw?.partien ?? erg.partien })}</p>
+  <p class="quellen">
+    {#each erg.quellen as q (q.plattform)}<span>{herkunft(q)}</span>{/each}
+    <span>{t('ee.qTempi')}</span>
+    {#each erg.quellen.filter((q) => q.fehlend.length) as q (q.plattform)}<span class="fehlt" role="alert">{t('ee.qFehlt', { p: name(q), m: q.fehlend.join(', ') })}</span>{/each}
+  </p>
   {#if abw}
     {#if abw.zuerst}
       <p class="leitzahl"><b>{Math.round((100 * abw.zuerst) / abw.partien)} %</b> <span>{t('ee.zuerst')}</span></p>
@@ -189,7 +200,17 @@
   .aus {
     font-size: 13px;
     color: var(--muted);
-    margin-bottom: 8px;
+    margin-bottom: 4px;
+  }
+  .quellen {
+    display: flex;
+    flex-direction: column;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+  .fehlt {
+    color: var(--error);
   }
   .leitzahl {
     display: flex;

@@ -9,6 +9,7 @@
 //   Gelöschte Dateien werden nicht übertragen.
 // - Geräte-Einstellungen (Ordner, Brettgröße, Tasten, Design, Lichess-Anmeldung) und Zwischenspeicher nie;
 //   übrige Einträge nur, wenn sie hier fehlen oder (mit Zeitstempel) neuer sind.
+import { staendeZusammen, type Ladestand } from './ladestand';
 import { entries, get, set, del, profilWert } from './db';
 import { folder, alleDateien, dateiAbgleichen, andereFassungSichern, repertoireLoeschen } from './files.svelte';
 import { ersetzer, wiederbeleber, speicherbar, packen, lesen } from './komplettSicherung';
@@ -313,7 +314,7 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
     const [partien, n] = partienZusammen(lokal.partien as Obj, fremd.partien as Obj);
     const out: Obj = { ...fremd, ...lokal, partien };
     for (const f of ['letzte_partie_ms', 'letzte_cc_ms', 'zuletzt_geladen']) out[f] = Math.max(+(lokal[f] as number) || 0, +(fremd[f] as number) || 0);
-    if (fremd.aeltestes_ms && (!lokal.aeltestes_ms || (fremd.aeltestes_ms as number) < (lokal.aeltestes_ms as number))) out.aeltestes_ms = fremd.aeltestes_ms;
+    if (lokal.staende || fremd.staende) out.staende = staendeZusammen(lokal.staende as Record<string, Ladestand>, fremd.staende as Record<string, Ladestand>);
     return [out, n];
   }
   if (k === 'stellungs-labels' && istObj(lokal) && istObj(fremd)) return labelsZusammen(lokal as unknown as LabelDaten, fremd as unknown as LabelDaten);

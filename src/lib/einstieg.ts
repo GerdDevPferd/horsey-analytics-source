@@ -22,10 +22,28 @@ export interface EinstiegErgebnis {
   spiele: D.DGame[];
   /** Pfade der hier angelegten Repertoires (alle anderen sind eigene) */
   angelegt: string[];
+  /** was von welcher Plattform kam */
+  quellen: Quelle[];
+}
+export interface Quelle {
+  plattform: Plattform;
+  n: number;
+  /** nur die neuesten; false = alle aus dem Zeitraum */
+  begrenzt: boolean;
+  /** älteste Partie (Sekunden) */
+  seit: number | null;
+  /** Monate, die nicht zu laden waren */
+  fehlend: string[];
 }
 
 /** Start-Repertoire: Züge, die du in mindestens 3 Partien und 25 % der Fälle gespielt hast, bis 12 Züge tief */
 const START_EINST: D.DSettings = { ...D.DEFAULTS, tiefe: 12 };
+
+/** Höchstens so viele Partien je Plattform. Chess.com schickt ganze Monate auf einmal, Lichess nur 25 bis 60 Partien
+ *  je Sekunde: Dort ist nach LICHESS_MS Schluss, sobald LICHESS_MIN da sind (Leon 25.12.: 300 waren zu wenig). */
+const MAX = 1000;
+const LICHESS_MIN = 300;
+const LICHESS_MS = 20_000;
 
 const monat = (vor: number) => {
   const d = new Date();
@@ -50,19 +68,23 @@ async function merken(key: string, name: string) {
 export async function schnellstart(konten: Partial<Record<Plattform, string>>, en: boolean, stand: (s: EinstiegStand) => void, signal: AbortSignal): Promise<EinstiegErgebnis> {
   const liste = (['lichess', 'chesscom'] as const).map((p) => [p, konten[p]?.trim() ?? ''] as const).filter(([, n]) => n);
   if (!liste.length) throw new Error('name');
-  // die letzten 12 Monate, höchstens 300 Partien je Plattform (Lichess liefert ~20 je Sekunde), ohne Bullet
-  const q: D.Account['quelle'] = { anzahl: 300, tempi: ['blitz', 'rapid', 'classical'], von: monat(11), bis: '' };
+  // die letzten 12 Monate, ohne Bullet
+  const q: D.Account['quelle'] = { anzahl: MAX, tempi: ['blitz', 'rapid', 'classical'], von: monat(11), bis: '' };
   stand({ schritt: 'laden', partien: 0 });
   const zahlen: Partial<Record<Plattform, number>> = {};
   const nix = async () => {};
   const accs = await Promise.all(
     liste.map(async ([p, n]) => {
+      const beginn = Date.now();
+      const genug = new AbortController();
+      signal.addEventListener('abort', () => genug.abort());
       const fort = (z: number) => {
+        if (p === 'lichess' && z >= LICHESS_MIN && Date.now() - beginn > LICHESS_MS) genug.abort(); // behält das Geladene
         zahlen[p] = z;
         stand({ schritt: 'laden', partien: (zahlen.lichess ?? 0) + (zahlen.chesscom ?? 0) });
       };
       try {
-        return await (p === 'chesscom' ? D.fetchAccountChesscom(n, q, signal, fort, nix) : D.fetchAccount(n, q, lichess.token, signal, fort, nix));
+        return await (p === 'chesscom' ? D.fetchAccountChesscom(n, q, signal, fort, nix) : D.fetchAccount(n, q, lichess.token, genug.signal, fort, nix));
       } catch (e) {
         throw (e as Error).message === 'notfound' ? new NichtGefunden(p, n) : e;
       }
@@ -77,6 +99,13 @@ export async function schnellstart(konten: Partial<Record<Plattform, string>>, e
     localStorage.setItem('profil-name-gefragt', '1');
   }
   const acc: D.Account = { ...accs[0], spiele: accs.flatMap((a) => a.spiele).sort((a, b) => (b.t ?? 0) - (a.t ?? 0)) };
+  const quellen = accs.map((a, i) => ({
+    plattform: liste[i][0],
+    n: a.spiele.length,
+    begrenzt: !!a.begrenzt,
+    seit: a.spiele.reduce<number | null>((x, g) => (g.t && (x === null || g.t < x) ? g.t : x), null),
+    fehlend: a.fehlend ?? [],
+  }));
   stand({ schritt: 'bauen', partien: acc.spiele.length });
   if (folder.status !== 'ready') await browserSpeicher();
   // Leon 24.12.: Wer für eine Farbe schon ein Repertoire hat, bekommt dafür kein zweites
@@ -100,5 +129,5 @@ export async function schnellstart(konten: Partial<Record<Plattform, string>>, e
   void pruefen('voll')
     .then(() => staerkeAusPartien(Object.values(run.data?.partien ?? {})))
     .catch((e) => console.error(e));
-  return { partien: acc.spiele.length, ...zahl, spiele: acc.spiele, angelegt: dateien.map((d) => d.pfad) };
+  return { partien: acc.spiele.length, ...zahl, spiele: acc.spiele, angelegt: dateien.map((d) => d.pfad), quellen };
 }
