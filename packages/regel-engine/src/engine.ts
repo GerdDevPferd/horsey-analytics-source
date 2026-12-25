@@ -12,6 +12,7 @@ import { makeFen } from 'chessops/fen';
 import { BUCH } from './buch';
 import { BUCH_BAUERN } from './buchBauern';
 import { MATT_GRENZE, MATT_WERT, Pruefsuche } from './suche';
+import { MERKMALE, type Merkmal } from './stellung';
 
 export type Level = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export const LEVELS: Level[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -94,10 +95,11 @@ export interface Einwand {
   /** der verworfene Zug und seine Regel */
   statt: Entscheidung;
   /** verliert: der Zug kostet Material · matt: er wird matt gesetzt · patt: er führt zum Patt ·
-   *  wiederholung: er führt vorn im Material zu einer schon dagewesenen Stellung ·
-   *  verpasst: der gespielte Zug gewinnt mehr · verpasstMatt: der gespielte Zug setzt matt */
-  art: 'verliert' | 'matt' | 'patt' | 'wiederholung' | 'verpasst' | 'verpasstMatt';
-  /** verlorene bzw. gewonnene Punkte (bei Matt: Züge bis zum Matt) */
+   *  wiederholung: er führt, obwohl er besser steht, zu einer schon dagewesenen Stellung ·
+   *  verpasst: der gespielte Zug gewinnt mehr · verpasstMatt: der gespielte Zug setzt matt ·
+   *  stellung: gleich viel Material, aber der gespielte Zug führt zur besseren Stellung */
+  art: 'verliert' | 'matt' | 'patt' | 'wiederholung' | 'verpasst' | 'verpasstMatt' | 'stellung';
+  /** verlorene bzw. gewonnene Punkte (bei Matt: Züge bis zum Matt; bei stellung: Bauern, auf Zehntel) */
   punkte: number;
   /** was der gespielte Zug trotzdem verliert (nur bei „verliert“) */
   rest: number;
@@ -105,6 +107,8 @@ export interface Einwand {
   linie: string[];
   /** geprüfte Tiefe in Halbzügen */
   tiefe: number;
+  /** nur bei „stellung“: worin der gespielte Zug am Ende der Zugfolgen besser steht, das Wichtigste zuerst */
+  merkmale?: Merkmal[];
 }
 
 export const WERT: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
@@ -684,7 +688,7 @@ export const FOLGE = [
   'prophylaxe', 'figur', 'koenigMitte', 'bauerMitte', 'bauer',
 ] as const;
 /** Züge, die vor den ruhigen Regeln wegfallen (jeweils nur, solange andere übrig bleiben), in dieser Reihenfolge */
-export const FILTER = ['gegnerKombi', 'ungedeckt', 'bauernSchonen', 'koenig', 'zentrumFrei', 'dame', 'schlechterLaeufer', 'geschlossen', 'quadrat'] as const;
+export const FILTER = ['gegnerKombi', 'ungedeckt', 'bauernSchonen', 'koenig', 'zentrumFrei', 'dame', 'schlechterLaeufer', 'geschlossen', 'quadrat', 'pendeln'] as const;
 const EROEFFNUNG = ['rochade', 'mitte1', 'springer', 'laeufer', 'mitte2'] as const;
 const PLAENE: readonly PlanId[] = ['koenigsangriff', 'vorposten', 'offeneLinie', 'siebteReihe', 'zweiSchwaechen', 'schwacherBauer', 'rueckstaendig', 'mehrheit', 'laeuferpaar', 'laeuferTausch', 'laeuferSpringer'];
 /** Andere Reihenfolge, nur für Tests */
@@ -700,12 +704,20 @@ export interface Optionen {
   aus?: readonly string[];
   /** Regelzüge mit einer Suche dieser Tiefe (Halbzüge) prüfen; 0 = keine Prüfung (siehe STUFEN) */
   pruefTiefe?: number;
+  /** Die Prüfung zählt auch die Stellung (stellung.ts); ein Regelzug darf so viele Hundertstel Bauern schlechter sein als der beste Zug */
+  nachsicht?: number;
   /** bisherige Stellungen der Partie (stellungsSchluessel); damit wiederholt die oberste Stufe vorn im Material keine Stellung */
   verlauf?: readonly string[];
 }
 
 /** Stellung ohne Zugzähler, für den Vergleich auf Wiederholung */
 export const stellungsSchluessel = (pos: Chess): string => makeFen(pos.toSetup()).split(' ').slice(0, 4).join(' ');
+
+/** So weit schaut „Im Vorteil nicht abwarten“ zurück */
+const PENDEL_HALBZUEGE = 12;
+/** Felder der eigenen Figuren aus einem stellungsSchluessel */
+const eigeneAufstellung = (schluessel: string, c: Color): string =>
+  schluessel.split(' ')[0].replace(/\d/g, (n) => '-'.repeat(Number(n))).replace(c === 'white' ? /[a-z]/g : /[A-Z]/g, '-');
 
 export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true }): Entscheidung | null {
   const vorher = AUS_JETZT;
@@ -724,19 +736,22 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
 
 /** Regeln, deren Zug die Prüfsuche nicht anfasst: Er steht schon fest oder ist selbst zu Ende gerechnet */
 const OHNE_PRUEFUNG: ReadonlySet<RegelId> = new Set(['einziger', 'matt', 'mattDame', 'mattTurm', 'koenigHeran']);
-/** So viele Punkte darf ein Buchzug kosten: Gambits geben einen Bauern */
-const BUCH_NACHSICHT = 1;
+/** So viel darf ein Buchzug kosten: Gambits geben einen Bauern */
+const BUCH_NACHSICHT = 100;
 
 /**
  * Oberste Stufe: Die Regeln schlagen vor, eine Suche prüft. Besteht der Regelzug, bleibt es bei ihm. Fällt er durch, gehen die
- * Regeln noch einmal von oben durch, aber nur mit den Zügen, die nach der Suche gleich viel Material halten wie der beste.
+ * Regeln noch einmal von oben durch, aber nur mit den Zügen, die nach der Suche gleich viel Material halten wie der beste
+ * (mit `nachsicht`: deren Stellung samt Material höchstens so viel schlechter ist).
  */
 function geprueft(pos: Chess, level: Level, opt: Optionen, e: Entscheidung, tiefe: number): Entscheidung {
   if (OHNE_PRUEFUNG.has(e.regel)) return e;
-  const s = new Pruefsuche(pos, tiefe);
+  const s = new Pruefsuche(pos, tiefe, opt.nachsicht !== undefined);
+  // Beim Matt gibt es nichts nachzusehen
+  const mindestens = Math.abs(s.best) < MATT_GRENZE ? s.best - (opt.nachsicht ?? 0) : s.best;
   const alle = zuege(pos);
   const zug = (uci: string) => alle.find((m) => makeUci(m) === uci)!;
-  const grenze = e.regel === 'buch' ? s.best - BUCH_NACHSICHT : s.best;
+  const grenze = e.regel === 'buch' ? mindestens - BUCH_NACHSICHT : mindestens;
   const gewesen = new Set(s.best > 0 ? opt.verlauf : []);
   const wiederholt = (m: NormalMove) => gewesen.size > 0 && gewesen.has(stellungsSchluessel(nach(pos, m)));
   if (s.haelt(e.move, grenze) && !wiederholt(e.move)) {
@@ -744,7 +759,9 @@ function geprueft(pos: Chess, level: Level, opt: Optionen, e: Entscheidung, tief
     const auch = e.auch.filter((u) => u === e.uci || (s.haelt(zug(u), grenze) && !wiederholt(zug(u))));
     return { ...e, auch };
   }
-  const gut = alle.filter((m) => s.haelt(m, s.best));
+  const gut = alle.filter((m) => s.haelt(m, mindestens));
+  // Die Suche kürzt Zugfolgen je nach Fragestellung verschieden ab; besteht deshalb kein Zug, gilt ihr bester
+  if (!gut.length) gut.push(zug(s.bester));
   const neue = gut.filter((m) => !wiederholt(m));
   // Hält nur eine Wiederholung das Material, dann lieber wiederholen
   if (!neue.length && gut.some((m) => makeUci(m) === e.uci)) return { ...e, auch: [e.uci] };
@@ -757,17 +774,23 @@ function geprueft(pos: Chess, level: Level, opt: Optionen, e: Entscheidung, tief
 
 function einwand(pos: Chess, s: Pruefsuche, statt: Entscheidung, neu: Entscheidung): Einwand {
   const ich = pos.turn;
-  const { tiefe, stand, best } = s;
+  const { tiefe, best } = s;
   const v = s.variante(statt.move);
+  // Punkte sind ganze Figurenwerte: was am Ende der Zugfolge auf dem Brett steht
+  const stand = bilanz(pos, ich);
   if (v.wert >= best) return { statt, art: 'wiederholung', punkte: 0, rest: 0, linie: [statt.uci], tiefe };
   if (best >= MATT_GRENZE) return { statt, art: 'verpasstMatt', punkte: Math.ceil((MATT_WERT - best) / 2), rest: 0, linie: s.variante(neu.move).linie, tiefe };
   if (v.wert <= -MATT_GRENZE) return { statt, art: 'matt', punkte: Math.floor((MATT_WERT + v.wert) / 2), rest: 0, linie: v.linie, tiefe };
-  if (v.wert >= stand) {
-    return { statt, art: 'verpasst', punkte: best - stand, rest: 0, linie: bisZumErgebnis(pos, s.variante(neu.move).linie, ich, best), tiefe };
-  }
-  const linie = bisZumErgebnis(pos, v.linie, ich, v.wert);
+  const n = s.variante(neu.move);
+  const hier = v.material / 100, dort = n.material / 100;
   const patt = spiele(pos, v.linie).isStalemate();
-  return { statt, art: patt ? 'patt' : 'verliert', punkte: stand - v.wert, rest: Math.max(0, stand - best), linie, tiefe };
+  if (!patt && n.merkmale && v.merkmale && dort <= hier) {
+    const mehr = (g: Merkmal) => n.merkmale![g] - v.merkmale![g];
+    const merkmale = MERKMALE.filter((g) => mehr(g) >= 10).sort((a, b) => mehr(b) - mehr(a)).slice(0, 2);
+    return { statt, art: 'stellung', punkte: Math.max(1, Math.round((n.wert - v.wert) / 10)) / 10, rest: 0, linie: v.linie, tiefe, merkmale };
+  }
+  if (!patt && hier >= stand) return { statt, art: 'verpasst', punkte: dort - stand, rest: 0, linie: bisZumErgebnis(pos, n.linie, ich, dort), tiefe };
+  return { statt, art: patt ? 'patt' : 'verliert', punkte: stand - hier, rest: Math.max(0, stand - dort), linie: bisZumErgebnis(pos, v.linie, ich, hier), tiefe };
 }
 
 const spiele = (pos: Chess, linie: string[]) => {
@@ -792,7 +815,7 @@ function bisZumErgebnis(pos: Chess, linie: string[], ich: Color, wert: number): 
  *  blatt: Zeilen des Regelblatts, die auf dieser Stufe wegfallen (null) oder anders lauten (neue id). 
  *  elo: geschätztes Lichess-Rating im Schnellschach, aus je 600 Partien gegen die Maia-Netze der Lichess-Bots maia1, maia5 und maia9
  *  (25.12.; deren Ratings an dem Tag: 1554, 1666, 1753; im Blitz 1291, 1398, 1573, dort liegt die Stufe rund 230 niedriger). */
-export interface Stufe { nr: number; level: Level; aus: readonly string[]; elo: number; /** Zahl nur grob: außerhalb des Bereichs, in dem die Vergleichsgegner etwas aussagen */ grob?: boolean; /** eigener Name (texte.ts, Schlüssel s.<name>) */ name?: string; /** Regelzüge mit einer Suche dieser Tiefe (Halbzüge) prüfen; auf jeder Stufe einstellbar */ pruefTiefe?: number; blatt?: Readonly<Record<string, string | null>> }
+export interface Stufe { nr: number; level: Level; aus: readonly string[]; elo: number; /** Zahl nur grob: außerhalb des Bereichs, in dem die Vergleichsgegner etwas aussagen */ grob?: boolean; /** eigener Name (texte.ts, Schlüssel s.<name>) */ name?: string; /** Regelzüge mit einer Suche dieser Tiefe (Halbzüge) prüfen; auf jeder Stufe einstellbar */ pruefTiefe?: number; /** Die Prüfung zählt auch die Stellung (siehe Optionen) */ nachsicht?: number; blatt?: Readonly<Record<string, string | null>> }
 const REGEL_STUFEN: Stufe[] = [
   { nr: 1, level: 1, aus: ['droht', 'mitteTie', 'mattTechnik', 'freibauer', 'bauerRegel'], elo: 950, grob: true, blatt: { drohtUngedeckt: null, mattDame: null, freibauerVor: null, bauer: null, mitte: 'zufall', mitteTie: null } },
   { nr: 2, level: 1, aus: [], elo: 1100, grob: true },
@@ -806,9 +829,12 @@ const REGEL_STUFEN: Stufe[] = [
   // Stufe: Einzeln war die obere im Test nicht messbar stärker (53 ± 2 %, 400 Partien), ebenso Level 9 bei gleicher Tiefe wie 8.
   { nr: 9, level: 7, aus: [], elo: 1725, name: 'plaene', pruefTiefe: 2 },
   { nr: 10, level: 8, aus: [], elo: 1850, pruefTiefe: 4 },
+  { nr: 11, level: 9, aus: [], elo: 1975, grob: true, pruefTiefe: 6 },
+  // Leon 25.12.: nicht tiefer rechnen. Darum zählt die Prüfung ab hier auch die Stellung, erst nachsichtig, dann streng
+  { nr: 12, level: 9, aus: [], elo: 2200, grob: true, name: 'abwaegen', pruefTiefe: 6, nachsicht: 30 },
 ];
-/** Oberste Stufe: alle Regeln, am tiefsten geprüft */
-export const PRUEF_STUFE: Stufe & { pruefTiefe: number } = { nr: REGEL_STUFEN.length + 1, level: 9, aus: [], elo: 1975, grob: true, pruefTiefe: 6 };
+/** Oberste Stufe: alle Regeln, am strengsten geprüft */
+export const PRUEF_STUFE: Stufe & { pruefTiefe: number; nachsicht: number } = { nr: REGEL_STUFEN.length + 1, level: 9, aus: [], elo: 2300, grob: true, name: 'streng', pruefTiefe: 6, nachsicht: 10 };
 export const STUFEN: Stufe[] = [...REGEL_STUFEN, PRUEF_STUFE];
 /** Stufen, auf denen eine Suche den Regelzug prüft, von der niedrigsten an */
 export const STUFEN_MIT_PRUEFUNG = STUFEN.filter((s) => s.pruefTiefe);
@@ -1047,6 +1073,13 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
     quadrat() {
       if (level >= 8 && an('bauernEndspiel') && pos.board.occupied.diff(pos.board.pawn).diff(pos.board.king).isEmpty()) behalte((m) => !laeufer(nach(pos, m), du).length);
     },
+    // Im Vorteil nicht abwarten (L4): mit mehr Material keinen Zug, nach dem alle eigenen Figuren wieder so stehen wie vor Kurzem. Sonst nehmen sich zwei
+    // Regeln gegenseitig zurück, solange der Gegner andere Züge macht (Leon 25.12.: Kf7 „zur Mitte“, Kg8 „Bauern angreifen“). Bei gleichem Material darf er abwarten
+    pendeln() {
+      if (level < 4 || !an('pendeln') || !opt.verlauf?.length || bilanz(pos, ich) <= 0) return;
+      const frueher = new Set(opt.verlauf.slice(-PENDEL_HALBZUEGE).map((f) => eigeneAufstellung(f, ich)));
+      behalte((m) => !frueher.has(eigeneAufstellung(stellungsSchluessel(nach(pos, m)), ich)));
+    },
   };
   for (const f of opt.reihenfolge?.filter ?? FILTER) filter[f as keyof typeof filter]();
 
@@ -1123,7 +1156,8 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
       }
       case 'bauernAngreifen': {
         if (level < 4 || !an('bauernAngreifen') || !endspiel(pos)) return null;
-        const angegriffen = (p: Chess) => new Set([...p.board.pieces(du, 'pawn')].filter((b) => p.kingAttackers(b, ich, p.board.occupied).nonEmpty()));
+        // Ein Angriff lohnt nur, wenn der Bauer danach öfter angegriffen als gedeckt ist
+        const angegriffen = (p: Chess) => new Set([...p.board.pieces(du, 'pawn')].filter((b) => p.kingAttackers(b, ich, p.board.occupied).size() > (an('lohnend') ? p.kingAttackers(b, du, p.board.occupied).size() : 0)));
         const jetzt = angegriffen(pos);
         const az = sicher.filter((m) => !pos.board.pawn.has(m.from) && [...angegriffen(nach(pos, m))].some((b) => !jetzt.has(b)));
         return az.length ? wahl(az, 'bauernAngreifen', 4) : null;
@@ -1722,6 +1756,7 @@ export const BLATT: BlattZeile[] = [
   { id: 'schlechterLaeufer', level: 7, teil: 'aussortieren' },
   { id: 'geschlossen', level: 7, teil: 'aussortieren' },
   { id: 'quadrat', level: 8, teil: 'aussortieren' },
+  { id: 'pendeln', level: 4, teil: 'aussortieren' },
   { id: 'ecke', level: 8, teil: 'ruhig' },
   { id: 'bauernEndspiel', level: 8, teil: 'ruhig' },
   { id: 'turmEndspiel', level: 8, teil: 'ruhig' },
@@ -1764,7 +1799,7 @@ function blattRoh(nr: number): BlattZeile[] {
   const out: BlattZeile[] = [];
   for (const b of BLATT) {
     if (b.level > st.level || (b.bis && st.level > b.bis) || (b.teil === 'pruefung' && !st.pruefTiefe)) continue;
-    const e = b.id === 'allgemein' && st.pruefTiefe ? 'allgemeinPruefung' : st.blatt?.[b.id];
+    const e = b.id === 'allgemein' && st.pruefTiefe ? 'allgemeinPruefung' : b.id === 'pruefung' && st.nachsicht !== undefined ? 'pruefungStellung' : st.blatt?.[b.id];
     if (e === null) continue;
     out.push(e ? { ...b, id: e } : b);
   }
@@ -1779,7 +1814,7 @@ export function blattFuerStufe(nr: number): (BlattZeile & { ab: number })[] {
 export function blattZeile(e: Entscheidung, nr: number = PRUEF_STUFE.nr): string {
   const id = zeileZu(e);
   const da = blattRoh(nr);
-  const fassung = [stufe(nr).blatt?.[id] ?? id, ...(id === 'droht' ? ['drohtUngedeckt'] : id === 'umwandeln' ? ['freibauerVor'] : [])];
+  const fassung = [stufe(nr).blatt?.[id] ?? id, ...(id === 'droht' ? ['drohtUngedeckt'] : id === 'umwandeln' ? ['freibauerVor'] : id === 'pruefung' ? ['pruefungStellung'] : [])];
   return fassung.find((f) => da.some((z) => z.id === f)) ?? '';
 }
 function zeileZu(e: Entscheidung): string {
@@ -1830,7 +1865,7 @@ export interface Pruefung {
 }
 
 /** Regel-Check für den Zug des Spielers (UCI wie chessops). */
-export function pruefe(pos: Chess, uci: string, level: Level, aus?: readonly string[], suche: Pick<Optionen, 'pruefTiefe' | 'verlauf'> = {}): Pruefung {
+export function pruefe(pos: Chess, uci: string, level: Level, aus?: readonly string[], suche: Pick<Optionen, 'pruefTiefe' | 'nachsicht' | 'verlauf'> = {}): Pruefung {
   const blatt = waehle(pos, level, { zufall: false, aus, ...suche });
   const m = zuege(pos).find((x) => makeUci(x) === uci);
   if (!m) return { blatt, passt: false, verlust: 0, matt: false, aenderungen: [] };

@@ -2,7 +2,7 @@
 import { Lichess, LichessFehler, warte, wartezeit } from './lichess';
 import { spiele, type Wunsch } from './partie';
 import { Suche, type SucheStand } from './suche';
-import { bericht, type Ergebnis } from './auswertung';
+import type { Ergebnis } from './auswertung';
 
 export interface Herausforderung {
   id: string;
@@ -17,6 +17,8 @@ type Ereignis =
 
 /** Voreinstellung der Tagesgrenze (Leon 25.12.); der Abstand zu 100 lässt Platz für Neustarts und fremde Zählweise */
 export const BOT_PARTIEN = 70;
+/** Mehr Partien zwischen Bots lässt Lichess am Tag nicht zu */
+export const LICHESS_BOT_PARTIEN = 100;
 /** Schnellschach und Blitz, denn in beiden nimmt der Bot auch Menschen an */
 export const BEDENKZEITEN = '10+0, 5+0';
 
@@ -36,6 +38,8 @@ export interface KontoEinstellung {
   sucheBots?: boolean;
   /** höchstens so viele Partien gegen Bots in 24 Stunden (Lichess erlaubt 100); fehlt = 70 */
   botPartienAmTag?: number;
+  /** Herausforderungen anderer Bots, wenn botPartienAmTag erreicht ist; annehmen gilt bis zur Grenze von Lichess. fehlt = ablehnen */
+  nachTagesgrenze?: 'ablehnen' | 'annehmen';
   /** Bedenkzeiten dieser Partien, Minuten+Sekunden, mit Komma getrennt; fehlt = 10+0 und 5+0 */
   bedenkzeit?: string;
 }
@@ -83,7 +87,7 @@ export interface KontoOpt {
   /** eigene Konten, gegen die nie gespielt wird */
   eigene: string[];
   suche: { stand: SucheStand; speichere: () => void };
-  ergebnisse: { alle: Ergebnis[]; neu: (id: string, e: Ergebnis) => void };
+  ergebnisNeu: (id: string, e: Ergebnis) => void;
   melde: (s: string) => void;
   ende: AbortSignal;
 }
@@ -97,8 +101,6 @@ export async function bediene(o: KontoOpt): Promise<void> {
     ? new Suche({ ich: konto.name, eigene: o.eigene, lichess, plaetze, stufe: konto.gewerteteStufe, bedenkzeit: konto.bedenkzeit ?? BEDENKZEITEN, amTag: konto.botPartienAmTag ?? BOT_PARTIEN, stand: o.suche.stand, speichere: o.suche.speichere, melde: o.melde })
     : null;
   if (konto.sucheBots && !suche) o.melde(konto.gewerteteStufe === null ? 'Er sucht keine Bots, weil gewerteteStufe auf null steht.' : 'Er sucht keine Bots, weil gleichzeitigePartien auf 1 steht: Der einzige Platz bleibt für Menschen frei.');
-  const berichte = () => { if (konto.gewerteteStufe !== null) for (const z of bericht(o.ergebnisse.alle, konto.name, konto.gewerteteStufe)) o.melde(z); };
-  berichte();
 
   const starte = (id: string) => {
     if (partien.has(id)) return;
@@ -112,15 +114,15 @@ export async function bediene(o: KontoOpt): Promise<void> {
       fertig: (e) => {
         if (e.punkte === null) { if (e.bot) suche?.abgebrochen(e.gegner); return; }
         if (!e.gewertet) return;
-        o.ergebnisse.neu(id, { zeit: new Date().toISOString(), konto: konto.name, gegner: e.gegner, bot: e.bot, tempo: e.tempo, stufe: e.stufe, gegnerRating: e.gegnerRating, punkte: e.punkte });
-        berichte();
+        o.ergebnisNeu(id, { zeit: new Date().toISOString(), konto: konto.name, gegner: e.gegner, bot: e.bot, tempo: e.tempo, stufe: e.stufe, gegnerRating: e.gegnerRating, punkte: e.punkte });
       },
     }).catch((e) => o.melde(`Fehler in Partie ${id}: ${(e as Error).message}`)).finally(() => { partien.delete(id); plaetze.gib(id); }));
   };
 
   const pruefe = async (h: Herausforderung) => {
     if (h.challenger?.id === konto.name.toLowerCase()) return;
-    const grund = ablehnen(h, konto.gewerteteStufe, plaetze.voll, suche ? { voll: !plaetze.platzFuerBot || suche.tagVoll } : undefined);
+    const tagVoll = !!suche && suche.heute() >= (konto.nachTagesgrenze === 'annehmen' ? LICHESS_BOT_PARTIEN : konto.botPartienAmTag ?? BOT_PARTIEN);
+    const grund = ablehnen(h, konto.gewerteteStufe, plaetze.voll, suche ? { voll: !plaetze.platzFuerBot || tagVoll } : undefined);
     const von = h.challenger?.name ?? 'Unbekannt';
     try {
       if (grund) {

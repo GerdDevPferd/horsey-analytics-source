@@ -39,7 +39,7 @@ describe('Regelblatt', () => {
       for (const fen of ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', '8/5pk1/3P2p1/8/8/1r6/5PPP/3R2K1 w - - 0 1']) {
         const p = brett(fen);
         for (let i = 0; i < 60 && !p.isEnd(); i++) {
-          const e: Entscheidung = waehle(p, s.level, { zufall: true, rng, aus: s.aus, pruefTiefe: s.pruefTiefe && 2 })!;
+          const e: Entscheidung = waehle(p, s.level, { zufall: true, rng, aus: s.aus, pruefTiefe: s.pruefTiefe && 2, nachsicht: s.nachsicht })!;
           const z = blattZeile(e, s.nr);
           if (e.regel === 'einziger' && !e.pruefung) expect(z).toBe('');
           else expect(ids, `Stufe ${s.nr}, Regel ${e.regel} ${e.p.plan ?? ''}`).toContain(z);

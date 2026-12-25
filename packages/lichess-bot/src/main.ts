@@ -21,7 +21,7 @@ const ENGINE = join(HIER, 'engine.mjs');
 const BASIS = process.env.LICHESS_URL ?? 'https://lichess.org';
 const TOKEN_SEITE = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Rule-Bot';
 
-/** Bis hierher sind alte Voreinstellungen schon angehoben: 2 = 70 statt 20 Bot-Partien am Tag, 3 = auch Blitz */
+/** Bis hierher sind alte Voreinstellungen schon angehoben: 2 = 70 statt 20 Bot-Partien am Tag, 3 = auch Blitz, 4 = Stufe 13 statt 11 */
 interface Einstellungen { fassung?: number; gleichzeitigePartien: number; konten: KontoEinstellung[] }
 interface Profil { username: string; title?: string; count?: { all?: number } }
 
@@ -98,7 +98,7 @@ async function frageBotSuche(e: Einstellungen, hoechste: number): Promise<void> 
 Bei Ja spielt er alle gewerteten Partien auf Stufe ${hoechste}, auch gegen Menschen${k.gewerteteStufe === null ? ' (bisher nur ungewertet)' : k.gewerteteStufe !== hoechste ? ` (bisher Stufe ${k.gewerteteStufe})` : ''}.
 [j/n, Enter = ja]: `)).trim().toLowerCase();
       k.sucheBots = !a.startsWith('n');
-      if (k.sucheBots) { k.gewerteteStufe = hoechste; k.bedenkzeit ??= BEDENKZEITEN; k.botPartienAmTag ??= BOT_PARTIEN; }
+      if (k.sucheBots) { k.gewerteteStufe = hoechste; k.bedenkzeit ??= BEDENKZEITEN; k.botPartienAmTag ??= BOT_PARTIEN; k.nachTagesgrenze ??= 'ablehnen'; }
       speichere(KONTEN, e);
       console.log(k.sucheBots ? 'Gut, er sucht. Ändern kannst du das in konten.json bei sucheBots.\n' : 'Gut, er sucht nicht. Ändern kannst du das in konten.json bei sucheBots.\n');
     }
@@ -109,13 +109,15 @@ async function start() {
   const m = new Maschine(ENGINE);
   const hoechste = await m.hoechsteStufe();
   m.ende();
-  const e = lade<Einstellungen>(KONTEN, { fassung: 3, gleichzeitigePartien: 3, konten: [] });
+  const e = lade<Einstellungen>(KONTEN, { fassung: 4, gleichzeitigePartien: 3, konten: [] });
   // Jeweils nur einmal: Wer danach selbst wieder den alten Wert einträgt, behält ihn
   const fassung = e.fassung ?? 1;
-  if (fassung < 3) {
-    e.fassung = 3;
+  if (fassung < 4) {
+    e.fassung = 4;
     if (fassung < 2) for (const k of e.konten) if (k.botPartienAmTag === 20) { k.botPartienAmTag = BOT_PARTIEN; console.log(`${k.name} spielt jetzt bis zu ${BOT_PARTIEN} statt 20 Partien am Tag gegen Bots.`); }
-    for (const k of e.konten) if (k.bedenkzeit === '10+0') { k.bedenkzeit = BEDENKZEITEN; console.log(`${k.name} spielt gegen Bots jetzt auch Blitz (5+0).`); }
+    if (fassung < 3) for (const k of e.konten) if (k.bedenkzeit === '10+0') { k.bedenkzeit = BEDENKZEITEN; console.log(`${k.name} spielt gegen Bots jetzt auch Blitz (5+0).`); }
+    // Wer Bots sucht, spielte bisher auf der damals höchsten Stufe
+    for (const k of e.konten) if (k.sucheBots && k.gewerteteStufe === 11) { k.gewerteteStufe = hoechste; console.log(`${k.name} spielt gewertet jetzt auf Stufe ${hoechste} statt 11.`); }
     speichere(KONTEN, e);
   }
   if (process.argv[2] === 'hinzufuegen') return hinzufuegen(e, hoechste);
@@ -129,6 +131,7 @@ async function start() {
   for (const k of e.konten) {
     if (k.bedenkzeit !== undefined && !liesBedenkzeiten(k.bedenkzeit)) throw new Error(`konten.json: bedenkzeit von ${k.name} muss wie "10+0" oder "10+0, 5+0" aussehen (je 3 bis 30 Minuten, höchstens 30 Sekunden pro Zug).`);
     if (k.zuschauer !== undefined && !['alle', 'menschen', 'aus'].includes(k.zuschauer)) throw new Error(`konten.json: zuschauer von ${k.name} muss "alle", "menschen" oder "aus" sein.`);
+    if (k.nachTagesgrenze !== undefined && !['ablehnen', 'annehmen'].includes(k.nachTagesgrenze)) throw new Error(`konten.json: nachTagesgrenze von ${k.name} muss "ablehnen" oder "annehmen" sein.`);
     const n = k.botPartienAmTag;
     if (n !== undefined && !(Number.isInteger(n) && n >= 0 && n <= 90)) throw new Error(`konten.json: botPartienAmTag von ${k.name} muss zwischen 0 und 90 liegen. Lichess erlaubt 100 Partien zwischen Bots am Tag.`);
   }
@@ -157,7 +160,7 @@ async function start() {
     return bediene({
       eigene: e.konten.map((x) => x.name),
       suche: { stand: (suchen[k.name.toLowerCase()] ??= leererStand()), speichere: () => speichere(SUCHE, suchen) },
-      ergebnisse: { get alle() { return Object.values(ergebnisse); }, neu: (id, x) => { ergebnisse[id] = x; speichere(ERGEBNISSE, ergebnisse); } },
+      ergebnisNeu: (id, x) => { ergebnisse[id] = x; speichere(ERGEBNISSE, ergebnisse); },
       konto: k, lichess: new Lichess(k.token, BASIS), engine: ENGINE, hoechste, plaetze, melde: sag, ende: ende.signal,
       wuensche: {
         lies: (g) => wunsch(`${k.name}/${g}`.toLowerCase()),

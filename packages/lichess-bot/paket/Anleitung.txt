@@ -58,7 +58,7 @@ andere Bots schweigt er dort. Gewertete Partien: siehe Punkt 4.
 
 Das können Gegner schreiben:
 
-  5  oder  level 5     Stufe 5 von 11 (nur ungewertet, jederzeit).
+  5  oder  level 5     Stufe 5 von 13 (nur ungewertet, jederzeit).
                        Er merkt sich die Stufe für die nächste Partie.
   why  oder  warum     ausführlicher Grund für seinen letzten Zug
   quiet  oder  ruhig   nicht mehr jeden Zug erklären (merkt er sich)
@@ -78,7 +78,7 @@ drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
 Ändern: konten.json mit dem Editor öffnen, speichern, Bot neu starten.
 
   "gewerteteStufe": null     nur ungewertete Partien
-  "gewerteteStufe": 9        gewertete Partien immer auf Stufe 9 (1 bis 11)
+  "gewerteteStufe": 9        gewertete Partien immer auf Stufe 9 (1 bis 13)
   "erklaereGewertet": true   auch in gewerteten Partien jeden Zug erklären.
                              Das verrät dem Gegner Pläne und Drohungen und
                              macht das Rating vermutlich zu niedrig.
@@ -98,7 +98,7 @@ drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
 Beim ersten Start fragt das Programm, ob der Bot selbst gewertete Partien
 gegen andere Bots suchen soll. Bei Ja:
 
-- Er fordert Bots heraus, gewertet, auf Stufe 11, im Schnellschach (10+0) und
+- Er fordert Bots heraus, gewertet, auf Stufe 13, im Schnellschach (10+0) und
   im Blitz (5+0). Zuerst kommt das Tempo dran, dessen Rating noch vorläufig ist,
   sonst das mit weniger Partien. Einer der 3 Plätze
   bleibt immer für Menschen frei: Er spielt also bis zu zwei Partien gegen Bots
@@ -108,8 +108,8 @@ gegen andere Bots suchen soll. Bei Ja:
   (Rating-Abstand + 50) x (bisherige Partien gegeneinander + 1)²,
   höchstens 500 Punkte entfernt. Es zählt auch, wenn der andere gefordert hat.
 - Solange sein Rating vorläufig ist (auf Lichess mit Fragezeichen), sucht er
-  Gegner um die geschätzte Stärke seiner Stufe, bei Stufe 11 um 1975, im Blitz
-  um 1745.
+  Gegner um die geschätzte Stärke seiner Stufe, bei Stufe 13 um 2300, im Blitz
+  um 2070.
 - Bots, die ihre 100 Partien am Tag schon hatten, überspringt er.
 - Höchstens 70 Partien in 24 Stunden, denselben Bot frühestens nach 6 Stunden
   wieder.
@@ -119,21 +119,23 @@ gegen andere Bots suchen soll. Bei Ja:
 - Wer nicht antwortet, kommt 1 Tag nicht mehr dran, beim zweiten Mal in Folge 3
   und danach 7 Tage. Das steht in bot-suche.json und gilt auch nach einem
   Neustart. Behalte die Datei, wenn du eine neue Fassung einspielst.
-- Ab dann sind auch gewertete Partien gegen Menschen an, ebenfalls auf Stufe 11.
+- Ab dann sind auch gewertete Partien gegen Menschen an, ebenfalls auf Stufe 13.
 
-Nach jeder gewerteten Partie zeigt das Fenster den Stand, getrennt nach Menschen
-und Bots. "Leistung" ist das Rating, das zu den Ergebnissen passt, mit dem
-Bereich, in dem es wahrscheinlich liegt (ab 5 Partien). Gespeichert wird das in
-ergebnisse.json.
+Alle gewerteten Ergebnisse speichert das Programm in ergebnisse.json.
 
 Ändern in konten.json, im Abschnitt des Kontos. Nach jeder Zeile außer der
 letzten steht ein Komma:
 
-  "gewerteteStufe": 11,
+  "gewerteteStufe": 13,
   "sucheBots": true,         false = nicht suchen
   "bedenkzeit": "10+0, 5+0", Minuten + Sekunden pro Zug. Nur "10+0" heißt:
                              kein Blitz gegen Bots.
-  "botPartienAmTag": 70      höchstens 90, Lichess erlaubt 100
+  "botPartienAmTag": 70,     höchstens 90, Lichess erlaubt 100
+  "nachTagesgrenze": "ablehnen"
+                             Was er macht, wenn ihn nach diesen Partien noch ein
+                             Bot herausfordert. "annehmen" = er spielt weiter mit,
+                             bis zur Grenze von Lichess, sucht aber selbst nicht
+                             mehr. Menschen nimmt er immer an.
 
 
 6. MEHRERE KONTEN

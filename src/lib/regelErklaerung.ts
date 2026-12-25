@@ -6,6 +6,9 @@ const E = (nr: number) => stufe(nr).elo;
 const OBEN = PRUEF_STUFE.nr;
 const AB = STUFEN_MIT_PRUEFUNG[0].nr;
 const TIEFE = PRUEF_STUFE.pruefTiefe;
+/** erste Stufe, deren Prüfung auch die Stellung zählt */
+const STELLUNG = STUFEN_MIT_PRUEFUNG.find((s) => s.nachsicht !== undefined)!.nr;
+const nachsicht = (nr: number) => ((stufe(nr).nachsicht ?? 0) / 100).toFixed(1);
 /** „Stufe 9: 2, Stufe 10: 4“; leer, wenn nur eine Stufe rechnet */
 const tiefen = (wort: string) => (STUFEN_MIT_PRUEFUNG.length > 1 ? ` (${STUFEN_MIT_PRUEFUNG.map((s) => `${wort} ${s.nr}: ${s.pruefTiefe}`).join(', ')})` : '');
 
@@ -51,13 +54,14 @@ const de = `
 <li><b>Schlechter Läufer</b> (Stufe 9): Bauernzüge auf die Farbe des einzigen eigenen Läufers.</li>
 <li><b>Mit Springern gegen Läufer</b> (Stufe 9): Bauernhebel, die die Stellung öffnen.</li>
 <li><b>Quadratregel</b> (Stufe 10): im Bauernendspiel Züge, nach denen sein König deinen Freibauern nicht mehr einholt.</li>
+<li><b>Im Vorteil nicht abwarten</b> (Stufe 7): Hat er mehr Material, nimmt er keinen Zug zurück, solange es einen anderen vernünftigen gibt. Bei gleichem Material darf er abwarten.</li>
 </ul></li>
 <li><b>Bauernendspiele</b> (Stufe 10): den Freibauern laufen lassen, den dein König nicht mehr einholt; den König ins <b>Quadrat</b> deines Freibauern stellen; die <b>Opposition</b> nehmen. Hast du den falschen Läufer, geht sein König in die Ecke.</li>
 <li><b>Turmendspiele</b> (Stufe 10): mit dem Bauern auf der 7. Reihe die <b>Brücke</b> bauen (Lucena), als Verteidiger die <b>3. Reihe</b> halten und danach von hinten Schach geben (Philidor).</li>
 <li><b>Eröffnung</b> (Stufe 6): früh rochieren, die Mitte mit einem Bauern besetzen (e4/d4), Springer vor Läufer, jede Figur nur einmal, dann den zweiten Mittelbauern; danach die Türme auf der freiesten Mittellinie (d oder e) doppeln.</li>
 <li><b>Freibauern</b>: vorziehen (Stufe 2); im Turmendspiel deinen König davon <b>abschneiden</b> (Stufe 10); Turm dahinter oder König daneben (Stufe 7); gegen gegnerische Freibauern einen Turm davor (Stufe 7) oder einen Springer als Blockade direkt davor (Stufe 8).</li>
 <li><b>Tausch anbieten</b> (Stufe 8): Liegt er mindestens 2 Punkte vorn, stellt er eine Figur einer gleichwertigen von dir gegenüber, die wertvollste zuerst.</li>
-<li><b>Bauern im Endspiel angreifen</b> und – wenn entwickelt – <b>Bauern holen</b> (Stufe 7).</li>
+<li><b>Bauern im Endspiel angreifen</b>, wenn sie danach öfter angegriffen als gedeckt sind, und – wenn entwickelt – <b>Bauern holen</b> (Stufe 7).</li>
 <li><b>Pläne</b> (Stufe 9, nach Silmans Ungleichgewichten), in dieser Reihenfolge: <b>Königsangriff</b>, wenn deinem König Bauern fehlen und seine Dame noch da ist; Springer auf einen <b>Vorposten</b> (4.–6. Reihe, von einem Bauern gedeckt, kein gegnerischer Bauer kann ihn vertreiben; auch über zwei, drei Züge); Turm auf die <b>offene Linie</b> und danach auf die <b>7. Reihe</b>; <b>zwei Schwächen</b> (Stufe 11): Ist der erste schwache Bauer gut gedeckt, greift er auf dem anderen Flügel einen zweiten an; einen <b>isolierten</b> und danach einen <b>rückständigen Bauern</b> mit einer weiteren Figur angreifen; ohne Damen die <b>Bauernmehrheit</b> vorziehen; mit dem <b>Läuferpaar</b> die Stellung öffnen; den <b>schlechten Läufer</b> tauschen; mit <b>Läufer gegen Springer</b> die Stellung öffnen, wenn auf beiden Flügeln Bauern stehen. Der Plan wird jeden Zug neu aus der Stellung abgeleitet; solange das Ungleichgewicht besteht, bleibt er dabei.</li>
 <li><b>Prophylaxe</b> (Stufe 11): Er fragt sich, welchen Plan du als Nächstes hättest (Vorposten, offene Linie, 7. Reihe), und verhindert ihn.</li>
 <li><b>Schlechteste Figur verbessern</b> (Stufe 6): Die Figur mit den wenigsten Feldern (der geringsten Beweglichkeit) zieht dorthin, wo sie mindestens 3 Felder mehr hat.</li>
@@ -67,12 +71,13 @@ const de = `
 </ol>
 
 <h3>Die Prüfung – ab Stufe ${AB}</h3>
-<p>Ab Stufe ${AB} ist der Regelzug nur ein Vorschlag. Danach rechnet eine Suche <b>alle Züge und Antworten bis zu ${TIEFE} Halbzüge tief</b>${tiefen('Stufe')} durch und hängt Schlagfolgen bis zur Ruhe an. Sie zählt nur Figurenwerte und Matt, keine Stellungsfeinheiten.</p>
+<p>Ab Stufe ${AB} ist der Regelzug nur ein Vorschlag. Danach rechnet eine Suche <b>alle Züge und Antworten bis zu ${TIEFE} Halbzüge tief</b>${tiefen('Stufe')} durch und hängt Schlagfolgen bis zur Ruhe an. Bis Stufe ${STELLUNG - 1} zählt sie nur Figurenwerte und Matt.</p>
 <ul>
 <li><b>Der Regelzug besteht</b>, wenn kein anderer Zug mehr Material bringt. Dann bleibt es bei ihm und seiner Begründung.</li>
 <li><b>Er fällt durch</b>, wenn er Material kostet, matt gesetzt wird oder einen Gewinn verpasst, den ein anderer Zug bringt. Dann gehen die Regeln noch einmal von oben durch, aber nur mit den Zügen, die bestehen. In der Zugliste steht dabei „Veto“.</li>
 <li><b>Die Begründung nennt die Widerlegung</b>: welche Regel welchen Zug wollte, mit welcher Zugfolge er scheitert und welcher Zug stattdessen kommt. So siehst du auch, wann eine Regel nicht gilt. Bleibt nur ein Zug übrig, hat die Prüfung entschieden und nicht eine Regel; auch das steht da.</li>
-<li><b>Vorn im Material wiederholt er auch hier keine Stellung</b>, solange ein anderer Zug genauso viel hält.</li>
+<li><b>Vorn im Material wiederholt er auch hier keine Stellung</b>, solange ein anderer Zug genauso viel hält. Ab Stufe ${STELLUNG} gilt das auch, wenn er nur besser steht.</li>
+<li><b>Ab Stufe ${STELLUNG} zählt auch die Stellung</b> am Ende jeder Zugfolge, in Bruchteilen eines Bauern: Königssicherheit (Bauern davor, offene Linien, Angreifer), Freibauern, Beweglichkeit von Springern, Läufern, Türmen und Dame, Türme auf offenen Linien, Läuferpaar, Vorposten, Figuren, die ein Bauer angreift, Doppel- und isolierte Bauern, Bauern im Zentrum und ein aktiver König im Endspiel. Außerdem zählen Figuren dort etwas mehr als im Regelblatt: Springer und Läufer etwa 4 Bauern, der Turm 6, die Dame knapp 12. Die Werte sind an 330.000 Stellungen aus Lichess-Partien angepasst, die Stockfish bewertet hat. Der Regelzug darf auf Stufe ${STELLUNG} bis zu ${nachsicht(STELLUNG).replace('.', ',')} Bauern schlechter sein als der beste Zug, auf Stufe ${OBEN} nur ${nachsicht(OBEN).replace('.', ',')}. Fällt er durch, nennt die Begründung, worin die Stellung schlechter wäre. Stufe ${OBEN} spielt dadurch stärker, aber seltener den ersten Regelzug.</li>
 <li><b>Ausnahmen:</b> Buchzüge dürfen einen Bauern kosten, sonst gäbe es keine Gambits. Matt in einem Zug und die Mattführung mit Dame oder Turm werden nicht noch einmal geprüft.</li>
 </ul>
 
@@ -99,9 +104,11 @@ const de = `
 <li><b>Stufe 8 · Ein paar letzte Kniffe</b> (≈ ${E(8)}): prüft vor jedem Zug deine möglichen Kombinationen, tauscht nach Materialstand und bietet vorn Tausch an, blockiert Freibauern mit dem Springer, Matt mit K+T, Überlastung, Hinlenkung.</li>
 <li><b>Stufe 9 · Prinzipien und Pläne</b> (≈ ${E(9)}): Alle Regeln von Stufe 1–8 gelten weiter. Lässt eine Regel mehrere Züge zu, entscheidet statt „Zur Mitte“ die Punktzahl aus fünf Prinzipien: <b>Aktiv spielen</b> (jedes zusätzliche Feld für Springer, Läufer, Türme, Dame ×1), <b>Mitte kontrollieren</b> (je Angriff auf d4, e4, d5, e5 1, eine eigene Figur darauf +2; ×3), <b>Türme</b> auf offenen (2) und halboffenen Linien (1) und auf der 7. Reihe (2; ×4), <b>König sichern</b> (rochiert +2, jede fehlende Bauerndeckung vor dem König −1, solange die gegnerische Dame lebt; ×5), <b>Bauernstruktur</b> (je Doppel- und isolierter Bauer −1; ×4), dazu Extrapunkte für <b>Schach</b> (+3) und eine <b>Mattdrohung</b> (+9). Dazu kommt <b>Spannung halten</b>: Einen gleichen Tausch geht er nicht ein, wenn er dabei sein Läuferpaar hergibt oder du mit einer noch unentwickelten Figur zurückschlägst (du würdest dich dabei entwickeln), außer er liegt vorn. In der Begründung steht das Prinzip mit dem größten Beitrag. Ab dieser Stufe prüft eine Suche jeden Regelzug, hier seinen Zug und deine Antwort. Dazu kommen Pläne nach Silmans Ungleichgewichten, Königsangriff, rückständige Bauern, schlechter Läufer und Läufer gegen Springer.</li>
 <li><b>Stufe 10 · Endspielwissen</b> (≈ ${E(10)}): Quadratregel, Opposition, Turmendspiele, falscher Läufer und die Frage, was nach dem Tausch bleibt. Die Prüfung sieht zwei Züge und zwei Antworten voraus.</li>
-<li><b>Stufe ${OBEN} · Eröffnungen und Vorbeugen</b> (etwa ${E(OBEN)}): Eröffnungsbuch, Prophylaxe und zwei Schwächen. Die Prüfung sieht drei Züge und drei Antworten voraus.</li>
+<li><b>Stufe 11 · Eröffnungen und Vorbeugen</b> (etwa ${E(11)}): Eröffnungsbuch, Prophylaxe und zwei Schwächen. Die Prüfung sieht drei Züge und drei Antworten voraus.</li>
+<li><b>Stufe 12 · Stellung abwägen</b> (etwa ${E(12)}): gleiche Regeln und gleiche Tiefe, aber die Prüfung zählt auch die Stellung.</li>
+<li><b>Stufe 13 · Streng geprüft</b> (etwa ${E(13)}): wie Stufe 12, der Regelzug muss aber fast so gut sein wie der beste Zug.</li>
 </ul>
-<p>Die Zahlen sind geschätzte <b>Lichess-Ratings im Schnellschach</b>. Im Blitz liegen sie rund 230 Punkte niedriger, auf Chess.com und als DWZ gelten andere Zahlen. Gemessen ist in je 600 Partien ohne Uhr gegen die drei Maia-Netze, die auf Lichess als maia1, maia5 und maia9 spielen; deren Ratings im Schnellschach waren am 25.12.2026 1554, 1666 und 1753. Nur in der Nähe dieser Werte ist die Zahl verlässlich, etwa auf ± 50. Für Stufe 1–3 und Stufe ${OBEN} ist sie grob hochgerechnet. Im direkten Vergleich (200 bis 400 Partien) holt Stufe 7 gegen 6 55 %, 8 gegen 7 70 %, 9 gegen 8 81 %, 10 gegen 9 84 % und 11 gegen 10 78 % der Punkte. Maia 1100–1900 in der Auswahl „Gegner“ ist ein neueres Netz; die Zahl dort nennt die Wertung der Menschen, die es nachahmt, nicht seine eigene Stärke.</p>
+<p>Die Zahlen sind geschätzte <b>Lichess-Ratings im Schnellschach</b>. Im Blitz liegen sie rund 230 Punkte niedriger, auf Chess.com und als DWZ gelten andere Zahlen. Gemessen ist in je 600 Partien ohne Uhr gegen die drei Maia-Netze, die auf Lichess als maia1, maia5 und maia9 spielen; deren Ratings im Schnellschach waren am 25.12.2026 1554, 1666 und 1753. Nur in der Nähe dieser Werte ist die Zahl verlässlich, etwa auf ± 50. Für Stufe 1–3 und ab Stufe 11 ist sie grob hochgerechnet; auf Lichess lag Stufe 11 zuerst deutlich darunter. Im direkten Vergleich (200 bis 400 Partien) holt Stufe 7 gegen 6 55 %, 8 gegen 7 70 %, 9 gegen 8 81 %, 10 gegen 9 84 % und 11 gegen 10 78 % der Punkte. Maia 1100–1900 in der Auswahl „Gegner“ ist ein neueres Netz; die Zahl dort nennt die Wertung der Menschen, die es nachahmt, nicht seine eigene Stärke.</p>
 
 <h3>Lernhilfen</h3>
 <ul>
@@ -157,13 +164,14 @@ const en = `
 <li><b>Bad bishop</b> (level 9): pawn moves onto the color of its only bishop.</li>
 <li><b>Knights against bishops</b> (level 9): pawn breaks that open the position.</li>
 <li><b>Rule of the square</b> (level 10): in a pawn endgame, moves after which its king can no longer catch your passed pawn.</li>
+<li><b>No waiting when ahead</b> (level 7): with more material it does not take a move back while there is another reasonable one. With equal material it may wait.</li>
 </ul></li>
 <li><b>Pawn endgames</b> (level 10): run with the passed pawn your king can no longer catch; bring the king into the <b>square</b> of your passed pawn; take the <b>opposition</b>. If you have the wrong bishop, its king goes to the corner.</li>
 <li><b>Rook endgames</b> (level 10): with the pawn on the 7th rank build the <b>bridge</b> (Lucena); as the defender hold the <b>3rd rank</b> and then check from behind (Philidor).</li>
 <li><b>Opening</b> (level 6): castle early, occupy the center with a pawn (e4/d4), knights before bishops, each piece only once, then the second center pawn; after that double the rooks on the most open center file (d or e).</li>
 <li><b>Passed pawns</b>: push them (level 2); in a rook endgame <b>cut off</b> your king from them (level 10); rook behind or king next to them (level 7); against the opponent’s passed pawns a rook in front (level 7) or a knight blockading directly in front (level 8).</li>
 <li><b>Offer trades</b> (level 8): when at least 2 points ahead, it puts a piece opposite one of yours of the same value, the most valuable first.</li>
-<li><b>Attack pawns in the endgame</b> and – once developed – <b>grab pawns</b> (level 7).</li>
+<li><b>Attack pawns in the endgame</b> if they are then attacked more often than defended, and – once developed – <b>grab pawns</b> (level 7).</li>
 <li><b>Plans</b> (level 9, from Silman’s imbalances), in this order: <b>king attack</b> if your king is missing pawns and its queen is still there; knight to an <b>outpost</b> (4th–6th rank, defended by a pawn, no enemy pawn can chase it away; also over two or three moves); rook to the <b>open file</b> and then to the <b>7th rank</b>; <b>two weaknesses</b> (level 11): if the first weak pawn is well defended, it attacks a second one on the other wing; attack an <b>isolated</b> and then a <b>backward pawn</b> with one more piece; without queens push the <b>pawn majority</b>; open the position with the <b>bishop pair</b>; trade the <b>bad bishop</b>; with <b>bishop against knight</b> open the position when there are pawns on both wings. The plan is derived from the position every move; as long as the imbalance lasts, it sticks to it.</li>
 <li><b>Prophylaxis</b> (level 11): it asks which plan you would have next (outpost, open file, 7th rank) and prevents it.</li>
 <li><b>Improve the worst piece</b> (level 6): the piece with the fewest squares (the lowest mobility) moves to where it has at least 3 more.</li>
@@ -173,12 +181,13 @@ const en = `
 </ol>
 
 <h3>The verification – from level ${AB}</h3>
-<p>From level ${AB} the rule’s move is only a suggestion. A search then calculates <b>all moves and replies up to ${TIEFE} plies deep</b>${tiefen('level')} and adds capture sequences until things are quiet. It only counts piece values and mate, no positional subtleties.</p>
+<p>From level ${AB} the rule’s move is only a suggestion. A search then calculates <b>all moves and replies up to ${TIEFE} plies deep</b>${tiefen('level')} and adds capture sequences until things are quiet. Up to level ${STELLUNG - 1} it only counts piece values and mate.</p>
 <ul>
 <li><b>The rule’s move passes</b> if no other move gains more material. Then it is played, with its usual reason.</li>
 <li><b>It fails</b> if it loses material, gets mated or misses a win that another move brings. Then the rules are gone through again from the top, but only with the moves that pass. The move list shows “Veto” for these.</li>
 <li><b>The reason gives the refutation</b>: which rule wanted which move, the line in which it fails, and what is played instead. So you also see when a rule does not apply. If only one move is left, the verification decided and not a rule; the reason says so.</li>
-<li><b>When ahead in material it does not repeat a position</b> as long as another move keeps just as much.</li>
+<li><b>When ahead in material it does not repeat a position</b> as long as another move keeps just as much. From level ${STELLUNG} this also holds when its position is merely better.</li>
+<li><b>From level ${STELLUNG} the position counts too</b> at the end of every line, in fractions of a pawn: king safety (pawns in front, open files, attackers), passed pawns, mobility of knights, bishops, rooks and queen, rooks on open files, bishop pair, outposts, pieces attacked by a pawn, doubled and isolated pawns, central pawns and an active king in the endgame. Pieces also count a little more there than on the rule sheet: knight and bishop about 4 pawns, the rook 6, the queen just under 12. The values are fitted to 330,000 positions from Lichess games that Stockfish evaluated. On level ${STELLUNG} the rule’s move may be up to ${nachsicht(STELLUNG)} pawns worse than the best move, on level ${OBEN} only ${nachsicht(OBEN)}. If it fails, the reason says in what way the position would be worse. This makes level ${OBEN} stronger, but it plays the first rule move less often.</li>
 <li><b>Exceptions:</b> book moves may cost a pawn, otherwise there would be no gambits. Mate in one and the technique for mating with queen or rook are not verified again.</li>
 </ul>
 
@@ -205,9 +214,11 @@ const en = `
 <li><b>Level 8 · A few last tricks</b> (≈ ${E(8)}): checks your possible combinations before every move, trades by material balance and offers trades when ahead, blockades passed pawns with a knight, mate with K+R, overloading, deflection.</li>
 <li><b>Level 9 · Principles and plans</b> (≈ ${E(9)}): all rules of levels 1–8 still apply. When a rule allows several moves, instead of “toward the center” the score from five principles decides: <b>play actively</b> (each extra square for knights, bishops, rooks, queen ×1), <b>control the center</b> (each attack on d4, e4, d5, e5 1, an own piece standing there +2; ×3), <b>rooks</b> on open (2) and half-open files (1) and on the 7th rank (2; ×4), <b>king safety</b> (castled +2, each missing pawn shield in front of the king −1 while the opponent’s queen is on the board; ×5), <b>pawn structure</b> (each doubled and isolated pawn −1; ×4), plus extra points for a <b>check</b> (+3) and a <b>mate threat</b> (+9). On top comes <b>keep the tension</b>: it avoids an even trade that gives up its bishop pair or lets you recapture with a piece that is still undeveloped (you would develop with tempo), unless it is ahead. The reason names the principle with the biggest share. From this level a search verifies every rule move, here its move and your reply. On top come plans from Silman’s imbalances, king attack, backward pawns, bad bishop and bishop against knight.</li>
 <li><b>Level 10 · Endgame knowledge</b> (≈ ${E(10)}): rule of the square, opposition, rook endgames, wrong bishop, and what is left after a trade. The verification looks two moves and two replies ahead.</li>
-<li><b>Level ${OBEN} · Openings and prevention</b> (about ${E(OBEN)}): opening book, prophylaxis and two weaknesses. The verification looks three moves and three replies ahead.</li>
+<li><b>Level 11 · Openings and prevention</b> (about ${E(11)}): opening book, prophylaxis and two weaknesses. The verification looks three moves and three replies ahead.</li>
+<li><b>Level 12 · Weighing the position</b> (about ${E(12)}): same rules and same depth, but the verification also counts the position.</li>
+<li><b>Level 13 · Strictly verified</b> (about ${E(13)}): like level 12, but the rule’s move has to be almost as good as the best move.</li>
 </ul>
-<p>The numbers are estimated <b>Lichess rapid ratings</b>. In blitz they are about 230 points lower, and Chess.com or over-the-board ratings differ. They come from 600 games per level, without a clock, against the three Maia networks that play on Lichess as maia1, maia5 and maia9; their rapid ratings on December 25, 2026 were 1554, 1666 and 1753. The number is only reliable near these values, to about ± 50. For levels 1–3 and level ${OBEN} it is a rough extrapolation. In direct matches (200 to 400 games) level 7 scores 55% against 6, 8 scores 70% against 7, 9 scores 81% against 8, 10 scores 84% against 9 and 11 scores 78% against 10. Maia 1100–1900 in the opponent list is a newer network; its number is the rating of the humans it imitates, not its own strength.</p>
+<p>The numbers are estimated <b>Lichess rapid ratings</b>. In blitz they are about 230 points lower, and Chess.com or over-the-board ratings differ. They come from 600 games per level, without a clock, against the three Maia networks that play on Lichess as maia1, maia5 and maia9; their rapid ratings on December 25, 2026 were 1554, 1666 and 1753. The number is only reliable near these values, to about ± 50. For levels 1–3 and from level 11 it is a rough extrapolation; on Lichess level 11 started out clearly lower. In direct matches (200 to 400 games) level 7 scores 55% against 6, 8 scores 70% against 7, 9 scores 81% against 8, 10 scores 84% against 9 and 11 scores 78% against 10. Maia 1100–1900 in the opponent list is a newer network; its number is the rating of the humans it imitates, not its own strength.</p>
 
 <h3>Learning aids</h3>
 <ul>

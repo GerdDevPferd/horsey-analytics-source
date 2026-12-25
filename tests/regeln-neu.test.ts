@@ -95,7 +95,7 @@ describe('Rule-Bot: neue Regeln', () => {
     // Leon 25.12.: 9...exd4 10.Sxd4 hieß „Hinlenkung … gewinnt mindestens 1 Punkt“
     const p = Chess.fromSetup(parseFen('r1bq1rk1/1ppp1pp1/1pn2n1p/8/3pP3/2N2N2/PPP1BPPP/R2Q1RK1 w - - 0 10').unwrap()).unwrap();
     for (const s of STUFEN.filter((x) => x.level >= 2)) {
-      const e = waehle(p, s.level, { zufall: false, aus: s.aus, pruefTiefe: s.pruefTiefe })!;
+      const e = waehle(p, s.level, { zufall: false, aus: s.aus, pruefTiefe: s.pruefTiefe, nachsicht: s.nachsicht })!;
       expect(e.uci).toBe('f3d4');
       expect(e.regel).toBe('angreiferSchlagen');
     }
@@ -105,5 +105,24 @@ describe('Rule-Bot: neue Regeln', () => {
     // echte Gabel bleibt eine Taktik
     const g = Chess.fromSetup(parseFen('r2qkbnr/pbpp1p1p/6p1/1p2p3/3n2P1/P3P2N/1PPB1P1P/RN1QKBR1 b Qkq - 2 7').unwrap()).unwrap();
     expect(waehle(g, 5, { zufall: false })!).toMatchObject({ uci: 'd4f3', regel: 'taktik' });
+  });
+
+  it('zieht im gewonnenen Endspiel nicht hin und her', () => {
+    // Leon 25.12.: Schwarz mit Qualität mehr zog zehnmal Kf7 „König zur Mitte“ und Kg8 „Bauern angreifen“
+    const p = Chess.fromSetup(parseFen('2r3k1/1p4pp/p3p3/4B3/8/PP4P1/4KP1P/8 b - - 0 29').unwrap()).unwrap();
+    // f2 und h2 sind gedeckt: kein lohnender Angriff, der Turm geht auf die 7. Reihe
+    expect(waehle(p, 9, { zufall: false })!).toMatchObject({ uci: 'c8c2', regel: 'plan' });
+    const verlauf = [stellungsSchluessel(p)];
+    const spiele = (u: string) => { p.play(parseUci(u)!); verlauf.push(stellungsSchluessel(p)); };
+    for (const u of ['c8f8', 'a3a4', 'g8f7', 'b3b4']) spiele(u);
+    for (const s of STUFEN.filter((x) => x.level >= 4)) {
+      const e = waehle(p, s.level, { zufall: false, aus: s.aus, pruefTiefe: s.pruefTiefe, nachsicht: s.nachsicht, verlauf })!;
+      expect(['f7g8', 'f8c8'], `Stufe ${s.nr}`).not.toContain(e.uci);
+    }
+    // Bei gleichem Material darf er abwarten: Der König hält das Feld, statt nach c2 zurückzuweichen
+    const g = Chess.fromSetup(parseFen('8/8/p7/3k1p1p/1p5P/1P1K2P1/P7/8 w - - 4 36').unwrap()).unwrap();
+    const weg = [stellungsSchluessel(g)];
+    for (const u of ['d3e3', 'd5e5', 'e3d3', 'e5d5']) { g.play(parseUci(u)!); weg.push(stellungsSchluessel(g)); }
+    expect(waehle(g, 9, { zufall: false, verlauf: weg })!.uci).toBe('d3e3');
   });
 });

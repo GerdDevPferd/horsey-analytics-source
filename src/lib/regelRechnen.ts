@@ -14,8 +14,8 @@ export interface Auftrag {
 
 export function rechne(a: Auftrag): Entscheidung | Pruefung | null {
   const pos = Chess.fromSetup(parseFen(a.fen).unwrap()).unwrap();
-  const { level, aus, pruefTiefe } = stufe(a.stufe);
+  const { level, aus, pruefTiefe, nachsicht } = stufe(a.stufe);
   const { verlauf } = a;
-  if (a.uci) return pruefe(pos, a.uci, level, aus, { pruefTiefe, verlauf });
-  return waehle(pos, level, { zufall: !!a.zufall, aus, pruefTiefe, verlauf });
+  if (a.uci) return pruefe(pos, a.uci, level, aus, { pruefTiefe, nachsicht, verlauf });
+  return waehle(pos, level, { zufall: !!a.zufall, aus, pruefTiefe, nachsicht, verlauf });
 }

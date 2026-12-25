@@ -426,11 +426,12 @@ const ABLAEUFE = {
     await bis(async () => +(await p.locator('.punkte .n').innerText()) === n - 1, 'Reiter kam nicht zurück');
     return p;
   },
-  async 'Rule-Bot auf der obersten Stufe nennt die Widerlegung'() {
+  async 'Rule-Bot mit Prüfung nennt die Widerlegung'() {
     const p = await seite({ ls: { 'sp-farbe': 'black', 'sp-zufall': '0', 'sp-blatt': '1' } });
     await gehe(p, 'trainer/play');
     const stufen = p.locator('.ed-l select').nth(1);
-    await stufen.selectOption({ index: (await stufen.locator('option').count()) - 1 });
+    // Stufe 11: eine andere Regel springt ein (Veto). Auf 12 und 13 entscheidet hier die Prüfung selbst, dann steht statt „Veto“ die Prüfung da
+    await stufen.selectOption('11');
     await p.locator('.am-knopf').click();
     await p.locator('.am-inhalt').getByPlaceholder(/Startstellung als FEN/).fill('3r4/p4p1p/1p3kp1/3P1n2/5K2/1P1B1P2/P5PP/3R4 w - - 3 33');
     await p.locator('.am-knopf').click();

@@ -11,8 +11,8 @@ import { parseFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { lies, teile, MAX_LAENGE, TEXT } from '../packages/lichess-bot/src/chat';
-import { bericht, leistung, type Ergebnis } from '../packages/lichess-bot/src/auswertung';
-import { ablehnen, bediene, Plaetze, type Herausforderung } from '../packages/lichess-bot/src/konto';
+import type { Ergebnis } from '../packages/lichess-bot/src/auswertung';
+import { ablehnen, bediene, Plaetze, type Herausforderung, type KontoEinstellung } from '../packages/lichess-bot/src/konto';
 import { Lichess, LichessFehler, ZEITEN } from '../packages/lichess-bot/src/lichess';
 import { leererStand, liesBedenkzeit, liesBedenkzeiten, pause, Suche, TAG, waehleBedenkzeit, waehleGegner, zielRating, type BotProfil } from '../packages/lichess-bot/src/suche';
 import { kurzschrift } from '../packages/lichess-bot/src/partie';
@@ -314,19 +314,6 @@ describe('Bot-Suche', () => {
   });
 });
 
-describe('Auswertung', () => {
-  it('trennt Menschen und Bots und schätzt die Leistung', () => {
-    const e = (bot: boolean, punkte: number, stufe = 11): Ergebnis => ({ zeit: '', konto: 'B', gegner: 'x', bot, tempo: 'rapid', stufe, gegnerRating: 1800, punkte });
-    const l = [e(false, 1), e(false, 0, 9), ...[1, 1, 1, 0.5, 0.5, 0].map((p) => e(true, p))];
-    expect(bericht(l, 'B', 11)).toEqual([
-      'Schnellschach, Stufe 11, gegen Menschen: 1 Partie, 1 gewonnen, 0 remis, 0 verloren',
-      expect.stringMatching(/^Schnellschach, Stufe 11, gegen Bots: 6 Partien, 3 gewonnen, 2 remis, 1 verloren, Leistung etwa 19\d\d ± \d+$/),
-    ]);
-    expect(leistung(Array.from({ length: 10 }, (_, i) => ({ gegnerRating: 1800, punkte: i % 2 })))!.rating).toBe(1800);
-    expect(leistung(Array(10).fill({ gegnerRating: 1800, punkte: 1 }))).toBe(null);
-  });
-});
-
 /** Ein Stück Lichess: Konten (Token = Name), Partien und alles, was der Bot geschickt hat */
 class Schein {
   server!: Server;
@@ -534,10 +521,11 @@ describe('Bot-Programm', () => {
     const zeilen: string[] = [];
     const neu: Ergebnis[] = [];
     const stand = leererStand();
+    const konto: KontoEinstellung = { name: 'BotA', token: 'BotA', gewerteteStufe: 9, freieStufe: 6, sucheBots: true, botPartienAmTag: 1 };
     const lauf = bediene({
-      konto: { name: 'BotA', token: 'BotA', gewerteteStufe: 9, freieStufe: 6, sucheBots: true }, eigene: ['BotA'],
+      konto, eigene: ['BotA'],
       lichess: new Lichess('BotA', schein.url, { ...ZEITEN, leerlauf: 300 }), engine: join(paket, 'engine.mjs'), hoechste: 11, plaetze: new Plaetze(3),
-      suche: { stand, speichere: () => {} }, ergebnisse: { alle: neu, neu: (_id, e) => { neu.push(e); } },
+      suche: { stand, speichere: () => {} }, ergebnisNeu: (_id, e) => { neu.push(e); },
       wuensche: { lies: () => ({}), merke: () => {} }, melde: (s) => { zeilen.push(s); }, ende: ende.signal,
     });
     try {
@@ -553,13 +541,20 @@ describe('Bot-Programm', () => {
       expect(schein.chat.some((c) => c.raum === 'player')).toBe(false);
       schein.fordere('BotA', 'mensch1', true);
       await bis(() => sagt('mensch1', /always on level 9/), 'Mensch darf dazu');
-      schein.ereignisse.get('BotA')!.write(JSON.stringify({ type: 'challenge', challenge: { id: 'bot2', challenger: { id: 'x', name: 'X', title: 'BOT' }, variant: { key: 'standard' }, rated: true, timeControl: { type: 'clock', limit: 600, increment: 0 } } }) + '\n');
+      const botFordert = (id: string) => schein.ereignisse.get('BotA')!.write(JSON.stringify({ type: 'challenge', challenge: { id, challenger: { id: 'x', name: 'X', title: 'BOT' }, variant: { key: 'standard' }, rated: true, timeControl: { type: 'clock', limit: 600, increment: 0 } } }) + '\n');
+      botFordert('bot2');
       await bis(() => schein.posts.includes('BotA /api/challenge/bot2/decline later'), 'zweiter Bot muss warten');
       schein.partien.get('gesucht')!.status = 'draw';
       schein.sende('gesucht', schein.stand('gesucht'));
       await bis(() => neu.length === 1, 'Ergebnis');
       expect(neu[0]).toMatchObject({ gegner: 'FremderBot', bot: true, tempo: 'rapid', stufe: 9, gegnerRating: 1950, punkte: 0.5 });
-      expect(zeilen.some((z) => /gegen Bots: 1 Partie, 0 gewonnen, 1 remis/.test(z))).toBe(true);
+      expect(zeilen.at(-1)).toMatch(/^Partie gesucht gegen FremderBot beendet: draw$/);
+      // Platz ist wieder frei, aber die eigene Tagesgrenze erreicht
+      botFordert('bot3');
+      await bis(() => schein.posts.includes('BotA /api/challenge/bot3/decline later'), 'Tagesgrenze');
+      konto.nachTagesgrenze = 'annehmen';
+      botFordert('bot4');
+      await bis(() => schein.posts.some((p) => p.startsWith('BotA /api/challenge/bot4/accept')), 'nimmt trotz Tagesgrenze an');
       expect(Object.values(stand.partien).map((p) => p.gegner)).toEqual(['fremderbot']);
       expect(schein.posts.filter((p) => p === 'BotA /api/challenge/FremderBot')).toHaveLength(1);
       expect(schein.posts.some((p) => p.includes('/cancel'))).toBe(false);

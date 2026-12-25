@@ -19,8 +19,8 @@ printed "chess sheet" with six colour-coded levels; three more were added later.
 | 8 | Endgame knowledge | Rule of the square, opposition, Lucena, Philidor, cutting off the king, wrong bishop, what is left after a trade |
 | 9 | Openings and prevention | Opening book, prophylaxis, two weaknesses |
 
-For playing there are eleven **skill steps** (`STUFEN`, `stufe(nr)`). The lower ones switch single rules off via `waehle(pos, level, { aus })`,
-the upper ones verify the rules with a search via `{ pruefTiefe }`:
+For playing there are thirteen **skill steps** (`STUFEN`, `stufe(nr)`). The lower ones switch single rules off via `waehle(pos, level, { aus })`,
+the upper ones verify the rules with a search via `{ pruefTiefe }`, the top two also weigh the position (`{ nachsicht }`):
 
 | Step | Level | Name | Differs from the level | ≈ Lichess rapid |
 |---|---|---|---|---|
@@ -32,11 +32,14 @@ the upper ones verify the rules with a search via `{ pruefTiefe }`:
 | 9 | 7 | Principles and plans | search 2 plies deep | 1725 |
 | 10 | 8 | Endgame knowledge | search 4 plies deep | 1850 |
 | 11 | 9 | Openings and prevention | search 6 plies deep | 1975 (rough) |
+| 12 | 9 | Weighing the position | search 6 plies deep, counts the position, tolerance 0.3 pawns | 2200 (rough) |
+| 13 | 9 | Strictly verified | like 12, tolerance 0.1 pawns | 2300 (rough) |
 
 Strength was measured on December 25, 2026 in 600 games per step, without a clock, against the three Maia-1 networks (most likely move) that
 play on Lichess as maia1, maia5 and maia9, each game starting from six random human-like plies. Their Lichess ratings that day were
 1554/1666/1753 in rapid and 1291/1398/1573 in blitz; in blitz the steps come out about 230 points lower. The numbers are reliable
-near those ratings (about ±50) and extrapolated elsewhere.
+near those ratings (about ±50) and extrapolated elsewhere. Steps 12 and 13 were only measured against Stockfish 19
+with limited strength (UCI_Elo 2300, 60,000 nodes): 54 % and 68 % of the points in 80 games each; step 11 scored 70 % against UCI_Elo 1700 and 33 % against 2000.
 
 ## How it decides
 
@@ -54,6 +57,10 @@ near those ratings (about ±50) and extrapolated elsewhere.
   with only the moves that pass, and the reason names the refutation: *Rule “What is threatened? Defend” wanted g4, but after …g5+ Ke4 Re8#
   it is checkmate. Therefore Bc4: …* The line comes from the search itself, so replaying it always shows exactly the claimed result.
   Book moves may cost a pawn. When ahead in material it avoids repeating positions (pass `verlauf`; UCI does this by itself).
+- **Position** (steps 12 and 13, `src/stellung.ts`): the search also counts king safety, passed pawns, mobility, open files, bishop pair, outposts,
+  pawn structure and more, in fractions of a pawn. The weights are fitted to 330,000 quiet positions from Lichess games that Stockfish evaluated and
+  rounded; 83,000 more positions were held back for checking. A rule's move passes if it is at most 0.3 (step 12) or 0.1 pawns (step 13) worse than
+  the best move; otherwise the reason names what would be worse: *… its position is 0.7 pawns worse than with Rd3, mainly in: rooks.*
 - **Opening book** (level 9 only): built from Lichess's list of named openings (`src/buch.ts`, CC0); a move is drawn in proportion to how many named lines go through it. Levels 3–8 follow opening principles.
 
 Moves take a few milliseconds on average (level 6 about 30 ms, at most ~0.4 s in our tests; the top step about 0.2 s, rarely 2–5 s).
@@ -76,7 +83,7 @@ const z = zugFuerFen('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq
 ```
 
 Options: `zufall` (random choice among equal moves, default `true`), `rng` (your own `() => number`
-for reproducible games), `pruefTiefe` (verify with a search of this many plies), `verlauf` (earlier positions as
+for reproducible games), `pruefTiefe` (verify with a search of this many plies), `nachsicht` (the search also counts the position; tolerance in hundredths of a pawn), `verlauf` (earlier positions as
 `stellungsSchluessel(pos)`), `sprache` (`'en'` or `'de'`). Returns `null` when there is no legal move.
 
 Lower-level functions (work on a chessops `Chess` position):

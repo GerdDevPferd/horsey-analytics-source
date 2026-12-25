@@ -70,7 +70,7 @@ rl.on('line', (zeile) => {
       break;
     case 'go': {
       const st = stufe(stufeNr);
-      const z = zugFuerFen(fen, st.level, { zufall, sprache, aus: st.aus, pruefTiefe: st.pruefTiefe, verlauf });
+      const z = zugFuerFen(fen, st.level, { zufall, sprache, aus: st.aus, pruefTiefe: st.pruefTiefe, nachsicht: st.nachsicht, verlauf });
       if (!z) { aus('bestmove 0000'); break; }
       aus(`info string skill ${stufeNr} | rule ${z.name} | ${z.begruendung}`);
       if (beide) {

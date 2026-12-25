@@ -1,19 +1,23 @@
 // Prüfsuche für die oberste Stufe: Alpha-Beta-Suche über alle Züge bis zu einer festen Tiefe, danach Schlagfolgen bis zur Ruhe.
-// Sie zählt nur Material (Figurenwerte wie im Regelblatt) und Matt. Dadurch lässt sich jedes Urteil als Zugfolge zeigen:
-// Die Hauptvariante endet genau mit dem Material, das die Suche meldet. Eigenes kleines Brett (0x88), weil chessops
+// Sie zählt Material (Figurenwerte wie im Regelblatt) und Matt, auf den obersten Stufen dazu Stellungsmerkmale (stellung.ts).
+// Dadurch lässt sich jedes Urteil als Zugfolge zeigen: Die Hauptvariante endet genau mit dem Wert, den die Suche meldet. Eigenes kleines Brett (0x88), weil chessops
 // für einige hunderttausend Stellungen je Zug zu langsam ist.
 import type { Chess } from 'chessops/chess';
 import type { NormalMove, Role } from 'chessops/types';
 import { makeUci } from 'chessops/util';
+import { beitraege, stellungswert, STELLUNG_HOECHSTENS, type Merkmal } from './stellung';
 
-export const MATT_WERT = 1000;
+/** Alle Werte der Suche in Hundertstel Bauern */
+export const MATT_WERT = 30000;
 /** ab hier bedeutet ein Wert „Matt“ (MATT_WERT − Halbzüge bis zum Matt) */
-export const MATT_GRENZE = 900;
+export const MATT_GRENZE = 29000;
 /** Ist nach einer Tiefe schon so viel gerechnet, beginnt die Suche keine weitere (hält sie auf dem Handy kurz, bleibt aber reproduzierbar) */
 const KNOTEN_GENUG = 250_000;
 
 const B = 1, N = 2, L = 3, T = 4, D = 5, K = 6;
-const WERTE = [0, 1, 3, 3, 5, 9, 0];
+const WERTE = [0, 100, 300, 300, 500, 900, 0];
+/** Um so viel darf ein einzelner Zug die Stellungsmerkmale verbessern, ohne dass die Abkürzungen am Ende der Suche ihn übersehen */
+const RAND = 150;
 const ART: Record<Role, number> = { pawn: B, knight: N, bishop: L, rook: T, queen: D, king: K };
 const SPRUNG_N = [-33, -31, -18, -14, 14, 18, 31, 33];
 const GERADE = [-16, -1, 1, 16];
@@ -65,6 +69,8 @@ export class Brett {
   mat = 0;
   h1 = 0;
   h2 = 0;
+  /** zählt neben Material auch die Stellung */
+  stellung = false;
   private stapel: number[] = [];
 
   constructor(pos: Chess) {
@@ -100,6 +106,13 @@ export class Brett {
     const i = (p + 6) * 128 + f;
     this.h1 ^= Z1[i];
     this.h2 ^= Z2[i];
+  }
+
+  /** Wert aus Sicht der Seite am Zug. Liegt er sicher außerhalb von alpha und beta, genügt das Material */
+  wertung(alpha = -Infinity, beta = Infinity): number {
+    const m = this.mat * this.seite;
+    if (!this.stellung || m + STELLUNG_HOECHSTENS <= alpha || m - STELLUNG_HOECHSTENS >= beta) return m;
+    return m + Math.round(stellungswert(this.b, this.k, this.seite));
   }
 
   /** Greift die Seite `s` das Feld f an? */
@@ -260,6 +273,9 @@ export interface Variante {
   wert: number;
   /** Züge in UCI (chessops), der erste ist der geprüfte Zug */
   linie: string[];
+  /** Material am Ende der Zugfolge und Beitrag jedes Merkmals dort, aus derselben Sicht; merkmale nur, wenn die Suche die Stellung zählt */
+  material: number;
+  merkmale: Record<Merkmal, number> | null;
 }
 
 /** Prüfung aller Züge einer Stellung bis zu einer festen Tiefe (in Halbzügen, der eigene Zug zählt mit). */
@@ -269,7 +285,7 @@ export class Pruefsuche {
   private killer: Int32Array[] = [];
   private pv: number[][] = [];
   private verlauf = new Int32Array(1 << 14);
-  /** Materialbilanz jetzt, aus Sicht der Seite am Zug */
+  /** Wert jetzt, aus Sicht der Seite am Zug */
   readonly stand: number;
   /** erreichte Tiefe in Halbzügen */
   tiefe = 0;
@@ -277,9 +293,10 @@ export class Pruefsuche {
   best = -MATT_WERT;
   knoten = 0;
 
-  constructor(pos: Chess, tiefe: number) {
+  constructor(pos: Chess, tiefe: number, readonly stellung = false) {
     this.br = new Brett(pos);
-    this.stand = this.br.mat * this.br.seite;
+    this.br.stellung = stellung;
+    this.stand = this.br.wertung();
     tab ??= { h: new Int32Array(TAB), w: new Int16Array(TAB), t: new Int8Array(TAB), a: new Uint8Array(TAB), m: new Int32Array(TAB), g: new Int32Array(TAB) };
     generation++;
     // Der Bot wandelt nur in eine Dame um (zuege() in engine.ts); ein Springer als bester Zug ließe sonst keinen Regelzug bestehen
@@ -307,6 +324,8 @@ export class Pruefsuche {
     const u = makeUci(m);
     return this.wurzel.find((x) => this.br.uci(x) === u)!;
   }
+  /** bester Zug in UCI (chessops) */
+  get bester(): string { return this.br.uci(this.wurzel[0]); }
   /** Erreicht der Zug mindestens diesen Wert? */
   haelt(m: NormalMove, wert: number): boolean {
     return this.zugWert(this.finde(m), this.tiefe, wert - 1, wert) >= wert;
@@ -315,7 +334,13 @@ export class Pruefsuche {
   variante(m: NormalMove): Variante {
     const x = this.finde(m);
     const wert = this.zugWert(x, this.tiefe, -MATT_WERT, MATT_WERT);
-    return { wert, linie: [x, ...(this.pv[1] ?? [])].map((y) => this.br.uci(y)) };
+    const { br } = this;
+    const zuege = [x, ...(this.pv[1] ?? [])];
+    const s = br.seite;
+    const linie = zuege.map((y) => { const u = br.uci(y); br.ziehe(y); return u; });
+    const ende = { material: br.mat * s, merkmale: this.stellung ? beitraege(br.b, br.k, s) : null };
+    for (const _ of zuege) br.zurueck();
+    return { wert, linie, ...ende };
   }
 
   private ordne(l: number[], tabZug: number, ply: number): number[] {
@@ -359,13 +384,15 @@ export class Pruefsuche {
     const alpha0 = alpha;
     let best = -Infinity;
     let bz = 0;
-    const jetzt = br.mat * br.seite;
+    const jetzt = d === 1 ? br.wertung(alpha, beta) + (this.stellung ? RAND : 0) : 0;
+    // Wer aus dem Schach zieht, verbessert seine Stellung vielleicht um mehr als RAND
+    const imSchach = this.stellung && d === 1 && br.schach();
     for (const m of this.ordne(br.zuege(false), tabZug, ply)) {
       const ruhig = !br.b[nach(m)] && !(m & EP) && !umw(m);
       if (!br.ziehe(m)) continue;
       let w: number;
       // Letzter Halbzug: Nach einem ruhigen Zug ohne Schach darf der Gegner einfach aufhören, mehr als jetzt wird es also nicht
-      if (d === 1 && ruhig && jetzt <= alpha && !br.schach()) w = jetzt;
+      if (d === 1 && ruhig && jetzt <= alpha && !imSchach && !br.schach()) w = jetzt;
       else if (best === -Infinity || !hauptweg) w = -this.suche(d - 1, -beta, -alpha, ply + 1);
       else {
         w = -this.suche(d - 1, -alpha - 1, -alpha, ply + 1);
@@ -399,13 +426,15 @@ export class Pruefsuche {
     const { br } = this;
     const schach = br.schach();
     let best = -Infinity;
+    let hoechster = this.stellung ? MATT_WERT : br.mat * br.seite;
     if (!schach) {
-      best = br.mat * br.seite;
+      best = br.wertung(alpha, beta);
+      hoechster = best + (this.stellung ? RAND : 0);
       if (best >= beta) return best;
       if (best > alpha) alpha = best;
     }
     for (const m of this.ordne(br.zuege(!schach), 0, ply)) {
-      const hoechstens = br.mat * br.seite + WERTE[m & EP ? B : Math.abs(br.b[nach(m)])] + (umw(m) ? WERTE[umw(m)] - 1 : 0);
+      const hoechstens = hoechster + WERTE[m & EP ? B : Math.abs(br.b[nach(m)])] + (umw(m) ? WERTE[umw(m)] - WERTE[B] : 0);
       if (!br.ziehe(m)) continue;
       // Reicht der Schlag selbst nicht über alpha, hört der Gegner einfach auf (außer er steht im Schach)
       const w = hoechstens <= alpha && !br.schach() ? hoechstens : -this.ruhe(-beta, -alpha, ply + 1);
