@@ -49,12 +49,12 @@
   // Leon 15.12. („Auswertung“): Partien, Neue Züge, Verlauf & Ausbeute, Bewertung, Stellungen & Eröffnungen,
   // Volumen & Fortschritt (Fortschritt aus dem Trainer), Prognose, dazu Abdeckung und Repertoire-Check aus dem Repertoire
   type Tab = 'ueber' | 'partien' | 'neu' | 'verlauf' | 'bew' | 'fehler' | 'zeit' | 'fazit' | 'stell' | 'vol' | 'prog' | 'stats' | 'check';
-  // Reihenfolge (Leon 23.12.): vorn der Überblick über alles (Leon 25.12.), geöffnet wird aber weiter mit den Partien; dann erst die einzelnen Partien und was du aus ihnen lernst (Partien, Fehler, Zeit, Fazit), dann das
+  // Reihenfolge (Leon 23.12.): erst die Partien (Leon 25.12.: „Partien“ bleibt vorn), der Überblick und was du aus den Partien lernst (Fehler, Zeit, Fazit), dann das
   // Repertoire (Neuerungen, Stellungen, Abdeckung, Check), zuletzt die Zahlen auf lange Sicht
   // Leon 22.12.: kurze Namen, damit alle in eine Zeile passen; der volle Name steht im Tooltip
   const TABS: [Tab, () => string][] = [
-    ['ueber', () => t('gm.tabUeber')],
     ['partien', () => t('gm.tabList')],
+    ['ueber', () => t('gm.tabUeber')],
     ['fehler', () => t('gm.tabFehler')],
     ['zeit', () => t('gm.tabZeit')],
     ['fazit', () => t('gm.tabFazit')],

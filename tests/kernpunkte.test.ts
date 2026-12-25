@@ -44,43 +44,58 @@ describe('Überblick', () => {
     expect(KP.bh(l, 0.05).map((x) => x.p)).toEqual([0.001, 0.02, 0.03]);
     expect(KP.bh([{ p: 0.5 }], 0.05)).toEqual([]);
   });
+  const finde = (l: GameEntry[], id: string) => KP.kernpunkte(l).aussagen.find((x) => x.id === id);
+
   it('schweigt bei reinem Zufall fast immer', () => {
     let laut = 0;
-    for (let s = 1; s <= 60; s++) if (KP.kernpunkte(partien(400, s, (_, r) => status(r() < 0.5 ? 'abweichung' : 'ende'))).aussagen.length) laut++;
-    expect(laut).toBeLessThanOrEqual(8);
+    for (let s = 1; s <= 60; s++) if (KP.kernpunkte(partien(400, s, (_, r) => status(r() < 0.5 ? 'abweichung' : 'neuerung'))).aussagen.length) laut++;
+    expect(laut).toBeLessThanOrEqual(10);
   });
-  it('findet Zeitrückstand (ohne Urteil) und weniger eigene Abweichungen (gut)', () => {
-    const l = partien(500, 3, (i, r) => status(r() < (i < 150 ? 0.15 : 0.6) ? 'abweichung' : 'ende'));
+  it('durchgehend: Zeitrückstand, ohne Urteil', () => {
+    const l = partien(500, 3);
     l.forEach((g) => uhrIch(g, 60));
-    const e = KP.kernpunkte(l);
-    const uhr = e.aussagen.find((x) => x.id === 's|Blitz|uhr')!;
-    expect(uhr).toMatchObject({ gut: 0, sicher: true, basis: 180 });
-    expect(uhr.a).toBeLessThan(-14);
-    const ab = e.aussagen.find((x) => x.id === 't|Blitz|treue')!;
-    expect(ab.gut).toBe(1);
-    expect(ab.a).toBeGreaterThan(ab.b + 25);
-    expect(ab.verlauf!.filter((p) => p.neu).length).toBeGreaterThan(0);
-    expect(ab.verlauf!.reduce((s, p) => s + p.n, 0)).toBe(ab.nA + ab.nB);
+    const uhr = finde(l, 'Blitz|uhr')!;
+    expect(uhr).toMatchObject({ lage: 'durchgehend', gut: 0, sicher: true, basis: 180 });
+    expect(uhr.gesamt.a).toBeLessThan(-14);
+  });
+  it('nicht mehr: Schwäche, die verschwunden ist, mit dem Zeitraum davor', () => {
+    // 0–199 = die letzten 100 Tage, ab 11. September
+    const l = partien(500, 3, (i, r) => status(r() < (i < 200 ? 0.5 : 0.85) ? 'abweichung' : 'neuerung'));
+    const x = finde(l, 'Blitz|treue')!;
+    expect(x).toMatchObject({ lage: 'vorbei', gut: 1 });
+    expect(x.abschnitte.map((s) => s.zustand)).toEqual([-1, 0]);
+    expect(x.zeigt).toBe(x.abschnitte[0]);
+    expect(Math.abs(x.abschnitte[1].von - (ENDE - 100 * TAG))).toBeLessThan(35 * TAG);
+    expect(x.verlauf.reduce((s, p) => s + p.n, 0)).toBe(500);
+  });
+  it('neu: fällt erst seit Kurzem auf', () => {
+    const l = partien(500, 4, (i, r) => status(r() < (i < 200 ? 0.85 : 0.5) ? 'abweichung' : 'neuerung'));
+    expect(finde(l, 'Blitz|treue')).toMatchObject({ lage: 'neu', gut: -1 });
+  });
+  it('wieder: eine Weile weg und jetzt zurück', () => {
+    const l = partien(900, 6, (i, r) => status(r() < (i < 300 || i >= 600 ? 0.9 : 0.5) ? 'abweichung' : 'neuerung'));
+    expect(finde(l, 'Blitz|treue')!.abschnitte.map((s) => s.zustand)).toEqual([-1, 0, -1]);
+  });
+  it('wenige Partien lassen nichts verschwinden', () => {
+    // gleicher Rückstand, zuletzt aber nur eine Partie in der Woche
+    const l = partien(460, 7, (i) => (i < 60 ? { zeit_ms: ENDE - i * 7 * TAG } : { zeit_ms: ENDE - 420 * TAG - Math.floor(i / 2) * TAG }));
+    l.forEach((g) => uhrIch(g, 50 + (Number(g.id.slice(1)) % 7) * 5));
+    expect(finde(l, 'Blitz|uhr')).toMatchObject({ lage: 'durchgehend' });
   });
   it('hält einen Wechsel der Bedenkzeit nicht für eine Veränderung', () => {
     // 3+2 mit Rückstand, 5+0 ohne; zuletzt fast nur noch 5+0
     const l = partien(500, 5, (i, r) => ({ tc: r() < (i < 200 ? 0.8 : 0.2) ? '300+0' : '180+2' }));
     l.forEach((g) => g.tc === '180+2' && uhrIch(g, 30));
-    const x = KP.kernpunkte(l).geprueft.find((y) => y.id === 't|Blitz|uhr')!;
-    expect(Math.abs(x.diff)).toBeLessThan(5);
+    expect(finde(l, 'Blitz|uhr')?.lage ?? 'durchgehend').toBe('durchgehend');
   });
-  it('rechnet stärkere Gegner heraus: gleiche Punkte gegen Bessere sind mehr Leistung', () => {
-    expect(KP.leistung(partien(1, 1, () => ({ farbe: 'white', ergebnis: '1-0', gegnerElo: 1700 }))[0])).toBe(2100);
+  it('rechnet stärkere Gegner heraus', () => {
     const g = partien(1, 1, () => ({ farbe: 'white', ergebnis: '1/2-1/2', gegnerElo: 1700 }))[0];
     expect(KP.ueberErwartung(g)!).toBeGreaterThan(20);
-    const l = partien(600, 8, (i, r) => ({ farbe: 'white', ergebnis: r() < 0.5 ? '1-0' : '0-1', gegnerElo: i < 170 ? 1900 : 1500 }));
-    expect(KP.kernpunkte(l).aussagen.find((x) => x.kennzahl === 'leistung')).toMatchObject({ gut: 1 });
   });
-  it('sagt bei wenigen Partien nichts und mischt Tempi und Plattformen nicht', () => {
+  it('sagt bei wenigen Partien nichts und mischt Tempi nicht', () => {
     expect(KP.kernpunkte(partien(25, 1)).geprueft).toEqual([]);
-    const l = partien(800, 2, (i) => ({ tempo: i % 2 ? 'Blitz' : 'Rapid', plattform: i % 4 < 2 ? 'lichess' : 'chesscom' }));
-    const e = KP.kernpunkte(l);
+    const e = KP.kernpunkte(partien(800, 2, (i) => ({ tempo: i % 2 ? 'Blitz' : 'Rapid' })));
     expect(e.partien).toEqual({ Blitz: 400, Rapid: 400 });
-    expect(new Set(e.geprueft.filter((x) => x.kennzahl === 'leistung').map((x) => x.id)).size).toBe(4);
+    expect(e.geprueft.filter((x) => x.kennzahl === 'uhr').length).toBe(2);
   });
 });

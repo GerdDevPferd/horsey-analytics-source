@@ -1,71 +1,84 @@
-// Auswertung › Überblick (Leon 25.12.): Aus allen Auswertungen nur das, was die Zahl der Partien wirklich hergibt.
-// Jede Aussage ist ein Vergleich von Werten je Partie, geprüft wird für alle gemeinsam:
-//  - Partien einer Sitzung hängen zusammen, deshalb zählt der Fehler des Mittelwerts Tage (Stand) oder Wochen (Veränderung).
+// Auswertung › Überblick (Leon 25.12.): Aus allen Auswertungen nur das, was die Zahl der Partien wirklich hergibt, und
+// wann es auffiel: eine Weile lang und dann nicht mehr, oder erst seit Kurzem.
+// Jede Aussage („Insight“) ist ein Wert je Partie, der gegen 0 oder gegen die übrigen Partien geprüft wird:
+//  - Partien einer Sitzung hängen zusammen, deshalb zählt der Fehler des Mittelwerts Tage (Stand) oder Wochen (Wechsel).
+//  - Ein Wechsel gilt nur, wenn sich die Abschnitte selbst deutlich unterscheiden. „Hier gesichert, dort nicht“ reicht
+//    nicht: Das käme schon durch wenige Partien in einem Abschnitt zustande, und an der Grenze spränge es hin und her.
 //  - Bei vielen Kennzahlen fallen immer einige zufällig auf. Gezeigt wird, was Benjamini-Hochberg übrig lässt; besteht es
 //    auch die strengere Prüfung nach Holm, gilt es als sicher, sonst steht „wahrscheinlich“ dabei.
-//    Probe an Leons 2.146 Partien mit zufällig vertauschten Tagen und Seiten: siehe QUOTE.
 //  - Was gesichert, aber winzig ist, bleibt weg (Mindestgröße je Kennzahl).
-// Gegner ändern sich mit dem Rating: Punkte zählen gegenüber der Erwartung aus beiden Ratings, Uhr und Fehler gegenüber dem
-// Gegner derselben Partie, die Leistung aus dem Rating der Gegner.
+// Gegner ändern sich mit dem Rating: Punkte zählen gegenüber der Erwartung aus beiden Ratings, alles andere gegenüber dem
+// Gegner derselben Partie.
 import { cpNach, STUFEN, zuegeSammeln, type Phase } from './fehlerKarte';
 import { ownResult, type Color, type GameEntry } from './games';
 import * as LC from './lc';
 import { bedenkzeit, uhrNach } from './zeitnutzung';
 
 export const NIVEAU = 0.05;
-/** Die Prüfung der Veränderungen ist vorsichtiger als nötig, deshalb dort die höhere Quote */
-export const QUOTE = { stand: 0.05, trend: 0.1 } as const;
+export const QUOTE = { stand: 0.05, wechsel: 0.1 } as const;
 /** so viele Partien braucht jede Seite eines Vergleichs */
 export const MIN_GRUPPE = 30;
 /** und so viele eine Eröffnung: darunter waren in der Probe die meisten Fehlalarme */
 export const MIN_EROEFFNUNG = 40;
-/** „zuletzt“ = letzte 90 Tage, mindestens aber so viele Partien */
-export const ZULETZT_TAGE = 90;
-export const ZULETZT_PARTIEN = 100;
+/** nach einem Wechsel wird erst ab so vielen Partien gesucht, und so viele braucht jeder Abschnitt */
+export const MIN_WECHSEL = 200;
+export const MIN_ABSCHNITT = 50;
 /** so viele (gleich große) Tage bzw. Wochen braucht jede Seite, sonst lässt sich die Streuung nicht schätzen */
 export const MIN_BLOECKE = 5;
 /** nach diesem Zug wird die Uhr verglichen (wie die große Zahl in Auswertung › Zeit) */
 export const UHR_ZUG = 20;
 const TAG = 86_400_000;
 
-export type Kennzahl = 'leistung' | 'uhr' | 'aufZeit' | 'treue' | 'nachEroeffnung' | 'farbe' | 'eroeffnung' | 'abweichenPunkte' | 'phase';
+export type Kennzahl = 'uhr' | 'aufZeit' | 'treue' | 'nachEroeffnung' | 'farbe' | 'eroeffnung' | 'abweichenPunkte' | 'phase';
+/** 1 = fällt nach oben auf, −1 = nach unten, 0 = fällt nicht auf */
+export type Zustand = 1 | -1 | 0;
 
 export interface Punkt {
   /** Mitte des Abschnitts */
   zeit: number;
   wert: number;
   n: number;
-  /** gehört zum Abschnitt „zuletzt“ */
-  neu: boolean;
+  zustand: Zustand;
 }
+/** Zeitraum, in dem sich nichts Deutliches geändert hat */
+export interface Abschnitt {
+  von: number;
+  /** Zeit der letzten Partie darin */
+  bis: number;
+  zustand: Zustand;
+  /** die beiden Werte für die Anzeige (Gruppe und Vergleich, oder du und Gegner) */
+  a: number;
+  b: number;
+  diff: number;
+  n: number;
+}
+export type Lage = 'neu' | 'vorbei' | 'durchgehend';
 export interface Aussage {
   id: string;
-  art: 'stand' | 'trend';
   kennzahl: Kennzahl;
   tempo: string;
-  /** Stand: der Wert der Gruppe, Trend: der Wert zuletzt */
-  a: number;
-  /** Stand: der Vergleichswert, Trend: der Wert davor */
-  b: number;
-  nA: number;
-  nB: number;
-  /** a − b, wie geprüft */
-  diff: number;
-  p: number;
-  /** 1 = gut für dich, −1 = schlecht, 0 = ohne Urteil */
+  /** neu = fällt erst jetzt auf (oder wieder), vorbei = fiel eine Weile auf, durchgehend = ohne Wechsel */
+  lage: Lage;
+  /** über alle Partien */
+  gesamt: Abschnitt;
+  /** nach Zeit; bei Aussagen ohne Wechsel nur einer */
+  abschnitte: Abschnitt[];
+  /** der auffällige Abschnitt, um den es geht: der jetzige, bei „vorbei“ der letzte auffällige */
+  zeigt: Abschnitt;
+  /** 1 = gut für dich, −1 = schlecht, 0 = ohne Urteil; bei „vorbei“ ist das Ende einer Schwäche gut */
   gut: 1 | -1 | 0;
   /** besteht auch die strengere Prüfung (nur bei gezeigten Aussagen) */
   sicher?: boolean;
-  /** Beginn von „zuletzt“ (nur Trend) */
-  seit?: number;
-  verlauf?: Punkt[];
+  p: number;
+  verlauf: Punkt[];
   farbe?: Color;
-  /** Name der Eröffnung, Konto oder Phase */
+  /** Name der Eröffnung oder Phase */
   name?: string;
   /** Uhr: häufigste Grundzeit in Sekunden, um den Anteil in Sekunden zu zeigen */
   basis?: number;
 }
 export interface Ergebnis {
+  /** Gezeigtes */
   aussagen: Aussage[];
   /** alle Prüfungen, die genug Partien hatten */
   geprueft: Aussage[];
@@ -78,8 +91,11 @@ interface Wert {
   t: number;
   /** Schicht für die Veränderung: Plattform und Bedenkzeit */
   s?: string;
+  /** Fehlerquoten für die Anzeige (Phasen) */
+  ich?: number;
+  er?: number;
 }
-const mittel = (l: Wert[]) => l.reduce((s, x) => s + x.v, 0) / l.length;
+const mittel = (l: { v: number }[]) => l.reduce((s, x) => s + x.v, 0) / l.length;
 
 /** Zweiseitiger p-Wert der t-Verteilung (Simpson über die Dichte; genau genug für die Entscheidung) */
 export function pWert(t: number, df: number): number {
@@ -109,10 +125,10 @@ interface Block {
 /**
  * p-Wert eines Unterschieds aus den Einflüssen der einzelnen Partien. Vorsichtig gerechnet, weil wenige und ungleich große
  * Blöcke die Streuung unterschätzen: Ein großer Block zählt stärker (wie beim Weglassen je eines Blocks), es gilt der größere
- * Fehler aus Blöcken und einzelnen Partien, und die Freiheitsgrade zählen gleich große Blöcke.
+ * Fehler aus Blöcken und einzelnen Partien, und viele kleine Blöcke zählen bei den Freiheitsgraden wenig.
  * Geprüft an Leons Partien mit zufällig vertauschten Tagen und Seiten.
  */
-function pAusEinfluss(diff: number, l: { u: number; t: number; seite: number }[], gruppe: number, seiten: number): number | null {
+function pAusEinfluss(diff: number, l: Einfluss[], gruppe: number, seiten: number): number | null {
   const n = Array.from({ length: seiten }, (_, i) => l.filter((x) => x.seite === i).length);
   const je = new Map<number, Block>();
   for (const x of l) {
@@ -128,7 +144,10 @@ function pAusEinfluss(diff: number, l: { u: number; t: number; seite: number }[]
   const jeBlock = bl.reduce((s, b) => s + b.u ** 2 / (1 - Math.max(...b.seiten)), 0);
   const jePartie = l.reduce((s, x) => s + (x.u * (1 + 1 / n[x.seite])) ** 2, 0);
   const se = Math.sqrt(Math.max(jeBlock, jePartie));
-  return se ? pWert(diff / se, wirksam - 1) : 1;
+  // Welch-Satterthwaite: Jeder Block trägt so viel zur Streuung bei, wie sein Anteil an seiner Seite erwarten lässt
+  const beitrag = bl.map((b) => b.seiten.reduce((s, h, i) => s + h / n[i], 0));
+  const df = beitrag.reduce((s, x) => s + x, 0) ** 2 / beitrag.reduce((s, x) => s + x * x, 0) - seiten;
+  return se ? pWert(diff / se, Math.max(1, df)) : 1;
 }
 
 /** Unterschied der Mittelwerte a − b (ohne b: a gegen 0); Partien derselben `gruppe` (Tag, Woche) gelten als abhängig. */
@@ -140,21 +159,27 @@ export function vergleich(a: Wert[], b: Wert[] | null, gruppe: number): { diff: 
   return p === null ? null : { diff, p };
 }
 
-/** Veränderung ab Stelle `ab` in nach Zeit sortierten Werten, bei gleicher Mischung aus Plattform und Bedenkzeit: Wer
- *  zuletzt mehr 3+2 und weniger 5+0 spielt, hat allein dadurch weniger Zeit übrig. Liefert auch die bereinigten Werte. */
-export function veraenderung(l: Wert[], ab: number): { diff: number; p: number; neu: Wert[]; alt: Wert[] } | null {
+interface Einfluss {
+  u: number;
+  t: number;
+  seite: number;
+}
+/** Veränderung ab dem Zeitpunkt `zeit` bei gleicher Mischung aus Plattform und Bedenkzeit: Wer zuletzt mehr 3+2 und weniger
+ *  5+0 spielt, hat allein dadurch weniger Zeit übrig. Dazu der Einfluss jeder Partie darauf. */
+function schichten(l: Wert[], zeit: number, mind: number): { diff: number; einfluss: Einfluss[] } | null {
   const je = new Map<string, { n: number; neu: number; v: number; vNeu: number }>();
-  l.forEach((x, i) => {
+  for (const x of l) {
     const k = x.s ?? '';
     const c = je.get(k) ?? { n: 0, neu: 0, v: 0, vNeu: 0 };
     c.n++;
     c.v += x.v;
-    if (i >= ab) (c.neu++, (c.vNeu += x.v));
+    if (x.t >= zeit) (c.neu++, (c.vNeu += x.v));
     je.set(k, c);
-  });
-  // nur Schichten, die es vorher und zuletzt gab
-  const gilt = l.map((x, i) => ({ x, neu: i >= ab, c: je.get(x.s ?? '')! })).filter(({ c }) => c.neu && c.neu < c.n);
-  if (gilt.length < 2 * MIN_GRUPPE || gilt.filter((g) => g.neu).length < MIN_GRUPPE || gilt.filter((g) => !g.neu).length < MIN_GRUPPE) return null;
+  }
+  // nur Schichten, die es vorher und danach gab
+  const gilt = l.map((x) => ({ x, neu: x.t >= zeit, c: je.get(x.s ?? '')! })).filter(({ c }) => c.neu && c.neu < c.n);
+  const nNeu = gilt.filter((g) => g.neu).length;
+  if (nNeu < mind || gilt.length - nNeu < mind) return null;
   let oben = 0;
   let unten = 0;
   for (const c of new Set(gilt.map((g) => g.c))) {
@@ -162,13 +187,19 @@ export function veraenderung(l: Wert[], ab: number): { diff: number; p: number; 
     unten += c.neu - c.neu ** 2 / c.n;
   }
   const diff = oben / unten;
-  /** Schnitt der Schicht ohne die Veränderung */
-  const basis = (c: { n: number; neu: number; v: number }) => (c.v - diff * c.neu) / c.n;
-  const mitte = gilt.reduce((s, g) => s + (g.neu ? basis(g.c) : 0), 0) / gilt.filter((g) => g.neu).length;
-  const p = pAusEinfluss(diff, gilt.map(({ x, neu, c }) => ({ u: ((+neu - c.neu / c.n) * (x.v - basis(c) - (neu ? diff : 0))) / unten, t: x.t, seite: +neu })), 7 * TAG, 2);
-  if (p === null) return null;
-  const bereinigt = (neu: boolean) => gilt.filter((g) => g.neu === neu).map(({ x, c }) => ({ t: x.t, v: x.v - basis(c) + mitte }));
-  return { diff, p, neu: bereinigt(true), alt: bereinigt(false) };
+  return {
+    diff,
+    einfluss: gilt.map(({ x, neu, c }) => ({ u: ((+neu - c.neu / c.n) * (x.v - (c.v - diff * c.neu) / c.n - (neu ? diff : 0))) / unten, t: x.t, seite: +neu })),
+  };
+}
+/** Hat sich der Wert bei `zeit` geändert? Mit Vergleichspartien: stärker als bei ihnen */
+export function veraenderung(a: Wert[], b: Wert[] | null, zeit: number): { diff: number; p: number } | null {
+  const x = schichten(a, zeit, MIN_ABSCHNITT);
+  const y = b && schichten(b, zeit, MIN_ABSCHNITT);
+  if (!x || (b && !y)) return null;
+  const diff = x.diff - (y?.diff ?? 0);
+  const p = pAusEinfluss(diff, [...x.einfluss, ...(y?.einfluss ?? []).map((e) => ({ ...e, u: -e.u, seite: e.seite + 2 }))], 7 * TAG, y ? 4 : 2);
+  return p === null ? null : { diff, p };
 }
 
 /** Punkte (0–100) minus Erwartung aus beiden Ratings; Weiß hat etwa 28 Punkte Anzugsvorteil */
@@ -177,11 +208,6 @@ export function ueberErwartung(g: GameEntry): number | null {
   if (!r || !g.eigeneElo || !g.gegnerElo) return null;
   const d = g.eigeneElo - g.gegnerElo + (g.farbe === 'white' ? 14 : -14);
   return (r === 'S' ? 100 : r === 'R' ? 50 : 0) - 100 / (1 + 10 ** (-d / 400));
-}
-/** Leistung einer Partie in Rating-Punkten: Gegner ± 400; im Mittel die übliche Näherung der Turnierleistung */
-export function leistung(g: GameEntry): number | null {
-  const r = ownResult(g);
-  return r && g.gegnerElo ? g.gegnerElo + (r === 'S' ? 400 : r === 'N' ? -400 : 0) : null;
 }
 const uhrVorsprung = (g: GameEntry): number | null => {
   const u = uhrNach(g, UHR_ZUG);
@@ -219,22 +245,6 @@ const werte = (l: GameEntry[], f: (g: GameEntry) => number | null): Wert[] =>
     return v === null ? [] : [{ v, t: g.zeit_ms, s: `${g.plattform}|${g.tc ?? ''}` }];
   });
 
-/** Beginn des Abschnitts „zuletzt“ in nach Zeit sortierten Werten; null, wenn auf einer Seite zu wenig übrig bleibt */
-export function schnitt(l: Wert[], jetzt: number): number | null {
-  if (l.length < 2 * ZULETZT_PARTIEN) return null;
-  const i = l.findIndex((x) => x.t >= jetzt - ZULETZT_TAGE * TAG);
-  return Math.max(ZULETZT_PARTIEN, Math.min(i < 0 ? l.length : i, l.length - ZULETZT_PARTIEN));
-}
-
-/** Verlauf in Abschnitten mit gleich vielen Partien; an der Grenze zu „zuletzt“ beginnt immer ein neuer */
-function verlaufVon(alt: Wert[], neu: Wert[]): Punkt[] {
-  const teile = (l: Wert[], istNeu: boolean, max: number): Punkt[] => {
-    const n = Math.max(1, Math.min(max, Math.floor(l.length / 40)));
-    return Array.from({ length: n }, (_, i) => l.slice(Math.round((i * l.length) / n), Math.round(((i + 1) * l.length) / n))).map((s) => ({ zeit: s[s.length >> 1].t, wert: mittel(s), n: s.length, neu: istNeu }));
-  };
-  return [...teile(alt, false, 8), ...teile(neu, true, 4)];
-}
-
 /** Holm: von der kleinsten Wahrscheinlichkeit aufwärts, bis eine die Schwelle verfehlt */
 export function holm<T extends { p: number }>(l: T[], niveau = NIVEAU): T[] {
   const s = [...l].sort((a, b) => a.p - b.p);
@@ -250,13 +260,10 @@ export function bh<T extends { p: number }>(l: T[], quote: number): T[] {
 }
 
 /** Mindestgröße, ab der eine gesicherte Aussage auch nennenswert ist */
-export const MINDEST: Record<Kennzahl, number> = {
-  leistung: 40, uhr: 5, aufZeit: 5, treue: 8, nachEroeffnung: 2, farbe: 6, eroeffnung: 8, abweichenPunkte: 6, phase: 1.5,
-};
-/** ist ein höherer Wert gut für dich? Die Uhr bleibt ohne Urteil: Zeit im Repertoire zum Erinnern ist in Ordnung (Leon) */
-const HOCH_GUT: Record<Kennzahl, 1 | -1 | 0> = {
-  leistung: 1, uhr: 0, aufZeit: 1, treue: 1, nachEroeffnung: 1, farbe: 1, eroeffnung: 1, abweichenPunkte: 1, phase: -1,
-};
+export const MINDEST: Record<Kennzahl, number> = { uhr: 5, aufZeit: 5, treue: 10, nachEroeffnung: 2, farbe: 6, eroeffnung: 8, abweichenPunkte: 6, phase: 1.5 };
+/** Ist ein höherer Wert gut für dich? Die Uhr bleibt ohne Urteil: Zeit im Repertoire zum Erinnern ist in Ordnung (Leon).
+ *  Eine schwächere Farbe ist immer eine Schwäche. */
+const HOCH_GUT: Record<Kennzahl, 1 | -1 | 0> = { uhr: 0, aufZeit: 1, treue: 1, nachEroeffnung: 1, farbe: 1, eroeffnung: 1, abweichenPunkte: 1, phase: -1 };
 
 function haeufigste(l: number[]): number {
   const n = new Map<number, number>();
@@ -264,105 +271,179 @@ function haeufigste(l: number[]): number {
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
 }
 
-function pruefeTempo(tempo: string, partien: GameEntry[], jetzt: number): Aussage[] {
-  const out: Aussage[] = [];
-  const dazu = (x: Omit<Aussage, 'tempo' | 'gut'>) => out.push({ ...x, tempo, gut: (Math.sign(x.diff) * HOCH_GUT[x.kennzahl] || 0) as Aussage['gut'] });
+interface Insight {
+  kennzahl: Kennzahl;
+  a: Wert[];
+  /** Vergleichspartien; null = gegen 0 */
+  b: Wert[] | null;
+  /** Anteile „du“/„Gegner“ (−100/+100 je Partie) statt Mittelwerten zeigen */
+  anteile?: boolean;
+  farbe?: Color;
+  name?: string;
+  basis?: number;
+}
 
-  // ------------------------------------------------------------ Stand
-  const stand = (kennzahl: Kennzahl, a: Wert[], b: Wert[] | null, zeigen: { a: number; b: number }, x: Partial<Aussage> = {}) => {
-    if (a.length < MIN_GRUPPE || (b && b.length < MIN_GRUPPE)) return;
-    const v = vergleich(a, b, TAG);
-    if (v) dazu({ id: ['s', tempo, kennzahl, x.farbe, x.name].filter(Boolean).join('|'), art: 'stand', kennzahl, ...zeigen, nA: a.length, nB: b?.length ?? 0, ...v, ...x });
-  };
+function insights(partien: GameEntry[]): Insight[] {
   const ueber = (l: GameEntry[]) => werte(l, ueberErwartung);
-  const m = (l: Wert[]) => (l.length ? mittel(l) : 0);
-
-  const uhr = werte(partien, uhrVorsprung);
-  const basis = haeufigste(partien.flatMap((g) => bedenkzeit(g)?.basis ?? []));
-  stand('uhr', uhr, null, { a: m(uhr), b: 0 }, { basis });
-
+  const out: Insight[] = [];
+  out.push({ kennzahl: 'uhr', a: werte(partien, uhrVorsprung), b: null, basis: haeufigste(partien.flatMap((g) => bedenkzeit(g)?.basis ?? [])) });
   const mitEnde = partien.filter((g) => g.aufZeit !== undefined && g.uhr?.length);
-  const zeit = werte(mitEnde, (g) => (!g.aufZeit ? 0 : ownResult(g) === 'N' ? -100 : 100));
-  const anteil = (r: 'S' | 'N') => (100 * mitEnde.filter((g) => g.aufZeit && ownResult(g) === r).length) / Math.max(1, mitEnde.length);
-  stand('aufZeit', zeit, null, { a: anteil('N'), b: anteil('S') });
-
-  const [weiss, schwarz] = (['white', 'black'] as const).map((f) => partien.filter((g) => g.farbe === f));
-  const [uw, us] = [ueber(weiss), ueber(schwarz)];
-  // eine Prüfung für beide Farben: genannt wird die schwächere
-  if (uw.length && us.length) {
-    const schwach: Color = m(uw) < m(us) ? 'white' : 'black';
-    const [a, b] = schwach === 'white' ? [uw, us] : [us, uw];
-    stand('farbe', a, b, { a: m(a), b: m(b) }, { farbe: schwach });
-  }
+  out.push({ kennzahl: 'aufZeit', a: werte(mitEnde, (g) => (!g.aufZeit ? 0 : ownResult(g) === 'N' ? -100 : 100)), b: null, anteile: true });
+  const rep = partien.filter(mitRep);
+  // wer verlässt das Repertoire zuerst?
+  out.push({ kennzahl: 'treue', a: werte(rep, (g) => ({ abweichung: -100, neuerung: 100, ende: 0, nicht_im_rep: 0 })[g.check!.status]), b: null, anteile: true });
+  out.push({
+    kennzahl: 'nachEroeffnung',
+    a: werte(partien, (g) => {
+      const cp = cpNach(g, 2 * LC.BEWERTUNG_NACH_ZUG);
+      return cp === null ? null : LC.gewinnchance(g.farbe === 'white' ? cp : -cp) - 50;
+    }),
+    b: null,
+  });
+  out.push({ kennzahl: 'farbe', a: ueber(partien.filter((g) => g.farbe === 'white')), b: ueber(partien.filter((g) => g.farbe === 'black')) });
   for (const gr of LC.eroeffnungenZuordnen(partien, MIN_EROEFFNUNG).values()) {
     if (gr.name === LC.EROEFFNUNG_UNBEKANNT || gr.games.length < MIN_EROEFFNUNG) continue;
     const drin = new Set(gr.games);
-    const a = ueber(gr.games);
-    const b = ueber(partien.filter((g) => g.farbe === gr.farbe && !drin.has(g)));
-    stand('eroeffnung', a, b, { a: m(a), b: m(b) }, { farbe: gr.farbe, name: gr.name });
+    out.push({ kennzahl: 'eroeffnung', a: ueber(gr.games), b: ueber(partien.filter((g) => g.farbe === gr.farbe && !drin.has(g))), farbe: gr.farbe, name: gr.name });
   }
-  const rep = partien.filter(mitRep);
-  {
-    const a = ueber(rep.filter((g) => g.check!.status === 'abweichung'));
-    const b = ueber(rep.filter((g) => g.check!.status !== 'abweichung'));
-    stand('abweichenPunkte', a, b, { a: m(a), b: m(b) });
-  }
+  out.push({ kennzahl: 'abweichenPunkte', a: ueber(rep.filter((g) => g.check!.status === 'abweichung')), b: ueber(rep.filter((g) => g.check!.status !== 'abweichung')) });
   // Fehler: Wer Partien zum Analysieren aussucht, nimmt oft Niederlagen. Deshalb zählt nicht der Abstand zum Gegner selbst,
   // sondern ob er in einer Phase anders ist als in den übrigen Phasen derselben Partien.
-  const bewertet = partien.filter(ganz).map((g) => ({ t: g.zeit_ms, q: quoten(g) }));
-  for (const ph of ['eroeffnung', 'mittelspiel', 'endspiel'] as const) {
-    const l = bewertet.flatMap(({ t, q }) => {
-      const andere = (['eroeffnung', 'mittelspiel', 'endspiel'] as const).filter((x) => x !== ph && q[x]).map((x) => q[x]!.ich - q[x]!.er);
-      return q[ph] && andere.length ? [{ t, v: q[ph].ich - q[ph].er - andere.reduce((x, y) => x + y, 0) / andere.length, ich: q[ph].ich, er: q[ph].er }] : [];
+  const PHASEN = ['eroeffnung', 'mittelspiel', 'endspiel'] as const;
+  const bewertet = partien.filter(ganz).map((g) => ({ g, q: quoten(g) }));
+  for (const ph of PHASEN) {
+    const a = bewertet.flatMap(({ g, q }): Wert[] => {
+      const andere = PHASEN.filter((x) => x !== ph && q[x]).map((x) => q[x]!.ich - q[x]!.er);
+      const e = q[ph];
+      return e && andere.length ? werte([g], () => e.ich - e.er - andere.reduce((x, y) => x + y, 0) / andere.length).map((w) => ({ ...w, ich: e.ich, er: e.er })) : [];
     });
-    if (l.length < MIN_GRUPPE) continue;
-    stand('phase', l, null, { a: m(l.map((x) => ({ v: x.ich, t: 0 }))), b: m(l.map((x) => ({ v: x.er, t: 0 }))) }, { name: ph });
+    out.push({ kennzahl: 'phase', a, b: null, name: ph });
   }
-
-  // ------------------------------------------------------------ Veränderung
-  const trend = (kennzahl: Kennzahl, l: Wert[], x: Partial<Aussage> = {}) => {
-    l.sort((a, b) => a.t - b.t);
-    const ab = schnitt(l, jetzt);
-    if (ab === null) return;
-    const v = veraenderung(l, ab);
-    if (!v) return;
-    const { alt, neu, diff, p } = v;
-    dazu({ id: ['t', tempo, kennzahl, x.name].filter(Boolean).join('|'), art: 'trend', kennzahl, a: mittel(neu), b: mittel(alt), nA: neu.length, nB: alt.length, seit: l[ab].t, verlauf: verlaufVon(alt, neu), diff, p, ...x });
-  };
-  // Ratings verschiedener Plattformen und Konten lassen sich nicht mischen
-  const konten = new Map<string, GameEntry[]>();
-  for (const g of partien) if (g.rated !== false) konten.set(LC.kontoVon(g), [...(konten.get(LC.kontoVon(g)) ?? []), g]);
-  for (const [k, l] of konten) trend('leistung', werte(l, leistung), { name: k });
-  trend('uhr', uhr, { basis });
-  // alles so herum, dass mehr besser ist: Dann steigt die Kurve, wenn es besser wird
-  trend('aufZeit', zeit);
-  trend('treue', werte(rep, (g) => (g.check!.status === 'abweichung' ? 0 : 100)));
-  trend('nachEroeffnung', werte(partien, (g) => {
-    const cp = cpNach(g, 2 * LC.BEWERTUNG_NACH_ZUG);
-    return cp === null ? null : LC.gewinnchance(g.farbe === 'white' ? cp : -cp) - 50;
-  }));
-  return out;
+  return out.filter((x) => x.a.length >= MIN_GRUPPE && (!x.b || x.b.length >= MIN_GRUPPE));
 }
 
-/** Alle Prüfungen über alle Tempi; Veränderungen und Stand sind zwei Listen, jede für sich abgesichert */
+const im = (l: Wert[], von: number, bis: number) => l.filter((x) => x.t >= von && x.t < bis);
+const anteil = (l: Wert[], v: number) => (100 * l.filter((x) => x.v === v).length) / l.length;
+
+/** Werte eines Zeitraums [von, bis) und ob das Insight darin auffällt */
+function abschnitt(x: Insight, von: number, bis: number): (Abschnitt & { p: number }) | null {
+  const a = im(x.a, von, bis);
+  const b = x.b && im(x.b, von, bis);
+  if (a.length < MIN_GRUPPE || (b && b.length < MIN_GRUPPE)) return null;
+  const v = vergleich(a, b, TAG);
+  if (!v) return null;
+  const [ma, mb] = x.anteile ? [anteil(a, -100), anteil(a, 100)] : x.kennzahl === 'phase' ? [mittel(a.map((w) => ({ v: w.ich! }))), mittel(a.map((w) => ({ v: w.er! })))] : [mittel(a), b ? mittel(b) : 0];
+  const zustand = (v.p < NIVEAU && Math.abs(v.diff) >= MINDEST[x.kennzahl] ? Math.sign(v.diff) : 0) as Zustand;
+  return { von: a[0].t, bis: a.at(-1)!.t, zustand, a: ma, b: mb, diff: v.diff, n: a.length, p: v.p };
+}
+
+/** Der Monatsanfang, an dem sich der Wert am deutlichsten ändert, mit p-Wert (die Suche ist eingerechnet) */
+export function besterWechsel(x: Pick<Insight, 'a' | 'b'>, von: number, bis: number): { zeit: number; p: number } | null {
+  const l = im(x.a, von, bis);
+  if (l.length < 2 * MIN_ABSCHNITT) return null;
+  const b = x.b && im(x.b, von, bis);
+  let best: { zeit: number; p: number } | null = null;
+  let k = 0;
+  const d = new Date(l[0].t);
+  for (let m = 1; ; m++) {
+    const zeit = new Date(d.getFullYear(), d.getMonth() + m, 1).getTime();
+    if (zeit > l.at(-1)!.t) break;
+    const v = veraenderung(l, b, zeit);
+    if (!v) continue;
+    k++;
+    if (!best || v.p < best.p) best = { zeit, p: v.p };
+  }
+  return best && { zeit: best.zeit, p: Math.min(1, best.p * SUCHE(k)) };
+}
+/** Unter vielen möglichen Monaten sieht immer einer nach Wechsel aus; benachbarte hängen aber stark zusammen.
+ *  An 400 Fassungen von Leons Partien mit zufällig vertauschten Tagen und Seiten eingestellt: 9 % zeigten einen Wechsel. */
+const SUCHE = (k: number) => k ** 0.75;
+
+/** Zerlegt die Zeit an deutlichen Wechseln; benachbarte Abschnitte mit gleichem Zustand werden wieder eins */
+function zerlegen(x: Insight, zeit: number): Abschnitt[] | null {
+  const grenzen = [-Infinity, zeit, Infinity];
+  for (let i = 0; i < grenzen.length - 1 && grenzen.length < 6; ) {
+    const w = besterWechsel(x, grenzen[i], grenzen[i + 1]);
+    if (w && w.p < NIVEAU / 5) grenzen.splice(i + 1, 0, w.zeit);
+    else i++;
+  }
+  const bau = (g: number[]) => g.slice(1).map((bis, i) => abschnitt(x, g[i], bis));
+  for (;;) {
+    const l = bau(grenzen);
+    if (l.some((s) => !s)) return null;
+    const teile = l as Abschnitt[];
+    // Neben einem auffälligen Abschnitt entscheidet auch der Vergleich mit ihm: Unauffällig ist, wovon höchstens die
+    // Hälfte übrig ist, nicht was bloß unsicher ist. Und ein kleiner Rest unter einem Viertel zählt nicht als auffällig.
+    const vorher = teile.map((s) => ({ ...s }));
+    teile.forEach((s, i) => {
+      const daneben = Math.max(0, ...[vorher[i - 1], vorher[i + 1]].filter((n) => n?.zustand && Math.sign(n.diff) === Math.sign(s.diff)).map((n) => Math.abs(n.diff)));
+      const rest = daneben ? Math.abs(s.diff) / daneben : 1;
+      if (s.zustand && rest < 1 / 4) s.zustand = 0;
+      else if (!s.zustand && daneben && rest > 1 / 2 && Math.abs(s.diff) >= MINDEST[x.kennzahl]) s.zustand = Math.sign(s.diff) as Zustand;
+    });
+    const gleich = teile.findIndex((s, i) => i > 0 && s.zustand === teile[i - 1].zustand);
+    if (gleich < 0) return teile;
+    grenzen.splice(gleich, 1);
+    if (grenzen.length === 2) return null;
+  }
+}
+
+/** Verlauf in Punkten mit ähnlich vielen Partien; an jedem Wechsel beginnt ein neuer */
+function verlaufVon(x: Insight, teile: Abschnitt[]): Punkt[] {
+  const mb = x.b ? mittel(x.b) : 0;
+  return teile.flatMap((s) => {
+    const l = x.a.filter((w) => w.t >= s.von && w.t <= s.bis);
+    const n = Math.max(1, Math.min(8, Math.round((10 * l.length) / x.a.length), Math.floor(l.length / 20)));
+    return Array.from({ length: n }, (_, i) => l.slice(Math.round((i * l.length) / n), Math.round(((i + 1) * l.length) / n))).map((t) => ({ zeit: t[t.length >> 1].t, wert: mittel(t) - mb, n: t.length, zustand: s.zustand }));
+  });
+}
+
+/** Alle Insights über alle Tempi; Stand und Wechsel sind jeweils gemeinsam abgesichert */
 export function kernpunkte(partien: GameEntry[]): Ergebnis {
-  // „zuletzt“ zählt ab der neuesten Partie, nicht ab heute: So gilt es auch bei gewähltem Zeitraum und nach einer Pause
-  const jetzt = partien.reduce((a, g) => Math.max(a, g.zeit_ms), 0);
   const je = new Map<string, GameEntry[]>();
-  for (const g of partien) {
+  for (const g of [...partien].sort((a, b) => a.zeit_ms - b.zeit_ms)) {
     if (!g.zeit_ms || !ownResult(g)) continue;
     const k = LC.tempoVon(g);
-    je.set(k, [...(je.get(k) ?? []), g]);
+    const l = je.get(k);
+    if (l) l.push(g);
+    else je.set(k, [g]);
   }
-  const geprueft = [...je].flatMap(([tempo, l]) => pruefeTempo(tempo, l, jetzt));
+  const alle = [...je].flatMap(([tempo, l]) =>
+    insights(l).flatMap((x) => {
+      const gesamt = abschnitt(x, -Infinity, Infinity);
+      return gesamt ? [{ x, tempo, gesamt, p: gesamt.p, w: x.a.length < MIN_WECHSEL ? null : besterWechsel(x, -Infinity, Infinity) }] : [];
+    }),
+  );
+  const mitWechsel = alle.flatMap((k) => (k.w ? [{ k, p: k.w.p }] : []));
+  const wechsel = new Set(bh(mitWechsel, QUOTE.wechsel).map((y) => y.k));
+  const wechselSicher = new Set(holm(mitWechsel).map((y) => y.k));
+  const stand = new Set(bh(alle, QUOTE.stand));
+  const standSicher = new Set(holm(alle));
+
   const aussagen: Aussage[] = [];
-  for (const art of ['trend', 'stand'] as const) {
-    const l = geprueft.filter((x) => x.art === art);
-    const sicher = new Set(holm(l));
-    for (const x of bh(l, QUOTE[art])) {
-      if (Math.abs(x.diff) < MINDEST[x.kennzahl]) continue;
-      x.sicher = sicher.has(x);
-      aussagen.push(x);
+  const geprueft: Aussage[] = [];
+  for (const k of alle) {
+    const { x, tempo, gesamt } = k;
+    const teile = wechsel.has(k) ? zerlegen(x, k.w!.zeit) : null;
+    const abschnitte = teile ?? [gesamt];
+    const jetzt = abschnitte.at(-1)!;
+    const lage: Lage = !teile ? 'durchgehend' : jetzt.zustand ? 'neu' : 'vorbei';
+    const zeigt = lage === 'vorbei' ? abschnitte.at(-2)! : jetzt;
+    const urteil = x.kennzahl === 'farbe' ? -1 : Math.sign(zeigt.diff) * HOCH_GUT[x.kennzahl];
+    const { a: _a, b: _b, anteile: _c, ...rest } = x;
+    const out: Aussage = {
+      ...rest, tempo, lage, gesamt, abschnitte, zeigt,
+      id: [tempo, x.kennzahl, x.farbe, x.name].filter(Boolean).join('|'),
+      gut: ((lage === 'vorbei' ? -urteil : urteil) || 0) as Aussage['gut'],
+      p: teile ? k.w!.p : gesamt.p,
+      verlauf: [],
+    };
+    geprueft.push(out);
+    if (teile || (stand.has(k) && Math.abs(gesamt.diff) >= MINDEST[x.kennzahl])) {
+      out.sicher = (teile ? wechselSicher : standSicher).has(k);
+      if (!teile) gesamt.zustand = Math.sign(gesamt.diff) as Zustand;
+      out.verlauf = verlaufVon(x, abschnitte);
+      aussagen.push(out);
     }
   }
   return { aussagen, geprueft, partien: Object.fromEntries([...je].map(([k, l]) => [k, l.length])) };
