@@ -14,7 +14,7 @@
     ['hl.gStart', ['ueberblick', 'start', 'ablauf', 'startseite']],
     ['nav.trainer', ['trainer', 'taktik', 'woodpecker', 'blunder', 'buch', 'endspiele', 'verwerten', 'spielen', 'plan']],
     ['nav.editor', ['editor', 'stellungen', 'bauer', 'selten', 'generator', 'suche', 'merger', 'ableiten', 'gegner']],
-    ['nav.games', ['lc', 'kernpunkte', 'fehlerkarte', 'zeit', 'fortschritt', 'auswertung', 'rc']],
+    ['nav.games', ['lc', 'kernpunkte', 'fehlerkarte', 'phasen', 'zeit', 'fortschritt', 'auswertung', 'rc']],
     ['nav.analysis', ['analyse', 'review', 'edb']],
     ['nav.export', ['export']],
     ['hl.gEinst', ['darstellung', 'drive', 'prozesse', 'sicherung', 'tasten', 'dateien', 'probleme', 'ueber']],

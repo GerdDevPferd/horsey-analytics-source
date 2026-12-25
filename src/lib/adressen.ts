@@ -17,13 +17,13 @@ export const TEILE: Record<string, Record<string, string>> = {
   positions: { neu: 'new', selten: 'rare', schwach: 'weak', fallen: 'traps' },
   log: { daten: 'data' },
   games: {
-    'tab-ueber': 'tab-overview', 'tab-partien': 'tab-list', 'tab-fehler': 'tab-mistakes', 'tab-fazit': 'tab-takeaways', 'tab-zeit': 'tab-time', 'tab-neu': 'tab-novelties', 'tab-stell': 'tab-positions',
+    'tab-ueber': 'tab-overview', 'tab-partien': 'tab-list', 'tab-fehler': 'tab-mistakes', 'tab-fazit': 'tab-takeaways', 'tab-phasen': 'tab-phases', 'tab-zeit': 'tab-time', 'tab-neu': 'tab-novelties', 'tab-stell': 'tab-positions',
     'tab-stats': 'tab-coverage', 'tab-check': 'tab-repertoire-check', 'tab-bew': 'tab-evaluation', 'tab-verlauf': 'tab-course', 'tab-vol': 'tab-volume', 'tab-prog': 'tab-forecast',
   },
   hilfe: {
     ueberblick: 'overview', ablauf: 'workflow', startseite: 'home', taktik: 'tactics', blunder: 'blunders', buch: 'books', endspiele: 'endgames', verwerten: 'conversion',
     spielen: 'play', stellungen: 'positions', bauer: 'new-positions', selten: 'rare-positions', suche: 'search', ableiten: 'derive', gegner: 'opponent',
-    lc: 'game-check', kernpunkte: 'key-points', fehlerkarte: 'mistakes', zeit: 'time', fortschritt: 'progress', auswertung: 'coverage', rc: 'repertoire-check', analyse: 'analysis',
+    lc: 'game-check', kernpunkte: 'key-points', fehlerkarte: 'mistakes', phasen: 'phases', zeit: 'time', fortschritt: 'progress', auswertung: 'coverage', rc: 'repertoire-check', analyse: 'analysis',
     edb: 'databases', darstellung: 'display', prozesse: 'processes', sicherung: 'backups', tasten: 'shortcuts', dateien: 'files',
     probleme: 'troubleshooting', ueber: 'about',
   },

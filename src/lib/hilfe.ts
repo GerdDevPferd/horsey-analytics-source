@@ -391,6 +391,17 @@ export const HILFE: HilfeAbschnitt[] = [
   }
  },
  {
+  "a": "phasen",
+  "de": {
+   "t": "Auswertung: Phasen",
+   "h": "<p>In welcher Phase wie viele Fehler passieren und wie sich deine Gewinnchance im Lauf einer Partie entwickelt.</p><ul><li><b>Phasen</b>: Eröffnung bis zum Mittelspiel laut Lichess (sonst bis Zug 10), Endspiel, sobald wenig Figuren übrig sind.</li><li><b>Fehler je Phase</b>: für dich und deine Gegner in denselben Partien, je 100 Züge oder je Partie. Ein Klick auf die Phase öffnet die Fehlerkarte dafür.</li><li><b>Verlauf der Gewinnchance</b>: der Schnitt nach jedem Zug, dazu getrennt für Siege, Remis und Niederlagen. Beendete Partien zählen mit ihrem Ergebnis weiter.</li></ul><p><b>Welche Partien zählen?</b> Nur solche, in denen jede Stellung bewertet ist: mit Lichess-Analyse oder von dir in der Review durchgegangen. Meist lässt man eher Niederlagen analysieren. Deshalb zählen Siege, Remis und Niederlagen so stark, wie sie unter allen deinen Partien vorkommen. Weichen die analysierten Partien noch auf andere Art ab, etwa weil sie besonders wild waren, lässt sich das nicht herausrechnen.</p>"
+  },
+  "en": {
+   "t": "Insights: Phases",
+   "h": "<p>How many mistakes happen in which phase, and how your winning chance develops during a game.</p><ul><li><b>Phases</b>: opening until the middlegame according to Lichess (otherwise until move 10), endgame once few pieces are left.</li><li><b>Mistakes by phase</b>: for you and your opponents in the same games, per 100 moves or per game. Click a phase to open the mistake map for it.</li><li><b>Winning chance</b>: the average after each move, plus separate lines for wins, draws and losses. Finished games keep counting with their result.</li></ul><p><b>Which games count?</b> Only those with every position evaluated: with a Lichess analysis, or gone through by you in the review. People tend to have their losses analysed. That is why wins, draws and losses count as much as they do across all your games. If the analysed games differ in other ways, for example because they were especially wild, that cannot be corrected.</p>"
+  }
+ },
+ {
   "a": "zeit",
   "de": {
    "t": "Auswertung: Zeit",

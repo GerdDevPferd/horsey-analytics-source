@@ -979,7 +979,7 @@ const ABLAEUFE = {
         await p.locator('.partie').first().waitFor();
       }
       const h = await p.locator('.lc-tabs').evaluate((e) => [e.offsetHeight, e.querySelector('button').offsetHeight, e.scrollWidth - e.clientWidth, e.querySelectorAll(':scope > button').length]);
-      soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 13, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
+      soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 14, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
       if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/auswertung-${breite}${en ? '-en' : ''}.png` });
     }
     await p.locator('.am-knopf').click();
@@ -1568,6 +1568,33 @@ const ABLAEUFE = {
       soll(/1:00 min 2\. Sf3/.test(flach(await z.innerText())), 'Denkpausen im Repertoire');
       await z.locator('.liste').last().locator('button').first().click();
       await bis(async () => (await p.evaluate(() => location.hash)) === '#analysis', 'öffnet die Stellung nicht');
+      if (geraet === IPHONE) return p;
+      soll(!p.fehler.length, p.fehler.join());
+      await p.context().close();
+    }
+  },
+  async 'Auswertung › Phasen: Fehler je Phase, Ausgleich der Niederlagen, Sprung zur Fehlerkarte'() {
+    const zuege = 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5'.split(' ');
+    // 4.La4 ist in den Niederlagen ein Fehler; analysiert sind 10 Siege und 30 Niederlagen, gespielt je 50
+    const partien = Object.fromEntries(Array.from({ length: 100 }, (_, i) => {
+      const sieg = i < 50;
+      const ganz = sieg ? i < 10 : i < 80;
+      return ['g' + i, { id: 'g' + i, link: 'x', zeit_ms: Date.UTC(2026, 10, 5) + i, farbe: 'white', gegner: 'Gegner' + i, ergebnis: sieg ? '1-0' : '0-1', tempo: 'Blitz', plattform: 'lichess', moves: zuege.join(' '), mittel: 4, evals: ganz ? zuege.map((_, k) => (!sieg && k >= 6 ? -300 : 20)) : null, uhr: null }];
+    }));
+    for (const geraet of [PC, IPHONE]) {
+      const p = await seite({ geraet, kv: { 'lichess-name': 'Test', 'lc-autostart': false, 'lc-settings': { ohneStockfish: true }, games: { partien, letzte_partie_ms: Date.now() } } });
+      await gehe(p, 'games/tab-phases');
+      const z = p.locator('.ph');
+      await bis(async () => /je Partie/.test(await z.innerText()), 'Ansicht leer');
+      const text = flach(await z.innerText());
+      soll(/^100 % deiner Fehler passieren im Mittelspiel 0,5 Fehler je Partie 40 von 100 Partien bewertet/.test(text), 'Kopf: ' + text.slice(0, 200));
+      soll(/mehr Niederlagen als sonst \(75 % statt 50 %\)/.test(text), 'Hinweis zur Auswahl: ' + text);
+      soll(/Mittelspiel ab etwa Zug 3 12,5 Gegner 0,0 mehr als deine Gegner/.test(text), 'Fehlerquote: ' + text);
+      soll(/Nach Zug 5 Im Schnitt \d+ % Siege \d+ % Niederlagen \d+ %/.test(text), 'Verlauf: ' + text);
+      soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'Seite ist zu breit');
+      await z.getByRole('link', { name: 'Mittelspiel' }).click();
+      await p.locator('#fehlerkarte').waitFor();
+      soll((await p.evaluate(() => JSON.parse(localStorage.getItem('fk-filter')).phase)) === 'mittelspiel', 'Fehlerkarte ohne Phase');
       if (geraet === IPHONE) return p;
       soll(!p.fehler.length, p.fehler.join());
       await p.context().close();
