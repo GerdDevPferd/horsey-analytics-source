@@ -1,6 +1,8 @@
 // Ein Bot-Konto: Herausforderungen annehmen oder ablehnen und Partien starten.
 import { Lichess, LichessFehler, warte, wartezeit } from './lichess';
 import { spiele, type Wunsch } from './partie';
+import { Suche, TAG, type SucheStand } from './suche';
+import { bericht, type Ergebnis } from './auswertung';
 
 export interface Herausforderung {
   id: string;
@@ -10,7 +12,7 @@ export interface Herausforderung {
   timeControl: { type: string; limit?: number; increment?: number };
 }
 type Ereignis =
-  | { type: 'challenge' | 'challengeCanceled' | 'challengeDeclined'; challenge: Herausforderung }
+  | { type: 'challenge' | 'challengeCanceled' | 'challengeDeclined'; challenge: Herausforderung & { declineReasonKey?: string } }
   | { type: 'gameStart' | 'gameFinish'; game: { gameId: string } };
 
 export interface KontoEinstellung {
@@ -22,32 +24,45 @@ export interface KontoEinstellung {
   freieStufe: number;
   /** auch in gewerteten Partien jeden Zug von selbst erklären; fehlt = nein */
   erklaereGewertet?: boolean;
+  /** sucht im Leerlauf selbst gewertete Partien gegen Bots; fehlt = noch nicht gefragt */
+  sucheBots?: boolean;
+  /** höchstens so viele Partien gegen Bots in 24 Stunden (Lichess erlaubt 100); fehlt = 20 */
+  botPartienAmTag?: number;
+  /** Bedenkzeit dieser Partien, Minuten+Sekunden; fehlt = 10+0 */
+  bedenkzeit?: string;
 }
 
-/** Ablehnungsgrund nach der Lichess-API oder null = annehmen */
-export function ablehnen(h: Herausforderung, gewerteteStufe: number | null, voll: boolean): string | null {
+/** Ablehnungsgrund nach der Lichess-API oder null = annehmen. bots: nur gesetzt, wenn das Konto gewertet gegen Bots spielt */
+export function ablehnen(h: Herausforderung, gewerteteStufe: number | null, voll: boolean, bots?: { voll: boolean }): string | null {
   if (h.variant.key !== 'standard' && !(h.variant.key === 'fromPosition' && !h.rated)) return 'standard';
   if (h.timeControl.type !== 'clock') return 'tooSlow';
   const { limit = 0, increment = 0 } = h.timeControl;
   // Bullet lohnt nicht: dort entscheidet die Leitung, nicht die Spielstärke
   if (limit + 40 * increment < 180) return 'tooFast';
   if (limit > 1800 || increment > 30) return 'tooSlow';
-  // Gegen andere Bots nur frei, damit das Rating die Stärke gegen Menschen zeigt
-  if (h.rated && (gewerteteStufe === null || h.challenger?.title === 'BOT')) return 'casual';
-  if (voll) return 'later';
+  const bot = h.challenger?.title === 'BOT';
+  // Ohne Bot-Suche gegen andere Bots nur frei, damit das Rating die Stärke gegen Menschen zeigt
+  if (h.rated && (gewerteteStufe === null || (bot && !bots))) return 'casual';
+  // Mit Bot-Suche nur eine Bot-Partie zur Zeit, die übrigen Plätze sind für Menschen
+  if (voll || (bot && bots?.voll)) return 'later';
   return null;
 }
 
 /** Freie Plätze, gemeinsam für alle Konten: angenommene Herausforderungen zählen schon mit */
 export class Plaetze {
   private belegt = new Set<string>();
+  private zuletzt = Date.now();
+  /** Partien gegen Bots und offene Herausforderungen an sie */
+  readonly bots = new Set<string>();
   /** true, sobald das Programm nach den laufenden Partien enden soll */
   schluss = false;
   constructor(readonly anzahl: number) {}
   get voll() { return this.schluss || this.belegt.size >= this.anzahl; }
   get laufend() { return this.belegt.size; }
-  nimm(id: string) { this.belegt.add(id); }
-  gib(id: string) { this.belegt.delete(id); }
+  /** Seit so vielen Millisekunden ist nichts mehr los */
+  leerSeit(ms: number) { return !this.schluss && !this.belegt.size && Date.now() - this.zuletzt >= ms; }
+  nimm(id: string) { this.belegt.add(id); this.zuletzt = Date.now(); }
+  gib(id: string) { this.bots.delete(id); if (this.belegt.delete(id)) this.zuletzt = Date.now(); }
 }
 
 export interface KontoOpt {
@@ -57,6 +72,10 @@ export interface KontoOpt {
   hoechste: number;
   plaetze: Plaetze;
   wuensche: { lies: (gegner: string) => Wunsch; merke: (gegner: string, neu: Wunsch) => void };
+  /** eigene Konten, gegen die nie gespielt wird */
+  eigene: string[];
+  suche: { stand: SucheStand; speichere: () => void };
+  ergebnisse: { alle: Ergebnis[]; neu: (id: string, e: Ergebnis) => void };
   melde: (s: string) => void;
   ende: AbortSignal;
 }
@@ -66,6 +85,13 @@ export async function bediene(o: KontoOpt): Promise<void> {
   const { konto, lichess, plaetze } = o;
   const partien = new Map<string, Promise<void>>();
 
+  const suche = konto.sucheBots && konto.gewerteteStufe !== null && plaetze.anzahl > 1
+    ? new Suche({ ich: konto.name, eigene: o.eigene, lichess, plaetze, bedenkzeit: konto.bedenkzeit ?? '10+0', amTag: konto.botPartienAmTag ?? 20, stand: o.suche.stand, speichere: o.suche.speichere, melde: o.melde })
+    : null;
+  if (konto.sucheBots && !suche) o.melde(konto.gewerteteStufe === null ? 'Er sucht keine Bots, weil gewerteteStufe auf null steht.' : 'Er sucht keine Bots, weil gleichzeitigePartien auf 1 steht: Der einzige Platz bleibt für Menschen frei.');
+  const berichte = () => { if (konto.gewerteteStufe !== null) for (const z of bericht(o.ergebnisse.alle, konto.name, konto.gewerteteStufe)) o.melde(z); };
+  berichte();
+
   const starte = (id: string) => {
     if (partien.has(id)) return;
     plaetze.nimm(id);
@@ -74,12 +100,19 @@ export async function bediene(o: KontoOpt): Promise<void> {
       gewertet: Math.min(konto.gewerteteStufe ?? konto.freieStufe, o.hoechste),
       frei: konto.freieStufe, erklaereGewertet: konto.erklaereGewertet ?? false,
       wunsch: o.wuensche.lies, merke: o.wuensche.merke, melde: o.melde,
+      beginnt: (gegner, bot) => { if (bot) { plaetze.bots.add(id); suche?.beginnt(id, gegner); } },
+      fertig: (e) => {
+        if (e.punkte === null) { if (e.bot && suche) { o.suche.stand.gesperrt[e.gegner.toLowerCase()] = Date.now() + 7 * TAG; o.suche.speichere(); } return; }
+        if (!e.gewertet) return;
+        o.ergebnisse.neu(id, { zeit: new Date().toISOString(), konto: konto.name, gegner: e.gegner, bot: e.bot, tempo: e.tempo, stufe: e.stufe, gegnerRating: e.gegnerRating, punkte: e.punkte });
+        berichte();
+      },
     }).catch((e) => o.melde(`Fehler in Partie ${id}: ${(e as Error).message}`)).finally(() => { partien.delete(id); plaetze.gib(id); }));
   };
 
   const pruefe = async (h: Herausforderung) => {
     if (h.challenger?.id === konto.name.toLowerCase()) return;
-    const grund = ablehnen(h, konto.gewerteteStufe, plaetze.voll);
+    const grund = ablehnen(h, konto.gewerteteStufe, plaetze.voll, suche ? { voll: plaetze.bots.size > 0 || suche.tagVoll } : undefined);
     const von = h.challenger?.name ?? 'Unbekannt';
     try {
       if (grund) {
@@ -88,6 +121,7 @@ export async function bediene(o: KontoOpt): Promise<void> {
         return;
       }
       plaetze.nimm(h.id);
+      if (h.challenger?.title === 'BOT') plaetze.bots.add(h.id);
       // Kommt die Partie nicht zustande, wird der Platz wieder frei
       setTimeout(() => { if (!partien.has(h.id)) plaetze.gib(h.id); }, 60_000).unref();
       await lichess.anfrage('POST', `/api/challenge/${h.id}/accept`);
@@ -97,19 +131,22 @@ export async function bediene(o: KontoOpt): Promise<void> {
     }
   };
 
+  let online = false;
+  const takt = suche && setInterval(() => { if (online && !o.ende.aborted) void suche.schritt((id) => partien.has(id)); }, Math.min(1000, lichess.zeiten.leerlauf));
+
   let kurz = 0;
   for (let versuch = 0; !o.ende.aborted; versuch++) {
     const seit = Date.now();
     let fehler: unknown;
     try {
-      let verbunden = false;
-      for await (const e of lichess.stream<Ereignis>('/api/stream/event', o.ende)) {
-        if (!verbunden) { verbunden = true; versuch = 0; }
+      for await (const e of lichess.stream<Ereignis>('/api/stream/event', o.ende, () => { online = true; versuch = 0; })) {
         if (e.type === 'gameStart') starte(e.game.gameId);
         else if (e.type === 'challenge') void pruefe(e.challenge);
+        else if (e.type === 'challengeDeclined') suche?.abgelehnt(e.challenge.id, e.challenge.declineReasonKey);
         else if (e.type === 'challengeCanceled' && !partien.has(e.challenge.id)) plaetze.gib(e.challenge.id);
       }
     } catch (e) { fehler = e; }
+    online = false;
     if (o.ende.aborted) break;
     if (fehler instanceof LichessFehler && (fehler.status === 401 || fehler.status === 403)) {
       o.melde(fehler.status === 401 ? 'Lichess kennt den Token nicht mehr. Bitte einen neuen anlegen und das Konto noch einmal hinzufügen.' : 'Dem Token fehlt das Recht „Play games with the bot API“ (bot:play), oder das Konto ist kein Bot-Konto.');
@@ -120,5 +157,6 @@ export async function bediene(o: KontoOpt): Promise<void> {
     o.melde(`Verbindung unterbrochen, verbinde neu${fehler ? ` (${(fehler as Error).message})` : ''}`);
     await warte(wartezeit(lichess, fehler, versuch));
   }
+  if (takt) clearInterval(takt);
   await Promise.all(partien.values());
 }

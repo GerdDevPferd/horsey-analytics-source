@@ -14,8 +14,8 @@ function nacheinander<T>(f: () => Promise<T>): Promise<T> {
   return p;
 }
 
-export interface Zeiten { /** Pause nach „zu viele Anfragen“ */ pause429: number; /** so lange darf ein Stream stumm sein (Lichess schickt alle 7 s eine Leerzeile) */ stumm: number; /** Mindestabstand zwischen einer Nachricht und der nächsten Zugerklärung */ chat: number; /** erste Wartezeit vor dem Neuverbinden */ neu: number }
-export const ZEITEN: Zeiten = { pause429: 60_000, stumm: 30_000, chat: 4_000, neu: 1_000 };
+export interface Zeiten { /** Pause nach „zu viele Anfragen“ */ pause429: number; /** so lange darf ein Stream stumm sein (Lichess schickt alle 7 s eine Leerzeile) */ stumm: number; /** Mindestabstand zwischen einer Nachricht und der nächsten Zugerklärung */ chat: number; /** so lange muss Ruhe sein, bevor er selbst einen Bot sucht */ leerlauf: number; /** so lange wartet er auf Antwort; Lichess lässt Herausforderungen nach 20 s verfallen */ antwort: number; /** erste Wartezeit vor dem Neuverbinden */ neu: number }
+export const ZEITEN: Zeiten = { pause429: 60_000, stumm: 30_000, chat: 4_000, leerlauf: 30_000, antwort: 25_000, neu: 1_000 };
 
 export class Lichess {
   constructor(private token: string, private basis = 'https://lichess.org', readonly zeiten: Zeiten = ZEITEN) {}
@@ -48,8 +48,9 @@ export class Lichess {
     });
   }
 
-  /** Zeilen eines ndjson-Streams; endet, wenn Lichess ihn schließt, und wirft, wenn er verstummt. */
-  async *stream<T>(pfad: string, ende?: AbortSignal): AsyncGenerator<T> {
+  /** Zeilen eines ndjson-Streams; endet, wenn Lichess ihn schließt, und wirft, wenn er verstummt.
+   *  verbunden: sofort beim Verbinden, auch wenn lange keine Zeile kommt */
+  async *stream<T>(pfad: string, ende?: AbortSignal, verbunden?: () => void): AsyncGenerator<T> {
     const ab = new AbortController();
     const stopp = () => ab.abort();
     ende?.addEventListener('abort', stopp);
@@ -57,6 +58,7 @@ export class Lichess {
     try {
       const r = await fetch(this.basis + pfad, { headers: { ...this.kopf(), Accept: 'application/x-ndjson' }, signal: ab.signal });
       if (!r.ok) throw new LichessFehler(r.status, (await r.text()).slice(0, 200));
+      verbunden?.();
       const dekoder = new TextDecoder();
       let rest = '';
       for await (const teil of r.body as unknown as AsyncIterable<Uint8Array>) {

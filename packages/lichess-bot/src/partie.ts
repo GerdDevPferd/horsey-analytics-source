@@ -7,9 +7,9 @@ import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 import { lies, teile, TEXT, type Sprache } from './chat';
 
-interface Spieler { id?: string; name?: string; title?: string | null; aiLevel?: number }
+interface Spieler { id?: string; name?: string; title?: string | null; rating?: number; aiLevel?: number }
 interface Stand { type: 'gameState'; moves: string; status: string; winner?: string }
-interface Voll { type: 'gameFull'; rated: boolean; white: Spieler; black: Spieler; initialFen: string; state: Stand }
+interface Voll { type: 'gameFull'; rated: boolean; speed?: string; white: Spieler; black: Spieler; initialFen: string; state: Stand }
 interface Zeile { type: 'chatLine'; room: string; username: string; text: string }
 type Ereignis = Voll | Stand | Zeile | { type: 'opponentGone' };
 
@@ -33,6 +33,10 @@ export interface PartieOpt {
   wunsch: (gegner: string) => Wunsch;
   merke: (gegner: string, neu: Wunsch) => void;
   melde: (s: string) => void;
+  /** Gegner steht fest */
+  beginnt: (gegner: string, bot: boolean) => void;
+  /** Partie zu Ende; punkte null = abgebrochen */
+  fertig: (e: { gegner: string; bot: boolean; gewertet: boolean; tempo: string; stufe: number; gegnerRating: number | null; punkte: number | null }) => void;
 }
 
 const LAEUFT = new Set(['created', 'started']);
@@ -61,6 +65,7 @@ export async function spiele(o: PartieOpt): Promise<void> {
   let zuEnde = false;
   let ruhig = false;
   let gegnerIstBot = false;
+  let gegnerRating: number | null = null;
   let zuletztGesagt = 0;
   let letzterGrund = '';
   let geplant: ReturnType<typeof setTimeout> | undefined;
@@ -140,7 +145,10 @@ export async function spiele(o: PartieOpt): Promise<void> {
   const stand = (s: Stand) => {
     if (LAEUFT.has(s.status)) { void ziehe(s.moves); return; }
     zuEnde = true;
-    o.melde(`Partie ${id} gegen ${gegner} beendet: ${s.status}${s.winner ? (((s.winner === 'white') === (voll?.white.name?.toLowerCase() === o.ich.toLowerCase())) ? ', gewonnen' : ', verloren') : ''}`);
+    const gewonnen = (s.winner === 'white') === (voll?.white.name?.toLowerCase() === o.ich.toLowerCase());
+    o.melde(`Partie ${id} gegen ${gegner} beendet: ${s.status}${s.winner ? (gewonnen ? ', gewonnen' : ', verloren') : ''}`);
+    const punkte = s.winner ? (gewonnen ? 1 : 0) : ['aborted', 'noStart', 'unknownFinish'].includes(s.status) ? null : 0.5;
+    o.fertig({ gegner, bot: gegnerIstBot, gewertet: voll?.rated ?? false, tempo: voll?.speed ?? '?', stufe, gegnerRating, punkte });
   };
 
   let neuVerbinden = new AbortController();
@@ -161,6 +169,8 @@ export async function spiele(o: PartieOpt): Promise<void> {
               stufe = e.rated ? o.gewertet : Math.min(w.stufe ?? o.frei, o.hoechste);
               ruhig = w.ruhig ?? false;
               gegnerIstBot = g.title === 'BOT';
+              gegnerRating = g.rating ?? null;
+              o.beginnt(gegner, gegnerIstBot);
               if (LAEUFT.has(e.state.status)) o.melde(`Partie ${id} gegen ${gegner}, ${e.rated ? 'gewertet' : 'frei'}, Stufe ${stufe}`);
             }
             stand(e.state);

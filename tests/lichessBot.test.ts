@@ -11,7 +11,10 @@ import { parseFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { lies, teile, MAX_LAENGE, TEXT } from '../packages/lichess-bot/src/chat';
-import { ablehnen, type Herausforderung } from '../packages/lichess-bot/src/konto';
+import { bericht, leistung, type Ergebnis } from '../packages/lichess-bot/src/auswertung';
+import { ablehnen, bediene, Plaetze, type Herausforderung } from '../packages/lichess-bot/src/konto';
+import { Lichess, LichessFehler, ZEITEN } from '../packages/lichess-bot/src/lichess';
+import { leererStand, liesBedenkzeit, pause, Suche, TAG, waehleGegner, type BotProfil } from '../packages/lichess-bot/src/suche';
 import { kurzschrift } from '../packages/lichess-bot/src/partie';
 import { STUFEN, waehle } from '../packages/regel-engine/src/engine';
 import { erklaere, erklaereKurz } from '../packages/regel-engine/src/texte';
@@ -101,6 +104,116 @@ describe('Herausforderungen', () => {
     expect(ablehnen(h({ timeControl: { type: 'clock', limit: 120, increment: 2 } }), 9, false)).toBe(null);
     expect(ablehnen(h({ timeControl: { type: 'correspondence' } }), 9, false)).toBe('tooSlow');
     expect(ablehnen(h(), 9, true)).toBe('later');
+    // Mit Bot-Suche: gewertet gegen Bots ja, aber nur eine zur Zeit; Menschen sind davon nicht betroffen
+    const bot = { challenger: { id: 'b', name: 'b', title: 'BOT' }, rated: true };
+    expect(ablehnen(h(bot), 11, false, { voll: false })).toBe(null);
+    expect(ablehnen(h(bot), 11, false, { voll: true })).toBe('later');
+    expect(ablehnen(h({ rated: true }), 11, false, { voll: true })).toBe(null);
+  });
+});
+
+describe('Bot-Suche', () => {
+  const bot = (username: string, rating: number, extra = {}): BotProfil => ({ username, perfs: { rapid: { games: 100, rating, ...extra } } });
+  it('liest die Bedenkzeit', () => {
+    expect(liesBedenkzeit('10+0')).toEqual({ limit: 600, increment: 0, tempo: 'rapid' });
+    expect(liesBedenkzeit('3+2')?.tempo).toBe('blitz');
+    for (const s of ['1+0', '60+0', '10', 'zehn']) expect(liesBedenkzeit(s), s).toBe(null);
+  });
+  it('wählt nahe, gefestigte Gegner', () => {
+    const nah = ['a', 'b', 'c', 'd', 'e'].map((n, i) => bot(n, 1950 + i * 20));
+    const l = [bot('weit', 2200), bot('neu', 1960, { prov: true }), ...nah];
+    for (const z of [0, 0.5, 0.99]) expect('abcde').toContain(waehleGegner(l, 'rapid', 1975, () => false, () => z)!.username);
+    expect(waehleGegner(l, 'rapid', 1975, (n) => 'abcde'.includes(n), () => 0)!.username).toBe('weit');
+    expect(waehleGegner(l, 'rapid', 1000, () => false)).toBe(null);
+  });
+
+  /** Suche mit eigener Uhr; antwort bestimmt, was Lichess auf eine Herausforderung sagt */
+  const aufbau = (antwort: (name: string) => unknown, stand = leererStand(), amTag = 20) => {
+    let uhr = 1_000_000_000;
+    let nr = 0;
+    const gefordert: string[] = [];
+    const lichess = {
+      zeiten: { ...ZEITEN, leerlauf: 0 },
+      anfrage: async (_m: string, pfad: string) => {
+        if (pfad === '/api/account') return { username: 'Ich', perfs: { rapid: { games: 50, rating: 1900 } } };
+        if (pfad.endsWith('/cancel')) return {};
+        const name = pfad.split('/').pop()!;
+        gefordert.push(name);
+        const r = antwort(name);
+        if (r instanceof Error) throw r;
+        return { id: `p${++nr}` };
+      },
+      stream: async function* () { for (const n of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'Zweitkonto']) yield bot(n, 1900); },
+    } as unknown as Lichess;
+    const plaetze = new Plaetze(3);
+    const s = new Suche({ ich: 'Ich', eigene: ['Ich', 'Zweitkonto'], lichess, plaetze, bedenkzeit: '10+0', amTag, stand, speichere: () => {}, melde: () => {}, jetzt: () => uhr });
+    return { s, stand, gefordert, plaetze, vor: (ms: number) => { uhr += ms; }, schritt: () => s.schritt(() => false), nr: () => `p${nr}` };
+  };
+
+  it('macht nach Absagen und Schweigen wachsende Pausen und fragt denselben Bot nicht gleich wieder', async () => {
+    const a = aufbau(() => 'ok');
+    for (let i = 1; i <= 6; i++) {
+      await a.schritt();
+      expect(a.gefordert).toHaveLength(i);
+      if (i % 2) a.s.abgelehnt(a.nr(), 'later'); else { a.vor(ZEITEN.antwort); await a.schritt(); }
+      expect(a.plaetze.laufend).toBe(0);
+      a.vor(pause(i) - 1);
+      await a.schritt();
+      expect(a.gefordert).toHaveLength(i);
+      a.vor(1);
+    }
+    expect(new Set(a.gefordert).size).toBe(6);
+    expect(a.gefordert).not.toContain('Zweitkonto');
+    // Alle gesperrt: kein weiterer Versuch, bis die Sperren ablaufen
+    await a.schritt();
+    expect(a.gefordert).toHaveLength(6);
+    expect([1, 2, 3, 4, 5, 9].map(pause).map((x) => x / 60_000)).toEqual([1, 2, 4, 8, 15, 15]);
+  });
+  it('hält die Tagesgrenze auch nach einem Neustart ein', async () => {
+    const a = aufbau(() => 'ok', leererStand(), 2);
+    for (let i = 0; i < 2; i++) { await a.schritt(); a.s.beginnt(a.nr(), a.gefordert[i]); a.plaetze.gib(a.nr()); a.vor(1000); }
+    const b = aufbau(() => 'ok', JSON.parse(JSON.stringify(a.stand)), 2);
+    b.vor(2000);
+    await b.schritt();
+    expect(b.gefordert).toHaveLength(0);
+    b.vor(TAG);
+    await b.schritt();
+    expect(b.gefordert).toHaveLength(1);
+  });
+  it('pausiert eine Stunde, wenn Lichess uns bremst, aber nicht, wenn nur der Gegner voll ist', async () => {
+    const wir = aufbau(() => new LichessFehler(429, '{"error":"You played 100 games against other bots today, please wait before challenging another bot."}'));
+    await wir.schritt(); wir.vor(59 * 60_000); await wir.schritt();
+    expect(wir.gefordert).toHaveLength(1);
+    wir.vor(60_000); await wir.schritt();
+    expect(wir.gefordert).toHaveLength(2);
+    const er = aufbau((n) => new LichessFehler(429, `{"error":"${n} played 100 games against other bots today, please wait until tomorrow to challenge them."}`));
+    await er.schritt(); er.vor(pause(1)); await er.schritt();
+    expect(new Set(er.gefordert).size).toBe(2);
+  });
+  it('verkraftet eine Absage, die vor der Antwort auf die Herausforderung kommt', async () => {
+    const a: ReturnType<typeof aufbau> = aufbau(() => { a.s.abgelehnt('p1', 'generic'); return 'ok'; });
+    await a.schritt();
+    expect(a.plaetze.laufend).toBe(0);
+    expect(a.stand.fehlversuche).toBe(1);
+  });
+  it('sucht nicht, solange jemand spielt', async () => {
+    const a = aufbau(() => 'ok');
+    a.plaetze.nimm('mensch');
+    await a.schritt();
+    expect(a.gefordert).toHaveLength(0);
+  });
+});
+
+describe('Auswertung', () => {
+  it('trennt Menschen und Bots und schätzt die Leistung', () => {
+    const e = (bot: boolean, punkte: number, stufe = 11): Ergebnis => ({ zeit: '', konto: 'B', gegner: 'x', bot, tempo: 'rapid', stufe, gegnerRating: 1800, punkte });
+    const l = [e(false, 1), e(false, 0, 9), ...[1, 1, 1, 0.5, 0.5, 0].map((p) => e(true, p))];
+    expect(bericht(l, 'B', 11)).toEqual([
+      'Schnellschach, Stufe 11, gegen Menschen: 1 Partie, 1 gewonnen, 0 remis, 0 verloren',
+      expect.stringMatching(/^Schnellschach, Stufe 11, gegen Bots: 6 Partien, 3 gewonnen, 2 remis, 1 verloren, Leistung etwa 19\d\d ± \d+$/),
+    ]);
+    expect(leistung(Array.from({ length: 10 }, (_, i) => ({ gegnerRating: 1800, punkte: i % 2 })))!.rating).toBe(1800);
+    expect(leistung(Array(10).fill({ gegnerRating: 1800, punkte: 1 }))).toBe(null);
   });
 });
 
@@ -109,7 +222,7 @@ class Schein {
   server!: Server;
   url = '';
   ereignisse = new Map<string, ServerResponse>();
-  partien = new Map<string, { bot: string; rated: boolean; moves: string[]; status: string; strom?: ServerResponse; verbunden: number }>();
+  partien = new Map<string, { bot: string; rated: boolean; moves: string[]; status: string; strom?: ServerResponse; verbunden: number; gegner?: string }>();
   chat: { id: string; text: string }[] = [];
   posts: string[] = [];
   konto = { title: 'BOT' as string | undefined, spiele: 0 };
@@ -138,11 +251,18 @@ class Schein {
     const json = (s: number, o: unknown) => { a.writeHead(s, { 'content-type': 'application/json' }); a.end(JSON.stringify(o)); };
     const strom = () => { a.writeHead(200, { 'content-type': 'application/x-ndjson' }); a.write('\n'); };
     if (m === 'POST') this.posts.push(`${wer} ${url}${form.get('reason') ? ' ' + form.get('reason') : ''}`);
-    if (url === '/api/account') return json(200, { username: wer, title: this.konto.title, count: { all: this.konto.spiele } });
+    if (url === '/api/account') return json(200, { username: wer, title: this.konto.title, count: { all: this.konto.spiele }, perfs: { rapid: { games: 40, rating: 1900 } } });
+    if (url.startsWith('/api/bot/online')) { strom(); a.end(JSON.stringify({ username: 'FremderBot', perfs: { rapid: { games: 500, rating: 1950 } } }) + '\n'); return; }
     if (url === '/api/bot/account/upgrade') { this.konto.title = 'BOT'; return json(200, { ok: true }); }
     if (url === '/api/stream/event') { strom(); this.ereignisse.set(wer, a); return; }
     const [, art, id, was, zug] = url.match(/^\/api\/(challenge|bot\/game)\/(?:stream\/)?(\w+)(?:\/(\w+))?(?:\/(\w+))?$/) ?? [];
     const p = this.partien.get(id);
+    if (art === 'challenge' && !was) {
+      // Der Bot fordert selbst heraus; der andere nimmt sofort an
+      this.partien.set('gesucht', { bot: wer, rated: form.get('rated') === 'true', moves: [], status: 'started', verbunden: 0, gegner: id });
+      this.ereignisse.get(wer)!.write(JSON.stringify({ type: 'gameStart', game: { gameId: 'gesucht' } }) + '\n');
+      return json(200, { id: 'gesucht' });
+    }
     if (art === 'challenge') {
       json(200, { ok: true });
       if (was === 'accept') this.ereignisse.get(wer)!.write(JSON.stringify({ type: 'gameStart', game: { gameId: id } }) + '\n');
@@ -152,7 +272,7 @@ class Schein {
     if (m === 'GET') {
       strom();
       p.strom = a; p.verbunden++;
-      this.sende(id, { type: 'gameFull', rated: p.rated, white: { id: 'mensch', name: 'Mensch' }, black: { id: p.bot.toLowerCase(), name: p.bot, title: 'BOT' }, initialFen: 'startpos', state: this.stand(id) });
+      this.sende(id, { type: 'gameFull', rated: p.rated, speed: 'rapid', white: p.gegner ? { id: p.gegner.toLowerCase(), name: p.gegner, title: 'BOT', rating: 1950 } : { id: 'mensch', name: 'Mensch', rating: 1700 }, black: { id: p.bot.toLowerCase(), name: p.bot, title: 'BOT' }, initialFen: 'startpos', state: this.stand(id) });
       return;
     }
     if (was === 'chat') { if (this.chatFehler) return json(this.chatFehler, { error: 'nein' }); this.chat.push({ id, text: form.get('text')! }); return json(200, { ok: true }); }
@@ -271,6 +391,40 @@ describe('Bot-Programm', () => {
     schein.fordere('BotA', 'g3');
     await bis(() => schein.posts.includes('BotA /api/challenge/g3/decline later'), 'voll');
   }, 30_000);
+
+  it('sucht im Leerlauf selbst eine Bot-Partie, lässt Menschen dazu und wertet getrennt aus', async () => {
+    const ende = new AbortController();
+    const zeilen: string[] = [];
+    const neu: Ergebnis[] = [];
+    const stand = leererStand();
+    const lauf = bediene({
+      konto: { name: 'BotA', token: 'BotA', gewerteteStufe: 9, freieStufe: 6, sucheBots: true }, eigene: ['BotA'],
+      lichess: new Lichess('BotA', schein.url, { ...ZEITEN, leerlauf: 300 }), engine: join(paket, 'engine.mjs'), hoechste: 11, plaetze: new Plaetze(3),
+      suche: { stand, speichere: () => {} }, ergebnisse: { alle: neu, neu: (_id, e) => { neu.push(e); } },
+      wuensche: { lies: () => ({}), merke: () => {} }, melde: (s) => { zeilen.push(s); }, ende: ende.signal,
+    });
+    try {
+      await bis(() => schein.partien.get('gesucht')?.verbunden, 'Bot-Partie');
+      expect(schein.partien.get('gesucht')!.rated).toBe(true);
+      schein.mensch('gesucht', 'e2e4');
+      await bis(() => zuege('gesucht') === 2, 'zieht gegen den Bot');
+      schein.fordere('BotA', 'mensch1', true);
+      await bis(() => sagt('mensch1', /always on level 9/), 'Mensch darf dazu');
+      schein.ereignisse.get('BotA')!.write(JSON.stringify({ type: 'challenge', challenge: { id: 'bot2', challenger: { id: 'x', name: 'X', title: 'BOT' }, variant: { key: 'standard' }, rated: true, timeControl: { type: 'clock', limit: 600, increment: 0 } } }) + '\n');
+      await bis(() => schein.posts.includes('BotA /api/challenge/bot2/decline later'), 'zweiter Bot muss warten');
+      schein.partien.get('gesucht')!.status = 'draw';
+      schein.sende('gesucht', schein.stand('gesucht'));
+      await bis(() => neu.length === 1, 'Ergebnis');
+      expect(neu[0]).toMatchObject({ gegner: 'FremderBot', bot: true, tempo: 'rapid', stufe: 9, gegnerRating: 1950, punkte: 0.5 });
+      expect(zeilen.some((z) => /gegen Bots: 1 Partie, 0 gewonnen, 1 remis/.test(z))).toBe(true);
+      expect(Object.values(stand.partien).map((p) => p.gegner)).toEqual(['fremderbot']);
+      expect(schein.posts.filter((p) => p === 'BotA /api/challenge/FremderBot')).toHaveLength(1);
+      expect(schein.posts.some((p) => p.includes('/cancel'))).toBe(false);
+      schein.partien.get('mensch1')!.status = 'aborted';
+      schein.sende('mensch1', schein.stand('mensch1'));
+    } finally { ende.abort(); await lauf; }
+    expect(neu).toHaveLength(1);
+  }, 20_000);
 
   it('macht nach einem Verbindungsabbruch weiter, auch wenn der Chat streikt', async () => {
     konten({ name: 'BotA', gewerteteStufe: null });

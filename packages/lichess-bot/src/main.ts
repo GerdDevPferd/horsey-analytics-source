@@ -8,11 +8,15 @@ import { Lichess, LichessFehler } from './lichess';
 import { Maschine } from './maschine';
 import type { Wunsch } from './partie';
 import { halteWach } from './wach';
+import { leererStand, liesBedenkzeit, type SucheStand } from './suche';
+import type { Ergebnis } from './auswertung';
 
 const HIER = dirname(fileURLToPath(import.meta.url));
 const ORT = process.env.RULE_BOT_ORDNER ?? HIER;
 const KONTEN = join(ORT, 'konten.json');
 const STUFEN = join(ORT, 'gewaehlte-stufen.json');
+const SUCHE = join(ORT, 'bot-suche.json');
+const ERGEBNISSE = join(ORT, 'ergebnisse.json');
 const ENGINE = join(HIER, 'engine.mjs');
 const BASIS = process.env.LICHESS_URL ?? 'https://lichess.org';
 const TOKEN_SEITE = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Rule-Bot';
@@ -20,7 +24,14 @@ const TOKEN_SEITE = 'https://lichess.org/account/oauth/token/create?scopes[]=bot
 interface Einstellungen { gleichzeitigePartien: number; konten: KontoEinstellung[] }
 interface Profil { username: string; title?: string; count?: { all?: number } }
 
-const lade = <T>(datei: string, sonst: T): T => (existsSync(datei) ? (JSON.parse(readFileSync(datei, 'utf8').replace(/^\uFEFF/, '')) as T) : sonst);
+function lade<T>(datei: string, sonst: T): T {
+  if (!existsSync(datei)) return sonst;
+  try { return JSON.parse(readFileSync(datei, 'utf8').replace(/^\uFEFF/, '')) as T; } catch (f) {
+    // Die Meldung selbst kann ein Stück der Datei enthalten, also auch den Token; darum nur die Zeile nennen
+    const zeile = (f as Error).message.match(/line (\d+)/)?.[1];
+    throw new Error(`${datei} lässt sich nicht lesen. Meist fehlt am Zeilenende ein Komma oder es steht eins zu viel.${zeile ? `\nDie Stelle: etwa Zeile ${zeile}.` : ''}`);
+  }
+}
 /** erst daneben schreiben, dann tauschen: ein Absturz hinterlässt keine halbe Datei */
 function speichere(datei: string, inhalt: unknown) {
   writeFileSync(datei + '.neu', JSON.stringify(inhalt, null, 2) + '\n');
@@ -75,6 +86,24 @@ Du kannst damit nie wieder selbst spielen, und niemand kann das rückgängig mac
   } finally { rl.close(); }
 }
 
+/** Fragt je Konto einmal, ob es selbst Bots suchen soll, damit niemand die Datei bearbeiten muss */
+async function frageBotSuche(e: Einstellungen, hoechste: number): Promise<void> {
+  const offen = e.konten.filter((k) => k.sucheBots === undefined);
+  if (!offen.length || !process.stdin.isTTY) return;
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    for (const k of offen) {
+      const a = (await rl.question(`Soll ${k.name} selbst gewertete Partien gegen andere Bots suchen, wenn 30 Sekunden niemand spielt?
+Bei Ja spielt er alle gewerteten Partien auf Stufe ${hoechste}, auch gegen Menschen${k.gewerteteStufe === null ? ' (bisher nur ungewertet)' : k.gewerteteStufe !== hoechste ? ` (bisher Stufe ${k.gewerteteStufe})` : ''}.
+[j/n, Enter = ja]: `)).trim().toLowerCase();
+      k.sucheBots = !a.startsWith('n');
+      if (k.sucheBots) { k.gewerteteStufe = hoechste; k.bedenkzeit ??= '10+0'; k.botPartienAmTag ??= 20; }
+      speichere(KONTEN, e);
+      console.log(k.sucheBots ? 'Gut, er sucht. Ändern kannst du das in konten.json bei sucheBots.\n' : 'Gut, er sucht nicht. Ändern kannst du das in konten.json bei sucheBots.\n');
+    }
+  } finally { rl.close(); }
+}
+
 async function start() {
   const m = new Maschine(ENGINE);
   const hoechste = await m.hoechsteStufe();
@@ -87,6 +116,15 @@ async function start() {
   }
 
   // Die erste Fassung merkte sich nur die Stufe als Zahl
+  await frageBotSuche(e, hoechste);
+  for (const k of e.konten) {
+    if (k.bedenkzeit !== undefined && !liesBedenkzeit(k.bedenkzeit)) throw new Error(`konten.json: bedenkzeit von ${k.name} muss wie "10+0" aussehen (3 bis 30 Minuten, höchstens 30 Sekunden pro Zug).`);
+    const n = k.botPartienAmTag;
+    if (n !== undefined && !(Number.isInteger(n) && n >= 0 && n <= 90)) throw new Error(`konten.json: botPartienAmTag von ${k.name} muss zwischen 0 und 90 liegen. Lichess erlaubt 100 Partien zwischen Bots am Tag.`);
+  }
+
+  const suchen = lade<Record<string, SucheStand>>(SUCHE, {});
+  const ergebnisse = lade<Record<string, Ergebnis>>(ERGEBNISSE, {});
   const gewaehlt = lade<Record<string, Wunsch | number>>(STUFEN, {});
   const wunsch = (s: string): Wunsch => { const w = gewaehlt[s]; return typeof w === 'number' ? { stufe: w } : (w ?? {}); };
   const plaetze = new Plaetze(e.gleichzeitigePartien);
@@ -107,6 +145,9 @@ async function start() {
     const sag = (s: string) => melde(`[${k.name}] ${s}`);
     sag(`online: ${BASIS}/@/${k.name} – ${k.gewerteteStufe === null ? 'nur ungewertete Partien' : `gewertet auf Stufe ${k.gewerteteStufe}`}, ungewertet per Chat 1 bis ${hoechste}`);
     return bediene({
+      eigene: e.konten.map((x) => x.name),
+      suche: { stand: (suchen[k.name.toLowerCase()] ??= leererStand()), speichere: () => speichere(SUCHE, suchen) },
+      ergebnisse: { get alle() { return Object.values(ergebnisse); }, neu: (id, x) => { ergebnisse[id] = x; speichere(ERGEBNISSE, ergebnisse); } },
       konto: k, lichess: new Lichess(k.token, BASIS), engine: ENGINE, hoechste, plaetze, melde: sag, ende: ende.signal,
       wuensche: {
         lies: (g) => wunsch(`${k.name}/${g}`.toLowerCase()),

@@ -43,8 +43,8 @@ Gib diese Datei nicht weiter und schicke sie niemandem.
 
 Der Bot nimmt an:   3 bis 30 Minuten Bedenkzeit, normales Schach, höchstens
                     3 Partien gleichzeitig (alle Konten zusammen).
-Der Bot lehnt ab:   Bullet, Fernschach, Varianten, gewertete Partien gegen
-                    andere Bots.
+Der Bot lehnt ab:   Bullet, Fernschach, Varianten. Gewertete Partien gegen
+                    andere Bots nur, wenn er sie selbst suchen soll (Punkt 5).
 
 Zum Ausprobieren: Fordere ihn von deinem eigenen Konto aus ungewertet heraus.
 
@@ -86,7 +86,34 @@ drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
   "gleichzeitigePartien": 3  für alle Konten zusammen
 
 
-5. MEHRERE KONTEN
+5. SELBST BOTS SUCHEN
+
+Beim ersten Start fragt das Programm, ob der Bot selbst gewertete Partien
+gegen andere Bots suchen soll. Bei Ja:
+
+- Spielt 30 Sekunden lang niemand gegen ihn, fordert er einen Bot mit ähnlichem
+  Rating heraus, 10+0, gewertet, auf Stufe 11.
+- Immer nur eine Bot-Partie zur Zeit, höchstens 20 in 24 Stunden, und denselben
+  Bot in dieser Zeit nur einmal. Die übrigen Plätze sind für Menschen frei.
+- Lehnt ein Bot ab oder antwortet nicht, wartet er 1 Minute, dann 2, 4, 8 und
+  höchstens 15 Minuten, und fragt vorerst einen anderen.
+- Ab dann sind auch gewertete Partien gegen Menschen an, ebenfalls auf Stufe 11.
+
+Nach jeder gewerteten Partie zeigt das Fenster den Stand, getrennt nach Menschen
+und Bots. "Leistung" ist das Rating, das zu den Ergebnissen passt, mit dem
+Bereich, in dem es wahrscheinlich liegt (ab 5 Partien). Gespeichert wird das in
+ergebnisse.json.
+
+Ändern in konten.json, im Abschnitt des Kontos. Nach jeder Zeile außer der
+letzten steht ein Komma:
+
+  "gewerteteStufe": 11,
+  "sucheBots": true,         false = nicht suchen
+  "bedenkzeit": "10+0",      Minuten + Sekunden pro Zug, zum Beispiel "10+5"
+  "botPartienAmTag": 20      höchstens 90, Lichess erlaubt 100
+
+
+6. MEHRERE KONTEN
 
 Doppelklicke auf "Konto hinzufuegen". Jedes Konto bekommt seine eigene feste
 Stufe, ein Fenster bedient alle.
@@ -97,10 +124,9 @@ Frag bei mehreren Bot-Konten besser vorher bei Lichess nach:
 https://lichess.org/contact
 
 
-6. NEUE FASSUNG
+7. NEUE FASSUNG
 
-Ersetze alle Dateien durch die neuen, behalte aber konten.json und
-gewaehlte-stufen.json. Neue Stufen sind dann von selbst wählbar.
+Ersetze alle Dateien durch die neuen, behalte aber alle, die auf .json enden. Neue Stufen sind dann von selbst wählbar.
 
 
 Quellcode (AGPL-3.0): https://github.com/GerdDevPferd/horsey-analytics-source
