@@ -7,6 +7,7 @@ import { bediene, Plaetze, type KontoEinstellung } from './konto';
 import { Lichess, LichessFehler } from './lichess';
 import { Maschine } from './maschine';
 import type { Wunsch } from './partie';
+import { halteWach } from './wach';
 
 const HIER = dirname(fileURLToPath(import.meta.url));
 const ORT = process.env.RULE_BOT_ORDNER ?? HIER;
@@ -99,6 +100,9 @@ async function start() {
   });
 
   console.log('Rule-Bot läuft, solange dieses Fenster offen ist. Beenden mit Strg+C.\n');
+  if (process.platform === 'win32') void halteWach(HIER).then((ok) => melde(ok
+    ? 'Der PC bleibt wach, solange der Bot läuft. Der Bildschirm darf ausgehen. Laptop am Netzteil lassen und nicht zuklappen (siehe Anleitung).'
+    : 'Der Ruhezustand ließ sich nicht sperren. Stell ihn in den Windows-Einstellungen unter „Netzbetrieb“ auf „Nie“, sonst geht der Bot offline.'));
   await Promise.all(e.konten.map((k) => {
     const sag = (s: string) => melde(`[${k.name}] ${s}`);
     sag(`online: ${BASIS}/@/${k.name} – ${k.gewerteteStufe === null ? 'nur ungewertete Partien' : `gewertet auf Stufe ${k.gewerteteStufe}`}, ungewertet per Chat 1 bis ${hoechste}`);

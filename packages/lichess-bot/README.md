@@ -15,6 +15,7 @@ Der gebaute Ordner braucht nur Node.js ab 20, keine weiteren Pakete. Auf Linux o
 - `src/partie.ts` – eine Partie: ziehen und Chat
 - `src/chat.ts` – Chat-Befehle und Antworten (en/de)
 - `src/maschine.ts` – Engine als eigener Prozess über UCI
+- `src/wach.ts`, `paket/wach-halten.ps1` – hält Windows wach, solange der Bot läuft
 - `src/main.ts` – Einrichtung und Start
 
 **Neue Stufen** brauchen hier keine Änderung: Der Bot fragt die Engine über UCI nach der höchsten Stufe (`Skill … max`)

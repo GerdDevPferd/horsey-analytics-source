@@ -25,7 +25,19 @@ Gib diese Datei nicht weiter und schicke sie niemandem.
 2. SPIELEN LASSEN
 
 - Doppelklicke auf "Rule-Bot starten". Solange das Fenster offen ist, ist der
-  Bot online. Der PC darf dabei nicht in den Energiesparmodus gehen.
+  Bot online.
+- Der PC geht in dieser Zeit nicht von selbst in den Ruhezustand. Der
+  Bildschirm darf ausgehen. Deine Energieeinstellungen bleiben unverändert,
+  und sobald der Bot endet, gilt wieder alles wie sonst.
+- Beim Laptop:
+  * Lass ihn am Netzteil. Im Akkubetrieb setzen sich viele neuere Laptops
+    nach einer Weile darüber hinweg und schlafen trotzdem ein.
+  * Klapp ihn nicht zu. Das Zuklappen kann kein Programm verhindern. Soll er
+    zugeklappt weiterlaufen: Systemsteuerung > System und Sicherheit >
+    Energieoptionen > "Auswählen, was beim Zuklappen des Computers geschehen
+    soll", dann in der Spalte "Netzbetrieb" beim Zuklappen "Nichts
+    unternehmen" wählen und speichern. Das gilt dauerhaft, also auch ohne Bot.
+    Leg ihn dann nicht in eine Tasche, er kann heiß werden.
 - Beenden: Strg+C. Laufende Partien spielt er noch zu Ende. Schließt du
   das Fenster einfach, verliert er sie auf Zeit.
 

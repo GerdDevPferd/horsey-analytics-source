@@ -13,8 +13,8 @@ for (const [quelle, datei] of [['src/main.ts', 'rule-bot.mjs'], ['../regel-engin
   await b.write({ file: join(ziel, datei), format: 'esm' });
   await b.close();
 }
-// Windows will in .bat-Dateien CRLF, der Editor dort auch in der Anleitung
-for (const f of ['Rule-Bot starten.bat', 'Konto hinzufuegen.bat', 'Anleitung.txt']) {
+// Windows will in .bat- und .ps1-Dateien CRLF, der Editor dort auch in der Anleitung
+for (const f of ['Rule-Bot starten.bat', 'Konto hinzufuegen.bat', 'wach-halten.ps1', 'Anleitung.txt']) {
   writeFileSync(join(ziel, f), readFileSync(join(hier, 'paket', f), 'utf8').replace(/\r?\n/g, '\r\n'));
 }
 cpSync(join(hier, '../regel-engine/LICENSE'), join(ziel, 'LICENSE.txt'));
