@@ -121,6 +121,17 @@
     }, 100);
     return () => clearInterval(h);
   });
+  function uhrStellen() {
+    zeit = V.uhrAus(uhr);
+    rest = zeit?.start ?? 0;
+  }
+  function uhrWaehlen(e: MouseEvent, u: string) {
+    uhr = u;
+    // vor dem ersten Zug gilt die Wahl schon für diese Stellung
+    if (lauf && !lauf.zuege.length) uhrStellen();
+    // nach einem Mausklick gehören Leertaste und Enter wieder der Aufgabe
+    if (e.detail) (e.currentTarget as HTMLElement).blur();
+  }
   const uhrText = (ms: number) => {
     const s = Math.ceil(ms / 1000);
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -138,8 +149,7 @@
     neuerZustand();
     dreh = false;
     lauf = V.neuerLauf(a);
-    zeit = V.uhrAus(uhr);
-    rest = zeit?.start ?? 0;
+    uhrStellen();
     ohneMaia = false;
     // schon jetzt laden, damit die erste Antwort nicht darauf wartet
     const { pos } = V.brett(lauf);
@@ -313,6 +323,15 @@
 
 <svelte:window onkeydown={onKey} />
 
+{#snippet uhrWahl()}
+  <div class="uhrwahl" title={t('vv.uhrT')}>
+    <span>{t('vv.uhr')}</span>
+    <span class="seg-ik" role="group" aria-label={t('vv.uhr')}>
+      {#each V.UHREN as u (u)}<button type="button" class:an={uhr === u} aria-pressed={uhr === u} onclick={(e) => uhrWaehlen(e, u)}>{u || t('vv.ohneUhr')}</button>{/each}
+    </span>
+  </div>
+{/snippet}
+
 <div class="tr">
   <div class="brett">
     {#if br}
@@ -322,16 +341,11 @@
     {/if}
   </div>
   <div class="tr-r">
-    <Mehr abweichend={[!!uhr && `${t('vv.uhr')} ${uhr}`, !!elo && `Maia ${elo}`, !!phase && t(phase === 'endspiel' ? 'vv.endspiel' : 'vv.mittelspiel'), !warnen && t('vv.ohneWarnen'), !gibtAuf && t('vv.ohneAuf')]}>
+    <Mehr abweichend={[!!elo && `Maia ${elo}`, !!phase && t(phase === 'endspiel' ? 'vv.endspiel' : 'vv.mittelspiel'), !warnen && t('vv.ohneWarnen'), !gibtAuf && t('vv.ohneAuf')]}>
       <label title={t('vv.staerkeT')}>{t('vv.staerke')}
         <select bind:value={elo}>
           <option value={0}>{t('vv.wiePartie')}</option>
           {#each ELOS as e}<option value={e}>{e}</option>{/each}
-        </select>
-      </label>
-      <label title={t('vv.uhrT')}>{t('vv.uhr')}
-        <select bind:value={uhr}>
-          {#each V.UHREN as u (u)}<option value={u}>{u || t('vv.ohneUhr')}</option>{/each}
         </select>
       </label>
       <label>{t('vv.phase')}
@@ -361,6 +375,7 @@
             <button type="button" title={t('es.nochmalT')} onclick={() => akt && uebe(akt)}>{t('es.nochmal')}</button>
             <button type="button" onclick={zurListe}>{t('vv.liste')}</button>
           </div>
+          {@render uhrWahl()}
         {:else}
           {#if zeit}<p class="uhr" class:knapp={rest < 10000} title={t('vv.uhrT')}>{uhrText(rest)}</p>{/if}
           <p class="aufgabe">{t('vv.aufgabe', { cp: cpText(akt.cp) })}</p>
@@ -378,6 +393,7 @@
               <button type="button" title={t('es.aufT')} onclick={aufgeben}>{t('es.aufgeben')}</button>
               <button type="button" onclick={zurListe}>{t('vv.liste')}</button>
             </div>
+            {#if !lauf.zuege.length}{@render uhrWahl()}{/if}
           {/if}
         {/if}
         {#if meldung}<p class="nein">{meldung}</p>{/if}
@@ -399,6 +415,7 @@
         {/if}
         {#if sucht}<span class="muted">{B.job.text}</span>{/if}
       </div>
+      {#if reihe.length}{@render uhrWahl()}{/if}
       <p class="erkl">{t('vv.intro')}</p>
       {#if reihe.length}
         <div class="liste">
@@ -432,6 +449,8 @@
   .aufgabe { font-size: 18px; line-height: 1.35; font-weight: 600; }
   .uhr { font-size: 32px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
   .uhr.knapp { color: #c62828; }
+  .uhrwahl { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+  .uhrwahl button { width: auto; padding: 4px 8px; font-size: 13px; }
   .grund { font-weight: 400; font-size: 15px; }
   .erkl, .status { font-size: 14px; line-height: 1.5; }
   .warnung { font-size: 15px; line-height: 1.4; color: #c62828; }
@@ -441,7 +460,7 @@
   .verlauf { font-size: 14px; line-height: 1.7; max-height: 30vh; overflow: auto; }
   .verlauf .letzt { background: var(--accent-soft); border-radius: 3px; padding: 0 2px; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
-  .liste { max-height: calc(var(--vh) - 370px); min-height: 160px; overflow: auto; }
+  .liste { max-height: calc(var(--vh) - 408px); min-height: 160px; overflow: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; }
   td, th { padding: 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
   tbody tr { cursor: pointer; }

@@ -577,15 +577,19 @@ const ABLAEUFE = {
     await r.getByRole('button', { name: 'Zur Liste' }).click();
     await bis(async () => /0\/1/.test(await r.locator('tbody').innerText()), 'Versuch nicht vermerkt');
     // Uhr: steht bis zum ersten Zug, läuft dann und beendet die Partie
-    await p.locator('.am-knopf').click();
-    await p.locator('.am-inhalt label', { hasText: 'Uhr' }).locator('select').selectOption('1+2');
-    await p.keyboard.press('Escape');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/vorteil-liste.png` });
+    const wahl = (u) => r.locator('.uhrwahl button', { hasText: u });
+    await wahl('5+3').click();
     await p.clock.install();
     await r.locator('tbody tr').first().click();
+    soll((await r.locator('.uhr').innerText()) === '5:00', 'gewählte Uhr fehlt');
+    await wahl('1+2').click();
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/vorteil-start.png` });
     await p.clock.runFor(3000);
     soll((await r.locator('.uhr').innerText()) === '1:00', 'Uhr läuft vor dem ersten Zug');
     await zug('Dxh8');
     await bis(async () => (await p.clock.runFor(200), (await r.locator('.verlauf span').count()) === 2), 'keine Antwort mit Uhr', 20000);
+    soll(!(await r.locator('.uhrwahl').count()), 'Uhr-Auswahl während der Partie');
     await p.clock.runFor(5000);
     soll(/^0:5\d$/.test(await r.locator('.uhr').innerText()), 'Uhr läuft nicht');
     if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/vorteil-uhr.png` });
