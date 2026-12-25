@@ -712,8 +712,8 @@ const ABLAEUFE = {
     await gehe(p, 'generator');
     await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
     await bis(() => p.evaluate(() => window.sperren === 1), 'keine Bildschirmsperre');
-    // Leon 25.12.: statt des Kreises trabt das Pferd mit
-    soll((await p.locator('.schwebend .pferd.trab').count()) === 1 && !(await p.locator('.schwebend .dreh').count()), 'Pferd trabt nicht mit');
+    // Leon 25.12.: das trabende Pferd störte hier
+    soll(!(await p.locator('.schwebend .pferd').count()), 'Pferd im Prozess-Fenster, obwohl nur etwas läuft');
     await p.getByRole('button', { name: 'Beenden und verwenden' }).click();
     await bis(() => p.evaluate(() => window.sperren === 0), 'Sperre bleibt nach dem Ende');
     return p;
