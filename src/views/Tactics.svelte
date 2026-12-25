@@ -505,6 +505,7 @@
         {#if motive}<div class="klein info">{motive}</div>{/if}
         <div class="knoepfe">
           {#if knoepfe === 'frage'}
+            <button title={t('tr.hintT')} onclick={hinweis}>{t('tr.hint')}</button>
             <button title={t('tr.loesT')} onclick={aufgeben}>{t('tr.loesZeigen')}</button>
           {:else if knoepfe === 'weiter'}
             <button class="primary" title={t('tr.weiterT')} onclick={() => naechste()}>{t('tr.weiterL')}</button>

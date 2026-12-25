@@ -701,12 +701,13 @@ const ABLAEUFE = {
     await gehe(p, 'trainer/openings');
     const knoepfe = async () => (await p.locator('.tr-r button:visible').allInnerTexts()).map((x) => x.trim());
     await p.locator('.tr-r').getByRole('button', { name: 'Lösung zeigen' }).waitFor();
-    soll((await knoepfe()).join() === 'Lösung zeigen', 'neben dem Brett steht mehr: ' + (await knoepfe()));
+    soll((await knoepfe()).join() === 'Hinweis,Lösung zeigen', 'neben dem Brett steht mehr: ' + (await knoepfe()));
     await p.locator('.am-knopf').click();
     const m = p.locator('.am-inhalt');
     for (const x of ['Hinweis', 'Überspringen', 'Brett drehen', 'Im Analysebrett öffnen', 'Im Repertoire-Editor öffnen', 'Kommentar bearbeiten', 'Fortschritt ansehen']) soll(await m.locator('.am-p', { hasText: x }).isVisible(), `${x} fehlt im Menü`);
     soll((await m.locator('select.art option').count()) === 3 && (await m.getByText(/Repertoires:/).isVisible()), 'Auswahl fehlt im Menü');
-    await m.locator('.am-p', { hasText: 'Hinweis' }).click();
+    await p.locator('.am-knopf').click();
+    await p.locator('.tr-r').getByRole('button', { name: 'Hinweis' }).click();
     await bis(async () => (await p.locator('.tr-m .cg-shapes g, .tr-m svg.cg-shapes circle').count()) > 0, 'Hinweis zeigt nichts');
     await p.getByRole('button', { name: 'Lösung zeigen' }).click();
     await bis(async () => (await p.locator('.tr-r .ikon:visible').count()) === 3, 'nach der Antwort fehlen Kommentar, Analyse, Editor');

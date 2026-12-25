@@ -828,6 +828,7 @@
             {#if !card && allesGelernt && opt.pferd}<div class="wiese"><Pferd art="grasen" h={istHandy ? 84 : 112} /></div>{/if}
             <div class="knoepfe">
               {#if knoepfe === 'frage'}
+                <button title={t('tr.hintT')} onclick={hinweis}>{t('tr.hint')}</button>
                 <button title={t('tr.loesT')} onclick={() => antworten('', true)}>{t('tr.loesZeigen')}</button>
               {:else if knoepfe === 'weiter'}
                 <button class="primary weiter" title={t('tr.weiterT')} onclick={() => naechste()}>{istHandy ? t('tr.weiterL').replace(/\s*\([^()]*\)$/, '') : t('tr.weiterL')}</button>
