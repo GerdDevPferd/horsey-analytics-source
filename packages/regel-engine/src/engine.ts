@@ -890,6 +890,10 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
     return (o ? WERT[o] : 0) + (m.promotion ? 8 : 0);
   };
   const netto = (m: NormalMove) => gewinn(m) - verlust(m).wert;
+  /** Bringt der Schlag- oder Umwandlungszug allein schon, was die Taktik verspricht? Dann ist es keine Kombination (z. B. nur zurückgeschlagen) */
+  const ohneKombination = (t: { m: NormalMove; gewinn: number }) =>
+    t.m.promotion ? t.gewinn <= netto(t.m) : !!opfer(pos, t.m) && t.gewinn <= see(pos, t.m.from, t.m.to);
+  const schlagAngaben = (m: NormalMove) => ({ opfer: opfer(pos, m)!, tausch: verlust(m).wert > 0 && netto(m) === 0 ? 1 : 0 });
 
   const wasDroht = (): Entscheidung | null => {
     // 0. Was droht der Gegner? (ungedeckte/zu schwach gedeckte Figur, Matt in 1)
@@ -902,6 +906,16 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
       const b = besteNach(b0, (m) => (eroeff.has(makeUci(m)) ? 50 : 0) - (level >= 3 && blockiertZentrum(pos, m) ? 10 : 0) - (level >= 2 ? WERT[pos.board.getRole(m.from)!] : 0) - (pos.board.king.has(m.from) ? 20 : 0));
       if (netto(b[0]) > -droht.wert) {
         const p = { bedroht: droht.matt ? 'king' : pos.board.getRole(droht.feld) ?? '', feld: feld(droht.feld) };
+        // Die Begründung richtet sich nach dem gewählten Zug: Er kann auch eine andere Figur als den Angreifer schlagen
+        const benenne = (e: Entscheidung): Entscheidung => {
+          const m = e.move;
+          if (droht.matt) return { ...e, regel: 'mattAbwehr', level: 1 };
+          if (m.from === droht.feld) return { ...e, regel: 'wegziehen', level: 1 };
+          if (!opfer(pos, m) || !p.bedroht) return { ...e, regel: 'decken', level: 1 };
+          const greiftAn = m.to === pos.epSquare || pos.kingAttackers(droht.feld!, du, pos.board.occupied).has(m.to);
+          if (greiftAn || level === 1) return { ...e, regel: 'angreiferSchlagen', level: 1 };
+          return { ...e, regel: 'schlagen', level: 2, p: { ...e.p, ...schlagAngaben(m) } };
+        };
         // ab L2: Unter den Abwehrzügen zuerst einen, der zugleich eine Taktik ist (Abwehr mit Gewinn)
         if (level >= 2) {
           const tk = taktik(pos, level, b, 0);
@@ -909,15 +923,15 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
             const bt = besteNach(tk, (x) => x.gewinn);
             const w = mitte(pos, bt.map((x) => x.m), rng);
             const t = bt.find((x) => x.m === w.m)!;
+            if (ohneKombination(t)) return t.m.promotion ? ent(pos, w.m, 'freibauerVor', 1, {}, w.gleich, w.zufall) : benenne(ent(pos, w.m, 'decken', 1, p, w.gleich, w.zufall));
             return ent(pos, w.m, 'taktik', TAKTIK_LEVEL[t.typ], { typ: t.typ, gewinn: t.gewinn, ...p, abwehr: droht.matt ? 1 : 2 }, w.gleich, w.zufall);
           }
         }
-        if (droht.matt) return wahl(b, 'mattAbwehr', 1, p);
         const weg = b.filter((m) => m.from === droht.feld);
         const schl = b.filter((m) => opfer(pos, m));
-        if (weg.length === b.length) return wahl(weg, 'wegziehen', 1, p);
-        if (schl.length === b.length) return wahl(schl, 'angreiferSchlagen', 1, p);
-        return wahl(b.filter((m) => m.from !== droht.feld && !opfer(pos, m)).length ? b.filter((m) => m.from !== droht.feld && !opfer(pos, m)) : b, 'decken', 1, p);
+        const decken = b.filter((m) => m.from !== droht.feld && !opfer(pos, m));
+        const alleGleich = droht.matt || weg.length === b.length || schl.length === b.length;
+        return benenne(wahl(alleGleich || !decken.length ? b : decken, 'decken', 1, p));
       }
     }
 
@@ -956,6 +970,7 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
         const b = besteNach(tk, (x) => x.gewinn);
         const w = mitte(pos, b.map((x) => x.m), rng);
         const t = b.find((x) => x.m === w.m)!;
+        if (ohneKombination(t)) return t.m.promotion ? ent(pos, w.m, 'freibauerVor', 1, {}, w.gleich, w.zufall) : ent(pos, w.m, 'schlagen', 2, schlagAngaben(w.m), w.gleich, w.zufall);
         return ent(pos, w.m, 'taktik', TAKTIK_LEVEL[t.typ], { typ: t.typ, gewinn: t.gewinn }, w.gleich, w.zufall);
       }
       if (ok.length) {

@@ -50,7 +50,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "e.matt": "Regel „{regel}“ wollte {zug}, aber nach {linie} ist es matt. Deshalb {neu}:",
     "e.patt": "Regel „{regel}“ wollte {zug}, aber nach {linie} ist es patt. Deshalb {neu}:",
     "e.wiederholung": "Regel „{regel}“ wollte {zug}, aber diese Stellung gab es schon, und vorn im Material ist Remis zu wenig. Deshalb {neu}:",
-    "e.verpasst": "Regel „{regel}“ wollte {zug}, aber {linie} gewinnt {punkte}. Deshalb {neu}:",
+    "e.verpasst": "Regel „{regel}“ wollte {zug}, aber {linie} bringt {punkte}. Deshalb {neu}:",
     "e.verpasstMatt": "Regel „{regel}“ wollte {zug}, aber {linie} setzt matt. Deshalb {neu}:",
     "e.weg1": "geht 1 Punkt verloren",
     "e.weg": "gehen {n} Punkte verloren",
@@ -109,7 +109,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.schlagen": "{figur} {von}–{nach} schlägt {opfer}; nach den Figurenwerten ohne Verlust.",
     "r.schlagen1": "Wenn du schlagen kannst, tu es: {figur} {von}–{nach} schlägt {opfer}.",
     "r.abtausch": "Vorn im Material, also tauschen: {figur} schlägt {opfer} auf {nach}.",
-    "r.taktik": "{typ}: {figur} {von}–{nach} gewinnt gegen jede Antwort mindestens {gewinn} Punkte.",
+    "r.taktik": "{typ}: {figur} {von}–{nach} gewinnt gegen jede Antwort mindestens {punkte}.",
     "r.notfall": "Jeder Zug verliert etwas. Dieser verliert am wenigsten ({verlust}).",
     "r.rochade": "Früh rochieren: Der König kommt in die Ecke, der Turm zur Mitte.",
     "r.mittelbauer": "Die Mitte mit einem Bauern besetzen: {von}–{nach}.",
@@ -118,6 +118,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.tuermeDoppeln": "Eröffnung fertig: Türme auf der freiesten Mittellinie ({linie}) doppeln.",
     "r.koenigMitte": "Die Damen sind weg, also darf der König zur Mitte ({nach}).",
     "r.figurVerbessern": "Nichts Bestimmtes zu tun: {figur} hatte die wenigsten Felder ({vorher}) und bekommt auf {nach} {nachher}.",
+    "r.umwandeln": "Der Bauer wandelt auf {nach} in eine Dame um.",
     "r.freibauerVor": "Freie Bahn: Der Freibauer zieht vor ({nach}).",
     "r.freibauerTurm": "Der Turm stellt sich hinter den Freibauern auf {bauer}.",
     "r.freibauerKoenig": "Der König begleitet den Freibauern auf {bauer}.",
@@ -280,7 +281,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "e.matt": "Rule “{regel}” wanted {zug}, but after {linie} it is checkmate. Therefore {neu}:",
     "e.patt": "Rule “{regel}” wanted {zug}, but after {linie} it is stalemate. Therefore {neu}:",
     "e.wiederholung": "Rule “{regel}” wanted {zug}, but that repeats a position, and a draw is not enough when ahead in material. Therefore {neu}:",
-    "e.verpasst": "Rule “{regel}” wanted {zug}, but {linie} wins {punkte}. Therefore {neu}:",
+    "e.verpasst": "Rule “{regel}” wanted {zug}, but {linie} gains {punkte}. Therefore {neu}:",
     "e.verpasstMatt": "Rule “{regel}” wanted {zug}, but {linie} forces mate. Therefore {neu}:",
     "e.weg1": "1 point is lost",
     "e.weg": "{n} points are lost",
@@ -339,7 +340,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.schlagen": "{figur} {von}–{nach} captures a {opfer}; by the piece values without losing material.",
     "r.schlagen1": "If you can capture, do it: {figur} {von}–{nach} takes a {opfer}.",
     "r.abtausch": "Ahead in material, so trade: {figur} takes the {opfer} on {nach}.",
-    "r.taktik": "{typ}: {figur} {von}–{nach} wins at least {gewinn} points against every reply.",
+    "r.taktik": "{typ}: {figur} {von}–{nach} wins at least {punkte} against every reply.",
     "r.notfall": "Every move loses something. This one loses the least ({verlust}).",
     "r.rochade": "Castle early: the king goes to the corner, the rook toward the center.",
     "r.mittelbauer": "Occupy the center with a pawn: {von}–{nach}.",
@@ -348,6 +349,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.tuermeDoppeln": "Opening done: double the rooks on the most open center file ({linie}).",
     "r.koenigMitte": "The queens are gone, so the king may go to the center ({nach}).",
     "r.figurVerbessern": "Nothing specific to do: the {figur} had the fewest squares ({vorher}) and gets {nachher} on {nach}.",
+    "r.umwandeln": "The pawn promotes to a queen on {nach}.",
     "r.freibauerVor": "Free path: the passed pawn advances ({nach}).",
     "r.freibauerTurm": "The rook goes behind the passed pawn on {bauer}.",
     "r.freibauerKoenig": "The king escorts the passed pawn on {bauer}.",
@@ -492,12 +494,15 @@ export function stufeName(nr: number, lang: Sprache = 'en'): string {
 /** Text einer Zeile des Regelblatts (BLATT[i].id) auf Stufe nr */
 export const blattText = (id: string, nr: number, lang: Sprache = 'en') => text('b.' + id, lang, { n: stufe(nr).pruefTiefe ?? 0 });
 
+const punkteText = (n: number, art: 'weg' | 'punkte', lang: Sprache) => (n === 1 ? text(art === 'weg' ? 'e.weg1' : 'e.punkt1', lang) : text('e.' + art, lang, { n }));
+
 /** Begründung des Zugs in einem Satz (oder zwei) */
 export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   const p: Record<string, string | number> = { ...e.p };
   if (p.gplan) p.gplan = text('gp.' + p.gplan, lang);
   for (const k of ['figur', 'opfer', 'bedroht', 'gfigur']) if (p[k]) p[k] = text('fig.' + p[k], lang);
   if (p.typ) p.typ = text('t.' + p.typ, lang);
+  if (e.regel === 'taktik') p.punkte = punkteText(Number(p.gewinn), 'punkte', lang);
   if (p.prinzip) p.prinzip = text('p.' + p.prinzip, lang);
   if (p.fluegel) p.fluegel = text('fl.' + p.fluegel, lang);
   if (e.regel === 'pruefung') {
@@ -506,7 +511,7 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   }
   // droht ein Abzugsschach, steht auf dem Zielfeld noch nichts, das angegriffen wäre
   const abzug = e.p.bedroht === '' && (e.regel === 'decken' || e.regel === 'angreiferSchlagen') ? 'Abzug' : '';
-  let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel === 'plan' ? 'plan.' + e.p.plan + (e.p.plan === 'vorposten' && Number(e.p.zuege) > 1 ? 'Weg' : '') : e.regel + abzug), lang, p);
+  let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel === 'plan' ? 'plan.' + e.p.plan + (e.p.plan === 'vorposten' && Number(e.p.zuege) > 1 ? 'Weg' : '') : e.regel === 'freibauerVor' && e.move.promotion ? 'umwandeln' : e.regel + abzug), lang, p);
   if (e.regel === 'schlagen' && e.p.tausch) s += ' ' + text('tausch', lang);
   if (e.p.aus && e.regel !== 'l6') s += ' ' + text('l6wahl', lang, p);
   if (e.gleich > 1 && e.regel !== 'zufall') s += ' ' + text(e.zufall ? 'gleichZufall' : 'gleich', lang, { n: e.gleich });
@@ -519,7 +524,7 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
 function einwandText(e: Entscheidung, lang: Sprache): string {
   const w: Einwand | undefined = e.pruefung;
   if (!w || !e.fen) return '';
-  const punkte = (n: number, art: 'weg' | 'punkte') => (n === 1 ? text(art === 'weg' ? 'e.weg1' : 'e.punkt1', lang) : text('e.' + art, lang, { n }));
+  const punkte = (n: number, art: 'weg' | 'punkte') => punkteText(n, art, lang);
   const verlust = w.art === 'verliert';
   const neu = sanLinie(e.fen, [e.uci], lang);
   // Beim verworfenen Zug beginnt die gezeigte Zugfolge mit der Antwort des Gegners (setzt er selbst patt, mit dem Zug)

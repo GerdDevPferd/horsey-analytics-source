@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
-import { stellungsSchluessel, waehle, type Level } from '../packages/regel-engine/src/engine';
+import { STUFEN, stellungsSchluessel, waehle, type Level } from '../packages/regel-engine/src/engine';
 
 const pos = (fen: string) => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
 const zug = (fen: string, level: Level, aus: string[] = [], verlauf?: string[]) => waehle(pos(fen), level, { zufall: false, aus, verlauf })!;
@@ -89,5 +89,21 @@ describe('Rule-Bot: neue Regeln', () => {
       expect(p.isLegal(parseUci(e.uci)!)).toBe(true);
       p.play(e.move);
     }
+  });
+
+  it('Begründung: Zurückschlagen ist keine Kombination', () => {
+    // Leon 25.12.: 9...exd4 10.Sxd4 hieß „Hinlenkung … gewinnt mindestens 1 Punkt“
+    const p = Chess.fromSetup(parseFen('r1bq1rk1/1ppp1pp1/1pn2n1p/8/3pP3/2N2N2/PPP1BPPP/R2Q1RK1 w - - 0 10').unwrap()).unwrap();
+    for (const s of STUFEN.filter((x) => x.level >= 2)) {
+      const e = waehle(p, s.level, { zufall: false, aus: s.aus, pruefTiefe: s.pruefTiefe })!;
+      expect(e.uci).toBe('f3d4');
+      expect(e.regel).toBe('angreiferSchlagen');
+    }
+    // Schlägt der bedrohte Turm selbst einen Bauern, zieht er weg; geschlagen wird nicht der Angreifer
+    const t = Chess.fromSetup(parseFen('7r/pkp3p1/1pb1Bp1p/4P3/7P/P1P5/3r2P1/R1B1R1K1 b - - 3 20').unwrap()).unwrap();
+    expect(waehle(t, 5, { zufall: false })!).toMatchObject({ uci: 'd2g2', regel: 'wegziehen' });
+    // echte Gabel bleibt eine Taktik
+    const g = Chess.fromSetup(parseFen('r2qkbnr/pbpp1p1p/6p1/1p2p3/3n2P1/P3P2N/1PPB1P1P/RN1QKBR1 b Qkq - 2 7').unwrap()).unwrap();
+    expect(waehle(g, 5, { zufall: false })!).toMatchObject({ uci: 'd4f3', regel: 'taktik' });
   });
 });
