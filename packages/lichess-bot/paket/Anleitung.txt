@@ -37,15 +37,24 @@ Der Bot lehnt ab:   Bullet, Fernschach, Varianten, gewertete Partien gegen
 Zum Ausprobieren: Fordere ihn von deinem eigenen Konto aus ungewertet heraus.
 
 
-3. WAS GEGNER IM CHAT SCHREIBEN KÖNNEN
+3. CHAT
+
+In ungewerteten Partien schreibt der Bot nach jedem eigenen Zug von selbst den
+Grund, zum Beispiel "Nf3: Knights before bishops". Bei sehr schnellen Zügen
+erklärt er nur den neuesten, damit Lichess ihn nicht als Spam bremst. Gegen
+andere Bots schweigt er.
+
+Das können Gegner schreiben:
 
   5  oder  level 5     Stufe 5 (nur in ungewerteten Partien, jederzeit).
                        Er merkt sich die Stufe für die nächste Partie.
-  why  oder  warum     Grund für seinen letzten Zug
+  why  oder  warum     ausführlicher Grund für seinen letzten Zug
+  quiet  oder  ruhig   nicht mehr jeden Zug erklären (merkt er sich)
+  talk  oder  rede     wieder jeden Zug erklären
   help  oder  hilfe    kurze Erklärung
   deutsch / english    Sprache
 
-Bei "Stufe 5", "warum" und "hilfe" antwortet er gleich auf Deutsch.
+Bei "Stufe 5", "warum", "ruhig" und "hilfe" antwortet er gleich auf Deutsch.
 
 
 4. GEWERTETE PARTIEN
@@ -58,6 +67,9 @@ drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
 
   "gewerteteStufe": null     nur ungewertete Partien
   "gewerteteStufe": 9        gewertete Partien immer auf Stufe 9
+  "erklaereGewertet": true   auch in gewerteten Partien jeden Zug erklären.
+                             Das verrät dem Gegner Pläne und Drohungen und
+                             macht das Rating vermutlich zu niedrig.
   "freieStufe": 6            Anfangsstufe in ungewerteten Partien
   "gleichzeitigePartien": 3  für alle Konten zusammen
 

@@ -11,7 +11,9 @@ import { parseUci } from 'chessops/util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { lies, teile, MAX_LAENGE, TEXT } from '../packages/lichess-bot/src/chat';
 import { ablehnen, type Herausforderung } from '../packages/lichess-bot/src/konto';
-import { STUFEN } from '../packages/regel-engine/src/engine';
+import { kurzschrift } from '../packages/lichess-bot/src/partie';
+import { STUFEN, waehle } from '../packages/regel-engine/src/engine';
+import { erklaere, erklaereKurz } from '../packages/regel-engine/src/texte';
 
 describe('Chat', () => {
   it('erkennt die Stufenwahl', () => {
@@ -21,6 +23,9 @@ describe('Chat', () => {
   it('erkennt die übrigen Befehle', () => {
     expect(lies('why?')).toEqual({ art: 'warum' });
     expect(lies('Warum?')).toEqual({ art: 'warum', sprache: 'de' });
+    expect(lies('Quiet!')).toEqual({ art: 'ruhig' });
+    expect(lies('ruhig')).toEqual({ art: 'ruhig', sprache: 'de' });
+    expect(lies('talk')).toEqual({ art: 'reden' });
     expect(lies('hilfe')).toEqual({ art: 'hilfe', sprache: 'de' });
   });
   it('lässt normale Unterhaltung in Ruhe', () => {
@@ -29,11 +34,26 @@ describe('Chat', () => {
   it('hält jede Nachricht unter der Lichess-Grenze', () => {
     for (const l of ['en', 'de'] as const) for (const s of STUFEN) {
       const t = TEXT[l];
-      for (const x of [...t.grussFrei(s.nr, 13), ...t.grussGewertet(s.nr), t.stufe(s.nr, 13), t.fest(s.nr)]) expect(x.length, x).toBeLessThanOrEqual(MAX_LAENGE);
+      for (const x of [...t.grussFrei(s.nr, 13), ...t.grussFrei(s.nr, 13, true), t.ruhig, t.reden, t.redenGewertet, ...t.grussGewertet(s.nr), t.stufe(s.nr, 13), t.fest(s.nr)]) expect(x.length, x).toBeLessThanOrEqual(MAX_LAENGE);
     }
     const lang = teile('Wort '.repeat(200));
     expect(lang).toHaveLength(3);
     for (const x of lang) expect(x.length).toBeLessThanOrEqual(MAX_LAENGE);
+  });
+});
+
+describe('Zugerklärung', () => {
+  it('nennt Züge in Kurzschrift, auch Rochaden in beiden Schreibweisen', () => {
+    const vor = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6'];
+    expect(kurzschrift('startpos', vor.slice(0, 2), 'g1f3', 'de')).toBe('Sf3');
+    for (const r of ['e1g1', 'e1h1']) expect(kurzschrift('startpos', vor, r, 'en')).toBe('O-O');
+  });
+  it('sagt auf Stufe 1, was geschlagen wird, und lässt in der Kurzfassung die Zusätze weg', () => {
+    const pos = Chess.default();
+    for (const u of ['e2e4', 'd7d5']) pos.play(parseUci(u)!);
+    const e = waehle(pos, 1, { zufall: false, aus: STUFEN[0].aus })!;
+    expect(erklaere(e, 'en')).toContain('takes a pawn');
+    expect(erklaereKurz({ ...e, gleich: 3, auch: ['e4d5', 'a2a3'] }, 'en')).toBe('If you can capture, do it: pawn e4–d5 takes a pawn.');
   });
 });
 
@@ -61,7 +81,7 @@ class Schein {
   chat: { id: string; text: string }[] = [];
   posts: string[] = [];
   konto = { title: 'BOT' as string | undefined, spiele: 0 };
-  chatFehler = false;
+  chatFehler = 0;
 
   async start() {
     this.server = createServer((q, a) => {
@@ -103,7 +123,7 @@ class Schein {
       this.sende(id, { type: 'gameFull', rated: p.rated, white: { id: 'mensch', name: 'Mensch' }, black: { id: p.bot.toLowerCase(), name: p.bot, title: 'BOT' }, initialFen: 'startpos', state: this.stand(id) });
       return;
     }
-    if (was === 'chat') { if (this.chatFehler) return json(400, { error: 'nein' }); this.chat.push({ id, text: form.get('text')! }); return json(200, { ok: true }); }
+    if (was === 'chat') { if (this.chatFehler) return json(this.chatFehler, { error: 'nein' }); this.chat.push({ id, text: form.get('text')! }); return json(200, { ok: true }); }
     if (was === 'move') {
       const pos = Chess.default();
       for (const u of p.moves) pos.play(normalizeMove(pos, parseUci(u)!));
@@ -170,9 +190,33 @@ describe('Bot-Programm', () => {
     schein.partien.get('frei1')!.status = 'resign';
     schein.sende('frei1', schein.stand('frei1'));
     await bis(() => /beendet: resign/.test(ausgabe), 'Ende');
-    expect(JSON.parse(readFileSync(join(ordner, 'gewaehlte-stufen.json'), 'utf8'))).toEqual({ 'bota/mensch': 3 });
+    expect(JSON.parse(readFileSync(join(ordner, 'gewaehlte-stufen.json'), 'utf8'))).toEqual({ 'bota/mensch': { stufe: 3 } });
     schein.fordere('BotA', 'frei2');
     await bis(() => sagt('frei2', /now on level 3 of/), 'gemerkte Stufe');
+  }, 30_000);
+
+  it('erklärt jeden Zug von selbst, gebremst und abschaltbar', async () => {
+    konten({ name: 'BotA', gewerteteStufe: null });
+    // Eintrag der ersten Fassung: nur die Stufe als Zahl
+    writeFileSync(join(ordner, 'gewaehlte-stufen.json'), JSON.stringify({ 'bota/mensch': 9 }));
+    los();
+    await bis(() => schein.ereignisse.has('BotA'), 'online');
+    schein.fordere('BotA', 'erkl');
+    await bis(() => sagt('erkl', /now on level 9 of/) && sagt('erkl', /"quiet" stops it/), 'Gruß');
+    const vorher = Date.now();
+    schein.mensch('erkl', 'e2e4');
+    const grund = /^[a-hNBRQKO][^ ]*: \S/;
+    await bis(() => sagt('erkl', grund), 'Erklärung');
+    expect(Date.now() - vorher).toBeGreaterThan(3000);
+    for (const c of schein.chat) expect(c.text.length).toBeLessThanOrEqual(MAX_LAENGE);
+    schein.schreibt('erkl', 'ruhig');
+    await bis(() => sagt('erkl', /ich bin still/), 'ruhig');
+    schein.chat.length = 0;
+    schein.mensch('erkl', 'a2a3');
+    await bis(() => zuege('erkl') === 4, 'zweiter Zug');
+    await new Promise((r) => setTimeout(r, 4500));
+    expect(schein.chat).toEqual([]);
+    expect(JSON.parse(readFileSync(join(ordner, 'gewaehlte-stufen.json'), 'utf8'))).toEqual({ 'bota/mensch': { stufe: 9, ruhig: true } });
   }, 30_000);
 
   it('bedient zwei Konten, jedes gewertet auf seiner festen Stufe', async () => {
@@ -184,6 +228,8 @@ describe('Bot-Programm', () => {
     await bis(() => sagt('gA', /always on level 4/) && sagt('gB', /always on level 9/), 'Gruß');
     schein.schreibt('gA', 'level 2');
     await bis(() => sagt('gA', /casual game to choose/), 'Stufe bleibt');
+    schein.schreibt('gA', 'talk');
+    await bis(() => sagt('gA', /only explain a move when you ask/), 'gewertet nur auf Nachfrage');
     schein.mensch('gA', 'd2d4');
     schein.mensch('gB', 'e2e4');
     await bis(() => zuege('gA') === 2 && zuege('gB') === 2, 'beide ziehen');
@@ -194,7 +240,7 @@ describe('Bot-Programm', () => {
 
   it('macht nach einem Verbindungsabbruch weiter, auch wenn der Chat streikt', async () => {
     konten({ name: 'BotA', gewerteteStufe: null });
-    schein.chatFehler = true;
+    schein.chatFehler = 429;
     los();
     await bis(() => schein.ereignisse.has('BotA'), 'online');
     schein.fordere('BotA', 'ab1');
@@ -218,6 +264,6 @@ describe('Bot-Programm', () => {
     expect(existsSync(join(ordner, 'konten.json'))).toBe(false);
     await lauf('NeuBot\nneubot\n7\n');
     expect(umgewandelt()).toBe(true);
-    expect(JSON.parse(readFileSync(join(ordner, 'konten.json'), 'utf8')).konten).toEqual([{ name: 'NeuBot', token: 'NeuBot', gewerteteStufe: 7, freieStufe: 6 }]);
+    expect(JSON.parse(readFileSync(join(ordner, 'konten.json'), 'utf8')).konten).toEqual([{ name: 'NeuBot', token: 'NeuBot', gewerteteStufe: 7, freieStufe: 6, erklaereGewertet: false }]);
   }, 30_000);
 });

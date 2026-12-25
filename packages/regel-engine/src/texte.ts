@@ -405,3 +405,10 @@ export function andereZuege(e: Entscheidung, lang: Sprache = 'en'): string {
   });
   return namen.join(', ') + (rest.length > 6 ? ' …' : '');
 }
+
+/** Nur der Grund, ohne die Sätze zu Gleichstand, Prinzipien und anderen möglichen Zügen (für den Chat) */
+export function erklaereKurz(e: Entscheidung, lang: Sprache = 'en'): string {
+  const p = { ...e.p };
+  if (e.regel !== 'l6') delete p.aus;
+  return erklaere({ ...e, p, gleich: 1, auch: [] }, lang);
+}

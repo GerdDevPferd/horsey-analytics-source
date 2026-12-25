@@ -14,31 +14,33 @@ function nacheinander<T>(f: () => Promise<T>): Promise<T> {
   return p;
 }
 
-export interface Zeiten { /** Pause nach „zu viele Anfragen“ */ pause429: number; /** so lange darf ein Stream stumm sein (Lichess schickt alle 7 s eine Leerzeile) */ stumm: number; /** erste Wartezeit vor dem Neuverbinden */ neu: number }
-export const ZEITEN: Zeiten = { pause429: 60_000, stumm: 30_000, neu: 1_000 };
+export interface Zeiten { /** Pause nach „zu viele Anfragen“ */ pause429: number; /** so lange darf ein Stream stumm sein (Lichess schickt alle 7 s eine Leerzeile) */ stumm: number; /** Mindestabstand zwischen einer Nachricht und der nächsten Zugerklärung */ chat: number; /** erste Wartezeit vor dem Neuverbinden */ neu: number }
+export const ZEITEN: Zeiten = { pause429: 60_000, stumm: 30_000, chat: 4_000, neu: 1_000 };
 
 export class Lichess {
   constructor(private token: string, private basis = 'https://lichess.org', readonly zeiten: Zeiten = ZEITEN) {}
 
   private kopf() { return { Authorization: `Bearer ${this.token}`, 'User-Agent': 'rule-bot-lichess' }; }
 
-  /** Einzelne Anfrage. Bei 429 wird einmal gewartet und wiederholt, bei Netzfehlern und 5xx bis zu dreimal. */
-  anfrage<T = unknown>(methode: 'GET' | 'POST', pfad: string, form?: Record<string, string>): Promise<T> {
+  /** Einzelne Anfrage. Bei 429 wird einmal gewartet und wiederholt, bei Netzfehlern und 5xx bis zu dreimal.
+   *  nebenbei: nur ein Versuch, damit Beiwerk wie der Chat keine Züge aufhält */
+  anfrage<T = unknown>(methode: 'GET' | 'POST', pfad: string, form?: Record<string, string>, nebenbei = false): Promise<T> {
     return nacheinander(async () => {
       for (let versuch = 1; ; versuch++) {
         let r: Response;
         try {
           r = await fetch(this.basis + pfad, {
-            method: methode, headers: this.kopf(), signal: AbortSignal.timeout(15_000),
+            method: methode, headers: this.kopf(), signal: AbortSignal.timeout(nebenbei ? 5_000 : 15_000),
             body: methode === 'POST' ? new URLSearchParams(form ?? {}) : undefined,
           });
         } catch (e) {
-          if (versuch >= 3) throw e;
+          if (nebenbei || versuch >= 3) throw e;
           await warte(this.zeiten.neu * versuch);
           continue;
         }
         if (r.ok) return (await r.json()) as T;
         const text = (await r.text()).slice(0, 200);
+        if (nebenbei) throw new LichessFehler(r.status, text);
         if (r.status === 429 && versuch < 2) { await warte(this.zeiten.pause429); continue; }
         if (r.status >= 500 && versuch < 3) { await warte(this.zeiten.neu * versuch); continue; }
         throw new LichessFehler(r.status, text);

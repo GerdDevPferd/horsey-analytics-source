@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { bediene, Plaetze, type KontoEinstellung } from './konto';
 import { Lichess, LichessFehler } from './lichess';
 import { Maschine } from './maschine';
+import type { Wunsch } from './partie';
 
 const HIER = dirname(fileURLToPath(import.meta.url));
 const ORT = process.env.RULE_BOT_ORDNER ?? HIER;
@@ -66,7 +67,7 @@ Du kannst damit nie wieder selbst spielen, und niemand kann das rückgängig mac
       if (Number.isInteger(n) && n >= 1 && n <= hoechste) { gewerteteStufe = n; break; }
       console.log(`Bitte eine Zahl von 1 bis ${hoechste}.`);
     }
-    const neu: KontoEinstellung = { name: profil.username, token, gewerteteStufe, freieStufe: Math.min(6, hoechste) };
+    const neu: KontoEinstellung = { name: profil.username, token, gewerteteStufe, freieStufe: Math.min(6, hoechste), erklaereGewertet: false };
     e.konten = [...e.konten.filter((k) => k.name.toLowerCase() !== neu.name.toLowerCase()), neu];
     speichere(KONTEN, e);
     console.log(`\nGespeichert. ${e.konten.length === 1 ? 'Ein Konto ist' : `${e.konten.length} Konten sind`} eingerichtet.\n`);
@@ -84,7 +85,9 @@ async function start() {
     for (const s of [k.freieStufe, k.gewerteteStufe]) if (s !== null && !(Number.isInteger(s) && s >= 1 && s <= hoechste)) throw new Error(`konten.json: Die Stufen von ${k.name} müssen zwischen 1 und ${hoechste} liegen (gewerteteStufe darf auch null sein).`);
   }
 
-  const gewaehlt = lade<Record<string, number>>(STUFEN, {});
+  // Die erste Fassung merkte sich nur die Stufe als Zahl
+  const gewaehlt = lade<Record<string, Wunsch | number>>(STUFEN, {});
+  const wunsch = (s: string): Wunsch => { const w = gewaehlt[s]; return typeof w === 'number' ? { stufe: w } : (w ?? {}); };
   const plaetze = new Plaetze(e.gleichzeitigePartien);
   const ende = new AbortController();
   let strgC = 0;
@@ -101,7 +104,10 @@ async function start() {
     sag(`online: ${BASIS}/@/${k.name} – ${k.gewerteteStufe === null ? 'nur ungewertete Partien' : `gewertet auf Stufe ${k.gewerteteStufe}`}, ungewertet per Chat 1 bis ${hoechste}`);
     return bediene({
       konto: k, lichess: new Lichess(k.token, BASIS), engine: ENGINE, hoechste, plaetze, melde: sag, ende: ende.signal,
-      stufen: { lies: (g) => gewaehlt[`${k.name}/${g}`.toLowerCase()], merke: (g, s) => { gewaehlt[`${k.name}/${g}`.toLowerCase()] = s; speichere(STUFEN, gewaehlt); } },
+      wuensche: {
+        lies: (g) => wunsch(`${k.name}/${g}`.toLowerCase()),
+        merke: (g, neu) => { const s = `${k.name}/${g}`.toLowerCase(); gewaehlt[s] = { ...wunsch(s), ...neu }; speichere(STUFEN, gewaehlt); },
+      },
     });
   }));
 }

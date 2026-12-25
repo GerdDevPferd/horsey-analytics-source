@@ -2,7 +2,7 @@
 // UCI-Schnittstelle der Regel-Engine – für Schach-GUIs (Arena, Cute Chess, En Croissant …) und lichess-bot.
 // Option „Skill“ (Stufe 1–9, mit Zwischenstufen) oder „Level“ (1–6), „Random“ (Zufall bei Gleichstand), „Language“ (en/de) für die Begründung in „info string“.
 import { createInterface } from 'node:readline';
-import { erklaere } from './texte';
+import { erklaere, erklaereKurz } from './texte';
 import { Chess, normalizeMove } from 'chessops/chess';
 import { parseFen, makeFen, INITIAL_FEN } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
@@ -11,7 +11,7 @@ import { zugFuerFen, stufe, stufeVonLevel, type Level, type Sprache } from './in
 let stufeNr = stufeVonLevel(3);
 let zufall = true;
 let sprache: Sprache = 'en';
-/** Language „both“: zusätzlich eine zweite Zeile „info string de | …“ (für den Lichess-Bot) */
+/** Language „both“: zusätzlich „info string de | …“ und die Kurzfassungen „info string short en|de | …“ (für den Lichess-Bot) */
 let beide = false;
 let fen = INITIAL_FEN;
 
@@ -67,7 +67,10 @@ rl.on('line', (zeile) => {
       const z = zugFuerFen(fen, st.level, { zufall, sprache, aus: st.aus });
       if (!z) { aus('bestmove 0000'); break; }
       aus(`info string skill ${stufeNr} | rule ${z.name} | ${z.begruendung}`);
-      if (beide) aus(`info string de | ${erklaere(z.entscheidung, 'de')}`);
+      if (beide) {
+        aus(`info string de | ${erklaere(z.entscheidung, 'de')}`);
+        for (const l of ['en', 'de'] as const) aus(`info string short ${l} | ${erklaereKurz(z.entscheidung, l)}`);
+      }
       aus(`bestmove ${z.uci}`);
       break;
     }

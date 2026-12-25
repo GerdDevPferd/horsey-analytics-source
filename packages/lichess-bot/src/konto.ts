@@ -1,6 +1,6 @@
 // Ein Bot-Konto: Herausforderungen annehmen oder ablehnen und Partien starten.
 import { Lichess, LichessFehler, warte, wartezeit } from './lichess';
-import { spiele } from './partie';
+import { spiele, type Wunsch } from './partie';
 
 export interface Herausforderung {
   id: string;
@@ -20,6 +20,8 @@ export interface KontoEinstellung {
   gewerteteStufe: number | null;
   /** Stufe, mit der freie Partien beginnen */
   freieStufe: number;
+  /** auch in gewerteten Partien jeden Zug von selbst erklären; fehlt = nein */
+  erklaereGewertet?: boolean;
 }
 
 /** Ablehnungsgrund nach der Lichess-API oder null = annehmen */
@@ -54,7 +56,7 @@ export interface KontoOpt {
   engine: string;
   hoechste: number;
   plaetze: Plaetze;
-  stufen: { lies: (gegner: string) => number | undefined; merke: (gegner: string, stufe: number) => void };
+  wuensche: { lies: (gegner: string) => Wunsch; merke: (gegner: string, neu: Wunsch) => void };
   melde: (s: string) => void;
   ende: AbortSignal;
 }
@@ -70,8 +72,8 @@ export async function bediene(o: KontoOpt): Promise<void> {
     partien.set(id, spiele({
       lichess, id, engine: o.engine, ich: konto.name, hoechste: o.hoechste,
       gewertet: Math.min(konto.gewerteteStufe ?? konto.freieStufe, o.hoechste),
-      frei: (g) => Math.min(o.stufen.lies(g) ?? konto.freieStufe, o.hoechste),
-      merke: o.stufen.merke, melde: o.melde,
+      frei: konto.freieStufe, erklaereGewertet: konto.erklaereGewertet ?? false,
+      wunsch: o.wuensche.lies, merke: o.wuensche.merke, melde: o.melde,
     }).catch((e) => o.melde(`Fehler in Partie ${id}: ${(e as Error).message}`)).finally(() => { partien.delete(id); plaetze.gib(id); }));
   };
 

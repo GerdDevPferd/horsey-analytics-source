@@ -3,7 +3,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
-export interface Antwort { zug: string; en: string; de: string }
+export interface Antwort { zug: string; /** ganze Begründung */ en: string; de: string; /** nur der Grund, in einem Satz */ kurz: { en: string; de: string } }
 
 export class Maschine {
   private p: ChildProcessWithoutNullStreams;
@@ -46,8 +46,8 @@ export class Maschine {
     const pos = `position ${startFen === 'startpos' ? 'startpos' : 'fen ' + startFen}${zuege.length ? ' moves ' + zuege.join(' ') : ''}`;
     const z = await this.frage([`setoption name Skill value ${stufe}`, 'setoption name Language value both', pos, 'go'], 'bestmove');
     const en = z.find((x) => x.startsWith('info string skill '))?.split(' | ').slice(2).join(' | ') ?? '';
-    const de = z.find((x) => x.startsWith('info string de | '))?.slice('info string de | '.length) ?? '';
-    return { zug: z[z.length - 1].split(' ')[1], en, de };
+    const zeile = (anfang: string) => z.find((x) => x.startsWith(anfang))?.slice(anfang.length) ?? '';
+    return { zug: z[z.length - 1].split(' ')[1], en, de: zeile('info string de | '), kurz: { en: zeile('info string short en | '), de: zeile('info string short de | ') } };
   }
 
   ende() { this.p.kill(); }

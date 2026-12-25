@@ -649,6 +649,8 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
   try {
     const e = waehleKern(pos, level, opt);
     if (e) e.fen = makeFen(pos.toSetup());
+    // Stufe 1 schlägt ohne Figurenwerte; welche Figur es am Ende trifft, steht erst nach dem Gleichstand fest
+    if (e?.p.l1) e.p.opfer = opfer(pos, e.move)!;
     return e;
   } finally {
     AUS_JETZT = vorher;

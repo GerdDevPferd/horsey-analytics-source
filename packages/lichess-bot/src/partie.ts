@@ -1,6 +1,10 @@
 // Eine Partie von Anfang bis Ende: Stand mitlesen, ziehen, auf den Chat antworten.
 import { Lichess, LichessFehler, warte, wartezeit } from './lichess';
 import { Maschine, type Antwort } from './maschine';
+import { Chess, normalizeMove } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
+import { makeSan } from 'chessops/san';
+import { parseUci } from 'chessops/util';
 import { lies, teile, TEXT, type Sprache } from './chat';
 
 interface Spieler { id?: string; name?: string; title?: string | null; aiLevel?: number }
@@ -8,6 +12,9 @@ interface Stand { type: 'gameState'; moves: string; status: string; winner?: str
 interface Voll { type: 'gameFull'; rated: boolean; white: Spieler; black: Spieler; initialFen: string; state: Stand }
 interface Zeile { type: 'chatLine'; room: string; username: string; text: string }
 type Ereignis = Voll | Stand | Zeile | { type: 'opponentGone' };
+
+/** Was ein Gegner im Chat eingestellt hat; gilt auch für seine nächsten Partien */
+export interface Wunsch { stufe?: number; ruhig?: boolean }
 
 export interface PartieOpt {
   lichess: Lichess;
@@ -18,13 +25,28 @@ export interface PartieOpt {
   hoechste: number;
   /** Stufe für gewertete Partien */
   gewertet: number;
-  /** Stufe in freien Partien gegen diesen Gegner und Merken einer neuen Wahl */
-  frei: (gegner: string) => number;
-  merke: (gegner: string, stufe: number) => void;
+  /** Stufe, mit der freie Partien beginnen, wenn der Gegner noch keine gewählt hat */
+  frei: number;
+  /** auch in gewerteten Partien jeden Zug von selbst erklären */
+  erklaereGewertet: boolean;
+  /** was der Gegner früher eingestellt hat, und Merken einer neuen Wahl */
+  wunsch: (gegner: string) => Wunsch;
+  merke: (gegner: string, neu: Wunsch) => void;
   melde: (s: string) => void;
 }
 
 const LAEUFT = new Set(['created', 'started']);
+
+/** Bremst Lichess den Chat, schweigen alle Partien eine Weile */
+let chatPauseBis = 0;
+
+/** Kurzschrift des Zugs nach dieser Zugfolge, z. B. „Nf3“ bzw. „Sf3“ */
+export function kurzschrift(startFen: string, zuege: string[], zug: string, sprache: Sprache): string {
+  const pos = startFen === 'startpos' ? Chess.default() : Chess.fromSetup(parseFen(startFen).unwrap()).unwrap();
+  for (const u of zuege) pos.play(normalizeMove(pos, parseUci(u)!));
+  const san = makeSan(pos, normalizeMove(pos, parseUci(zug)!));
+  return sprache === 'en' ? san : san.replace(/[NBRQ]/g, (x) => ({ N: 'S', B: 'L', R: 'T', Q: 'D' })[x]!);
+}
 
 export async function spiele(o: PartieOpt): Promise<void> {
   const { lichess, id } = o;
@@ -37,12 +59,36 @@ export async function spiele(o: PartieOpt): Promise<void> {
   /** Zugfolge, für die schon gerechnet wird oder ein Zug geschickt ist */
   let bearbeitet: string | null = null;
   let zuEnde = false;
+  let ruhig = false;
+  let gegnerIstBot = false;
+  let zuletztGesagt = 0;
+  let letzterGrund = '';
+  let geplant: ReturnType<typeof setTimeout> | undefined;
 
   const sage = async (texte: readonly string[]) => {
     for (const text of texte) {
+      if (Date.now() < chatPauseBis) return;
+      zuletztGesagt = Date.now();
       // Der Chat ist Beiwerk: ein Fehler dort darf die Partie nicht stören
-      try { await lichess.anfrage('POST', `/api/bot/game/${id}/chat`, { room: 'player', text }); } catch (e) { o.melde(`Chat ging nicht: ${(e as Error).message}`); return; }
+      try { await lichess.anfrage('POST', `/api/bot/game/${id}/chat`, { room: 'player', text }, true); } catch (e) {
+        if (e instanceof LichessFehler && e.status === 429) chatPauseBis = Date.now() + lichess.zeiten.pause429;
+        o.melde(`Chat ging nicht: ${(e as Error).message}`);
+        return;
+      }
     }
+  };
+
+  const erklaertSelbst = () => !!voll && !ruhig && !gegnerIstBot && (!voll.rated || o.erklaereGewertet);
+
+  /** Erklärt den eigenen Zug von selbst. Folgen Züge schneller als der Mindestabstand, kommt nur der neueste dran,
+   *  und derselbe Grund wird nicht zweimal nacheinander gesagt: So bleibt der Bot unter dem Spamschutz von Lichess. */
+  const erklaere = (zuege: string[], a: Antwort) => {
+    clearTimeout(geplant);
+    geplant = setTimeout(() => {
+      if (!erklaertSelbst() || a.kurz.en === letzterGrund) return;
+      letzterGrund = a.kurz.en;
+      void sage(teile(`${kurzschrift(voll!.initialFen, zuege, a.zug, sprache)}: ${a.kurz[sprache]}`, 1));
+    }, Math.max(0, zuletztGesagt + lichess.zeiten.chat - Date.now()));
   };
 
   const ziehe = async (moves: string) => {
@@ -58,6 +104,7 @@ export async function spiele(o: PartieOpt): Promise<void> {
       if (zuEnde) return;
       await lichess.anfrage('POST', `/api/bot/game/${id}/move/${a.zug}`);
       zuletzt = a;
+      if (erklaertSelbst()) erklaere(zuege, a);
     } catch (e) {
       if (zuEnde) return;
       // Partie gerade vorbei (400) meldet gleich der Stream; sonst beim nächsten Verbinden noch einmal versuchen
@@ -76,12 +123,17 @@ export async function spiele(o: PartieOpt): Promise<void> {
       if (voll.rated) return sage([t.fest(stufe)]);
       if (b.nr < 1 || b.nr > o.hoechste) return sage([t.grenze(o.hoechste)]);
       stufe = b.nr;
-      o.merke(gegner, stufe);
+      o.merke(gegner, { stufe });
       o.melde(`${gegner} wählt Stufe ${stufe}`);
       return sage([t.stufe(stufe, o.hoechste)]);
     }
+    if (b.art === 'ruhig' || b.art === 'reden') {
+      ruhig = b.art === 'ruhig';
+      o.merke(gegner, { ruhig });
+      return sage([ruhig ? t.ruhig : erklaertSelbst() ? t.reden : t.redenGewertet]);
+    }
     if (b.art === 'warum') return sage(zuletzt ? teile(zuletzt[sprache]) : [t.nochKeinZug]);
-    if (b.art === 'hilfe') return sage(voll.rated ? t.grussGewertet(stufe) : t.grussFrei(stufe, o.hoechste));
+    if (b.art === 'hilfe') return sage(voll.rated ? t.grussGewertet(stufe) : t.grussFrei(stufe, o.hoechste, ruhig));
     return sage([t.sprache]);
   };
 
@@ -105,11 +157,14 @@ export async function spiele(o: PartieOpt): Promise<void> {
             const g = e.white.name?.toLowerCase() === o.ich.toLowerCase() ? e.black : e.white;
             gegner = g.name ?? '?';
             if (erstes) {
-              stufe = e.rated ? o.gewertet : o.frei(gegner);
+              const w = o.wunsch(gegner);
+              stufe = e.rated ? o.gewertet : Math.min(w.stufe ?? o.frei, o.hoechste);
+              ruhig = w.ruhig ?? false;
+              gegnerIstBot = g.title === 'BOT';
               if (LAEUFT.has(e.state.status)) o.melde(`Partie ${id} gegen ${gegner}, ${e.rated ? 'gewertet' : 'frei'}, Stufe ${stufe}`);
             }
             stand(e.state);
-            if (erstes && !zuEnde && e.state.moves.split(' ').filter(Boolean).length < 2 && g.title !== 'BOT') void sage(e.rated ? TEXT.en.grussGewertet(stufe) : TEXT.en.grussFrei(stufe, o.hoechste));
+            if (erstes && !zuEnde && e.state.moves.split(' ').filter(Boolean).length < 2 && !gegnerIstBot) void sage(e.rated ? TEXT.en.grussGewertet(stufe) : TEXT.en.grussFrei(stufe, o.hoechste, ruhig));
           } else if (e.type === 'gameState') stand(e);
           else if (e.type === 'chatLine') void chat(e);
           if (zuEnde) break;
