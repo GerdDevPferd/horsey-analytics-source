@@ -3,7 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { bediene, Plaetze, type KontoEinstellung } from './konto';
+import { bediene, BOT_PARTIEN, Plaetze, type KontoEinstellung } from './konto';
 import { Lichess, LichessFehler } from './lichess';
 import { Maschine } from './maschine';
 import type { Wunsch } from './partie';
@@ -21,7 +21,8 @@ const ENGINE = join(HIER, 'engine.mjs');
 const BASIS = process.env.LICHESS_URL ?? 'https://lichess.org';
 const TOKEN_SEITE = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Rule-Bot';
 
-interface Einstellungen { gleichzeitigePartien: number; konten: KontoEinstellung[] }
+/** fassung: 2 = die alte Voreinstellung von 20 Bot-Partien am Tag ist schon angehoben */
+interface Einstellungen { fassung?: number; gleichzeitigePartien: number; konten: KontoEinstellung[] }
 interface Profil { username: string; title?: string; count?: { all?: number } }
 
 function lade<T>(datei: string, sonst: T): T {
@@ -93,11 +94,11 @@ async function frageBotSuche(e: Einstellungen, hoechste: number): Promise<void> 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     for (const k of offen) {
-      const a = (await rl.question(`Soll ${k.name} selbst gewertete Partien gegen andere Bots suchen, wenn 30 Sekunden niemand spielt?
+      const a = (await rl.question(`Soll ${k.name} selbst gewertete Partien gegen andere Bots suchen, solange ein Platz für Menschen frei bleibt?
 Bei Ja spielt er alle gewerteten Partien auf Stufe ${hoechste}, auch gegen Menschen${k.gewerteteStufe === null ? ' (bisher nur ungewertet)' : k.gewerteteStufe !== hoechste ? ` (bisher Stufe ${k.gewerteteStufe})` : ''}.
 [j/n, Enter = ja]: `)).trim().toLowerCase();
       k.sucheBots = !a.startsWith('n');
-      if (k.sucheBots) { k.gewerteteStufe = hoechste; k.bedenkzeit ??= '10+0'; k.botPartienAmTag ??= 20; }
+      if (k.sucheBots) { k.gewerteteStufe = hoechste; k.bedenkzeit ??= '10+0'; k.botPartienAmTag ??= BOT_PARTIEN; }
       speichere(KONTEN, e);
       console.log(k.sucheBots ? 'Gut, er sucht. Ändern kannst du das in konten.json bei sucheBots.\n' : 'Gut, er sucht nicht. Ändern kannst du das in konten.json bei sucheBots.\n');
     }
@@ -108,7 +109,13 @@ async function start() {
   const m = new Maschine(ENGINE);
   const hoechste = await m.hoechsteStufe();
   m.ende();
-  const e = lade<Einstellungen>(KONTEN, { gleichzeitigePartien: 3, konten: [] });
+  const e = lade<Einstellungen>(KONTEN, { fassung: 2, gleichzeitigePartien: 3, konten: [] });
+  // Nur einmal: Wer danach selbst wieder 20 einträgt, behält sie
+  if (e.fassung === undefined) {
+    e.fassung = 2;
+    for (const k of e.konten) if (k.botPartienAmTag === 20) { k.botPartienAmTag = BOT_PARTIEN; console.log(`${k.name} spielt jetzt bis zu ${BOT_PARTIEN} statt 20 Partien am Tag gegen Bots.`); }
+    speichere(KONTEN, e);
+  }
   if (process.argv[2] === 'hinzufuegen') return hinzufuegen(e, hoechste);
   if (!e.konten.length) await hinzufuegen(e, hoechste);
   for (const k of e.konten) {

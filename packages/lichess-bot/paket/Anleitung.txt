@@ -98,15 +98,24 @@ drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
 Beim ersten Start fragt das Programm, ob der Bot selbst gewertete Partien
 gegen andere Bots suchen soll. Bei Ja:
 
-- Spielt 30 Sekunden lang niemand gegen ihn, fordert er einen Bot heraus,
-  10+0, gewertet, auf Stufe 11.
-- Zuerst kommen Bots mit nahem Rating, gegen die er selten oder nie gespielt
-  hat. Jede bisherige Partie gegeneinander zählt so viel wie 100 Punkte
-  Abstand, egal wer herausgefordert hat.
-- Immer nur eine Bot-Partie zur Zeit, höchstens 20 in 24 Stunden, und denselben
-  Bot in dieser Zeit nur einmal. Die übrigen Plätze sind für Menschen frei.
-- Lehnt ein Bot ab oder antwortet nicht, wartet er 1 Minute, dann 2, 4, 8 und
-  höchstens 15 Minuten, und fragt vorerst einen anderen.
+- Er fordert Bots heraus, 10+0, gewertet, auf Stufe 11. Einer der 3 Plätze
+  bleibt immer für Menschen frei: Er spielt also bis zu zwei Partien gegen Bots
+  zugleich, und eine, wenn schon ein Mensch gegen ihn spielt.
+- Nach jedem Beginn und Ende einer Partie wartet er 30 Sekunden.
+- Er nimmt den Bot mit dem kleinsten Wert aus
+  (Rating-Abstand + 50) x (bisherige Partien gegeneinander + 1)²,
+  höchstens 500 Punkte entfernt. Es zählt auch, wenn der andere gefordert hat.
+- Solange sein Rating vorläufig ist (auf Lichess mit Fragezeichen), sucht er
+  Gegner um die geschätzte Stärke seiner Stufe, bei Stufe 11 um 1975.
+- Bots, die ihre 100 Partien am Tag schon hatten, überspringt er.
+- Höchstens 70 Partien in 24 Stunden, denselben Bot frühestens nach 6 Stunden
+  wieder.
+- Lehnt ein Bot ab oder antwortet nicht, fragt er nach 30 Sekunden einen
+  anderen, nach zehn vergeblichen Versuchen in Folge nur noch alle 5 Minuten.
+  Dauert eine Pause länger als eine Minute, steht im Fenster, wann es weitergeht.
+- Wer nicht antwortet, kommt 1 Tag nicht mehr dran, beim zweiten Mal in Folge 3
+  und danach 7 Tage. Das steht in bot-suche.json und gilt auch nach einem
+  Neustart. Behalte die Datei, wenn du eine neue Fassung einspielst.
 - Ab dann sind auch gewertete Partien gegen Menschen an, ebenfalls auf Stufe 11.
 
 Nach jeder gewerteten Partie zeigt das Fenster den Stand, getrennt nach Menschen
@@ -120,7 +129,7 @@ letzten steht ein Komma:
   "gewerteteStufe": 11,
   "sucheBots": true,         false = nicht suchen
   "bedenkzeit": "10+0",      Minuten + Sekunden pro Zug, zum Beispiel "10+5"
-  "botPartienAmTag": 20      höchstens 90, Lichess erlaubt 100
+  "botPartienAmTag": 70      höchstens 90, Lichess erlaubt 100
 
 
 6. MEHRERE KONTEN

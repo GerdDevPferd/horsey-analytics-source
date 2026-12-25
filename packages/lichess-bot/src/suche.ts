@@ -1,9 +1,13 @@
-// Sucht selbst gewertete Partien gegen andere Bots: nur im Leerlauf, eine zur Zeit, mit Tagesgrenze und wechselnden Gegnern.
+// Sucht selbst gewertete Partien gegen andere Bots: solange ein Platz für Menschen frei bleibt, mit Tagesgrenze und wechselnden Gegnern.
 import { Lichess, LichessFehler } from './lichess';
 import type { Plaetze } from './konto';
+import { stufe } from '../../regel-engine/src/engine';
 
 const STUNDE = 3_600_000;
 export const TAG = 24 * STUNDE;
+/** So lange kommt derselbe Bot nach einer Partie oder einem „später“ nicht dran. Ein ganzer Tag ließe bei 70 Partien
+ *  zu wenige nahe Gegner übrig; Wiederholungen bremst schon die Formel. */
+const WIEDER = 6 * STUNDE;
 
 /** Steht in bot-suche.json, damit ein Neustart weder Tageszähler noch Sperren zurücksetzt */
 export interface SucheStand {
@@ -13,8 +17,12 @@ export interface SucheStand {
   gespielt?: Record<string, number>;
   /** Bots, die abgelehnt oder nicht geantwortet haben: Name → gesperrt bis */
   gesperrt: Record<string, number>;
+  /** Bots, die nicht geantwortet haben: Name → wie oft in Folge; eine Partie löscht den Eintrag */
+  stumm?: Record<string, number>;
   /** vorher keine neue Herausforderung */
   fruehestens: number;
+  /** die Pause bis dahin verlangt Lichess; nur dann gilt sie auch nach einem Neustart */
+  gebremst?: boolean;
   /** Fehlversuche in Folge, für wachsende Pausen */
   fehlversuche: number;
 }
@@ -37,25 +45,40 @@ export function liesBedenkzeit(s: string): { limit: number; increment: number; t
   return { limit, increment, tempo: dauer < 480 ? 'blitz' : dauer < 1500 ? 'rapid' : 'classical' };
 }
 
-/** Jede bisherige Partie gegeneinander zählt so viel wie dieser Rating-Abstand */
-const JE_PARTIE = 100;
 const WEITESTER = 500;
+/** Kleinster Wert gewinnt (Leon 25.12.: Abstand mal Partienzahl, quadriert). Ohne die 50 wäre ein Bot mit genau gleichem
+ *  Rating immer dran, ohne die 1 zählte bei neuen Gegnern der Abstand nicht. */
+const kostenAus = (abstand: number, partien: number) => (abstand + 50) * (partien + 1) ** 2;
 
-/** Gegner mit wenigen bisherigen Partien und nahem Rating. Solange das eigene Rating vorläufig ist,
- *  gibt es keinen Höchstabstand: Es kann weit über allen Bots liegen und fiele sonst nie. */
-export function waehleGegner(bots: BotProfil[], tempo: string, ich: { rating: number; prov?: boolean }, gesperrt: (name: string) => boolean, gespielt: (name: string) => number = () => 0): BotProfil | null {
-  const abstand = (b: BotProfil) => Math.abs(b.perfs![tempo]!.rating - ich.rating);
-  const kosten = (b: BotProfil) => abstand(b) + JE_PARTIE * gespielt(b.username.toLowerCase());
+/** Um dieses Rating herum wird gesucht. Neue Bot-Konten beginnen bei 3000: Solange das Rating vorläufig ist,
+ *  zählt darum die gemessene Stärke der Stufe (im Blitz rund 230 niedriger, siehe STUFEN). */
+export const zielRating = (nr: number, tempo: string, p?: { rating: number; prov?: boolean }) =>
+  p && !p.prov ? p.rating : stufe(nr).elo - (tempo === 'blitz' ? 230 : 0);
+
+/** Gegner mit wenigen bisherigen Partien und nahem Rating */
+export function waehleGegner(bots: BotProfil[], tempo: string, ziel: number, gesperrt: (name: string) => boolean, gespielt: (name: string) => number = () => 0): BotProfil | null {
+  const abstand = (b: BotProfil) => Math.abs(b.perfs![tempo]!.rating - ziel);
+  const kosten = (b: BotProfil) => kostenAus(abstand(b), gespielt(b.username.toLowerCase()));
   const geeignet = bots.filter((b) => {
     const p = b.perfs?.[tempo];
     // Nur gefestigte Ratings: ein Gegner mit vorläufigem Rating sagt wenig über die eigene Stärke
-    return p && !p.prov && p.games >= 30 && !b.disabled && !b.tosViolation && !gesperrt(b.username.toLowerCase()) && (ich.prov || abstand(b) <= WEITESTER);
+    return p && !p.prov && p.games >= 30 && !b.disabled && !b.tosViolation && !gesperrt(b.username.toLowerCase()) && abstand(b) <= WEITESTER;
   });
   return geeignet.reduce<BotProfil | null>((best, b) => (best && kosten(best) <= kosten(b) ? best : b), null);
 }
 
-/** Pause nach dem n-ten Fehlversuch in Folge: 1, 2, 4, 8, dann 15 Minuten */
-export const pause = (n: number) => Math.min(60_000 * 2 ** (n - 1), 15 * 60_000);
+/** Lichess nennt Fehler als {"error":"…"} */
+const klartext = (e: Error) => e.message.match(/"error"\s*:\s*"([^"]+)"/)?.[1] ?? e.message;
+
+/** So viele Bots, die ihre 100 Partien schon hatten, überspringt er am Stück */
+const AM_STUECK = 5;
+
+/** Sperre nach dem n-ten Schweigen desselben Bots in Folge */
+const STUMM_TAGE = [1, 3, 7];
+
+/** Pause nach dem n-ten Fehlversuch in Folge. Lichess erlaubt 200 Herausforderungen an Bots am Tag (lila, Limiters.scala),
+ *  darum nach zehn vergeblichen langsamer */
+export const pause = (n: number) => (n < 10 ? 30_000 : 5 * 60_000);
 
 export interface SucheOpt {
   ich: string;
@@ -63,6 +86,8 @@ export interface SucheOpt {
   eigene: string[];
   lichess: Lichess;
   plaetze: Plaetze;
+  /** Stufe, auf der er gewertet spielt */
+  stufe: number;
   bedenkzeit: string;
   amTag: number;
   stand: SucheStand;
@@ -81,6 +106,7 @@ export class Suche {
   private jetzt: () => number;
   constructor(private o: SucheOpt) {
     this.jetzt = o.jetzt ?? Date.now;
+    if (!o.stand.gebremst) { o.stand.fruehestens = 0; o.stand.fehlversuche = 0; }
     if (!o.stand.gespielt) {
       o.stand.gespielt = {};
       for (const p of Object.values(o.stand.partien)) this.zaehle(p.gegner, 1);
@@ -99,6 +125,7 @@ export class Suche {
   /** Eine Partie gegen einen Bot hat begonnen, gesucht oder angenommen */
   beginnt(id: string, gegner: string) {
     const s = this.o.stand;
+    delete s.stumm?.[gegner.toLowerCase()];
     if (!s.partien[id]) { s.partien[id] = { zeit: this.jetzt(), gegner: gegner.toLowerCase() }; this.zaehle(gegner, 1); }
     for (const [k, p] of Object.entries(s.partien)) if (p.zeit < this.jetzt() - 7 * TAG) delete s.partien[k];
     for (const [k, bis] of Object.entries(s.gesperrt)) if (bis < this.jetzt()) delete s.gesperrt[k];
@@ -110,10 +137,12 @@ export class Suche {
   abgebrochen(gegner: string) { this.zaehle(gegner, -1); this.sperre(gegner, 7 * TAG); this.o.speichere(); }
 
   private sperre(name: string, dauer: number) { this.o.stand.gesperrt[name.toLowerCase()] = this.jetzt() + dauer; }
-  private fehlschlag(mindestens = 0) {
+  private fehlschlag(mindestens = 0, gebremst = false) {
     const s = this.o.stand;
     s.fehlversuche++;
     s.fruehestens = this.jetzt() + Math.max(mindestens, pause(s.fehlversuche));
+    s.gebremst = gebremst;
+    if (s.fruehestens - this.jetzt() > 60_000) this.o.melde(`Nächste Suche nach einem Bot um ${this.uhrzeit(s.fruehestens)}.`);
     this.o.speichere();
   }
 
@@ -124,7 +153,7 @@ export class Suche {
     this.o.plaetze.gib(id);
     this.o.melde(`${name} lehnt ab${grund ? ` (${grund})` : ''}`);
     // „später“ heißt nur gerade nicht; andere Gründe gelten auch morgen noch
-    this.sperre(name, grund === 'later' ? TAG : 7 * TAG);
+    this.sperre(name, grund === 'later' ? WIEDER : 7 * TAG);
     this.fehlschlag();
   }
 
@@ -143,12 +172,15 @@ export class Suche {
         if (!this.offen || laeuft(id)) return;
         this.offen = null;
         o.plaetze.gib(id);
-        o.melde(`${name} antwortet nicht`);
-        this.sperre(name, TAG);
+        const stumm = (o.stand.stumm ??= {}), n = (stumm[name.toLowerCase()] ?? 0) + 1;
+        stumm[name.toLowerCase()] = n;
+        const tage = STUMM_TAGE[Math.min(n, STUMM_TAGE.length) - 1];
+        o.melde(`${name} antwortet nicht und kommt ${tage === 1 ? 'einen Tag' : `${tage} Tage`} nicht mehr dran`);
+        this.sperre(name, tage * TAG);
         this.fehlschlag();
         return;
       }
-      if (this.jetzt() < o.stand.fruehestens || !o.plaetze.leerSeit(o.lichess.zeiten.leerlauf)) return;
+      if (this.jetzt() < o.stand.fruehestens || !o.plaetze.platzFuerBot || !o.plaetze.ruheSeit(o.lichess.zeiten.leerlauf)) return;
       if (this.tagVoll) {
         if (!this.vollGemeldet) o.melde(`${o.amTag} Partien gegen Bots in 24 Stunden sind gespielt, er sucht später weiter.`);
         this.vollGemeldet = true;
@@ -165,7 +197,20 @@ export class Suche {
     // Platz sofort belegen, damit nicht zwei Konten gleichzeitig suchen
     const platz = `suche-${o.ich}`;
     o.plaetze.nimm(platz);
-    o.plaetze.bots.add(platz);
+    try {
+      for (let i = 1; await this.versuche(zeit); i++) if (i === AM_STUECK) { this.fehlschlag(); break; }
+    } finally { o.plaetze.gib(platz); }
+  }
+
+  private uhrzeit(ms: number) {
+    const d = new Date(ms);
+    const uhr = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return `${d.toDateString() === new Date(this.jetzt()).toDateString() ? '' : 'morgen '}${uhr} Uhr`;
+  }
+
+  /** true: Der gewählte Bot hatte seine 100 Partien schon, gleich den nächsten nehmen */
+  private async versuche(zeit: NonNullable<ReturnType<typeof liesBedenkzeit>>): Promise<boolean> {
+    const { o } = this;
     let name = '';
     try {
       const ich = await o.lichess.anfrage<BotProfil>('GET', '/api/account', undefined, true);
@@ -176,11 +221,11 @@ export class Suche {
       }
       const s = o.stand;
       const eigene = new Set(o.eigene.map((x) => x.toLowerCase()));
-      const neulich = new Set(Object.values(s.partien).filter((p) => p.zeit > this.jetzt() - TAG).map((p) => p.gegner));
-      const g = waehleGegner(this.bots.liste, zeit.tempo, ich.perfs?.[zeit.tempo] ?? { rating: 1500, prov: true }, (n) => eigene.has(n) || neulich.has(n) || (s.gesperrt[n] ?? 0) > this.jetzt(), (n) => s.gespielt![n] ?? 0);
-      if (!g) { o.melde('Gerade ist kein passender Bot online.'); this.fehlschlag(15 * 60_000); return; }
-      // Ist inzwischen jemand gekommen, geht der vor
-      if (o.plaetze.schluss || o.plaetze.laufend > 1) return;
+      const neulich = new Set(Object.values(s.partien).filter((p) => p.zeit > this.jetzt() - WIEDER).map((p) => p.gegner));
+      const g = waehleGegner(this.bots.liste, zeit.tempo, zielRating(o.stufe, zeit.tempo, ich.perfs?.[zeit.tempo]), (n) => eigene.has(n) || neulich.has(n) || (s.gesperrt[n] ?? 0) > this.jetzt(), (n) => s.gespielt![n] ?? 0);
+      if (!g) { o.melde('Gerade ist kein passender Bot online.'); this.fehlschlag(15 * 60_000); return false; }
+      // Ist inzwischen jemand gekommen, geht der vor (der eigene Platz ist hier schon mitgezählt)
+      if (o.plaetze.schluss || o.plaetze.laufend >= o.plaetze.anzahl) return false;
       name = g.username;
       const h = await o.lichess.anfrage<{ id?: string; challenge?: { id: string } }>('POST', `/api/challenge/${encodeURIComponent(name)}`, {
         rated: 'true', 'clock.limit': String(zeit.limit), 'clock.increment': String(zeit.increment), color: 'random', variant: 'standard',
@@ -190,22 +235,29 @@ export class Suche {
       const bisher = s.gespielt![name.toLowerCase()] ?? 0;
       o.melde(`fordert ${name} heraus (${g.perfs![zeit.tempo]!.rating}, ${o.bedenkzeit}, gewertet, bisher ${bisher} ${bisher === 1 ? 'Partie' : 'Partien'} gegeneinander)`);
       // Die Partie kann schon laufen, bevor diese Antwort da ist
-      if (s.partien[id]) { s.fehlversuche = 0; o.speichere(); return; }
+      if (s.partien[id]) { s.fehlversuche = 0; o.speichere(); return false; }
       o.plaetze.nimm(id);
-      o.plaetze.bots.add(id);
       this.offen = { id, name, bis: this.jetzt() + o.lichess.zeiten.antwort };
       if (this.frueh.has(id)) this.abgelehnt(id, this.frueh.get(id));
       this.frueh.clear();
     } catch (e) {
       const text = (e as Error).message;
-      o.melde(`Suche nach einem Bot: ${text}`);
-      if (e instanceof LichessFehler && (e.status === 401 || e.status === 403)) { this.fehlschlag(STUNDE); return; }
-      // „Dieser Bot hat heute schon 100 Partien gespielt“ betrifft nur ihn, sonst sind wir selbst gebremst
-      const wirSelbst = /\byou played\b/i.test(text);
-      const nurErr = !!name && !wirSelbst && e instanceof LichessFehler && (e.status === 400 || new RegExp(`\\b${name} played`, 'i').test(text));
-      if (nurErr) this.sperre(name, TAG);
       const sekunden = Number(text.match(/"seconds"\s*:\s*(\d+)/)?.[1] ?? 0);
-      this.fehlschlag(wirSelbst || (!nurErr && e instanceof LichessFehler && e.status === 429) ? Math.max(STUNDE, sekunden * 1000) : 0);
-    } finally { o.plaetze.gib(platz); }
+      const wirSelbst = /\byou played\b/i.test(text);
+      if (name && !wirSelbst && /"[^"]+ played \d+ games/i.test(text)) {
+        const bis = this.jetzt() + (sekunden * 1000 || TAG);
+        o.melde(`${name} hat heute schon 100 Partien gegen Bots gespielt und ist bis ${this.uhrzeit(bis)} gesperrt, er nimmt den nächsten.`);
+        o.stand.gesperrt[name.toLowerCase()] = bis;
+        o.speichere();
+        return true;
+      }
+      o.melde(wirSelbst ? `Lichess erlaubt gerade keine weiteren Partien gegen Bots (höchstens 100 am Tag).` : `Suche nach einem Bot: ${klartext(e as Error)}`);
+      if (e instanceof LichessFehler && (e.status === 401 || e.status === 403)) { this.fehlschlag(STUNDE); return false; }
+      const nurErr = !!name && !wirSelbst && e instanceof LichessFehler && e.status === 400;
+      if (nurErr) this.sperre(name, TAG);
+      const gebremst = wirSelbst || (!nurErr && e instanceof LichessFehler && e.status === 429);
+      this.fehlschlag(gebremst ? Math.max(STUNDE, sekunden * 1000) : 0, gebremst);
+    }
+    return false;
   }
 }

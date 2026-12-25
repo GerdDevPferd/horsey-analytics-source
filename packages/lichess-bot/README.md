@@ -12,7 +12,7 @@ Der gebaute Ordner braucht nur Node.js ab 20, keine weiteren Pakete. Auf Linux o
 
 - `src/lichess.ts` – API-Anfragen (eine nach der anderen), Streams mit Neuverbinden
 - `src/konto.ts` – Herausforderungen annehmen oder ablehnen, Partien starten
-- `src/suche.ts` – sucht im Leerlauf selbst Partien gegen Bots (Tagesgrenze, Pausen, Gegnerwahl)
+- `src/suche.ts` – sucht selbst Partien gegen Bots (freier Platz für Menschen, Tagesgrenze, Pausen, Gegnerwahl)
 - `src/auswertung.ts` – Ergebnisse getrennt nach Menschen und Bots
 - `src/partie.ts` – eine Partie: ziehen und Chat
 - `src/chat.ts` – Chat-Befehle und Antworten (en/de)

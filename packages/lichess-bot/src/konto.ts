@@ -15,6 +15,9 @@ type Ereignis =
   | { type: 'challenge' | 'challengeCanceled' | 'challengeDeclined'; challenge: Herausforderung & { declineReasonKey?: string } }
   | { type: 'gameStart' | 'gameFinish'; game: { gameId: string } };
 
+/** Voreinstellung der Tagesgrenze (Leon 25.12.); der Abstand zu 100 lässt Platz für Neustarts und fremde Zählweise */
+export const BOT_PARTIEN = 70;
+
 export interface KontoEinstellung {
   name: string;
   token: string;
@@ -29,7 +32,7 @@ export interface KontoEinstellung {
   zuschauer?: 'alle' | 'menschen' | 'aus';
   /** sucht im Leerlauf selbst gewertete Partien gegen Bots; fehlt = noch nicht gefragt */
   sucheBots?: boolean;
-  /** höchstens so viele Partien gegen Bots in 24 Stunden (Lichess erlaubt 100); fehlt = 20 */
+  /** höchstens so viele Partien gegen Bots in 24 Stunden (Lichess erlaubt 100); fehlt = 70 */
   botPartienAmTag?: number;
   /** Bedenkzeit dieser Partien, Minuten+Sekunden; fehlt = 10+0 */
   bedenkzeit?: string;
@@ -46,7 +49,7 @@ export function ablehnen(h: Herausforderung, gewerteteStufe: number | null, voll
   const bot = h.challenger?.title === 'BOT';
   // Ohne Bot-Suche gegen andere Bots nur frei, damit das Rating die Stärke gegen Menschen zeigt
   if (h.rated && (gewerteteStufe === null || (bot && !bots))) return 'casual';
-  // Mit Bot-Suche nur eine Bot-Partie zur Zeit, die übrigen Plätze sind für Menschen
+  // Mit Bot-Suche bleibt ein Platz für Menschen frei
   if (voll || (bot && bots?.voll)) return 'later';
   return null;
 }
@@ -55,17 +58,17 @@ export function ablehnen(h: Herausforderung, gewerteteStufe: number | null, voll
 export class Plaetze {
   private belegt = new Set<string>();
   private zuletzt = Date.now();
-  /** Partien gegen Bots und offene Herausforderungen an sie */
-  readonly bots = new Set<string>();
   /** true, sobald das Programm nach den laufenden Partien enden soll */
   schluss = false;
   constructor(readonly anzahl: number) {}
   get voll() { return this.schluss || this.belegt.size >= this.anzahl; }
   get laufend() { return this.belegt.size; }
-  /** Seit so vielen Millisekunden ist nichts mehr los */
-  leerSeit(ms: number) { return !this.schluss && !this.belegt.size && Date.now() - this.zuletzt >= ms; }
+  /** Darf noch eine Bot-Partie dazu? Einer der Plätze bleibt immer für Menschen frei; offene Herausforderungen belegen schon einen. */
+  get platzFuerBot() { return !this.schluss && this.belegt.size < this.anzahl - 1; }
+  /** Seit so vielen Millisekunden hat keine Partie begonnen oder geendet */
+  ruheSeit(ms: number) { return Date.now() - this.zuletzt >= ms; }
   nimm(id: string) { this.belegt.add(id); this.zuletzt = Date.now(); }
-  gib(id: string) { this.bots.delete(id); if (this.belegt.delete(id)) this.zuletzt = Date.now(); }
+  gib(id: string) { if (this.belegt.delete(id)) this.zuletzt = Date.now(); }
 }
 
 export interface KontoOpt {
@@ -89,7 +92,7 @@ export async function bediene(o: KontoOpt): Promise<void> {
   const partien = new Map<string, Promise<void>>();
 
   const suche = konto.sucheBots && konto.gewerteteStufe !== null && plaetze.anzahl > 1
-    ? new Suche({ ich: konto.name, eigene: o.eigene, lichess, plaetze, bedenkzeit: konto.bedenkzeit ?? '10+0', amTag: konto.botPartienAmTag ?? 20, stand: o.suche.stand, speichere: o.suche.speichere, melde: o.melde })
+    ? new Suche({ ich: konto.name, eigene: o.eigene, lichess, plaetze, stufe: konto.gewerteteStufe, bedenkzeit: konto.bedenkzeit ?? '10+0', amTag: konto.botPartienAmTag ?? BOT_PARTIEN, stand: o.suche.stand, speichere: o.suche.speichere, melde: o.melde })
     : null;
   if (konto.sucheBots && !suche) o.melde(konto.gewerteteStufe === null ? 'Er sucht keine Bots, weil gewerteteStufe auf null steht.' : 'Er sucht keine Bots, weil gleichzeitigePartien auf 1 steht: Der einzige Platz bleibt für Menschen frei.');
   const berichte = () => { if (konto.gewerteteStufe !== null) for (const z of bericht(o.ergebnisse.alle, konto.name, konto.gewerteteStufe)) o.melde(z); };
@@ -103,7 +106,7 @@ export async function bediene(o: KontoOpt): Promise<void> {
       gewertet: Math.min(konto.gewerteteStufe ?? konto.freieStufe, o.hoechste),
       frei: konto.freieStufe, erklaereGewertet: konto.erklaereGewertet ?? false, zuschauer: konto.zuschauer ?? 'alle',
       wunsch: o.wuensche.lies, merke: o.wuensche.merke, melde: o.melde,
-      beginnt: (gegner, bot) => { if (bot) { plaetze.bots.add(id); suche?.beginnt(id, gegner); } },
+      beginnt: (gegner, bot) => { if (bot) suche?.beginnt(id, gegner); },
       fertig: (e) => {
         if (e.punkte === null) { if (e.bot) suche?.abgebrochen(e.gegner); return; }
         if (!e.gewertet) return;
@@ -115,7 +118,7 @@ export async function bediene(o: KontoOpt): Promise<void> {
 
   const pruefe = async (h: Herausforderung) => {
     if (h.challenger?.id === konto.name.toLowerCase()) return;
-    const grund = ablehnen(h, konto.gewerteteStufe, plaetze.voll, suche ? { voll: plaetze.bots.size > 0 || suche.tagVoll } : undefined);
+    const grund = ablehnen(h, konto.gewerteteStufe, plaetze.voll, suche ? { voll: !plaetze.platzFuerBot || suche.tagVoll } : undefined);
     const von = h.challenger?.name ?? 'Unbekannt';
     try {
       if (grund) {
@@ -124,7 +127,6 @@ export async function bediene(o: KontoOpt): Promise<void> {
         return;
       }
       plaetze.nimm(h.id);
-      if (h.challenger?.title === 'BOT') plaetze.bots.add(h.id);
       // Kommt die Partie nicht zustande, wird der Platz wieder frei
       setTimeout(() => { if (!partien.has(h.id)) plaetze.gib(h.id); }, 60_000).unref();
       await lichess.anfrage('POST', `/api/challenge/${h.id}/accept`);

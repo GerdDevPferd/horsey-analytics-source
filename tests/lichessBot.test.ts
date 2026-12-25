@@ -14,7 +14,7 @@ import { lies, teile, MAX_LAENGE, TEXT } from '../packages/lichess-bot/src/chat'
 import { bericht, leistung, type Ergebnis } from '../packages/lichess-bot/src/auswertung';
 import { ablehnen, bediene, Plaetze, type Herausforderung } from '../packages/lichess-bot/src/konto';
 import { Lichess, LichessFehler, ZEITEN } from '../packages/lichess-bot/src/lichess';
-import { leererStand, liesBedenkzeit, pause, Suche, TAG, waehleGegner, type BotProfil } from '../packages/lichess-bot/src/suche';
+import { leererStand, liesBedenkzeit, pause, Suche, TAG, waehleGegner, zielRating, type BotProfil } from '../packages/lichess-bot/src/suche';
 import { kurzschrift } from '../packages/lichess-bot/src/partie';
 import { STUFEN, waehle } from '../packages/regel-engine/src/engine';
 import { erklaere, erklaereKurz } from '../packages/regel-engine/src/texte';
@@ -104,7 +104,7 @@ describe('Herausforderungen', () => {
     expect(ablehnen(h({ timeControl: { type: 'clock', limit: 120, increment: 2 } }), 9, false)).toBe(null);
     expect(ablehnen(h({ timeControl: { type: 'correspondence' } }), 9, false)).toBe('tooSlow');
     expect(ablehnen(h(), 9, true)).toBe('later');
-    // Mit Bot-Suche: gewertet gegen Bots ja, aber nur eine zur Zeit; Menschen sind davon nicht betroffen
+    // Mit Bot-Suche: gewertet gegen Bots ja, aber nur, solange ein Platz für Menschen frei bleibt; Menschen sind davon nicht betroffen
     const bot = { challenger: { id: 'b', name: 'b', title: 'BOT' }, rated: true };
     expect(ablehnen(h(bot), 11, false, { voll: false })).toBe(null);
     expect(ablehnen(h(bot), 11, false, { voll: true })).toBe('later');
@@ -122,17 +122,19 @@ describe('Bot-Suche', () => {
   it('wählt nahe, gefestigte Gegner', () => {
     const nah = ['a', 'b', 'c', 'd', 'e'].map((n, i) => bot(n, 1950 + i * 20));
     const l = [bot('weit', 2200), bot('neu', 1960, { prov: true }), ...nah];
-    const wahl = (rating: number, gesperrt = '', gespielt: Record<string, number> = {}, prov = false) => waehleGegner(l, 'rapid', { rating, prov }, (n) => !!gesperrt && gesperrt.includes(n), (n) => gespielt[n] ?? 0)?.username;
+    const wahl = (rating: number, gesperrt = '', gespielt: Record<string, number> = {}) => waehleGegner(l, 'rapid', rating, (n) => !!gesperrt && gesperrt.includes(n), (n) => gespielt[n] ?? 0)?.username;
     expect(wahl(1975)).toBe('b');
     expect(wahl(1975, 'abcde')).toBe('weit');
     expect(wahl(1000)).toBe(undefined);
     // Wer schon oft dran war, muss warten, auch wenn sein Rating am nächsten liegt
     expect(wahl(1975, '', { b: 1 })).toBe('c');
-    expect(wahl(1975, '', { a: 2, b: 2, c: 2, d: 2, e: 3 })).toBe('b');
-    expect(wahl(1975, '', { a: 3, b: 3, c: 3, d: 3, e: 3 })).toBe('weit');
-    // Vorläufiges Rating weit über allen Bots: trotzdem findet er jemanden
-    expect(wahl(2900)).toBe(undefined);
-    expect(wahl(2900, '', {}, true)).toBe('weit');
+    expect(wahl(1975, '', { a: 1, b: 1, c: 1, d: 1, e: 2 })).toBe('b');
+    expect(wahl(1975, '', { a: 2, b: 2, c: 2, d: 2, e: 2 })).toBe('weit');
+  });
+  it('sucht mit vorläufigem Rating um die Stärke der Stufe', () => {
+    expect(zielRating(11, 'rapid', { rating: 2421, prov: true })).toBe(1975);
+    expect(zielRating(11, 'blitz')).toBe(1745);
+    expect(zielRating(11, 'rapid', { rating: 2050 })).toBe(2050);
   });
 
   /** Suche mit eigener Uhr; antwort bestimmt, was Lichess auf eine Herausforderung sagt */
@@ -140,6 +142,7 @@ describe('Bot-Suche', () => {
     let uhr = 1_000_000_000;
     let nr = 0;
     const gefordert: string[] = [];
+    const zeilen: string[] = [];
     const lichess = {
       zeiten: { ...ZEITEN, leerlauf: 0 },
       anfrage: async (_m: string, pfad: string) => {
@@ -154,11 +157,11 @@ describe('Bot-Suche', () => {
       stream: async function* () { for (const n of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'Zweitkonto']) yield bot(n, 1900); },
     } as unknown as Lichess;
     const plaetze = new Plaetze(3);
-    const s = new Suche({ ich: 'Ich', eigene: ['Ich', 'Zweitkonto'], lichess, plaetze, bedenkzeit: '10+0', amTag, stand, speichere: () => {}, melde: () => {}, jetzt: () => uhr });
-    return { s, stand, gefordert, plaetze, vor: (ms: number) => { uhr += ms; }, schritt: () => s.schritt(() => false), nr: () => `p${nr}` };
+    const s = new Suche({ ich: 'Ich', eigene: ['Ich', 'Zweitkonto'], lichess, plaetze, stufe: 11, bedenkzeit: '10+0', amTag, stand, speichere: () => {}, melde: (z) => { zeilen.push(z); }, jetzt: () => uhr });
+    return { s, stand, gefordert, zeilen, plaetze, vor: (ms: number) => { uhr += ms; }, jetzt: () => uhr, schritt: () => s.schritt(() => false), nr: () => `p${nr}` };
   };
 
-  it('macht nach Absagen und Schweigen wachsende Pausen und fragt denselben Bot nicht gleich wieder', async () => {
+  it('macht nach Absagen und Schweigen kurze Pausen und fragt denselben Bot nicht gleich wieder', async () => {
     const a = aufbau(() => 'ok');
     for (let i = 1; i <= 6; i++) {
       await a.schritt();
@@ -175,7 +178,8 @@ describe('Bot-Suche', () => {
     // Alle gesperrt: kein weiterer Versuch, bis die Sperren ablaufen
     await a.schritt();
     expect(a.gefordert).toHaveLength(6);
-    expect([1, 2, 3, 4, 5, 9].map(pause).map((x) => x / 60_000)).toEqual([1, 2, 4, 8, 15, 15]);
+    expect([1, 9, 10, 30].map(pause).map((x) => x / 60_000)).toEqual([0.5, 0.5, 5, 5]);
+    expect(a.zeilen.at(-1)).toMatch(/^Nächste Suche nach einem Bot um \d\d:\d\d Uhr\.$/);
   });
   it('hält die Tagesgrenze auch nach einem Neustart ein', async () => {
     const a = aufbau(() => 'ok', leererStand(), 2);
@@ -208,9 +212,33 @@ describe('Bot-Suche', () => {
     expect(wir.gefordert).toHaveLength(1);
     wir.vor(60_000); await wir.schritt();
     expect(wir.gefordert).toHaveLength(2);
-    const er = aufbau((n) => new LichessFehler(429, `{"error":"${n} played 100 games against other bots today, please wait until tomorrow to challenge them."}`));
-    await er.schritt(); er.vor(pause(1)); await er.schritt();
-    expect(new Set(er.gefordert).size).toBe(2);
+    // Wortlaut vom echten Lichess (25.12.): sofort der Nächste, gesperrt nur bis zur genannten Zeit
+    const er = aufbau((n) => (n === 'B3' ? 'ok' : new LichessFehler(400, `{"error":"${n} played 100 games against other bots today, please wait until 2026-12-25T19:34:22.089Z to challenge them.","ratelimit":{"key":"bot.vsBot.day","seconds":3600}}`)));
+    await er.schritt();
+    expect(er.gefordert).toEqual(['B1', 'B2', 'B3']);
+    expect(er.stand.fehlversuche).toBe(0);
+    expect(er.stand.gesperrt).toEqual({ b1: 1_000_000_000 + 3_600_000, b2: 1_000_000_000 + 3_600_000 });
+    expect(er.zeilen[0]).toMatch(/^B1 hat heute schon 100 Partien gegen Bots gespielt und ist bis (morgen )?\d\d:\d\d Uhr gesperrt/);
+    expect(er.zeilen.join()).not.toMatch(/error|[{}]/);
+    // Sind alle voll, hört er nach fünf auf und macht eine Pause
+    const alle = aufbau((n) => new LichessFehler(400, `{"error":"${n} played 100 games against other bots today"}`));
+    await alle.schritt();
+    expect(alle.gefordert).toHaveLength(5);
+    expect(alle.plaetze.laufend).toBe(0);
+    await alle.schritt();
+    expect(alle.gefordert).toHaveLength(5);
+  });
+  it('nimmt beim Neustart nur Pausen mit, die Lichess verlangt', async () => {
+    const lang = { ...leererStand(), fruehestens: 1_000_000_000 + 15 * 60_000, fehlversuche: 5 };
+    const alt = aufbau(() => 'ok', { ...lang });
+    await alt.schritt();
+    expect(alt.gefordert).toHaveLength(1);
+    const gebremst = aufbau(() => 'ok', { ...lang, gebremst: true });
+    await gebremst.schritt();
+    expect(gebremst.gefordert).toHaveLength(0);
+    gebremst.vor(15 * 60_000);
+    await gebremst.schritt();
+    expect(gebremst.gefordert).toHaveLength(1);
   });
   it('verkraftet eine Absage, die vor der Antwort auf die Herausforderung kommt', async () => {
     const a: ReturnType<typeof aufbau> = aufbau(() => { a.s.abgelehnt('p1', 'generic'); return 'ok'; });
@@ -218,11 +246,50 @@ describe('Bot-Suche', () => {
     expect(a.plaetze.laufend).toBe(0);
     expect(a.stand.fehlversuche).toBe(1);
   });
-  it('sucht nicht, solange jemand spielt', async () => {
-    const a = aufbau(() => 'ok');
-    a.plaetze.nimm('mensch');
-    await a.schritt();
-    expect(a.gefordert).toHaveLength(0);
+  it('sperrt stumme Bots länger, wenn sie wieder schweigen, bis eine Partie zustande kommt', async () => {
+    // Nur B1 ist frei; der Stand stammt aus einer Datei der vorigen Fassung, ohne den Zähler
+    const alt = { ...leererStand(), gesperrt: Object.fromEntries(['b2', 'b3', 'b4', 'b5', 'b6'].map((n) => [n, 1e15])) };
+    let a = aufbau(() => 'ok', alt);
+    const schweigt = async (tage: number) => {
+      await a.schritt(); a.vor(ZEITEN.antwort); await a.schritt();
+      const n = a.gefordert.length;
+      a.vor(tage * TAG - 1); await a.schritt();
+      expect(a.gefordert).toHaveLength(n);
+      a.vor(15 * 60_000 + 1);
+    };
+    await schweigt(1);
+    await schweigt(3);
+    // Neustart mit der gespeicherten Datei
+    const uhr = a.jetzt();
+    a = aufbau(() => 'ok', JSON.parse(JSON.stringify(a.stand)));
+    a.vor(uhr - a.jetzt());
+    await schweigt(7);
+    await schweigt(7);
+    a.s.beginnt('partie', 'B1');
+    a.vor(TAG);
+    await schweigt(1);
+    expect(a.stand.stumm).toEqual({ b1: 1 });
+    expect(new Set(a.gefordert)).toEqual(new Set(['B1']));
+  });
+  it('hält einen von drei Plätzen für Menschen frei', async () => {
+    const los = async (a: ReturnType<typeof aufbau>) => { await a.schritt(); if (a.gefordert.length) a.s.beginnt(a.nr(), a.gefordert.at(-1)!); };
+    const allein = aufbau(() => 'ok');
+    for (let i = 0; i < 4; i++) await los(allein);
+    expect(allein.gefordert).toHaveLength(2);
+    expect(new Set(allein.gefordert).size).toBe(2);
+    const einer = aufbau(() => 'ok');
+    einer.plaetze.nimm('mensch');
+    for (let i = 0; i < 3; i++) await los(einer);
+    expect(einer.gefordert).toHaveLength(1);
+    const zwei = aufbau(() => 'ok');
+    zwei.plaetze.nimm('m1'); zwei.plaetze.nimm('m2');
+    await los(zwei);
+    expect(zwei.gefordert).toHaveLength(0);
+    // Eine offene Herausforderung belegt den Platz schon, und es ist immer nur eine offen
+    const offen = aufbau(() => 'ok');
+    await offen.schritt(); await offen.schritt();
+    expect(offen.gefordert).toHaveLength(1);
+    expect(offen.plaetze.laufend).toBe(1);
   });
 });
 
@@ -393,6 +460,24 @@ describe('Bot-Programm', () => {
     await new Promise((r) => setTimeout(r, 4500));
     expect(schein.chat).toEqual([]);
     expect(JSON.parse(readFileSync(join(ordner, 'gewaehlte-stufen.json'), 'utf8'))).toEqual({ 'bota/mensch': { stufe: STUFEN.length, ruhig: true } });
+  }, 30_000);
+
+  it('hebt die alte Tagesgrenze von 20 einmal auf 70 an', async () => {
+    const datei = join(ordner, 'konten.json');
+    const k = { name: 'BotA', token: 'BotA', gewerteteStufe: 11, freieStufe: 6, sucheBots: false };
+    const liesN = () => JSON.parse(readFileSync(datei, 'utf8')).konten.map((x: { botPartienAmTag?: number }) => x.botPartienAmTag);
+    writeFileSync(datei, JSON.stringify({ gleichzeitigePartien: 3, konten: [{ ...k, botPartienAmTag: 20 }, { ...k, name: 'BotB', token: 'BotB', botPartienAmTag: 35 }] }));
+    los();
+    await bis(() => schein.ereignisse.size === 2, 'online');
+    expect(liesN()).toEqual([70, 35]);
+    prozess.kill('SIGKILL');
+    schein.ereignisse.clear();
+    const e = JSON.parse(readFileSync(datei, 'utf8'));
+    e.konten[0].botPartienAmTag = 20;
+    writeFileSync(datei, JSON.stringify(e));
+    los();
+    await bis(() => schein.ereignisse.size === 2, 'wieder online');
+    expect(liesN()).toEqual([20, 35]);
   }, 30_000);
 
   it('bedient zwei Konten, jedes gewertet auf seiner festen Stufe', async () => {
