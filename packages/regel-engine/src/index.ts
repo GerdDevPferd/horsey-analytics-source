@@ -7,6 +7,7 @@ import { erklaere, regelName, type Sprache } from './texte';
 
 export * from './engine';
 export * from './texte';
+export { Pruefsuche } from './suche';
 
 export interface Zug {
   /** UCI in Standardschreibweise (Rochade e1g1) */
@@ -36,7 +37,7 @@ function standardUci(pos: Chess, e: Entscheidung): string {
 /** Bester Zug für eine Stellung (FEN) auf einem Level 1–6; null, wenn es keinen legalen Zug gibt. */
 export function zugFuerFen(fen: string, level: Level, opt: Partial<Optionen> & { sprache?: Sprache } = {}): Zug | null {
   const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
-  const e = waehle(pos, level, { zufall: opt.zufall ?? true, rng: opt.rng, aus: opt.aus });
+  const e = waehle(pos, level, { zufall: opt.zufall ?? true, rng: opt.rng, aus: opt.aus, pruefTiefe: opt.pruefTiefe, verlauf: opt.verlauf });
   if (!e) return null;
   const lang = opt.sprache ?? 'en';
   return { uci: standardUci(pos, e), uciChessops: e.uci, regel: e.regel, regelLevel: e.level, name: regelName(e, lang), begruendung: erklaere(e, lang), entscheidung: e };

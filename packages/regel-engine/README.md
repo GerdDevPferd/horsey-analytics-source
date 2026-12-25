@@ -1,38 +1,42 @@
 # regel-engine – Rule-Bot, a chess bot that plays by explained rules
 
-A chess opponent that does **not** search deeply. It goes through a fixed list of rules of thumb,
+A chess opponent that does **not** search deeply (except to double-check itself on the upper steps). It goes through a fixed list of rules of thumb,
 top to bottom, and plays the first move a rule gives. Every move comes with the rule that chose it
 and a one-sentence reason, so a learner can see *why* it played that move and copy the rule.
 
 It comes from the trainer of [Horsey Analytics](https://horsey-analytics.pages.dev) and is based on a
-printed "chess sheet" with six colour-coded levels. Each level adds rules to the ones below it.
+printed "chess sheet" with six colour-coded levels; three more were added later. Each level adds rules to the ones below it.
 
-| Level | Name | Adds | Strength (≈ Elo vs. Maia) |
-|---|---|---|---|
-| 1 | The basics | What is threatened? Mate in one, capture whatever you can, passed pawns, center | 800 |
-| 2 | The full capture rule | Piece values, capture sequences until quiet, never hang a piece, leave nothing undefended | 1350 |
-| 3 | Good squares for the pieces | Opening principles, king in the corner, improve the least mobile piece, forks | 1500 |
-| 4 | Pawns | Develop before grabbing pawns, passed pawn technique, attack pawns in the endgame, skewers, pins, discovered attacks | 1550 |
-| 5 | A few last tricks | Check the opponent's combinations before every move, overloading, deflection, trade when ahead, K+R mate | 1550 |
-| 6 | Principles | Opening book; plans from Silman's imbalances (outpost, open file/7th rank, weak pawn, pawn majority, bishop pair); when a rule allows several moves, weighted principles decide (activity, center, rooks, king safety, pawn structure, checks and mate threats); combinations from a one-pawn gain | 1650 |
+| Level | Name | Adds |
+|---|---|---|
+| 1 | The basics | What is threatened? Mate in one, capture whatever you can, passed pawns, center |
+| 2 | The full capture rule | Piece values, capture sequences until quiet, never hang a piece, leave nothing undefended, no draw by repetition or stalemate when ahead |
+| 3 | Good squares for the pieces | Opening principles, king in the corner, improve the least mobile piece, forks |
+| 4 | Pawns | Develop before grabbing pawns, passed pawn technique, no new pawn weaknesses, attack pawns in the endgame, skewers, pins, discovered attacks |
+| 5 | A few last tricks | Check the opponent's combinations before every move, overloading, deflection, trade when ahead, K+R mate |
+| 6 | Principles | When a rule allows several moves, weighted principles decide (activity, center, rooks, king safety, pawn structure, checks and mate threats); combinations from a one-pawn gain; keep the tension |
+| 7 | Plans | Silman's imbalances (outpost, open file/7th rank, weak pawns, pawn majority, bishop pair), king attack, bad bishop, bishop against knight |
+| 8 | Endgame knowledge | Rule of the square, opposition, Lucena, Philidor, cutting off the king, wrong bishop, what is left after a trade |
+| 9 | Openings and prevention | Opening book, prophylaxis, two weaknesses |
 
-Below and between the levels there are three in-between **skill steps** (`STUFEN`, `stufe(nr)`), nine in all.
-They switch single rules off via `waehle(pos, level, { aus })`:
+For playing there are eleven **skill steps** (`STUFEN`, `stufe(nr)`). The lower ones switch single rules off via `waehle(pos, level, { aus })`,
+the upper ones verify the rules with a search via `{ pruefTiefe }`:
 
-| Step | Level | Name | Leaves out | ≈ Elo |
+| Step | Level | Name | Differs from the level | ≈ Lichess rapid |
 |---|---|---|---|---|
-| 1 | 1 | First steps | What is threatened?, passed pawns, pawn moves, toward the center, K+Q mate | 650 |
-| 2 | 1 | The basics | – | 800 |
-| 3 | 2 | Piece values | capture sequences across the board, never hang a piece, leave nothing undefended | 1050 |
-| 4 | 2 | Safe moves | capture sequences across the board, leave nothing undefended | 1250 |
-| 5–9 | 2–6 | levels 2–6 | – | 1350–1650 |
+| 1 | 1 | First steps | no “What is threatened?”, passed pawns, pawn moves, toward the center, K+Q mate | 950 (rough) |
+| 2 | 1 | The basics | – | 1100 (rough) |
+| 3 | 2 | Piece values | no capture sequences across the board, may hang a piece or leave it undefended | 1200 (rough) |
+| 4 | 2 | Safe moves | no capture sequences across the board, may leave a piece undefended | 1400 |
+| 5–8 | 2–5 | levels 2–5 | – | 1475, 1550, 1575, 1625 |
+| 9 | 7 | Principles and plans | search 2 plies deep | 1725 |
+| 10 | 8 | Endgame knowledge | search 4 plies deep | 1850 |
+| 11 | 9 | Openings and prevention | search 6 plies deep | 1975 (rough) |
 
-The in-between steps were rated from 400 games each against levels 1 and 2.
-
-Strength was measured in games against [Maia](https://www.maiachess.com/) 1100, 1300, 1500, 1700, 1900
-and Stockfish with `UCI_Elo` 1320 and 1600 (140 games per level, rated against the Maia levels, about ±60).
-Levels 4 and 5 come out level there; in direct matches (400 games each) every level beats the one below:
-4 vs 3 53%, 5 vs 4 61%, 6 vs 5 57%. Games were played without a clock; Maia's levels are Lichess ratings of humans.
+Strength was measured on December 25, 2026 in 600 games per step, without a clock, against the three Maia-1 networks (most likely move) that
+play on Lichess as maia1, maia5 and maia9, each game starting from six random human-like plies. Their Lichess ratings that day were
+1554/1666/1753 in rapid and 1291/1398/1573 in blitz; in blitz the steps come out about 230 points lower. The numbers are reliable
+near those ratings (about ±50) and extrapolated elsewhere.
 
 ## How it decides
 
@@ -44,10 +48,15 @@ Levels 4 and 5 come out level there; in direct matches (400 games each) every le
   Turochamp). Tactics (forks, pins …) are found with a 3-ply look: my move, every reply, my best capture.
   Mating with K+Q and K+R uses a small 4-ply search that shrinks the enemy king's box.
 - **From level 5** it also checks, before each move, whether the opponent would then have a combination (4 plies).
-- **Plans** (level 6): derived from the position every move (Silman's imbalances), so the bot keeps following a plan over several moves without any memory – this also works through UCI.
-- **Opening book** (level 6 only): built from Lichess's list of named openings (`src/buch.ts`, CC0); levels 3–5 follow opening principles.
+- **Plans** (level 7): derived from the position every move (Silman's imbalances), so the bot keeps following a plan over several moves without any memory – this also works through UCI.
+- **Verification** (from step 9, `src/suche.ts`): the rules suggest a move, then an alpha-beta search looks at all moves 2 to 6 plies deep (depending on the step)
+  plus captures until quiet, counting only piece values and mate. If the move loses material or misses a gain, the rules run again
+  with only the moves that pass, and the reason names the refutation: *Rule “What is threatened? Defend” wanted g4, but after …g5+ Ke4 Re8#
+  it is checkmate. Therefore Bc4: …* The line comes from the search itself, so replaying it always shows exactly the claimed result.
+  Book moves may cost a pawn. When ahead in material it avoids repeating positions (pass `verlauf`; UCI does this by itself).
+- **Opening book** (level 9 only): built from Lichess's list of named openings (`src/buch.ts`, CC0); a move is drawn in proportion to how many named lines go through it. Levels 3–8 follow opening principles.
 
-Moves take a few milliseconds on average (level 6 about 30 ms, at most ~0.4 s in our tests).
+Moves take a few milliseconds on average (level 6 about 30 ms, at most ~0.4 s in our tests; the top step about 0.2 s, rarely 2–5 s).
 
 ## JavaScript / TypeScript API
 
@@ -67,15 +76,16 @@ const z = zugFuerFen('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq
 ```
 
 Options: `zufall` (random choice among equal moves, default `true`), `rng` (your own `() => number`
-for reproducible games), `sprache` (`'en'` or `'de'`). Returns `null` when there is no legal move.
+for reproducible games), `pruefTiefe` (verify with a search of this many plies), `verlauf` (earlier positions as
+`stellungsSchluessel(pos)`), `sprache` (`'en'` or `'de'`). Returns `null` when there is no legal move.
 
 Lower-level functions (work on a chessops `Chess` position):
 
 - `waehle(pos, level, { zufall, rng })` → `Entscheidung` (move, rule, parameters, equal alternatives in `auch`)
 - `pruefe(pos, uci, level)` → checks a player's move: does it follow the rule, what does it lose, and what changed (`aenderungen`: newly undefended pieces, weaker king cover, doubled/isolated pawns, outpost, open file, mobility …; text via `aenderungText(a, lang)`)
-- `erklaere(e, lang)`, `regelName(e, lang)`, `levelName(level, lang)`, `blattText(id, lang)` → texts
+- `erklaere(e, lang)`, `regelName(e, lang)`, `levelName(level, lang)`, `blattText(id, step, lang)` → texts
 - `BLATT` (the rule sheet as rows with level), `blattZeile(e)` (which row a decision belongs to)
-- `see()`, `material()`, `prinzipien()`, `WERT`, `GEWICHT`, `ELO`
+- `see()`, `material()`, `prinzipien()`, `WERT`, `GEWICHT`
 
 Identifiers are German (the project's language); all texts exist in English and German.
 
@@ -92,8 +102,8 @@ or in [lichess-bot](https://github.com/lichess-bot-devs/lichess-bot). Options:
 
 | Option | Type | Default | |
 |---|---|---|---|
-| `Skill` | spin 1–9 | 6 | skill step (overrides `Level` when set later) |
-| `Level` | spin 1–6 | 3 | rule level |
+| `Skill` | spin 1–11 | 6 | skill step (overrides `Level` when set later) |
+| `Level` | spin 1–9 | 3 | rule level |
 | `Random` | check | true | random choice among equally good moves |
 | `Language` | combo en/de/both | en | language of the reason; `both` adds `info string de \| …` and short versions `info string short en\|de \| …` |
 
@@ -119,7 +129,8 @@ engine:
 ## Files
 
 - `src/engine.ts` – rules, decision list, capture calculation, mating technique, move check
-- `src/buch.ts` – opening book for level 6 (generated)
+- `src/suche.ts` – verifying search for the upper steps (own small board, material and mate only)
+- `src/buch.ts` – opening book for level 9 (generated)
 - `src/texte.ts` – rule names, reasons and sheet rows in English and German
 - `src/index.ts` – `zugFuerFen()` and re-exports
 - `src/uci.ts` – UCI loop for Node

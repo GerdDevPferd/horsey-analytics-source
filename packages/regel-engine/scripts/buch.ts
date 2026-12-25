@@ -23,14 +23,14 @@ for (const datei of TEXTE) for (const z of datei.split('\n').slice(1)) {
   }
   n++;
 }
-// nur Züge mit mindestens 20 % des meistgespielten und mindestens 2 Linien
+// nur Züge mit mindestens 5 % des meistgespielten und mindestens 2 Linien
 const buch: Record<string, string> = {};
 for (const [k, m] of kanten) {
   const max = Math.max(...m.values());
-  const l = [...m].filter(([, c]) => c >= 2 && c >= max * 0.2).sort((a, b) => b[1] - a[1]);
+  const l = [...m].filter(([, c]) => c >= 2 && c >= max * 0.05).sort((a, b) => b[1] - a[1]);
   if (l.length) buch[k] = l.map(([u, c]) => `${u}:${c}`).join(' ');
 }
-const out = `// Eröffnungsbuch für Level 6 aus der freien Lichess-Liste benannter Eröffnungen (github.com/lichess-org/chess-openings, CC0).
+const out = `// Eröffnungsbuch für Level 9 aus der freien Lichess-Liste benannter Eröffnungen (github.com/lichess-org/chess-openings, CC0).
 // Je Stellung (FEN ohne Zugzähler) die Züge, durch die viele benannte Linien gehen, mit Zahl der Linien. Erzeugt, nicht von Hand ändern.
 export const BUCH: Record<string, string> = ${JSON.stringify(buch, null, 0).replace(/","/g, '",\n"')};
 `;

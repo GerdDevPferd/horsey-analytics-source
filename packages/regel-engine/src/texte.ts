@@ -1,10 +1,10 @@
 // Texte des Regel-Gegners (Deutsch/Englisch): Regelnamen, Begründungen, Regelblatt, Level.
 // Schlüssel: fig.<rolle>, t.<taktik>, p.<prinzip>, n.<regel> (Name), r.<regel> (Begründung mit {Platzhaltern}), b.<zeile> (Regelblatt), l1–l6.
-import type { Aenderung, Entscheidung, Level } from './engine';
+import type { Aenderung, Einwand, Entscheidung, Level } from './engine';
 import { stufe } from './engine';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
-import { makeSan } from 'chessops/san';
+import { makeSan, makeSanAndPlay } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 export type Sprache = 'de' | 'en';
 export const TEXTE: Record<Sprache, Record<string, string>> = {
@@ -34,9 +34,30 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "l4": "Bauern",
     "l5": "Ein paar letzte Kniffe",
     "l6": "Prinzipien",
+    "l7": "Pläne",
+    "l8": "Endspielwissen",
+    "l9": "Eröffnungen und Vorbeugen",
     "s1": "Erste Schritte",
     "s3": "Figurenwerte",
     "s4": "Sicher ziehen",
+    "s.plaene": "Prinzipien und Pläne",
+    "n.pruefung": "Prüfung",
+    "r.pruefung": "Kein anderer Zug ist in der Prüfung so gut.",
+    "r.pruefungMehrere": "{zahl} Züge bestehen die Prüfung; dieser verliert auf den ersten Blick am wenigsten.",
+    "r.pruefungWdh": "Kein anderer Zug hält das Material ohne Wiederholung.",
+    "e.verliert": "Regel „{regel}“ wollte {zug}, aber nach {linie} {punkte}. Deshalb {neu}:",
+    "e.verliertRest": "Regel „{regel}“ wollte {zug}, aber nach {linie} {punkte}, mit {neu} nur {rest}. Deshalb {neu}:",
+    "e.matt": "Regel „{regel}“ wollte {zug}, aber nach {linie} ist es matt. Deshalb {neu}:",
+    "e.patt": "Regel „{regel}“ wollte {zug}, aber nach {linie} ist es patt. Deshalb {neu}:",
+    "e.wiederholung": "Regel „{regel}“ wollte {zug}, aber diese Stellung gab es schon, und vorn im Material ist Remis zu wenig. Deshalb {neu}:",
+    "e.verpasst": "Regel „{regel}“ wollte {zug}, aber {linie} gewinnt {punkte}. Deshalb {neu}:",
+    "e.verpasstMatt": "Regel „{regel}“ wollte {zug}, aber {linie} setzt matt. Deshalb {neu}:",
+    "e.weg1": "geht 1 Punkt verloren",
+    "e.weg": "gehen {n} Punkte verloren",
+    "e.punkt1": "1 Punkt",
+    "e.punkte": "{n} Punkte",
+    "b.allgemeinPruefung": "Regeln von oben nach unten durchgehen, bis eine einen Zug vorgibt. Diesen Zug dann mit einer Suche prüfen (nächste Zeile).",
+    "b.pruefung": "Prüfung: Hält der Regelzug? Alle Züge und Antworten bis zu {n} Halbzüge tief durchrechnen, danach Schlagfolgen bis zur Ruhe; gezählt werden nur Figurenwerte und Matt. Kostet der Zug Material oder verpasst er einen Gewinn, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen. Vorn im Material keine Stellung wiederholen.",
     "b.matt1": "Matt in einem Zug spielen.",
     "b.zufall": "Sonst: irgendein Zug.",
     "b.schlagen2a": "Nur ohne Verlust schlagen, nach Figurenwerten (Bauer 1, Läufer/Springer 3, Turm 5, Dame 9): Schlagen und Wiederschlagen auf dem Schlagfeld durchzählen.",
@@ -144,7 +165,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.droht": "Was droht der Gegner? Eine ungedeckt angegriffene Figur wegziehen, decken oder den Angreifer schlagen. Matt verhindern.",
     "b.matt": "Matt in einem Zug spielen. Matt mit König und Dame kennen (Kasten verkleinern, König heranführen).",
     "b.schlagen1": "Wenn du schlagen kannst, tu es.",
-    "b.freibauerVor": "Freibauer (keine gegnerischen Bauern davor, auch nicht daneben): vorziehen.",
+    "b.freibauerVor": "Freibauer (keine gegnerischen Bauern davor, auch nicht daneben): vorziehen und umwandeln, sobald es ohne Verlust geht.",
     "b.bauer": "Sonst nichts zu tun: Bauernzug.",
     "b.mitte": "Kein bestimmter Zug: die Figur, die am meisten vom Rand zur Mitte kommt.",
     "b.schlagen2": "Nur ohne Verlust schlagen, nach Figurenwerten (Bauer 1, Läufer/Springer 3, Turm 5, Dame 9): Schlagfolgen bis zur Ruhe durchrechnen, also Schlagen und Wiederschlagen, auch auf anderen Feldern, bis keiner mehr gewinnbringend schlagen kann. Nie einen Zug machen, nach dem man mit Verlust geschlagen werden kann.",
@@ -172,7 +193,47 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.l6koenig": "König sichern: rochieren, Bauern vor dem König stehen lassen (×5).",
     "b.l6bauern": "Keine Doppel- oder isolierten Bauern (×4).",
     "b.l6drohung": "Extrapunkte für Schach (+3) und Mattdrohung (+9).",
+    "b.spannung": "Spannung halten: keinen gleichen Tausch, der das Läuferpaar kostet oder eine unentwickelte Figur des Gegners ins Spiel bringt, außer du liegst vorn.",
     "b.l6bauerKombi": "Kombinationen zählen schon ab einem Bauern Gewinn (eigene und die des Gegners).",
+    "n.tauschAnbieten": "Tausch anbieten, wenn vorn",
+    "n.prophylaxe": "Prophylaxe",
+    "n.quadratVor": "Quadratregel: Freibauer läuft durch",
+    "n.quadratAbwehr": "Quadratregel: König ins Quadrat",
+    "n.opposition": "Opposition",
+    "n.lucena": "Turmendspiel: Brücke bauen (Lucena)",
+    "n.philidor": "Turmendspiel: Philidor",
+    "n.abschneiden": "Turmendspiel: König abschneiden",
+    "n.ecke": "Falscher Läufer: König in die Ecke",
+    "r.tauschAnbieten": "Vorn im Material, also Tausch anbieten: {figur} nach {nach}, einer gleichwertigen Figur gegenüber.",
+    "r.prophylaxe": "Prophylaxe: Der Gegner würde gern {gfigur} nach {gfeld} spielen ({gplan}). Dieser Zug verhindert es.",
+    "r.quadratVor": "Quadratregel: Der gegnerische König holt den Freibauern auf {bauer} nicht mehr ein, also läuft er durch.",
+    "r.quadratAbwehr": "Quadratregel: Der König muss jetzt ins Quadrat des gegnerischen Freibauern, sonst läuft der durch.",
+    "r.opposition": "Opposition: Die Könige stehen sich mit einem Feld Abstand gegenüber, und der Gegner muss weichen.",
+    "r.lucena": "Lucena-Stellung: Der eigene König steht vor dem Bauern auf {bauer}. Der Turm auf der 4. Reihe schützt ihn später vor Schachs, dann kommt der König heraus.",
+    "r.philidor": "Philidor-Stellung: Der Turm hält die 3. Reihe (aus eigener Sicht), bis der Bauer dorthin vorrückt. Dann gibt er von hinten Schach.",
+    "r.abschneiden": "Der Turm schneidet den gegnerischen König vom Freibauern auf {bauer} ab.",
+    "r.ecke": "Falscher Läufer: Der Läufer des Gegners beherrscht {ecke} nicht. Erreicht der König die Ecke, ist es remis.",
+    "r.plan.koenigsangriff": "Plan „Königsangriff“: Dem König auf {koenig} fehlen Bauern davor. Eine weitere Figur zielt auf die Felder um ihn.",
+    "r.plan.rueckstaendig": "Plan „Rückständiger Bauer“: Der Bauer auf {bauer} kann nicht mehr von Bauern gedeckt werden und kommt nicht sicher vor. Noch eine Figur greift ihn an.",
+    "r.plan.zweiSchwaechen": "Plan „Zwei Schwächen“: Der Bauer auf {bauer} ist ausreichend gedeckt, also wird auf dem anderen Flügel {zwei} angegriffen. Beide zugleich zu decken ist schwer.",
+    "r.plan.laeuferTausch": "Plan „Schlechter Läufer“: Die meisten eigenen Bauern stehen auf der Farbe des Läufers und sperren ihn ein. Er bietet sich zum Tausch an.",
+    "r.plan.laeuferSpringer": "Plan „Läufer gegen Springer“: Es gibt Bauern auf beiden Flügeln, da ist der Läufer schneller. Ein Bauernhebel öffnet die Stellung.",
+    "gp.vorposten": "Vorposten",
+    "gp.offeneLinie": "offene Linie",
+    "gp.siebteReihe": "7. Reihe",
+    "b.remis": "Vorn im Material: nicht patt setzen und keine Stellung wiederholen.",
+    "b.bauernSchonen": "Keine neuen Doppel- oder isolierten Bauern, solange es andere sichere Züge gibt.",
+    "b.tauschAnbieten": "Mindestens 2 Punkte vorn: Tausch anbieten, die wertvollste Figur zuerst.",
+    "b.koenigsangriff": "Königsangriff: Fehlen dem gegnerischen König Bauern davor und ist die eigene Dame da, Figuren auf die Felder um ihn richten.",
+    "b.rueckstaendig": "Rückständige Bauern angreifen: Kein Bauer kann sie mehr decken, und das Feld davor gehört dem Gegner.",
+    "b.schlechterLaeufer": "Schlechter Läufer: eigene Bauern nicht auf die Farbe des einzigen Läufers stellen. Stehen die meisten schon dort, ihn tauschen.",
+    "b.laeuferSpringer": "Läufer gegen Springer: Mit dem Läufer die Stellung öffnen, wenn auf beiden Flügeln Bauern stehen. Mit dem Springer sie geschlossen halten.",
+    "b.bauernEndspiel": "Bauernendspiel: Quadratregel (holt der König den Freibauern ein?) und Opposition.",
+    "b.turmEndspiel": "Turmendspiel: Brücke bauen (Lucena), 3. Reihe halten (Philidor), gegnerischen König abschneiden.",
+    "b.falscherLaeufer": "Falscher Läufer: Läufer und Randbauer gewinnen nicht, wenn der Läufer das Umwandlungsfeld nicht beherrscht. Nicht dorthin abwickeln, als Verteidiger mit dem König in die Ecke.",
+    "b.nachTausch": "Was bleibt nach dem Tausch? Keinen gleichen Tausch in ein schlechteres Endspiel (Freibauern, König, schwache Bauern, schlechter Läufer).",
+    "b.prophylaxe": "Prophylaxe: Was würde der Gegner gern spielen? Seinen Vorposten, seine offene Linie oder die 7. Reihe verhindern.",
+    "b.zweiSchwaechen": "Zwei Schwächen: Ist der erste schwache Bauer gut gedeckt, auf dem anderen Flügel einen zweiten angreifen.",
     "b.l6eroeffnung": "Eröffnung kennen: Steht die Stellung in der Lichess-Liste benannter Eröffnungen, einen Zug spielen, durch den viele dieser Linien gehen.",
   },
   en: {
@@ -201,9 +262,30 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "l4": "Pawns",
     "l5": "A few last tricks",
     "l6": "Principles",
+    "l7": "Plans",
+    "l8": "Endgame knowledge",
+    "l9": "Openings and prevention",
     "s1": "First steps",
     "s3": "Piece values",
     "s4": "Safe moves",
+    "s.plaene": "Principles and plans",
+    "n.pruefung": "Verification",
+    "r.pruefung": "No other move does as well in the verification.",
+    "r.pruefungMehrere": "{zahl} moves pass the verification; at first sight this one loses the least.",
+    "r.pruefungWdh": "No other move keeps the material without repeating.",
+    "e.verliert": "Rule “{regel}” wanted {zug}, but after {linie} {punkte}. Therefore {neu}:",
+    "e.verliertRest": "Rule “{regel}” wanted {zug}, but after {linie} {punkte}, with {neu} only {rest}. Therefore {neu}:",
+    "e.matt": "Rule “{regel}” wanted {zug}, but after {linie} it is checkmate. Therefore {neu}:",
+    "e.patt": "Rule “{regel}” wanted {zug}, but after {linie} it is stalemate. Therefore {neu}:",
+    "e.wiederholung": "Rule “{regel}” wanted {zug}, but that repeats a position, and a draw is not enough when ahead in material. Therefore {neu}:",
+    "e.verpasst": "Rule “{regel}” wanted {zug}, but {linie} wins {punkte}. Therefore {neu}:",
+    "e.verpasstMatt": "Rule “{regel}” wanted {zug}, but {linie} forces mate. Therefore {neu}:",
+    "e.weg1": "1 point is lost",
+    "e.weg": "{n} points are lost",
+    "e.punkt1": "1 point",
+    "e.punkte": "{n} points",
+    "b.allgemeinPruefung": "Go through the rules from top to bottom until one gives a move. Then verify that move with a search (next row).",
+    "b.pruefung": "Verification: does the rule’s move hold up? Calculate all moves and replies up to {n} plies deep, then capture sequences until quiet; only piece values and mate count. If the move loses material or misses a win, go through the rules again from the top, using only moves that pass. When ahead in material, don’t repeat a position.",
     "b.matt1": "Play mate in one.",
     "b.zufall": "Otherwise: any move.",
     "b.schlagen2a": "Only capture without losing material, by piece values (pawn 1, bishop/knight 3, rook 5, queen 9): count captures and recaptures on the capture square.",
@@ -311,7 +393,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.droht": "What is the opponent threatening? Move an attacked, undefended piece away, defend it or take the attacker. Stop mates.",
     "b.matt": "Play mate in one. Know the mate with king and queen (shrink the box, bring the king).",
     "b.schlagen1": "If you can capture, do it.",
-    "b.freibauerVor": "Passed pawn (no enemy pawns in front of it, not even next to it): push it.",
+    "b.freibauerVor": "Passed pawn (no enemy pawns in front of it, not even next to it): push it, and promote as soon as it costs nothing.",
     "b.bauer": "Nothing else to do: make a pawn move.",
     "b.mitte": "No specific move: the piece that gets furthest from the edge toward the center.",
     "b.schlagen2": "Only capture without losing material, by piece values (pawn 1, bishop/knight 3, rook 5, queen 9): calculate capture sequences until things are quiet, i.e. captures and recaptures, also on other squares, until nobody can capture with a gain. Never make a move after which you can be captured with loss.",
@@ -339,7 +421,47 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.l6koenig": "King safety: castle, keep the pawns in front of the king (×5).",
     "b.l6bauern": "No doubled or isolated pawns (×4).",
     "b.l6drohung": "Extra points for a check (+3) and a mate threat (+9).",
+    "b.spannung": "Keep the tension: no even trade that gives up the bishop pair or develops one of the opponent’s pieces, unless you are ahead.",
     "b.l6bauerKombi": "Combinations already count from a one-pawn gain (yours and the opponent’s).",
+    "n.tauschAnbieten": "Offer a trade when ahead",
+    "n.prophylaxe": "Prophylaxis",
+    "n.quadratVor": "Rule of the square: the passed pawn runs",
+    "n.quadratAbwehr": "Rule of the square: king into the square",
+    "n.opposition": "Opposition",
+    "n.lucena": "Rook endgame: build a bridge (Lucena)",
+    "n.philidor": "Rook endgame: Philidor",
+    "n.abschneiden": "Rook endgame: cut off the king",
+    "n.ecke": "Wrong bishop: king to the corner",
+    "r.tauschAnbieten": "Ahead in material, so offer a trade: {figur} to {nach}, facing a piece of equal value.",
+    "r.prophylaxe": "Prophylaxis: the opponent would like to play the {gfigur} to {gfeld} ({gplan}). This move prevents it.",
+    "r.quadratVor": "Rule of the square: the enemy king can no longer catch the passed pawn on {bauer}, so it runs.",
+    "r.quadratAbwehr": "Rule of the square: the king has to step into the square of the enemy passed pawn now, or it runs through.",
+    "r.opposition": "Opposition: the kings face each other with one square between them, and the opponent has to give way.",
+    "r.lucena": "Lucena position: the own king stands in front of the pawn on {bauer}. The rook on the 4th rank will shield it from checks, then the king comes out.",
+    "r.philidor": "Philidor position: the rook holds the 3rd rank (from its own side) until the pawn advances there. Then it gives checks from behind.",
+    "r.abschneiden": "The rook cuts the enemy king off from the passed pawn on {bauer}.",
+    "r.ecke": "Wrong bishop: the opponent’s bishop does not control {ecke}. If the king reaches the corner, it is a draw.",
+    "r.plan.koenigsangriff": "Plan “king attack”: the king on {koenig} is missing pawns in front of it. One more piece aims at the squares around it.",
+    "r.plan.rueckstaendig": "Plan “backward pawn”: the pawn on {bauer} can no longer be defended by pawns and cannot safely advance. One more piece attacks it.",
+    "r.plan.zweiSchwaechen": "Plan “two weaknesses”: the pawn on {bauer} is defended well enough, so {zwei} on the other wing gets attacked. Defending both at once is hard.",
+    "r.plan.laeuferTausch": "Plan “bad bishop”: most of its own pawns stand on the bishop’s color and lock it in. It offers itself for a trade.",
+    "r.plan.laeuferSpringer": "Plan “bishop against knight”: there are pawns on both wings, where the bishop is faster. A pawn break opens the position.",
+    "gp.vorposten": "outpost",
+    "gp.offeneLinie": "open file",
+    "gp.siebteReihe": "7th rank",
+    "b.remis": "Ahead in material: don’t stalemate and don’t repeat a position.",
+    "b.bauernSchonen": "No new doubled or isolated pawns as long as there are other safe moves.",
+    "b.tauschAnbieten": "At least 2 points ahead: offer trades, the most valuable piece first.",
+    "b.koenigsangriff": "King attack: if the enemy king is missing pawns in front of it and your queen is on the board, aim pieces at the squares around it.",
+    "b.rueckstaendig": "Attack backward pawns: no pawn can defend them any more, and the square in front belongs to the opponent.",
+    "b.schlechterLaeufer": "Bad bishop: don’t put your pawns on the color of your only bishop. If most of them are already there, trade it.",
+    "b.laeuferSpringer": "Bishop against knight: with the bishop, open the position when there are pawns on both wings. With the knight, keep it closed.",
+    "b.bauernEndspiel": "Pawn endgame: rule of the square (can the king catch the passed pawn?) and opposition.",
+    "b.turmEndspiel": "Rook endgame: build a bridge (Lucena), hold the 3rd rank (Philidor), cut off the enemy king.",
+    "b.falscherLaeufer": "Wrong bishop: bishop and rook pawn don’t win if the bishop does not control the promotion square. Don’t steer into it; as the defender, bring the king to the corner.",
+    "b.nachTausch": "What is left after the trade? No even trade into a worse endgame (passed pawns, king, weak pawns, bad bishop).",
+    "b.prophylaxe": "Prophylaxis: what would the opponent like to play? Prevent the outpost, the open file or the 7th rank.",
+    "b.zweiSchwaechen": "Two weaknesses: if the first weak pawn is well defended, attack a second one on the other wing.",
     "b.l6eroeffnung": "Know your opening: if the position is in Lichess’s list of named openings, play a move that many of these lines go through.",
   },
 };
@@ -348,7 +470,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
 /** Text mit {Platzhaltern} */
 export function text(key: string, lang: Sprache = 'en', vars: Record<string, string | number> = {}): string {
   let s = TEXTE[lang][key] ?? TEXTE.de[key] ?? key;
-  for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+  for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
   return s;
 }
 const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -357,28 +479,53 @@ const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const regelName = (e: Entscheidung, lang: Sprache = 'en') => text('n.' + e.regel, lang);
 /** Name eines Levels (z. B. „Gute Orte für die Figuren“) */
 export const levelName = (l: Level, lang: Sprache = 'en') => text('l' + l, lang);
-/** Name einer Stufe 1–9: eigene Namen für die Zwischenstufen, sonst der Name ihres Levels */
+/** Name einer Stufe: eigene Namen für die Zwischenstufen, sonst der Name ihres Levels */
 export function stufeName(nr: number, lang: Sprache = 'en'): string {
   const st = stufe(nr);
+  if (st.name) return text('s.' + st.name, lang);
   return TEXTE[lang]['s' + nr] ?? TEXTE.de['s' + nr] ?? levelName(st.level, lang);
 }
-/** Text einer Zeile des Regelblatts (BLATT[i].id) */
-export const blattText = (id: string, lang: Sprache = 'en') => text('b.' + id, lang);
+/** Text einer Zeile des Regelblatts (BLATT[i].id) auf Stufe nr */
+export const blattText = (id: string, nr: number, lang: Sprache = 'en') => text('b.' + id, lang, { n: stufe(nr).pruefTiefe ?? 0 });
 
 /** Begründung des Zugs in einem Satz (oder zwei) */
 export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   const p: Record<string, string | number> = { ...e.p };
-  for (const k of ['figur', 'opfer', 'bedroht']) if (p[k]) p[k] = text('fig.' + p[k], lang);
+  if (p.gplan) p.gplan = text('gp.' + p.gplan, lang);
+  for (const k of ['figur', 'opfer', 'bedroht', 'gfigur']) if (p[k]) p[k] = text('fig.' + p[k], lang);
   if (p.typ) p.typ = text('t.' + p.typ, lang);
   if (p.prinzip) p.prinzip = text('p.' + p.prinzip, lang);
   if (p.fluegel) p.fluegel = text('fl.' + p.fluegel, lang);
+  if (e.regel === 'pruefung') {
+    const art = e.pruefung?.art === 'wiederholung' ? 'Wdh' : Number(e.p.zahl) > 1 ? 'Mehrere' : '';
+    return einwandText(e, lang) + ' ' + text('r.pruefung' + art, lang, p);
+  }
   let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel === 'plan' ? 'plan.' + e.p.plan + (e.p.plan === 'vorposten' && Number(e.p.zuege) > 1 ? 'Weg' : '') : e.regel), lang, p);
   if (e.regel === 'schlagen' && e.p.tausch) s += ' ' + text('tausch', lang);
   if (e.p.aus && e.regel !== 'l6') s += ' ' + text('l6wahl', lang, p);
   if (e.gleich > 1 && e.regel !== 'zufall') s += ' ' + text(e.zufall ? 'gleichZufall' : 'gleich', lang, { n: e.gleich });
   const andere = andereZuege(e, lang);
   if (andere) s += ' ' + text('auchMoeglich', lang, { zuege: andere });
-  return gross(s);
+  return e.pruefung ? einwandText(e, lang) + ' ' + gross(s) : gross(s);
+}
+
+/** Oberste Stufe: warum der erste Regelzug durchfiel, z. B. „Regel „…“ wollte Sf3, aber nach …Lg4 geht 1 Punkt verloren. Deshalb Le2:“ */
+function einwandText(e: Entscheidung, lang: Sprache): string {
+  const w: Einwand | undefined = e.pruefung;
+  if (!w || !e.fen) return '';
+  const punkte = (n: number, art: 'weg' | 'punkte') => (n === 1 ? text(art === 'weg' ? 'e.weg1' : 'e.punkt1', lang) : text('e.' + art, lang, { n }));
+  const verlust = w.art === 'verliert';
+  const neu = sanLinie(e.fen, [e.uci], lang);
+  // Beim verworfenen Zug beginnt die gezeigte Zugfolge mit der Antwort des Gegners (setzt er selbst patt, mit dem Zug)
+  const gewinn = w.art === 'verpasst' || w.art === 'verpasstMatt';
+  return text('e.' + w.art + (verlust && w.rest ? 'Rest' : ''), lang, {
+    regel: regelName(w.statt, lang),
+    zug: sanLinie(e.fen, [w.statt.uci], lang),
+    linie: sanLinie(e.fen, w.linie, lang, gewinn || w.linie.length < 2 ? 0 : 1),
+    punkte: punkte(w.punkte, verlust ? 'weg' : 'punkte'),
+    rest: punkte(w.rest, 'punkte'),
+    neu,
+  });
 }
 
 /** Satz zu einer Stellungsänderung nach deinem Zug (Regel-Check) */
@@ -390,6 +537,22 @@ export function aenderungText(a: Aenderung, lang: Sprache = 'en'): string {
 
 const DE_FIG: Record<string, string> = { N: 'S', B: 'L', R: 'T', Q: 'D', K: 'K' };
 
+const kurz = (san: string, lang: Sprache) =>
+  lang === 'de' ? san.replace(/^[NBRQK]/, (x) => DE_FIG[x]).replace(/=([NBRQ])/, (_, x) => '=' + DE_FIG[x]) : san;
+
+/** Zugfolge in Kurzschrift ab dem Zug Nr. `ab`; „…“ davor, wenn sie mit Schwarz beginnt; höchstens 10 Züge */
+function sanLinie(fen: string, ucis: string[], lang: Sprache, ab = 0): string {
+  const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+  const out: string[] = [];
+  let vorn = '';
+  ucis.forEach((u, i) => {
+    if (i === ab && pos.turn === 'black' && ucis.length > 1) vorn = '…';
+    const san = kurz(makeSanAndPlay(pos, parseUci(u)!), lang);
+    if (i >= ab) out.push(san);
+  });
+  return vorn + out.slice(0, 10).join(' ') + (out.length > 10 ? ' …' : '');
+}
+
 /** Die anderen Züge, die die Regel ebenso zuließ, in Kurzschrift (höchstens 6); leer, wenn es keine gibt */
 export function andereZuege(e: Entscheidung, lang: Sprache = 'en'): string {
   const rest = e.auch.filter((u) => u !== e.uci);
@@ -400,8 +563,7 @@ export function andereZuege(e: Entscheidung, lang: Sprache = 'en'): string {
   if (pos.isErr) return '';
   const namen = rest.slice(0, 6).map((u) => {
     const m = parseUci(u);
-    const san = m ? makeSan(pos.value, m) : u;
-    return lang === 'de' ? san.replace(/^[NBRQK]/, (x) => DE_FIG[x]).replace(/=([NBRQ])/, (_, x) => '=' + DE_FIG[x]) : san;
+    return m ? kurz(makeSan(pos.value, m), lang) : u;
   });
   return namen.join(', ') + (rest.length > 6 ? ' …' : '');
 }

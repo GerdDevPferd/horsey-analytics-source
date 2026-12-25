@@ -423,6 +423,30 @@ const ABLAEUFE = {
     await bis(async () => +(await p.locator('.punkte .n').innerText()) === n - 1, 'Reiter kam nicht zurück');
     return p;
   },
+  async 'Rule-Bot auf der obersten Stufe nennt die Widerlegung'() {
+    const p = await seite({ ls: { 'sp-farbe': 'black', 'sp-zufall': '0', 'sp-blatt': '1' } });
+    await gehe(p, 'trainer/play');
+    const stufen = p.locator('.ed-l select').nth(1);
+    await stufen.selectOption({ index: (await stufen.locator('option').count()) - 1 });
+    await p.locator('.am-knopf').click();
+    await p.locator('.am-inhalt').getByPlaceholder(/Startstellung als FEN/).fill('3r4/p4p1p/1p3kp1/3P1n2/5K2/1P1B1P2/P5PP/3R4 w - - 3 33');
+    await p.locator('.am-knopf').click();
+    await p.getByRole('button', { name: 'Neue Partie' }).click();
+    await bis(async () => /wollte g4, aber nach …g5\+ Ke4 Te8# ist es matt\. Deshalb/.test(flach(await p.locator('.regel').innerText())), 'keine Widerlegung in der Begründung');
+    soll(await p.locator('.r-tag.veto').count() === 1, 'Zugliste ohne Veto');
+    soll(/^\d+\s*Prüfung/.test(flach(await p.locator('.b-zeile.an').innerText())), 'Prüfzeile im Regelblatt leuchtet nicht');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/rule-bot-10.png` });
+    // eigener Zug (Kf6–e7): Regel-Check kommt nach, der Bot antwortet
+    const feld = await p.locator('cg-board').boundingBox();
+    const klick = (f, r) => p.mouse.click(feld.x + ((7.5 - f) * feld.width) / 8, feld.y + ((r - 0.5) * feld.height) / 8);
+    await klick(5, 6);
+    await klick(4, 7);
+    await bis(async () => (await p.locator('.sp-zuege .z').count()) === 3, 'Bot antwortet nicht');
+    await p.locator('.pruef').waitFor();
+    await p.getByRole('button', { name: 'Was würde das Blatt ziehen?' }).click();
+    await p.locator('.hinweis').waitFor();
+    return p;
+  },
   async 'Alte deutsche Adressen führen ans Ziel und werden englisch'() {
     const p = await seite();
     const ort = () => p.evaluate(() => location.hash);

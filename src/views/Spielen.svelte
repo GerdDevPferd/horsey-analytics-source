@@ -19,6 +19,7 @@
   import { openInAnalysis } from '../lib/analysis';
   import { Engine } from '../lib/engine';
   import * as RG from '../../packages/regel-engine/src/index';
+  import { regelZug, regelCheck } from '../lib/regelBot';
   import { SPIELEN_HILFE } from '../lib/regelErklaerung';
   import { loadAll } from '../lib/repertoires';
   import { startPos } from '../lib/pgntree';
@@ -47,10 +48,8 @@
     return null;
   };
   let art = $state<Art>((LS('art') as Art) ?? 'regeln');
-  // Stufe 1–9 (Leon 14.12.: Zwischenstufen unter Level 2); alte Einstellung „Level“ wird übernommen
+  // Stufe (Leon 14.12.: Zwischenstufen unter Level 2; 24.12.: die oberste prüft die Regelzüge mit einer Suche); alte Einstellung „Level“ wird übernommen
   let stufeNr = $state<number>(Number(LS('stufe')) || RG.stufeVonLevel(Number(LS('level')) || 1));
-  const stufe = $derived(RG.stufe(stufeNr));
-  const level = $derived(stufe.level);
   let maiaElo = $state(Number(LS('maia')) || 1500);
   // Leon 25.12.: „natürlich“ lost nach Maias Wahrscheinlichkeiten aus, „weniger Ausrutscher“ nach ihren Quadraten
   let maiaArt = $state<'natuerlich' | 'scharf'>(LS('maiaArt') === 'scharf' ? 'scharf' : 'natuerlich');
@@ -160,7 +159,7 @@
         uci = zufall ? repZuege[Math.floor(Math.random() * repZuege.length)] : repZuege[0];
       } else if (art === 'regeln') {
         await new Promise((r) => setTimeout(r, 250));
-        const e = RG.waehle(p, level, { zufall, aus: stufe.aus });
+        const e = await regelZug(makeFen(p.toSetup()), stufeNr, verlauf(), zufall);
         if (e) { uci = e.uci; regel = e; }
       } else if (art === 'maia') {
         const M = await import('../lib/maia');
@@ -209,14 +208,28 @@
     const nm = normalizeMove(pos, m);
     if (!pos.isLegal(nm)) return;
     const uci = makeUci(nm);
-    const pruef = check ? RG.pruefe(pos, uci, level, stufe.aus) : undefined;
     const soll = repModus !== 'aus' ? (repBuch.get(epdVon(pos)) ?? []) : [];
     const rep = soll.length ? { ok: soll.includes(uci), soll } : undefined;
+    const meiner: Zug = { uci, san: sanVon(pos, uci), wer: 'ich', rep };
+    if (check) {
+      // Das Ergebnis kommt nach; bis dahin kann der Zug schon zurückgenommen oder eine neue Partie begonnen sein
+      regelCheck(makeFen(pos.toSetup()), stufeNr, verlauf(), uci).then((pruef) => {
+        zuege = zuege.map((z) => (z === meiner ? { ...z, pruef } : z));
+      }).catch((ex) => { meldung = String(ex); });
+    }
     hinweis = null;
-    zuege = [...zuege, { uci, san: sanVon(pos, uci), wer: 'ich', pruef, rep }];
+    zuege = [...zuege, meiner];
     endeTesten();
     await tick();
     gegnerZug();
+  }
+
+  /** bisherige Stellungen der Partie samt der jetzigen */
+  function verlauf(): string[] {
+    const p = posAus(startFen, []);
+    const out = [RG.stellungsSchluessel(p)];
+    for (const z of zuege) { p.play(parseUci(z.uci)!); out.push(RG.stellungsSchluessel(p)); }
+    return out;
   }
 
   const epdVon = (p: Chess) => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
@@ -324,9 +337,21 @@
     denkt = false;
     ergebnis = t('rg.e.aufgegeben');
   }
-  function blattHinweis() {
-    if (!dranIch || ergebnis) return;
-    hinweis = hinweis ? null : RG.waehle(pos, level, { zufall: false, aus: stufe.aus });
+  let hinweisRechnet = $state(false);
+  async function blattHinweis() {
+    if (!dranIch || ergebnis || hinweisRechnet) return;
+    if (hinweis) { hinweis = null; return; }
+    const fuer = zuege;
+    const meinLauf = lauf;
+    hinweisRechnet = true;
+    try {
+      const e = await regelZug(makeFen(pos.toSetup()), stufeNr, verlauf(), false);
+      if (meinLauf === lauf && fuer.length === zuege.length) hinweis = e;
+    } catch (ex) {
+      meldung = String(ex);
+    } finally {
+      hinweisRechnet = false;
+    }
   }
   function zurAnalyse() {
     openInAnalysis(startFen, zuege.map((z) => z.uci), zuege.length, gegnerName, ich === 'black');
@@ -378,7 +403,7 @@
       <div class="zeile">
         <span class="lbl">{t('rg.level')}</span>
         <select bind:value={stufeNr}>
-          {#each RG.STUFEN as s}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)} (≈{s.elo})</option>{/each}
+          {#each RG.STUFEN as s}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)} ({s.grob ? '~' : '≈'}{s.elo})</option>{/each}
         </select>
       </div>
       {/if}
@@ -413,7 +438,7 @@
       <div class="zeile">
         <span class="lbl">{t('rg.levelCheck')}</span>
         <select bind:value={stufeNr}>
-          {#each RG.STUFEN as s}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)} (≈{s.elo})</option>{/each}
+          {#each RG.STUFEN as s}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)} ({s.grob ? '~' : '≈'}{s.elo})</option>{/each}
         </select>
       </div>
       {/if}
@@ -449,7 +474,7 @@
       {@render grund()}
       <div class="start"><button class="primary" onclick={neu}>{t('rg.neu')}</button>
       <Mehr {abweichend}>
-      {#snippet rechts()}<Help text={t('rg.hilfe')} />{/snippet}
+      {#snippet rechts()}<Help text={t('rg.hilfe', { n: RG.STUFEN_MIT_PRUEFUNG[0].nr })} />{/snippet}
       {@render selten()}
       </Mehr>
       </div>
@@ -467,7 +492,7 @@
     <div class="kasten blatt">
       <div class="b-titel"><button class="auf" aria-expanded={blattAuf} onclick={() => (blattAuf = !blattAuf)}><span class="pf" class:offen={blattAuf}><Icon name="next" /></span>{t('rg.blatt')}</button> <button class="link" onclick={() => (erklOffen = true)}>{t('rg.alle')}</button></div>
       {#if blattAuf}{#each blattZeilen as b (b.id)}
-        <div class="b-zeile lv{b.level}" class:an={leuchtet === b.id}><span class="b-lv">{b.ab}</span>{RG.blattText(b.id, sp)}</div>
+        <div class="b-zeile lv{b.level}" class:an={leuchtet === b.id}><span class="b-lv">{b.ab}</span>{RG.blattText(b.id, stufeNr, sp)}</div>
       {/each}{/if}
     </div>
     {/if}
@@ -503,7 +528,7 @@
     </div>
     {#if laeuft}<div class="kasten sp-knoepfe">
       <button class="ikon" title={t('rg.zurueck')} aria-label={t('rg.zurueck')} disabled={!laeuft || !zuege.some((z) => z.wer === 'ich')} onclick={zurueck}><Icon name="undo" /></button>
-      <button title={t('rg.hinweisT')} disabled={!laeuft || !dranIch || denkt || !!ergebnis} onclick={blattHinweis}>{t('rg.hinweis')}</button>
+      <button title={t('rg.hinweisT')} disabled={!laeuft || !dranIch || denkt || !!ergebnis || hinweisRechnet} onclick={blattHinweis}>{t('rg.hinweis')}</button>
       <button disabled={!laeuft || !!ergebnis} onclick={aufgeben}>{t('rg.aufgeben')}</button>
       <button class="ikon" title={t('rg.analyse')} aria-label={t('rg.analyse')} disabled={!zuege.length} onclick={zurAnalyse}><Icon name="brett" /></button>
     </div>{/if}
@@ -515,7 +540,7 @@
             {@const pt = pruefText(z)}
             <span class="z" class:ich={z.wer === 'ich'} title={z.regel ? erklaere(z.regel) : z.rep && !z.rep.ok ? t('rg.repAbw', { zuege: repSollText(z) }) : (pt?.txt ?? '')}>
               <span class="san">{zeigeSan(z.san)}{#if pt && pt.kl !== 'neutral'}<span class="ck {pt.kl}">{pt.kl === 'schlecht' ? '?' : '✓'}</span>{/if}</span>
-              {#if z.regel}<span class="r-tag lv{z.regel.level}">{regelName(z.regel)}</span>{/if}
+              {#if z.regel}<span class="r-tag lv{z.regel.level}">{regelName(z.regel)}</span>{#if z.regel.pruefung && z.regel.regel !== 'pruefung'}<span class="r-tag veto">Veto</span>{/if}{/if}
               {#if z.ausRep}<span class="r-tag rep">{t('rg.repZug')}</span>{/if}
               {#if z.rep}<span class="r-tag rep" class:abw={!z.rep.ok}>{z.rep.ok ? t('rg.repZug') + ' ✓' : t('rg.repZug') + ' ✗'}</span>{/if}
             </span>
@@ -568,7 +593,7 @@
   .erkl-text :global(li) { margin-bottom: 4px; }
   .b-titel { font-weight: 600; margin-bottom: 8px; font-size: 13px; }
   .b-zeile { font-size: 12.5px; line-height: 1.35; padding: 4px 8px; border-radius: 5px; border-left: 4px solid transparent; margin-bottom: 2px; }
-  .b-lv { display: inline-block; min-width: 14px; font-weight: 700; color: var(--muted); }
+  .b-lv { display: inline-block; min-width: 20px; font-weight: 700; color: var(--muted); }
   .b-zeile.an { background: var(--accent-soft); font-weight: 600; }
   .lv1 { border-left-color: #9e9e9e; }
   .lv2 { border-left-color: #616161; }
@@ -576,6 +601,9 @@
   .lv4 { border-left-color: #43a047; }
   .lv5 { border-left-color: #fbc02d; }
   .lv6 { border-left-color: #d81b60; }
+  .lv7 { border-left-color: #8e24aa; }
+  .lv8 { border-left-color: #3949ab; }
+  .lv9 { border-left-color: #6d4c41; }
   .sp-status { font-size: 16px; font-weight: 600; min-height: 22px; }
   .sp-status.ende { color: #2e7d32; }
   .regel, .hinweis, .pruef { margin-top: 8px; font-size: 13px; line-height: 1.4; }
@@ -593,6 +621,7 @@
   .sp-zuege .z.ich { font-weight: 600; }
   .r-tag { font-size: 11px; font-weight: 400; color: var(--muted); border-left: 3px solid; padding-left: 4px; margin-top: 1px; }
   .r-tag.rep { border-color: #2e7d32; }
+  .r-tag.veto { border-color: #d81b60; color: #d81b60; }
   .r-tag.rep.abw { border-color: #c62828; color: #c62828; }
   .ck { margin-left: 4px; }
   .ck.gut { color: #2e7d32; }
