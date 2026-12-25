@@ -86,6 +86,7 @@ const T = {
     hand: 'Von Hand:', handText: 'So viele Zugfolgen rechnet kein Mensch durch. Frag dich stattdessen: Verliert mein Zug etwas, oder übersehe ich einen Gewinn? Dann nimm den nächsten Zug nach den Regeln.',
     seite: (n: number) => `Seite ${n} von 2`, weiter: 'Noch kein Zug gefunden? Weiter auf der Rückseite.',
     elo: 'Die Stufen und ihr vorläufig geschätztes Lichess-Rating im Schnellschach', ausBlatt: 'Rule-Bot · Horsey Analytics',
+    lichess: ['Gegen ihn spielen: ', ' (nicht immer online, Zahl im Chat = Stufe)'],
     vonBis: (a: number, b: number) => `Stufe ${a} bis ${b}`,
     tiefe: 'Halbzüge je Stufe:', nachsicht: 'Erlaubter Rückstand je Stufe:',
   },
@@ -101,6 +102,7 @@ const T = {
     hand: 'By hand:', handText: 'No human calculates that many lines. Ask yourself instead: does my move lose something, or am I missing a win? Then take the next move the rules give.',
     seite: (n: number) => `Page ${n} of 2`, weiter: 'No move found yet? Continue overleaf.',
     elo: 'The levels and their provisional estimated Lichess rapid rating', ausBlatt: 'Rule-Bot · Horsey Analytics',
+    lichess: ['Play against it: ', ' (not always online, number in chat = level)'],
     vonBis: (a: number, b: number) => `Levels ${a} to ${b}`,
     tiefe: 'Plies per level:', nachsicht: 'Allowed shortfall per level:',
   },
@@ -142,6 +144,7 @@ ol.so li::before { content: counter(a); font-weight: 700; font-size: 15pt; line-
 h2 { font-size: 10pt; margin: 3mm 0 .8mm }
 .z { border-top: .2mm solid #dcdcdc; break-inside: avoid }
 footer { margin-top: auto; padding-top: 2mm; display: flex; justify-content: space-between; color: #666; font-size: 7.5pt }
+footer a { color: inherit } footer span { white-space: nowrap }
 .b0 { --f: #1f6b49 } .b1 { --f: #2f62a0 } .b2 { --f: #9c3f27 }
 
 .voll { font-size: 9.2pt; line-height: 1.17 }
@@ -185,7 +188,7 @@ export function regelblattHtml(fassung: Fassung, l: Sprache): string {
   const einfach = fassung === 'einfach';
   const kopf = (n: number) => `<header>${logo}<h1>${einfach ? t.titelEinfach : t.titelVoll}</h1><small>${einfach ? t.vonBis(1, EINFACH_BIS) : t.seite(n)}</small></header>`;
   const so = `<ol class="so">${(einfach ? t.soEinfach : t.soVoll).map((s) => `<li><span>${s}</span></li>`).join('')}</ol>`;
-  const fuss = `<footer><span>${t.ausBlatt}</span><span>horsey-analytics.pages.dev</span></footer>`;
+  const fuss = `<footer><span>${t.ausBlatt}</span><span>${t.lichess[0]}<a href="https://lichess.org/@/Rule-Bot">lichess.org/@/Rule-Bot</a>${t.lichess[1]}</span><span>horsey-analytics.pages.dev</span></footer>`;
   const alle = zeilen(einfach ? EINFACH_BIS : OBEN);
   const mitTiteln = (l0: Zeile[], f: (z: Zeile) => string) => l0.map((z, i) => (z.teil !== l0[i - 1]?.teil ? `<h2>${blattTeil(z.teil, l)}</h2>` : '') + f(z)).join('');
   let seiten: string;

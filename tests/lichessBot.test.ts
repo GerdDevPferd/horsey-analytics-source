@@ -63,26 +63,41 @@ describe('Zugerklärung', () => {
 });
 
 describe('Kurzfassung auf den geprüften Stufen', () => {
-  it('nennt nur, warum der Regelzug durchfiel, und passt meist in eine Nachricht', () => {
-    let geprueft = 0;
-    for (const st of STUFEN.filter((x) => x.pruefTiefe === 2)) {
+  it('passt auf jeder Stufe ungekürzt in den Chat: höchstens zwei Nachrichten, mit Prüfung fast immer eine', () => {
+    let geprueft = 0, zwei = 0;
+    const arten = new Set<string>();
+    for (const st of STUFEN) {
       const pos = Chess.default();
-      let saat = 7;
+      let saat = 7 + st.nr;
       const rng = () => (saat = (saat * 16807) % 2147483647) / 2147483647;
-      for (let i = 0; i < 50 && !pos.isEnd(); i++) {
-        const e = waehle(pos, st.level, { zufall: true, rng, aus: st.aus, pruefTiefe: i % 2 ? 0 : st.pruefTiefe })!;
-        if (e.pruefung) {
+      for (let i = 0; i < 40 && !pos.isEnd(); i++) {
+        // 4 Halbzüge reichen hier und gehen schneller; die Gegenseite spielt Stufe 6
+        const e = i % 2 ? waehle(pos, STUFEN[5].level, { zufall: true, rng, aus: STUFEN[5].aus })! : waehle(pos, st.level, { zufall: true, rng, aus: st.aus, pruefTiefe: Math.min(4, st.pruefTiefe ?? 0), nachsicht: st.nachsicht })!;
+        for (const l of ['en', 'de'] as const) {
+          const k = erklaereKurz(e, l);
+          expect(k).not.toMatch(/Deshalb|Therefore|[{}]/);
+          const nachricht = `${kurzschrift(e.fen!, [], e.uci, l)}: ${k}`;
+          expect(teile(nachricht, 99).length, nachricht).toBeLessThanOrEqual(2);
+          expect(teile(nachricht, 2).join(' ')).toBe(nachricht);
+          if (!e.pruefung) continue;
           geprueft++;
-          for (const l of ['en', 'de'] as const) {
-            const k = erklaereKurz(e, l);
-            expect(k).not.toMatch(/Deshalb|Therefore|[{}]/);
-            expect(erklaere(e, l).startsWith(k), k).toBe(true);
-          }
+          arten.add(e.pruefung.art);
+          if (nachricht.length > MAX_LAENGE) zwei++;
         }
         pos.play(e.move);
       }
     }
-    expect(geprueft).toBeGreaterThan(0);
+    expect(geprueft).toBeGreaterThan(20);
+    expect(arten).toContain('verliert');
+    expect(arten).toContain('stellung');
+    expect(zwei / geprueft).toBeLessThan(0.05);
+  }, 30_000);
+  it('nennt zuerst, was schiefgeht, und kürzt die Zugfolge', () => {
+    const pos = Chess.fromSetup(parseFen('3r4/p4p1p/1p3kp1/3P1n2/5K2/1P1B1P2/P5PP/3R4 w - - 3 33').unwrap()).unwrap();
+    const st = STUFEN[10];
+    const e = waehle(pos, st.level, { zufall: false, aus: st.aus, pruefTiefe: st.pruefTiefe })!;
+    expect(erklaereKurz(e, 'en')).toBe('Not g4 (rule “What is threatened? Defend”): checkmate after …g5+ Ke4 Re8#');
+    expect(erklaereKurz(e, 'de')).toMatch(/^Nicht g4 \(Regel „[^“]+“\): matt nach …g5\+ Ke4 Te8#$/);
   });
   it('nennt ein drohendes Abzugsschach statt einer leeren Figur', () => {
     const pos = Chess.fromSetup(parseFen('2k3r1/pp4pp/4P3/2b1Bp2/1pbr4/5P2/P6P/R4RK1 w - - 3 20').unwrap()).unwrap();

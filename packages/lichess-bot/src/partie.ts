@@ -82,9 +82,11 @@ export async function spiele(o: PartieOpt): Promise<void> {
   let danach: (() => void) | null = null;
 
   const sage = async (texte: readonly string[], room: Raum = 'player') => {
+    // Mehrere Nachrichten gehen auf einmal hinaus; die nächste Erklärung wartet dafür entsprechend länger
+    letzteNachricht = Date.now() + (texte.length - 1) * ALLE_PARTIEN;
     for (const text of texte) {
       if (Date.now() < chatPauseBis) return;
-      zuletztGesagt = letzteNachricht = Date.now();
+      zuletztGesagt = Date.now();
       // Der Chat ist Beiwerk: ein Fehler dort darf die Partie nicht stören
       try { await lichess.anfrage('POST', `/api/bot/game/${id}/chat`, { room, text }, true); } catch (e) {
         if (e instanceof LichessFehler && e.status === 429) chatPauseBis = Date.now() + lichess.zeiten.pause429;
@@ -112,7 +114,7 @@ export async function spiele(o: PartieOpt): Promise<void> {
       letzterGrund = a.kurz.en;
       // Zuschauer kennen die Sprachwahl des Gegners nicht
       const s = wo === 'player' ? sprache : 'en';
-      void sage(teile(`${kurzschrift(voll!.initialFen, zuege, a.zug, s)}: ${a.kurz[s]}`, 1), wo);
+      void sage(teile(`${kurzschrift(voll!.initialFen, zuege, a.zug, s)}: ${a.kurz[s]}`, 2), wo);
     };
     geplant = setTimeout(versuche, Math.max(0, rest()));
   };

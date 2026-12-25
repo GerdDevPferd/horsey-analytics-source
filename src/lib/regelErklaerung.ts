@@ -109,6 +109,7 @@ const de = `
 <li><b>Stufe 12 · Stellung abwägen</b> (etwa ${E(12)}): gleiche Regeln und gleiche Tiefe, aber die Prüfung zählt auch die Stellung.</li>
 <li><b>Stufe 13 · Streng geprüft</b> (etwa ${E(13)}): wie Stufe 12, der Regelzug muss aber fast so gut sein wie der beste Zug.</li>
 </ul>
+<p><b>Auf Lichess gegen ihn spielen</b>: Der Rule-Bot hat dort ein eigenes Konto, <a href="https://lichess.org/@/Rule-Bot" target="_blank" rel="noopener">lichess.org/@/Rule-Bot</a>. In ungewerteten Partien wählst du die Stufe, indem du ihre Zahl in den Chat schreibst; gewertet spielt er immer auf seiner festen Stufe. „warum“ im Chat erklärt seinen letzten Zug. Er ist nur online, wenn das Bot-Programm gerade läuft.</p>
 <p>Die Zahlen sind geschätzte <b>Lichess-Ratings im Schnellschach</b>. Im Blitz liegen sie rund 230 Punkte niedriger, auf Chess.com und als DWZ gelten andere Zahlen. Gemessen ist in je 600 Partien ohne Uhr gegen die drei Maia-Netze, die auf Lichess als maia1, maia5 und maia9 spielen; deren Ratings im Schnellschach waren am 25.12.2026 1554, 1666 und 1753. Nur in der Nähe dieser Werte ist die Zahl verlässlich, etwa auf ± 50. Für Stufe 1–3 und ab Stufe 11 ist sie grob hochgerechnet; auf Lichess lag Stufe 11 zuerst deutlich darunter. Im direkten Vergleich (200 bis 400 Partien) holt Stufe 7 gegen 6 55 %, 8 gegen 7 70 %, 9 gegen 8 81 %, 10 gegen 9 84 % und 11 gegen 10 78 % der Punkte. Maia 1100–1900 in der Auswahl „Gegner“ ist ein neueres Netz; die Zahl dort nennt die Wertung der Menschen, die es nachahmt, nicht seine eigene Stärke.</p>
 
 <h3>Lernhilfen</h3>
@@ -220,6 +221,7 @@ const en = `
 <li><b>Level 12 · Weighing the position</b> (about ${E(12)}): same rules and same depth, but the verification also counts the position.</li>
 <li><b>Level 13 · Strictly verified</b> (about ${E(13)}): like level 12, but the rule’s move has to be almost as good as the best move.</li>
 </ul>
+<p><b>Play it on Lichess</b>: Rule-Bot has its own account there, <a href="https://lichess.org/@/Rule-Bot" target="_blank" rel="noopener">lichess.org/@/Rule-Bot</a>. In casual games you choose the level by typing its number in the chat; in rated games it always plays its fixed level. “why” in the chat explains its last move. It is only online while the bot program is running.</p>
 <p>The numbers are estimated <b>Lichess rapid ratings</b>. In blitz they are about 230 points lower, and Chess.com or over-the-board ratings differ. They come from 600 games per level, without a clock, against the three Maia networks that play on Lichess as maia1, maia5 and maia9; their rapid ratings on December 25, 2026 were 1554, 1666 and 1753. The number is only reliable near these values, to about ± 50. For levels 1–3 and from level 11 it is a rough extrapolation; on Lichess level 11 started out clearly lower. In direct matches (200 to 400 games) level 7 scores 55% against 6, 8 scores 70% against 7, 9 scores 81% against 8, 10 scores 84% against 9 and 11 scores 78% against 10. Maia 1100–1900 in the opponent list is a newer network; its number is the rating of the humans it imitates, not its own strength.</p>
 
 <h3>Learning aids</h3>

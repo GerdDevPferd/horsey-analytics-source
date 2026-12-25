@@ -56,6 +56,14 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "e.verpasstMatt": "Regel „{regel}“ wollte {zug}, aber {linie} setzt matt. Deshalb {neu}:",
     "e.stellung": "Regel „{regel}“ wollte {zug}, aber nach {linie} steht er um {bauern} Bauern schlechter als mit {neu}{gruende}. Deshalb {neu}:",
     "e.gruende": ", vor allem bei: {liste}",
+    "k.verliert": "Nicht {zug} (Regel „{regel}“): verliert {punkte} nach {linie}",
+    "k.matt": "Nicht {zug} (Regel „{regel}“): matt nach {linie}",
+    "k.patt": "Nicht {zug} (Regel „{regel}“): patt nach {linie}",
+    "k.wiederholung": "Nicht {zug} (Regel „{regel}“): Das wiederholt die Stellung, er steht aber zu gut für ein Remis.",
+    "k.verpasst": "Nicht {zug} (Regel „{regel}“): Dieser Zug bringt {punkte}: {linie}",
+    "k.verpasstMatt": "Nicht {zug} (Regel „{regel}“): Dieser Zug setzt matt: {linie}",
+    "k.stellung": "Nicht {zug} (Regel „{regel}“): {bauern} Bauern schlechter{gruende}.",
+    "k.gruende": ", vor allem {liste}",
     "g.figuren": "Wert der Figuren",
     "g.freibauern": "Freibauern",
     "g.koenig": "Königssicherheit",
@@ -325,6 +333,14 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "e.verpasstMatt": "Rule “{regel}” wanted {zug}, but {linie} forces mate. Therefore {neu}:",
     "e.stellung": "Rule “{regel}” wanted {zug}, but after {linie} its position is {bauern} pawns worse than with {neu}{gruende}. Therefore {neu}:",
     "e.gruende": ", mainly in: {liste}",
+    "k.verliert": "Not {zug} (rule “{regel}”): loses {punkte} after {linie}",
+    "k.matt": "Not {zug} (rule “{regel}”): checkmate after {linie}",
+    "k.patt": "Not {zug} (rule “{regel}”): stalemate after {linie}",
+    "k.wiederholung": "Not {zug} (rule “{regel}”): it repeats a position, but it stands too well for a draw.",
+    "k.verpasst": "Not {zug} (rule “{regel}”): this move gains {punkte}: {linie}",
+    "k.verpasstMatt": "Not {zug} (rule “{regel}”): this move forces mate: {linie}",
+    "k.stellung": "Not {zug} (rule “{regel}”): {bauern} pawns worse{gruende}.",
+    "k.gruende": ", mainly {liste}",
     "g.figuren": "value of the pieces",
     "g.freibauern": "passed pawns",
     "g.koenig": "king safety",
@@ -632,8 +648,8 @@ const DE_FIG: Record<string, string> = { N: 'S', B: 'L', R: 'T', Q: 'D', K: 'K' 
 const kurz = (san: string, lang: Sprache) =>
   lang === 'de' ? san.replace(/^[NBRQK]/, (x) => DE_FIG[x]).replace(/=([NBRQ])/, (_, x) => '=' + DE_FIG[x]) : san;
 
-/** Zugfolge in Kurzschrift ab dem Zug Nr. `ab`; „…“ davor, wenn sie mit Schwarz beginnt; höchstens 10 Züge */
-function sanLinie(fen: string, ucis: string[], lang: Sprache, ab = 0): string {
+/** Zugfolge in Kurzschrift ab dem Zug Nr. `ab`; „…“ davor, wenn sie mit Schwarz beginnt */
+function sanLinie(fen: string, ucis: string[], lang: Sprache, ab = 0, hoechstens = 10): string {
   const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
   const out: string[] = [];
   let vorn = '';
@@ -642,7 +658,7 @@ function sanLinie(fen: string, ucis: string[], lang: Sprache, ab = 0): string {
     const san = kurz(makeSanAndPlay(pos, parseUci(u)!), lang);
     if (i >= ab) out.push(san);
   });
-  return vorn + out.slice(0, 10).join(' ') + (out.length > 10 ? ' …' : '');
+  return vorn + out.slice(0, hoechstens).join(' ') + (out.length > hoechstens ? ' …' : '');
 }
 
 /** Die anderen Züge, die die Regel ebenso zuließ, in Kurzschrift (höchstens 6); leer, wenn es keine gibt */
@@ -661,10 +677,20 @@ export function andereZuege(e: Entscheidung, lang: Sprache = 'en'): string {
 }
 
 /** Nur der Grund, ohne die Sätze zu Gleichstand, Prinzipien und anderen möglichen Zügen (für den Chat).
- *  Hat die Prüfung den Regelzug verworfen, ist das der Grund; „Deshalb …“ und die Ersatzregel entfallen. */
+ *  Hat die Prüfung den Regelzug verworfen, ist das der Grund: erst was schiefgeht, dann höchstens drei Züge der Folge. */
 export function erklaereKurz(e: Entscheidung, lang: Sprache = 'en'): string {
-  const einwand = einwandText(e, lang).replace(/ (Deshalb|Therefore) \S+:$/, '');
-  if (einwand) return einwand;
+  const w = e.pruefung;
+  if (w && e.fen) {
+    const gewinn = w.art === 'verpasst' || w.art === 'verpasstMatt';
+    return text('k.' + w.art, lang, {
+      regel: regelName(w.statt, lang),
+      zug: sanLinie(e.fen, [w.statt.uci], lang),
+      linie: sanLinie(e.fen, w.linie, lang, gewinn || w.linie.length < 2 ? 0 : 1, 3),
+      punkte: punkteText(w.punkte, 'punkte', lang),
+      bauern: komma(w.punkte, lang),
+      gruende: w.merkmale?.length ? text('k.gruende', lang, { liste: w.merkmale.map((g) => text('g.' + g, lang)).join(lang === 'de' ? ' und ' : ' and ') }) : '',
+    });
+  }
   const p = { ...e.p };
   if (e.regel !== 'l6') delete p.aus;
   return erklaere({ ...e, p, gleich: 1, auch: [] }, lang);
