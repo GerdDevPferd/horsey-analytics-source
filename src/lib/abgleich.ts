@@ -257,7 +257,7 @@ function partienZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number] 
     const fremd = v as Obj;
     const neu: Obj = { ...hier };
     let anders = false;
-    for (const f of ['evals', 'mittel', 'tc', 'dauer', 'opening']) {
+    for (const f of ['evals', 'mittel', 'tc', 'dauer', 'uhr', 'aufZeit', 'opening']) {
       if (neu[f] == null && fremd[f] != null) {
         neu[f] = fremd[f];
         anders = true;

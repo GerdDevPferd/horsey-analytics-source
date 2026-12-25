@@ -380,6 +380,17 @@ export const HILFE: HilfeAbschnitt[] = [
   }
  },
  {
+  "a": "zeit",
+  "de": {
+   "t": "Auswertung: Zeit",
+   "h": "<p>Wie du deine Bedenkzeit nutzt, je Tempo getrennt und im Vergleich zu deinen Gegnern.</p><ul><li><b>Restzeit</b>: Anteil der Grundzeit nach jedem Zug, im Schnitt über alle Partien, die so lange dauerten.</li><li><b>Punkte nach Uhrstand</b>: „Deutlich weniger“ heißt unter zwei Drittel der Zeit deines Gegners, „deutlich mehr“ über das Anderthalbfache.</li><li><b>Im Repertoire</b> heißt: solange die Partie deinem Repertoire folgt, samt dem Zug, mit dem du abweichst. Das ist keine Wertung, Zeit zum Erinnern ist in Ordnung.</li><li><b>Denkpausen</b>: Ob der Zug gut war, steht nur nach dem Repertoire und nur bei bewerteten Partien.</li><li>Zeitraum, Konten und Gegner-Rating kommen aus dem Zahnrad.</li></ul><p><b>Auf Zeit verloren</b>: Partien, in denen du am Schluss mindestens 60 % Gewinnchance hattest. Hat Lichess die Partie nicht analysiert, bewertet Stockfish die Schlussstellung beim „Prüfen“.</p><p>Die Uhrzeiten kommen beim „Prüfen“ mit, auch für schon geladene Partien.</p>"
+  },
+  "en": {
+   "t": "Insights: Time",
+   "h": "<p>How you use your time, separately for each time control and compared with your opponents.</p><ul><li><b>Time left</b>: share of the starting time after each move, averaged over all games that lasted that long.</li><li><b>Score by clock situation</b>: “much less” means under two thirds of your opponent’s time, “much more” over one and a half times.</li><li><b>In the repertoire</b> means as long as the game follows your repertoire, including the move with which you leave it. This is not a judgement; taking time to remember is fine.</li><li><b>Thinks</b>: whether the move was good is only shown after the repertoire and only for evaluated games.</li><li>Period, accounts and opponent rating come from the gear menu.</li></ul><p><b>Lost on time</b>: games in which you had at least a 60% winning chance at the end. If Lichess has not analysed the game, Stockfish evaluates the final position during “Check”.</p><p>Clock times are loaded with “Check”, including those for games you already have.</p>"
+  }
+ },
+ {
   "a": "review",
   "de": {
    "t": "Analyse: Partie-Review",

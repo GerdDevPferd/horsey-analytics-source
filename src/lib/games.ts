@@ -8,7 +8,7 @@ import { schlaf } from './takt.svelte';
 import type { Ladestand } from './ladestand';
 import { opt } from './options.svelte';
 import { Chess, normalizeMove, type Position } from 'chessops/chess';
-import { parsePgn, emptyHeaders, type ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
+import { parsePgn, parseComment, emptyHeaders, type ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import { get, set } from './db';
@@ -59,6 +59,11 @@ export interface GameEntry {
   tc?: string;
   /** echte Spieldauer in Sekunden laut Lichess (createdAt bis lastMoveAt) */
   dauer?: number;
+  /** Restzeit in ganzen Sekunden nach jedem Halbzug (Auswertung › Zeit).
+   *  undefined = noch nicht nachgefragt, null = die Partie hat keine Uhrzeiten */
+  uhr?: (number | null)[] | null;
+  /** durch Zeitüberschreitung entschieden (Sieg oder Niederlage) */
+  aufZeit?: boolean;
   check?: CheckResult;
   neu?: boolean;
   /** Status hat sich beim letzten Lauf geändert: vorheriger Status */
@@ -157,21 +162,27 @@ interface LichessGame {
   moves: string;
   analysis?: { eval?: number; mate?: number }[];
   division?: { middle?: number; end?: number };
+  /** Restzeit in Hundertstelsekunden nach jedem Halbzug */
+  clocks?: number[];
 }
 
-/** Bedenkzeit und echte Spieldauer aus einer Lichess-Partie (wie zusatzdaten_nachladen im alten Programm) */
-function extras(g: LichessGame): { tc: string; dauer?: number } {
-  const tc = g.clock ? `${g.clock.initial}+${g.clock.increment}` : '-';
-  return g.createdAt && g.lastMoveAt ? { tc, dauer: Math.max(0, (g.lastMoveAt - g.createdAt) / 1000) } : { tc };
+/** Bedenkzeit, Uhrzeiten und echte Spieldauer aus einer Lichess-Partie (wie zusatzdaten_nachladen im alten Programm) */
+function extras(g: LichessGame): Pick<GameEntry, 'tc' | 'dauer' | 'uhr' | 'aufZeit'> {
+  return {
+    tc: g.clock ? `${g.clock.initial}+${g.clock.increment}` : '-',
+    uhr: g.clocks?.length ? g.clocks.map((c) => Math.round(c / 100)) : null,
+    aufZeit: g.status === 'outoftime' && !!g.winner,
+    ...(g.createdAt && g.lastMoveAt ? { dauer: Math.max(0, (g.lastMoveAt - g.createdAt) / 1000) } : {}),
+  };
 }
 
-/** Bedenkzeit und Spieldauer für gespeicherte Lichess-Partien nachholen, bis 300 je Anfrage. */
+/** Bedenkzeit, Uhrzeiten und Spieldauer für gespeicherte Lichess-Partien nachholen, bis 300 je Anfrage. */
 export async function fetchExtras(games: GameEntry[], token: string, onProgress?: (done: number, total: number) => void, signal?: AbortSignal) {
   for (let i = 0; i < games.length; i += 300) {
     const part = games.slice(i, i + 300);
     const headers: Record<string, string> = { Accept: 'application/x-ndjson', 'Content-Type': 'text/plain' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch('https://lichess.org/api/games/export/_ids?moves=false&tags=false', { method: 'POST', headers, body: part.map((g) => g.id).join(','), signal });
+    const res = await fetch('https://lichess.org/api/games/export/_ids?moves=false&tags=false&clocks=true', { method: 'POST', headers, body: part.map((g) => g.id).join(','), signal });
     if (!res.ok) break;
     const byId = new Map(part.map((g) => [g.id, g]));
     for await (const raw of ndjson(res)) {
@@ -179,7 +190,10 @@ export async function fetchExtras(games: GameEntry[], token: string, onProgress?
       const g = byId.get(j.id);
       if (g) Object.assign(g, extras(j));
     }
-    for (const g of part) if (g.tc === undefined) g.tc = '-';
+    for (const g of part) {
+      g.tc ??= '-';
+      if (g.uhr === undefined) g.uhr = null; // nicht endlos neu anfragen
+    }
     onProgress?.(Math.min(i + 300, games.length), games.length);
   }
 }
@@ -192,7 +206,7 @@ export async function fetchLichess(
   signal?: AbortSignal,
   untilMs?: number,
 ): Promise<number> {
-  const params = new URLSearchParams({ moves: 'true', evals: 'true', opening: 'true', division: 'true', clocks: 'false', pgnInJson: 'false', perfType: opt.lc_tempo || TEMPO });
+  const params = new URLSearchParams({ moves: 'true', evals: 'true', opening: 'true', division: 'true', clocks: 'true', pgnInJson: 'false', perfType: opt.lc_tempo || TEMPO });
   if (opt.lc_nur_gewertet) params.set('rated', 'true');
   if (sinceMs) params.set('since', String(sinceMs));
   else params.set('max', String(FIRST_RUN));
@@ -264,6 +278,47 @@ export async function chesscomHolen(url: string, signal?: AbortSignal, pausen: n
   }
 }
 
+/** Restzeiten aus den [%clk …] einer Chess.com-Partie */
+function ccUhr(pgn: string): (number | null)[] | null {
+  const spiel = parsePgn(pgn, emptyHeaders)[0];
+  const out: (number | null)[] = [];
+  for (const n of spiel?.moves.mainline() ?? []) {
+    const c = n.comments?.map((k) => parseComment(k).clock).find((x) => x !== undefined);
+    out.push(c === undefined ? null : Math.round(c));
+  }
+  return out.some((x) => x !== null) ? out : null;
+}
+const ccExtras = (g: Record<string, any>): Pick<GameEntry, 'uhr' | 'aufZeit'> => ({
+  uhr: ccUhr(g.pgn),
+  aufZeit: [g.white, g.black].some((s) => s?.result === 'timeout') && [g.white, g.black].some((s) => s?.result === 'win'),
+});
+
+/** Uhrzeiten für schon geladene Chess.com-Partien nachholen: nur die Monate, in denen welche fehlen.
+ *  Antwortet Chess.com nicht, bleibt der Monat für den nächsten Lauf offen. */
+export async function fetchChesscomUhren(user: string, games: GameEntry[], onProgress?: (done: number, total: number) => void, signal?: AbortSignal) {
+  const offen = new Map(games.map((g) => [g.id, g]));
+  // die Monate enden bei Chess.com nicht genau nach UTC: am Rand beide fragen
+  const monat = (ms: number) => new Date(ms).toISOString().slice(0, 7).replace('-', '/');
+  const monate = new Set(games.flatMap((g) => [-1, 0, 1].map((h) => monat(g.zeit_ms + h * 12 * 3600e3))));
+  const gesamt = games.length;
+  for (const m of [...monate].sort().reverse()) {
+    const imMonat = [...offen.values()].filter((g) => [-1, 0, 1].some((h) => monat(g.zeit_ms + h * 12 * 3600e3) === m));
+    if (!imMonat.length) continue;
+    const r = await chesscomHolen(`https://api.chess.com/pub/player/${encodeURIComponent(user.toLowerCase())}/games/${m}`, signal);
+    if (r.status === 404 || r.status === 410) continue;
+    if (!r.ok) return;
+    for (const g of ((await r.json()).games ?? []) as Record<string, any>[]) {
+      const da = offen.get(`cc-${String(g.url).split('/').pop()}`);
+      if (!da || !g.pgn) continue;
+      Object.assign(da, ccExtras(g));
+      offen.delete(da.id);
+    }
+    onProgress?.(gesamt - offen.size, gesamt);
+    await schlaf(300);
+  }
+  for (const g of offen.values()) g.uhr = null; // dort nicht (mehr) zu finden
+}
+
 /** Monate („2026-03“), die Chess.com auch nach mehreren Versuchen nicht geliefert hat; der Rest ist übergeben */
 export class ChesscomLuecke extends Error {
   constructor(public monate: string[]) {
@@ -329,6 +384,7 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
         plattform: 'chesscom',
         moves: sans.join(' '),
         tc: parsed.headers.get('TimeControl') ?? '-',
+        ...ccExtras(g),
       });
     }
     if (!sinceMs && collected.length >= FIRST_RUN) break;

@@ -224,9 +224,20 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<boolean> {
         run.progress = t('gm.loadingEvals', { n: open.length });
         await G.fetchEvals(open, lichess.token, (i, k) => (run.progress = t('gm.loadingEvalsN', { i, n: k })));
       }
-      // Bedenkzeit und echte Spieldauer (Reiter Spielvolumen) für Partien, die das noch nicht haben
-      const ohne = Object.values(data.partien).filter((g) => g.plattform === 'lichess' && g.tc === undefined);
+      // Bedenkzeit, Spieldauer (Spielvolumen) und Uhrzeiten (Zeit) für Partien, die das noch nicht haben
+      const ohne = Object.values(data.partien).filter((g) => g.plattform === 'lichess' && (g.tc === undefined || g.uhr === undefined));
       if (ohne.length) await G.fetchExtras(ohne, lichess.token, (i, k) => (run.progress = t('gm.loadingExtras', { i, n: k })), signal);
+      for (const [i, name] of konten.chesscom.entries()) {
+        const key = 'cc:' + name.toLowerCase();
+        const offen = Object.values(data.partien).filter((g) => g.plattform === 'chesscom' && g.uhr === undefined && (g.konto ? g.konto === key : i === 0));
+        if (!offen.length) continue;
+        try {
+          await G.fetchChesscomUhren(name, offen, (j, k) => (run.progress = t('gm.loadingUhren', { i: j, n: k })), signal);
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') throw e;
+          console.warn('Uhrzeiten von Chess.com:', e); // Rest beim nächsten Lauf
+        }
+      }
       // Rating-Verlauf je Tempo (Startseite „Rating je Tempo“), wie zusatzdaten_nachladen im alten Programm
       if (ln) {
         try {

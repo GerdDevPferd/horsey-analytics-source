@@ -49,11 +49,26 @@ export interface RohPartie {
   v: number[];
   o: string;
 }
+/** Erfundene Restzeiten für Auswertung › Zeit: Der Beispielspieler denkt nach der Eröffnung etwas länger als sein Gegner */
+export function beispielUhr(halbzuege: number, weiss: boolean, basis: number, plus: number, i: number): number[] {
+  const rest = [basis, basis];
+  return Array.from({ length: halbzuege }, (_, ply) => {
+    const zug = ply >> 1;
+    const ich = (ply % 2 === 0) === weiss;
+    const lang = zug > 9 && (zug * 7 + i * 5) % 13 === 0 ? (ich ? 5 : 3) : 1;
+    const anteil = (zug < 8 ? 0.012 : ich ? 0.042 : 0.034) * lang * (0.7 + ((ply * 3 + i) % 7) / 10);
+    const s = ply % 2;
+    // je knapper die Zeit, desto schneller die Züge
+    rest[s] = Math.max(1, Math.round(rest[s] - Math.min(basis * anteil, rest[s] * 0.35) + plus));
+    return rest[s];
+  });
+}
 export function beispielPartien(roh: RohPartie[], jetzt: number, en: boolean): GamesData {
   const partien: Record<string, GameEntry> = {};
   roh.forEach((r, i) => {
     const id = `beispiel-${i + 1}`;
     const rapid = i % 3 === 1;
+    const n = r.m.split(' ').length;
     partien[id] = {
       id,
       link: '',
@@ -72,7 +87,8 @@ export function beispielPartien(roh: RohPartie[], jetzt: number, en: boolean): G
       evals: r.v,
       mittel: 20,
       tc: rapid ? '600+5' : '300+3',
-      dauer: Math.round(r.m.split(' ').length * (rapid ? 9 : 5)),
+      dauer: Math.round(n * (rapid ? 9 : 5)),
+      uhr: beispielUhr(n, r.f === 'w', rapid ? 600 : 300, rapid ? 5 : 3, i),
       neu: i < 2,
     };
   });

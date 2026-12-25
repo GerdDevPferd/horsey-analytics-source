@@ -948,7 +948,7 @@ const ABLAEUFE = {
         await p.locator('.partie').first().waitFor();
       }
       const h = await p.locator('.lc-tabs').evaluate((e) => [e.offsetHeight, e.querySelector('button').offsetHeight, e.scrollWidth - e.clientWidth, e.querySelectorAll(':scope > button').length]);
-      soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 11, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
+      soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 12, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
       if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/auswertung-${breite}${en ? '-en' : ''}.png` });
     }
     await p.locator('.am-knopf').click();
@@ -1439,6 +1439,44 @@ const ABLAEUFE = {
     const d = await profilDaten(p, 'standard');
     soll(d.dateien.length === 2 && d.partien.length === 8, 'Daten: ' + JSON.stringify(d));
     return p;
+  },
+  async 'Auswertung › Zeit: Uhrzeiten kommen für alte Partien nach, Denkpausen erst nach dem Repertoire'() {
+    const zeit = Date.now() - 5 * 86400000;
+    const zuege = 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5'.split(' ');
+    // 4.La4: 40 s Pause nach dem Repertoire (3.Lb5); 2.Sf3: 60 s im Repertoire
+    const uhr = [180, 180, 122, 178, 120, 176, 82, 174, 80, 172, 78, 170];
+    const li = Array.from({ length: 6 }, (_, i) => ({ id: 'li' + i, status: i ? 'resign' : 'outoftime', winner: i ? 'white' : 'black', createdAt: zeit + i, lastMoveAt: zeit + i + 1, clock: { initial: 180, increment: 2 }, clocks: uhr.map((x) => x * 100) }));
+    const cc = Array.from({ length: 6 }, (_, i) => ({ url: 'https://www.chess.com/game/live/' + i, white: { result: 'win' }, black: { result: 'resigned' }, pgn: '[Result "1-0"]\n\n' + zuege.map((z, k) => `${k % 2 ? (k >> 1) + 1 + '...' : (k >> 1) + 1 + '.'} ${z} {[%clk 0:0${Math.floor(uhr[k] / 60)}:${String(uhr[k] % 60).padStart(2, '0')}]}`).join(' ') + ' 1-0' }));
+    const partie = (id, plattform, i) => ({ id, link: 'x', zeit_ms: zeit + i, farbe: 'white', gegner: 'Gegner' + i, ergebnis: id === 'li0' ? '0-1' : '1-0', tempo: 'Blitz', plattform, moves: zuege.join(' '), evals: id === 'li0' ? zuege.map(() => 500) : null, tc: '180+2' });
+    const partien = Object.fromEntries([...li.map((g, i) => partie(g.id, 'lichess', i)), ...cc.map((_, i) => partie('cc-' + i, 'chesscom', i))].map((g) => [g.id, g]));
+    const netz = (u) => {
+      if (u.pathname === '/api/games/export/_ids' && u.searchParams.get('clocks') === 'true') return { text: li.map((g) => JSON.stringify(g)).join('\n') + '\n' };
+      if (u.pathname.startsWith('/api/games/')) return { text: '\n' };
+      if (u.pathname.endsWith('/games/archives')) return { archives: [] };
+      if (u.hostname === 'api.chess.com') return { games: cc };
+    };
+    for (const geraet of [PC, IPHONE]) {
+      const p = await seite({ geraet, netz, kv: { 'lichess-name': 'Test', 'chesscom-name': 'TestCC', 'lc-autostart': false, 'lc-settings': { ohneStockfish: true }, games: { partien, letzte_partie_ms: zeit + 9, letzte_cc_ms: zeit + 9 } } });
+      await gehe(p, 'games/tab-time');
+      const z = p.locator('.zn');
+      await bis(async () => /Bei 12 Partien fehlen die Uhrzeiten/.test(await z.innerText()), 'Hinweis auf fehlende Uhrzeiten');
+      await z.getByRole('button', { name: 'Jetzt laden' }).click();
+      await bis(async () => /gegenüber dem Gegner nach Zug 6/.test(await z.innerText()), 'keine Uhrzeiten', 30000);
+      const text = flach(await z.innerText());
+      soll(text.startsWith('−1:32 min'), 'Leitzahl: ' + text.slice(0, 80));
+      soll(!/fehlen die Uhrzeiten/.test(text), 'Hinweis bleibt stehen');
+      soll(/1 Niederlagen auf Zeit/.test(text) && /1 von 1 Niederlagen auf Zeit/.test(text), 'Zeitniederlage fehlt: ' + text);
+      soll((await z.locator('.liste').last().locator('li').count()) === 10 && /40 s 4\. La4/.test(text) && !/2\. Sf3/.test(text), 'Denkpausen: ' + text.slice(-500));
+      soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'Seite ist zu breit');
+      soll(/Bedenkzeit je Zug Im Repertoire 3\d,\d s Gegner \d,\d s Nach dem Repertoire/.test(text), 'Zeit im Repertoire: ' + text);
+      await z.getByRole('button', { name: 'Im Repertoire', exact: true }).click();
+      soll(/1:00 min 2\. Sf3/.test(flach(await z.innerText())), 'Denkpausen im Repertoire');
+      await z.locator('.liste').last().locator('button').first().click();
+      await bis(async () => (await p.evaluate(() => location.hash)) === '#analysis', 'öffnet die Stellung nicht');
+      if (geraet === IPHONE) return p;
+      soll(!p.fehler.length, p.fehler.join());
+      await p.context().close();
+    }
   },
   async 'Partien-Check: alter Bestand bekommt die fehlenden Partien seit dem Zeitraum'() {
     // wie bei Leon am 25.12.: von Chess.com nur die neuesten Partien da, die Monate davor nie geladen

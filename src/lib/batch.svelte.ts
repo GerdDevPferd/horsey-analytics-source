@@ -47,14 +47,20 @@ export function cancel() {
 // ------------------------------------------------------------------ Partien bewerten
 
 /** Halbzüge, die dein Stockfish bei dieser Partie noch bewerten muss (wie lokale_analyse(genau="beide") im alten
- *  Programm): nur Partien ohne Lichess-Analyse, die drei Messpunkte und die Stellung 5 Züge nach dem Repertoire-Ende. */
+ *  Programm): nur Partien ohne Lichess-Analyse, die drei Messpunkte, die Stellung 5 Züge nach dem Repertoire-Ende
+ *  und bei Niederlagen auf Zeit die Schlussstellung. */
 export function openPlies(g: G.GameEntry): number[] {
-  if (g.evals?.length || !g.check || g.check.status === 'nicht_im_rep') return [];
+  if (g.evals?.length) return [];
   const n = LC.plyCount(g);
   const have = g.evals_lokal ?? {};
-  const want = new Set(LC.MESSPUNKTE.map((mp) => LC.messPly(g, mp)));
-  const ende = LC.genauEndPly(g);
-  if (ende > LC.messPly(g, 'rep')) want.add(ende);
+  const want = new Set<number>();
+  if (g.check && g.check.status !== 'nicht_im_rep') {
+    for (const mp of LC.MESSPUNKTE) want.add(LC.messPly(g, mp));
+    const ende = LC.genauEndPly(g);
+    if (ende > LC.messPly(g, 'rep')) want.add(ende);
+  }
+  // auf Zeit verloren: Wie stand die Partie am Schluss? (Auswertung › Zeit)
+  if (g.aufZeit && G.ownResult(g) === 'N') want.add(n);
   return [...want].filter((p) => p > 0 && p <= n && have[p] === undefined).sort((a, b) => a - b);
 }
 

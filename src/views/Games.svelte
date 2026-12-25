@@ -32,6 +32,7 @@
   import LcBewertung from './LcBewertung.svelte';
   import LcFehlerKarte from './LcFehlerKarte.svelte';
   import LcFazit from './LcFazit.svelte';
+  import LcZeit from './LcZeit.svelte';
   import LcEroeffnungen from './LcEroeffnungen.svelte';
   import Prognose from './Prognose.svelte';
   import LcRanks from './LcRanks.svelte';
@@ -46,13 +47,14 @@
 
   // Leon 15.12. („Auswertung“): Partien, Neue Züge, Verlauf & Ausbeute, Bewertung, Stellungen & Eröffnungen,
   // Volumen & Fortschritt (Fortschritt aus dem Trainer), Prognose, dazu Abdeckung und Repertoire-Check aus dem Repertoire
-  type Tab = 'partien' | 'neu' | 'verlauf' | 'bew' | 'fehler' | 'fazit' | 'stell' | 'vol' | 'prog' | 'stats' | 'check';
-  // Reihenfolge (Leon 23.12.): erst die einzelnen Partien und was du aus ihnen lernst (Partien, Fehler, Fazit), dann das
+  type Tab = 'partien' | 'neu' | 'verlauf' | 'bew' | 'fehler' | 'zeit' | 'fazit' | 'stell' | 'vol' | 'prog' | 'stats' | 'check';
+  // Reihenfolge (Leon 23.12.): erst die einzelnen Partien und was du aus ihnen lernst (Partien, Fehler, Zeit, Fazit), dann das
   // Repertoire (Neuerungen, Stellungen, Abdeckung, Check), zuletzt die Zahlen auf lange Sicht
   // Leon 22.12.: kurze Namen, damit alle in eine Zeile passen; der volle Name steht im Tooltip
   const TABS: [Tab, () => string][] = [
     ['partien', () => t('gm.tabList')],
     ['fehler', () => t('gm.tabFehler')],
+    ['zeit', () => t('gm.tabZeit')],
     ['fazit', () => t('gm.tabFazit')],
     ['neu', () => t('gm.tabNov')],
     ['stell', () => t('gm.tabStellEr')],
@@ -64,6 +66,7 @@
     ['prog', () => t('gm.tabProg')],
   ];
   const VOLL: Partial<Record<Tab, () => string>> = {
+    zeit: () => t('gm.tabZeitT'),
     fazit: () => t('gm.tabFazitT'),
     neu: () => t('gm.tabNovT'),
     verlauf: () => t('gm.tabVerlaufT'),
@@ -77,7 +80,7 @@
   // Vorbereiten = Partien + Eröffnungen mit allen Filtern; Eröffnungen = alles
   const voll = $derived(hat('eroeffnungen', 'vorbereiten'));
   const erlaubt = $derived<string[]>(
-    hat('eroeffnungen') ? TABS.map(([k]) => k) : [...(hat('vorbereiten') ? ['partien', 'stell'] : ['partien']), ...(hat('lernen', 'vorbereiten') ? ['fehler', 'fazit'] : [])],
+    hat('eroeffnungen') ? TABS.map(([k]) => k) : [...(hat('vorbereiten') ? ['partien', 'stell'] : ['partien']), ...(hat('lernen', 'vorbereiten') ? ['fehler', 'zeit', 'fazit'] : [])],
   );
   const tabsSichtbar = $derived(TABS.filter(([k]) => erlaubt.includes(k)));
   // Leon 22.12.: Reiter aus anderen Profilen unten im Menü ⋯
@@ -582,6 +585,8 @@
       <div class="lc-pane"><LcBewertung /></div>
     {:else if tab === 'fehler'}
       <div class="lc-pane"><LcFehlerKarte /></div>
+    {:else if tab === 'zeit'}
+      <div class="lc-pane"><LcZeit /></div>
     {:else if tab === 'fazit'}
       <div class="lc-pane"><LcFazit /></div>
     {:else if tab === 'verlauf'}

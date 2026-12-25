@@ -41,6 +41,7 @@ export const REITER: Ziel[] = [
   { k: 'rep.opponent', in: 'nav.editor', icon: 'baum', hash: '#opponent', profil: ['eroeffnungen', 'vorbereiten'], auch: 'vorbereitung prepare' },
   { k: 'gm.tabList', in: 'nav.games', icon: 'games', hash: '#games/tab-list', auch: 'abweichungen deviations' },
   { k: 'gm.tabFehler', in: 'nav.games', icon: 'games', hash: '#games/tab-mistakes', profil: ['eroeffnungen', 'lernen', 'vorbereiten'], auch: 'fehlerkarte heatmap' },
+  { k: 'gm.tabZeitT', in: 'nav.games', icon: 'games', hash: '#games/tab-time', profil: ['eroeffnungen', 'lernen', 'vorbereiten'], auch: 'uhr bedenkzeit zeitnot clock' },
   { k: 'gm.tabFazitT', in: 'nav.games', icon: 'games', hash: '#games/tab-takeaways', profil: ['eroeffnungen', 'lernen', 'vorbereiten'] },
   { k: 'gm.tabNovT', in: 'nav.games', icon: 'games', hash: '#games/tab-novelties', profil: ['eroeffnungen'] },
   { k: 'gm.tabStellErT', in: 'nav.games', icon: 'games', hash: '#games/tab-positions', profil: ['eroeffnungen', 'vorbereiten'] },
