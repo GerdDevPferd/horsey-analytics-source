@@ -5,7 +5,7 @@ vi.hoisted(() => {
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
-import { abweichungen, eroeffnungen, teuersterZug, wiederholteZuege } from '../src/lib/erstesErgebnis';
+import { abweichungen, eroeffnungen, schwaechsteEroeffnung, teuersterZug, wiederholteZuege } from '../src/lib/erstesErgebnis';
 import { buildIndex } from '../src/lib/games';
 import { epd } from '../src/lib/trainer';
 import { parseFile } from '../src/lib/pgntree';
@@ -47,6 +47,14 @@ describe('Erstes Ergebnis', () => {
       { name: 'Sicilian Defense', n: 2, punkte: 50 },
       { name: "King's Pawn Game", n: 1, punkte: null },
     ]);
+  });
+  it('schwächste Eröffnung nur bei genug Partien und klarem Abstand', () => {
+    const tab = { [nach('e4 c5')]: 'Sicilian Defense', [nach('d4 d5')]: "Queen's Pawn Game" };
+    const viele = (n: number, siege: number, zug: string) => Array.from({ length: n }, (_, i) => partie(zug, false, i < siege ? 1 : 0));
+    const sizi = viele(40, 24, 'e4 c5 Nf3');
+    expect(schwaechsteEroeffnung([...sizi, ...viele(31, 10, 'd4 d5 c4')], tab)).toEqual({ name: "Queen's Pawn Game", n: 31, punkte: 32, farbe: 'black', schnitt: 48 });
+    expect(schwaechsteEroeffnung([...sizi, ...viele(10, 1, 'd4 d5 c4')], tab)).toBeNull();
+    expect(schwaechsteEroeffnung([...sizi, ...viele(31, 16, 'd4 d5 c4')], tab)).toBeNull();
   });
   it('findet den Zug mit dem größten Gesamtverlust und rechnet ihn nach', async () => {
     const spiele = [...Array(3)].flatMap(() => [partie('e4 e5 Qh5 Nc6 Bc4 g6'), partie('e4 e5 f3 d5', false)]);

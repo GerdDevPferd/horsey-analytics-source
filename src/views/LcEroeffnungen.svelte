@@ -9,7 +9,12 @@
   import { ownResult, type Color, type GameEntry } from '../lib/games';
   import { sortable } from '../lib/sortable';
 
-  let { onfilter }: { onfilter: (farbe: Color, name: string) => void } = $props();
+  interface Props {
+    onfilter: (farbe: Color, name: string) => void;
+    /** Sprung zu einer Eröffnung (ohne Variante): Farbe wählen, zur Tabelle blättern, ihre Zeilen hervorheben */
+    ziel?: { farbe: Color; name: string } | null;
+  }
+  let { onfilter, ziel = null }: Props = $props();
 
   const ein = $derived(run.lc.bewEinheit);
   const mass = $derived(run.lc.bewMass);
@@ -67,6 +72,32 @@
     }
     return { rows, streu, max };
   });
+  let tabEl = $state<HTMLTableElement>();
+  let erledigt: typeof ziel = null;
+  $effect(() => {
+    if (ziel && ziel !== erledigt) setFarbe(ziel.farbe);
+  });
+  $effect(() => {
+    // erst, wenn die Partien da sind (der Partien-Check läuft nach dem ersten Laden noch)
+    if (!ziel || ziel === erledigt || !tabEl || !tabelle.rows.length || farbe !== ziel.farbe) return;
+    erledigt = ziel;
+    blaettern();
+  });
+  /** Die Grafiken darüber wachsen erst nach und nach: kurz nachführen, bis du selbst etwas tust */
+  function blaettern() {
+    const hin = () => (tabEl?.querySelector('tr.gesucht') ?? tabEl)?.scrollIntoView({ block: 'center' });
+    const ro = new ResizeObserver(hin);
+    ro.observe(document.body);
+    const EIGENES = ['wheel', 'pointerdown', 'touchstart', 'keydown'];
+    const schluss = () => {
+      ro.disconnect();
+      clearTimeout(ende);
+      EIGENES.forEach((n) => removeEventListener(n, schluss));
+    };
+    const ende = setTimeout(schluss, 3000);
+    EIGENES.forEach((n) => addEventListener(n, schluss, { passive: true }));
+  }
+  const gesucht = (n: string) => !!ziel && ziel.farbe === farbe && (n === ziel.name || n.startsWith(ziel.name + ':') || n.startsWith(ziel.name + ' ('));
   const fmtAxis = (v: number) => (ein === 'cp' ? (v >= 0 ? '+' : '') + LC.fx(v, 1) : (v >= 0 ? '+' : '') + LC.fx(v, 0) + ' %');
   const nameOf = (n: string) => (n === LC.EROEFFNUNG_UNBEKANNT ? t('gm.other') : n.replace(/ \(übrige\)$/, ' ' + t('gm.rest')));
 </script>
@@ -94,7 +125,7 @@
           onpick={(n) => onfilter(farbe, n)}
         />
       {/if}
-      <table use:sortable={t('lb.sortTip')}>
+      <table bind:this={tabEl} use:sortable={t('lb.sortTip')}>
         <thead>
           <tr>
             <th>{t('rp.opening')}</th>
@@ -110,7 +141,7 @@
         <tbody>
           {#each tabelle.rows as r}
             {@const sum = r.wrv[0] + r.wrv[1] + r.wrv[2] || 1}
-            <tr class="erzeile" class:unsicher={r.anzahl < 10} title={t('le.rowT')} onclick={() => onfilter(farbe, r.name)}>
+            <tr class="erzeile" class:gesucht={gesucht(r.name)} class:unsicher={r.anzahl < 10} title={t('le.rowT')} onclick={() => onfilter(farbe, r.name)}>
               <td>{nameOf(r.name)}</td>
               <td>{r.anzahl}</td>
               <td data-s={(r.quote ?? -1).toFixed(4)} title={t('le.ausbeuteZ', { s: r.wrv[0], r: r.wrv[1], n: r.wrv[2], p: r.quote === null ? '–' : Math.round(r.quote * 100) })}>
@@ -172,6 +203,7 @@
   tr.erzeile {
     cursor: pointer;
   }
+  tr.gesucht td,
   tr.erzeile:hover td {
     background: var(--accent-soft);
   }

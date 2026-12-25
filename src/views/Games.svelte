@@ -277,6 +277,7 @@
     hashSprung();
   });
   // Sprünge von der Startseite – beim ersten Öffnen und, da der Reiter im Speicher bleibt, bei jedem Hash-Wechsel
+  let eroeffZiel = $state.raw<{ farbe: G.Color; name: string } | null>(null);
   function hashSprung() {
     // alte Adressen aus dem Repertoire-Reiter
     if (location.hash === '#check' || location.hash === '#stats') {
@@ -290,7 +291,23 @@
     // Sprung von der Startseite: #games/tab-volume, #games/filter-w-<Eröffnung>
     const tb = /#games\/tab-(\w+)/.exec(adresse());
     const tk = tb ? (ALT[tb[1]] ?? tb[1]) : '';
+    // Leon 25.12.: aus dem ersten Ergebnis direkt zu den Abweichungen bzw. zur Eröffnungstabelle
+    const ziel = /#games\/tab-\w+\/(deviations|openings-([ws])-(.+))$/.exec(adresse());
     if (tk && TABS.some(([k]) => k === tk) && erlaubt.includes(tk)) showTab(tk as Tab);
+    if (ziel?.[1] === 'deviations') {
+      show = { abweichung: true, neuerung: false, ende: false, nicht_im_rep: false };
+      fColor = fOpening = '';
+    } else if (ziel) {
+      const farbe: G.Color = ziel[2] === 'w' ? 'white' : 'black';
+      const name = decodeURIComponent(ziel[3]);
+      if (erlaubt.includes('stell')) eroeffZiel = { farbe, name };
+      else {
+        // ohne den Reiter Stellungen: die Partien dieser Eröffnung
+        showTab('partien');
+        fColor = farbe;
+        fOpening = name;
+      }
+    }
     const fl = /#games\/filter-([ws])-(.+)$/.exec(adresse());
     if (fl) {
       showTab('partien');
@@ -558,7 +575,7 @@
       <div class="lc-pane"><LcRanks /></div>
     {:else if tab === 'stell'}
       <div class="lc-pane"><LcStellungen /></div>
-      <div class="lc-pane abschnitt"><LcEroeffnungen onfilter={(f, n) => { showTab('partien'); fColor = f; fOpening = n; }} /></div>
+      <div class="lc-pane abschnitt"><LcEroeffnungen ziel={eroeffZiel} onfilter={(f, n) => { showTab('partien'); fColor = f; fOpening = n; }} /></div>
     {:else if tab === 'stats'}
       <div class="lc-pane"><Stats /></div>
     {:else if tab === 'check'}

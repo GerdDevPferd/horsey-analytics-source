@@ -91,11 +91,11 @@ const GENERATOR = { v: 2, farbe: 'white', start: '', modus: 'anzahl', anzahl: 6,
 const generator = (e, mehr = {}) => ({ 'generator-einst': { e: { ...GENERATOR, ...e }, filter: { db: 'lichess', speeds: ['blitz'], ratings: [1800] }, vorgabe: 'solide', mitRep: false, ...mehr } });
 
 /** erster Start mit 44 nachgebauten Partien; eigenes: PGN, das vorher hochgeladen wird */
-async function erstesErgebnis(geraet, eigenes) {
+async function erstesErgebnis(geraet, eigenes, { alles, linien } = {}) {
   const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: 'block' });
   const kopf = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   const zeit = Date.now() - 5 * 86400000;
-  const LINIEN = [
+  const LINIEN = linien ?? [
     [12, true, 'e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#', 'black'],
     [8, true, 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6 d3 d6', 'white'],
     [8, true, 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', 'white'],
@@ -119,7 +119,9 @@ async function erstesErgebnis(geraet, eigenes) {
   p.on('pageerror', (x) => p.fehler.push(x.message));
   await p.goto(url);
   await p.getByRole('button', { name: 'Deutsch' }).click();
-  for (let i = 0; i < 2; i++) await p.locator('.karte .unten .primary').click();
+  await p.locator('.karte .unten .primary').click();
+  if (alles) await p.locator('.karte label.alles input').check();
+  await p.locator('.karte .unten .primary').click();
   if (eigenes) {
     await p.locator('.karte .datei input').setInputFiles({ name: 'Weiß.pgn', mimeType: 'application/x-chess-pgn', buffer: Buffer.from(eigenes) });
     await p.locator('.karte .ok').waitFor();
@@ -1250,7 +1252,9 @@ const ABLAEUFE = {
     await bis(async () => /Kein wiederholter Fehler/.test(await e.innerText()), 'Stockfish-Suche endet nicht', 60000);
     soll(!/Mit Lichess anmelden/.test(await e.innerText()), 'bietet die Anmeldung noch einmal an');
     await bild('3-fertig');
+    await p.evaluate(() => sessionStorage.setItem('lc-reiter', 'fazit'));
     await e.getByRole('link', { name: 'Abweichungen ansehen' }).click();
+    await bis(async () => (await p.locator('.lc-tabs .akt').innerText()) === 'Partien', 'führt nicht zu den Partien');
     await bis(async () => !(await p.locator('.karte').count()), 'Willkommen bleibt offen');
     await bis(async () => (await profilDaten(p, 'standard')).partien.length === 8, 'Partien-Check läuft nicht im Hintergrund');
     await p.reload();
@@ -1270,6 +1274,24 @@ const ABLAEUFE = {
     await e.locator('.knoepfe .primary').click();
     await bis(async () => !(await p.locator('.karte').count()) && (await p.evaluate(() => location.hash)) === '#analysis', 'öffnet die Analyse nicht');
     await bis(async () => /Sxf7/.test(await p.locator('main').innerText()), 'Zug steht nicht in der Analyse');
+    return p;
+  },
+  async 'Erstes Ergebnis: schwächste Eröffnung, Klick führt zur Tabelle'() {
+    const { p, e } = await erstesErgebnis(PC, undefined, { alles: true, linien: [
+      [30, true, 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7', 'white'],
+      [20, false, 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', 'white'],
+    ] });
+    await bis(async () => /Deine schwächste Eröffnung: Sicilian Defense/.test(await e.innerText()), 'schwächste Eröffnung fehlt', 90000);
+    soll(/Mit Schwarz holst du dort 0 % der Punkte aus 20 Partien. Über alle Partien sind es 60 %/.test(flach(await e.innerText())), 'Zahlen falsch: ' + flach(await e.innerText()));
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/ergebnis-schwach.png` });
+    await e.locator('.listen a', { hasText: 'Sicilian' }).click();
+    await p.locator('tr.gesucht').waitFor({ timeout: 30000 });
+    soll((await p.locator('.lc-tabs .akt').innerText()) === 'Stellungen', 'falscher Reiter');
+    await p.waitForTimeout(500);
+    soll(/Sicilian Defense/.test(await p.locator('tr.gesucht').first().innerText()), 'falsche Zeile');
+    const y = await p.locator('tr.gesucht').first().boundingBox();
+    soll(y.y > 0 && y.y < 690, 'Tabelle nicht im Bild: ' + y.y);
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/ergebnis-tabelle.png` });
     return p;
   },
   async 'Erstes Ergebnis am Handy: Abweichungen vom eigenen Repertoire'() {

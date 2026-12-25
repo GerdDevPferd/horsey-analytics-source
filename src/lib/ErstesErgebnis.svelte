@@ -9,11 +9,12 @@
   import Board from './Board.svelte';
   import { t, zeigeSan } from './i18n.svelte';
   import { openInAnalysis, START } from './analysis';
-  import { buildIndex } from './games';
+  import { buildIndex, type Color } from './games';
   import { folder } from './files.svelte';
   import { loadAll } from './repertoires';
   import { eroeffnungsTabelle } from './eroeffnungsTabelle';
   import { Engine } from './engine';
+  import { url } from './adressen';
   import * as EE from './erstesErgebnis';
   import type { EinstiegErgebnis } from './einstieg';
 
@@ -25,7 +26,8 @@
   let suche = $state<{ i: number; n: number } | null>(null);
   let wenig = $state(false);
   let ausfall = $state(false);
-  let listen = $state.raw<{ titel: 'ee.weiss' | 'ee.schwarz'; l: EE.Eroeffnung[] }[]>([]);
+  let schwach = $state.raw<EE.Schwaechste | null>(null);
+  let listen = $state.raw<{ farbe: Color; titel: 'ee.weiss' | 'ee.schwarz'; l: EE.Eroeffnung[] }[]>([]);
 
   let engine: Engine | null = null;
   let weg = false;
@@ -74,9 +76,10 @@
 
   eroeffnungsTabelle().then(
     (tab) => {
+      schwach = EE.schwaechsteEroeffnung(erg.spiele, tab);
       listen = [
-        { titel: 'ee.weiss' as const, l: EE.eroeffnungen(erg.spiele, 'white', tab) },
-        { titel: 'ee.schwarz' as const, l: EE.eroeffnungen(erg.spiele, 'black', tab) },
+        { farbe: 'white' as const, titel: 'ee.weiss' as const, l: EE.eroeffnungen(erg.spiele, 'white', tab) },
+        { farbe: 'black' as const, titel: 'ee.schwarz' as const, l: EE.eroeffnungen(erg.spiele, 'black', tab) },
       ].filter((x) => x.l.length);
     },
     () => {}, // offline: ohne Namen keine Liste
@@ -85,6 +88,9 @@
   const stelle = $derived(abw?.haeufigste ?? teuer ?? null);
   const sucht = $derived(!abw?.haeufigste && teuer === undefined);
   const nr = (s: EE.Stelle, san: string) => `${s.pos.fullmoves}.${s.pos.turn === 'black' ? '..' : ''}${zeigeSan(san)}`;
+
+  /** Auswertung › Stellungen, dort die Tabelle der Eröffnungen */
+  const zurTabelle = (farbe: Color, name: string) => url(`#games/tab-stell/openings-${farbe === 'white' ? 'w' : 's'}-${encodeURIComponent(name)}`);
 
   function pfeil(s: EE.Stelle, uci: string, brush: string): DrawShape {
     const m = parseUci(uci) as NormalMove;
@@ -131,6 +137,11 @@
         <progress max={suche?.n ?? 1} value={suche?.i ?? 0}></progress>
       </div>
     </div>
+  {:else if schwach}
+    <!-- ohne wiederholten Fehler ist die schwächste Eröffnung das Ergebnis -->
+    <h2>{t('ee.schwachT', { name: schwach.name })}</h2>
+    <p>{t(schwach.farbe === 'white' ? 'ee.schwachW' : 'ee.schwachS', { p: schwach.punkte, n: schwach.n, s: schwach.schnitt })}</p>
+    <p class="muted dazu">{t(ausfall ? 'ee.ausfall' : wenig ? 'ee.wenig' : 'ee.kein')}</p>
   {:else if ausfall}
     <p>{t('ee.ausfall')}</p>
   {:else}
@@ -140,7 +151,8 @@
 
   <div class="knoepfe">
     {#if stelle}<button class="primary" onclick={() => ansehen(stelle)}>{t('ee.brett')}</button>{/if}
-    <a class="button" href="#games">{t('ei.abweichungen')}</a>
+    {#if !stelle && !sucht && schwach}<a class="button primary" href={zurTabelle(schwach.farbe, schwach.name)}>{t('ee.eroeffnungen')}</a>{/if}
+    <a class="button" href={url('#games/tab-partien/deviations')}>{t('ei.abweichungen')}</a>
     <a class="button" href="#trainer">{t('ei.trainieren')}</a>
   </div>
 
@@ -151,7 +163,7 @@
           <h3>{t(x.titel)}</h3>
           <ul>
             {#each x.l as o (o.name)}
-              <li><span class="name" title={o.name}>{o.name}</span><span class="muted">{o.n === 1 ? t('ee.zeile1') : t('ee.zeile', { n: o.n })}{o.punkte === null ? '' : ` · ${t('ee.punkte', { p: o.punkte })}`}</span></li>
+              <li><a class="name" href={zurTabelle(x.farbe, o.name)} title={t('ee.zurTabelle')}>{o.name}</a><span class="muted">{o.n === 1 ? t('ee.zeile1') : t('ee.zeile', { n: o.n })}{o.punkte === null ? '' : ` · ${t('ee.punkte', { p: o.punkte })}`}</span></li>
             {/each}
           </ul>
         </div>
@@ -169,6 +181,10 @@
     margin: 0 0 8px;
     font-size: 19px;
     text-align: left;
+  }
+  .dazu {
+    margin-top: 8px;
+    font-size: 14px;
   }
   .aus {
     font-size: 13px;

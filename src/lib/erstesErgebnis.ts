@@ -104,8 +104,36 @@ export function eroeffnungen(spiele: DGame[], farbe: Color, tab: Record<string, 
     .slice(0, max);
 }
 
+export interface Schwaechste extends Eroeffnung {
+  farbe: Color;
+  punkte: number;
+  /** Punkte in Prozent über alle Partien */
+  schnitt: number;
+}
+/**
+ * Eröffnung mit der schlechtesten Ausbeute, wenn sie klar unter dem eigenen Schnitt liegt, sonst null.
+ * Wenige Partien schwanken stark: mindestens minN, und der Abstand wird zum Schnitt hin gedämpft.
+ */
+export function schwaechsteEroeffnung(spiele: DGame[], tab: Record<string, string>, minN = 15, abstand = 7): Schwaechste | null {
+  const e = spiele.flatMap((g) => (g.e === null ? [] : [g.e]));
+  if (!e.length) return null;
+  const schnitt = (100 * e.reduce((a, b) => a + b, 0)) / e.length;
+  let beste: Schwaechste | null = null;
+  let max = abstand;
+  for (const farbe of ['white', 'black'] as const) {
+    for (const o of eroeffnungen(spiele, farbe, tab, Infinity)) {
+      if (o.n < minN || o.punkte === null) continue;
+      const d = ((schnitt - o.punkte) * o.n) / (o.n + 10);
+      if (d < max) continue;
+      max = d;
+      beste = { ...o, punkte: o.punkte, farbe, schnitt: Math.round(schnitt) };
+    }
+  }
+  return beste;
+}
+
 /** Eigene Züge, die mindestens minN-mal in derselben Stellung kamen, häufigste zuerst (der erste Zug zählt nicht) */
-export function wiederholteZuege(spiele: DGame[], minN = 3, maxPly = 24, max = 50): Stelle[] {
+export function wiederholteZuege(spiele: DGame[], minN = 3, maxPly = 24, max = 100): Stelle[] {
   const gesamt = new Map<string, number>();
   const m = new Map<string, Stelle & { epd: string }>();
   for (const g of spiele) {
@@ -129,7 +157,9 @@ export function wiederholteZuege(spiele: DGame[], minN = 3, maxPly = 24, max = 5
 
 /** cp aus Sicht von Weiß, bester Zug in chessops-Schreibweise */
 export type Bewerten = (fen: string, ms: number) => Promise<{ cp: number; best: string | null }>;
-export const KURZ_MS = 120;
+// Gemessen an 48 Lichess-Spielern (Juni 2015, je 194–300 Partien, 800–2170): So findet die Suche bei 46 einen Zug,
+// mit nur 50 Zügen bei 43. Die häufigsten 50 sind bei stärkeren Spielern fast nur Buchzüge.
+export const KURZ_MS = 60;
 export const LANG_MS = 800;
 
 async function messen(s: Stelle, bewerten: Bewerten, ms: number): Promise<Stelle> {
