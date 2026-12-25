@@ -434,7 +434,9 @@ const ABLAEUFE = {
     await p.getByRole('button', { name: 'Neue Partie' }).click();
     await bis(async () => /wollte g4, aber nach …g5\+ Ke4 Te8# ist es matt\. Deshalb/.test(flach(await p.locator('.regel').innerText())), 'keine Widerlegung in der Begründung');
     soll(await p.locator('.r-tag.veto').count() === 1, 'Zugliste ohne Veto');
-    soll(/^\d+\s*Prüfung/.test(flach(await p.locator('.b-zeile.an').innerText())), 'Prüfzeile im Regelblatt leuchtet nicht');
+    soll(/^ab \d+\s*Prüfung/.test(flach(await p.locator('.b-zeile.an').innerText())), 'Prüfzeile im Regelblatt leuchtet nicht');
+    const [zeile, kasten] = await Promise.all([p.locator('.b-zeile.an').boundingBox(), p.locator('.blatt').boundingBox()]);
+    soll(zeile.y >= kasten.y && zeile.y < kasten.y + kasten.height, 'leuchtende Zeile steht außer Sicht');
     if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/rule-bot-10.png` });
     // eigener Zug (Kf6–e7): Regel-Check kommt nach, der Bot antwortet
     const feld = await p.locator('cg-board').boundingBox();

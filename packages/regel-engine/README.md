@@ -84,7 +84,7 @@ Lower-level functions (work on a chessops `Chess` position):
 - `waehle(pos, level, { zufall, rng })` → `Entscheidung` (move, rule, parameters, equal alternatives in `auch`)
 - `pruefe(pos, uci, level)` → checks a player's move: does it follow the rule, what does it lose, and what changed (`aenderungen`: newly undefended pieces, weaker king cover, doubled/isolated pawns, outpost, open file, mobility …; text via `aenderungText(a, lang)`)
 - `erklaere(e, lang)`, `regelName(e, lang)`, `levelName(level, lang)`, `blattText(id, step, lang)` → texts
-- `BLATT` (the rule sheet as rows with level), `blattZeile(e)` (which row a decision belongs to)
+- `BLATT` (the rule sheet as rows with level and section, in the order the bot goes through them), `blattFuerStufe(step)` (the rows of one step), `blattTeil(section, lang)` (section heading), `blattZeile(e, step)` (which row a decision belongs to)
 - `see()`, `material()`, `prinzipien()`, `WERT`, `GEWICHT`
 
 Identifiers are German (the project's language); all texts exist in English and German.

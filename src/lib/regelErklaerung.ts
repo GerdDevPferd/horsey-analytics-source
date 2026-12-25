@@ -27,7 +27,7 @@ const de = `
 <li><b>Stufe 3 – Schlagfeld durchzählen:</b> Er schlägt nur ohne Verlust und zählt dafür Schlagen und Wiederschlagen auf dem einen Feld. Ob sein eigener Zug eine Figur einstellt, prüft er noch nicht.</li>
 <li><b>Stufe 4 – sicher ziehen:</b> wie Stufe 3, dazu macht er keinen Zug mehr, nach dem er mit Verlust geschlagen werden kann.</li>
 <li><b>Ab Stufe 5 – Schlagfolgen bis zur Ruhe</b> (Idee aus Alan Turings „Turochamp“): Nach jedem Schlag prüft er alle Antworten, die wieder schlagen, auch auf anderen Feldern, und so weiter, bis keine Seite mehr gewinnbringend schlagen kann (höchstens 6 Schläge). Jede Seite darf jederzeit aufhören – außer sie steht im Schach: Dann muss sie erst das Schach abwehren (wichtig bei Abzugsschach). So sieht er z. B., dass ein zweimal angegriffener und nur einmal gedeckter Springer verloren geht oder dass ein Wiederschlagen eine andere Figur freigibt.</li>
-<li><b>Ab Stufe 7 – Bauern-Ausnahme:</b> Solange Springer oder Läufer noch zu Hause stehen, schlägt er Randbauern nur, wenn sie eine Figur angreifen, Freibauern sind oder auf den Linien c–f stehen, und mit Figuren holt er gar keine Bauern. Sind alle entwickelt, nimmt er jeden Bauern, der ohne Verlust geht. Was <i>du</i> schlagen kannst, zählt dagegen immer, auch ein Randbauer.</li>
+<li><b>Ab Stufe 7 – Bauern-Ausnahme:</b> Solange Springer oder Läufer noch zu Hause stehen, schlägt er Bauern auf den Linien a, b, g und h nur, wenn sie eine Figur angreifen oder Freibauern sind; ein eigener Bauer von den Linien c–f darf sie immer schlagen. Sind alle entwickelt, nimmt er jeden Bauern, der ohne Verlust geht. Was <i>du</i> schlagen kannst, zählt dagegen immer, auch ein Randbauer.</li>
 <li><b>Ab Stufe 8 – Materialstand:</b> Liegt er hinten, tauscht er nicht (er schlägt nur mit Gewinn); liegt er vorn, nimmt er gleichwertige Tausche gern an.</li>
 </ul>
 
@@ -105,7 +105,7 @@ const de = `
 
 <h3>Lernhilfen</h3>
 <ul>
-<li><b>Regelblatt</b> (aufklappen): alle Regeln, die auf der gewählten Stufe gelten, farbig nach Stufe; die Zahl davor nennt die Stufe, ab der die Zeile in dieser Fassung gilt. Die Regel des letzten Gegnerzugs leuchtet auf.</li>
+<li><b>Regelblatt</b> (aufklappen): alle Regeln, die auf der gewählten Stufe gelten, in der Reihenfolge, in der er sie durchgeht; „ab 6“ davor heißt, dass die Zeile in dieser Fassung ab Stufe 6 gilt. Die Regel des letzten Gegnerzugs leuchtet auf.</li>
 <li><b>Zugliste</b>: bei jedem Gegnerzug der Name der Regel, beim Darüberfahren die Begründung.</li>
 <li><b>Was würde das Blatt ziehen?</b> zeigt für deine Stellung den Regelzug der gewählten Stufe als Pfeil mit Begründung.</li>
 <li><b>Regel-Check</b>: nach deinem Zug ✓, wenn er zur Regel passt, und ?, wenn der Gegner danach Material gewinnen oder matt setzen kann (mit Feld). Darunter steht, was sich durch deinen Zug geändert hat, z. B. „Läufer auf c4 ist jetzt ungedeckt“, „Dein König hat weniger Bauernschutz“, „Springer auf dem Vorposten d5“ oder „Doppelbauer auf der c-Linie“ (höchstens drei, Schlechtes zuerst). Beim Spiel gegen Maia oder Stockfish gilt die eingestellte Regel-Stufe.</li>
@@ -132,7 +132,7 @@ const en = `
 <li><b>Level 3 – count the capture square:</b> it only captures without losing material, counting captures and recaptures on that one square. It does not yet check whether its own move hangs a piece.</li>
 <li><b>Level 4 – safe moves:</b> like level 3, and it no longer makes a move after which it can be captured with loss.</li>
 <li><b>From level 5 – capture sequences until quiet</b> (an idea from Alan Turing’s “Turochamp”): after every capture it checks all replies that capture again, also on other squares, and so on, until neither side can capture with a gain (at most 6 captures). Each side may stop at any time – unless it is in check: then it first has to deal with the check (this matters for discovered checks). So the bot sees, for example, that a knight attacked twice and defended once is lost, or that a recapture leaves another piece hanging.</li>
-<li><b>From level 7 – the pawn exception:</b> while a knight or bishop is still at home, it only captures flank pawns if they attack a piece, are passed or stand on the c–f files, and it does not grab pawns with pieces at all. Once everything is developed, it takes any pawn it can win safely. What <i>you</i> can capture always counts, flank pawns included.</li>
+<li><b>From level 7 – the pawn exception:</b> while a knight or bishop is still at home, it only captures pawns on the a, b, g and h files if they attack a piece or are passed; its own pawn from the c–f files may always take them. Once everything is developed, it takes any pawn it can win safely. What <i>you</i> can capture always counts, flank pawns included.</li>
 <li><b>From level 8 – material balance:</b> when behind, it avoids trades (it only captures for a gain); when ahead, it happily accepts equal trades.</li>
 </ul>
 
@@ -210,7 +210,7 @@ const en = `
 
 <h3>Learning aids</h3>
 <ul>
-<li><b>Rule sheet</b> (click to open): all rules that apply on the chosen level, colored by level; the number in front is the level from which the line applies in this form. The rule behind the bot’s last move lights up.</li>
+<li><b>Rule sheet</b> (click to open): all rules that apply on the chosen level, in the order it goes through them; “6+” in front means the line applies in this form from level 6. The rule behind the bot’s last move lights up.</li>
 <li><b>Move list</b>: the name of the rule for each bot move, the reason when you hover over it.</li>
 <li><b>What would the sheet play?</b> shows the rule move of the chosen level for your position as an arrow with the reason.</li>
 <li><b>Rule check</b>: after your move ✓ if it matches the rule, and ? if the opponent can then win material or mate (with the square). Below that it shows what your move changed, e.g. “Bishop on c4 is now undefended”, “Your king has less pawn cover”, “Knight on the outpost d5” or “Doubled pawns on the c-file” (at most three, bad things first). When playing Maia or Stockfish, the selected rule level is used.</li>

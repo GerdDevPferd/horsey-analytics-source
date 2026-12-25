@@ -13,6 +13,7 @@
   import Board from '../lib/Board.svelte';
   import Icon from '../lib/Icon.svelte';
   import Help from '../lib/Help.svelte';
+  import LichessLogo from '../lib/LichessLogo.svelte';
   import Mehr from '../lib/Mehr.svelte';
   import { anmelden, menue } from '../lib/ansichtMenue.svelte';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
@@ -94,7 +95,7 @@
     return [letzter.uci.slice(0, 2), letzter.uci.slice(2, 4)];
   });
   const letzteRegel = $derived([...zuege].reverse().find((z) => z.regel)?.regel ?? null);
-  const leuchtet = $derived(hinweis ? RG.blattZeile(hinweis) : letzteRegel && art === 'regeln' ? RG.blattZeile(letzteRegel) : '');
+  const leuchtet = $derived(hinweis ? RG.blattZeile(hinweis, stufeNr) : letzteRegel && art === 'regeln' ? RG.blattZeile(letzteRegel, stufeNr) : '');
 
   const shapes = $derived.by((): DrawShape[] => {
     if (!hinweis) return [];
@@ -369,6 +370,13 @@
     return { kl: '', txt: dranIch ? t('rg.duAmZug') : '' };
   });
   const blattZeilen = $derived(RG.blattFuerStufe(stufeNr));
+  // Die leuchtende Zeile in Sicht rollen, aber nur im Kasten selbst, nie die ganze Seite
+  let blattEl = $state<HTMLDivElement | null>(null);
+  $effect(() => {
+    if (!leuchtet || !blattAuf || !blattEl) return;
+    const z = blattEl.querySelector<HTMLElement>('.b-zeile.an');
+    if (z) blattEl.scrollTop += z.getBoundingClientRect().top - blattEl.getBoundingClientRect().top - blattEl.clientHeight / 3;
+  });
   let erklOffen = $state(false);
   // Leon 22.12.: Regelblatt zuklappbar, bleibt gemerkt
   let blattAuf = $state(LS('blatt') === '1');
@@ -405,6 +413,10 @@
         <select bind:value={stufeNr}>
           {#each RG.STUFEN as s}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)} ({s.grob ? '~' : '≈'}{s.elo})</option>{/each}
         </select>
+      </div>
+      <div class="unter">
+        <div>{t(RG.stufe(stufeNr).grob ? 'rg.eloGrob' : 'rg.elo', { n: RG.stufe(stufeNr).elo })}</div>
+        <a class="li" href="https://lichess.org/@/Rule-Bot" target="_blank" rel="noopener" title={t('rg.botKontoT')}><LichessLogo size={14} /> {t('rg.botKonto')}</a>
       </div>
       {/if}
       {#if art === 'maia'}
@@ -489,10 +501,11 @@
     {/if}
     <!-- Leon 14.12.: Regelblatt nur beim Rule-Bot -->
     {#if art === 'regeln' && (!spielt || blattAuf)}
-    <div class="kasten blatt">
+    <div class="kasten blatt" bind:this={blattEl}>
       <div class="b-titel"><button class="auf" aria-expanded={blattAuf} onclick={() => (blattAuf = !blattAuf)}><span class="pf" class:offen={blattAuf}><Icon name="next" /></span>{t('rg.blatt')}</button> <button class="link" onclick={() => (erklOffen = true)}>{t('rg.alle')}</button></div>
-      {#if blattAuf}{#each blattZeilen as b (b.id)}
-        <div class="b-zeile lv{b.level}" class:an={leuchtet === b.id}><span class="b-lv">{b.ab}</span>{RG.blattText(b.id, stufeNr, sp)}</div>
+      {#if blattAuf}{#each blattZeilen as b, i (b.id)}
+        {#if b.teil !== blattZeilen[i - 1]?.teil}<div class="b-teil">{RG.blattTeil(b.teil, sp)}</div>{/if}
+        <div class="b-zeile lv{b.level}" class:an={leuchtet === b.id}><span class="b-lv" title={t('rg.abStufeT', { n: b.ab })}>{t('rg.abStufe', { n: b.ab })}</span><span>{RG.blattText(b.id, stufeNr, sp)}</span></div>
       {/each}{/if}
     </div>
     {/if}
@@ -593,7 +606,12 @@
   .erkl-text :global(li) { margin-bottom: 4px; }
   .b-titel { font-weight: 600; margin-bottom: 8px; font-size: 13px; }
   .b-zeile { font-size: 12.5px; line-height: 1.35; padding: 4px 8px; border-radius: 5px; border-left: 4px solid transparent; margin-bottom: 2px; }
-  .b-lv { display: inline-block; min-width: 20px; font-weight: 700; color: var(--muted); }
+  .b-zeile { display: flex; gap: 8px; }
+  .b-lv { flex: none; width: 34px; font-size: 11px; line-height: 17px; color: var(--muted); white-space: nowrap; }
+  .b-teil { font-size: 12px; font-weight: 600; color: var(--muted); margin: 16px 0 4px; }
+  .b-titel + .b-teil { margin-top: 0; }
+  .unter { margin: -4px 0 8px 86px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .li { display: inline-flex; gap: 4px; align-items: center; color: var(--accent); }
   .b-zeile.an { background: var(--accent-soft); font-weight: 600; }
   .lv1 { border-left-color: #9e9e9e; }
   .lv2 { border-left-color: #616161; }

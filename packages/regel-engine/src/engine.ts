@@ -793,10 +793,10 @@ function bisZumErgebnis(pos: Chess, linie: string[], ich: Color, wert: number): 
  *  (25.12.; deren Ratings an dem Tag: 1554, 1666, 1753; im Blitz 1291, 1398, 1573, dort liegt die Stufe rund 230 niedriger). */
 export interface Stufe { nr: number; level: Level; aus: readonly string[]; elo: number; /** Zahl nur grob: außerhalb des Bereichs, in dem die Vergleichsgegner etwas aussagen */ grob?: boolean; /** eigener Name (texte.ts, Schlüssel s.<name>) */ name?: string; /** Regelzüge mit einer Suche dieser Tiefe (Halbzüge) prüfen; auf jeder Stufe einstellbar */ pruefTiefe?: number; blatt?: Readonly<Record<string, string | null>> }
 const REGEL_STUFEN: Stufe[] = [
-  { nr: 1, level: 1, aus: ['droht', 'mitteTie', 'mattTechnik', 'freibauer', 'bauerRegel'], elo: 950, grob: true, blatt: { droht: null, matt: 'matt1', freibauerVor: null, bauer: null, mitte: 'zufall' } },
+  { nr: 1, level: 1, aus: ['droht', 'mitteTie', 'mattTechnik', 'freibauer', 'bauerRegel'], elo: 950, grob: true, blatt: { drohtUngedeckt: null, mattDame: null, freibauerVor: null, bauer: null, mitte: 'zufall', mitteTie: null } },
   { nr: 2, level: 1, aus: [], elo: 1100, grob: true },
-  { nr: 3, level: 2, aus: ['sicher', 'ruhe', 'ungedeckt'], elo: 1200, grob: true, blatt: { schlagen2: 'schlagen2a', ungedeckt: null } },
-  { nr: 4, level: 2, aus: ['ruhe', 'ungedeckt'], elo: 1400, blatt: { schlagen2: 'schlagen2b', ungedeckt: null } },
+  { nr: 3, level: 2, aus: ['sicher', 'ruhe', 'ungedeckt'], elo: 1200, grob: true, blatt: { schlagen2: 'schlagen2a', sicher: null, ungedeckt: null } },
+  { nr: 4, level: 2, aus: ['ruhe', 'ungedeckt'], elo: 1400, blatt: { schlagen2: 'schlagen2a', ungedeckt: null } },
   { nr: 5, level: 2, aus: [], elo: 1475 },
   { nr: 6, level: 3, aus: [], elo: 1550 },
   { nr: 7, level: 4, aus: [], elo: 1575 },
@@ -1649,109 +1649,133 @@ export function aenderungen(pos: Chess, m: NormalMove): Aenderung[] {
   return [...out.filter((x) => !x.gut), ...out.filter((x) => x.gut)].slice(0, 3);
 }
 
-/** Regeln je Level wie im Blatt (plus vereinbarte Ergänzungen) – für die Regelliste in der Oberfläche. */
-export const BLATT: { id: string; level: Level; nurMitPruefung?: boolean }[] = [
-  { id: 'allgemein', level: 1 },
-  { id: 'pruefung', level: 6, nurMitPruefung: true },
-  { id: 'droht', level: 1 },
-  { id: 'matt', level: 1 },
-  { id: 'schlagen1', level: 1 },
-  { id: 'freibauerVor', level: 1 },
-  { id: 'bauer', level: 1 },
-  { id: 'mitte', level: 1 },
-  { id: 'remis', level: 2 },
-  { id: 'schlagen2', level: 2 },
-  { id: 'ungedeckt', level: 2 },
-  { id: 'schachSchlag', level: 2 },
-  { id: 'eroeffnung', level: 3 },
-  { id: 'zentrumFrei', level: 3 },
-  { id: 'koenig', level: 3 },
-  { id: 'bauerKoenig', level: 3 },
-  { id: 'figurVerbessern', level: 3 },
-  { id: 'gabel', level: 3 },
-  { id: 'schlagenBauern', level: 4 },
-  { id: 'freibauerSchutz', level: 4 },
-  { id: 'freibauerAbwehr', level: 4 },
-  { id: 'bauerMitte', level: 4 },
-  { id: 'bauernAngreifen', level: 4 },
-  { id: 'bauernSchonen', level: 4 },
-  { id: 'spiessFesselungAbzug', level: 4 },
-  { id: 'gegnerKombi', level: 5 },
-  { id: 'abtausch', level: 5 },
-  { id: 'tauschAnbieten', level: 5 },
-  { id: 'freibauerBlockade', level: 5 },
-  { id: 'mattTurm', level: 5 },
-  { id: 'ueberlastungHinlenkung', level: 5 },
-  { id: 'l6aktiv', level: 6 },
-  { id: 'l6mitte', level: 6 },
-  { id: 'l6tuerme', level: 6 },
-  { id: 'l6koenig', level: 6 },
-  { id: 'l6bauern', level: 6 },
-  { id: 'l6drohung', level: 6 },
-  { id: 'l6bauerKombi', level: 6 },
-  { id: 'spannung', level: 6 },
-  { id: 'l6plaene', level: 7 },
-  { id: 'koenigsangriff', level: 7 },
-  { id: 'rueckstaendig', level: 7 },
-  { id: 'schlechterLaeufer', level: 7 },
-  { id: 'laeuferSpringer', level: 7 },
-  { id: 'nachTausch', level: 8 },
-  { id: 'bauernEndspiel', level: 8 },
-  { id: 'turmEndspiel', level: 8 },
-  { id: 'falscherLaeufer', level: 8 },
-  { id: 'l6eroeffnung', level: 9 },
-  { id: 'prophylaxe', level: 9 },
-  { id: 'zweiSchwaechen', level: 9 },
+export type BlattTeil = 'zuerst' | 'aussortieren' | 'ruhig' | 'gleichstand' | 'pruefung';
+export interface BlattZeile { id: string; level: Level; teil: BlattTeil; /** letztes Level, auf dem die Zeile gilt (danach ersetzt eine genauere sie) */ bis?: Level }
+/** Das Regelblatt in der Reihenfolge, in der der Bot die Regeln wirklich durchgeht (waehleKern, FILTER, FOLGE);
+ *  tests/regelblatt.test.ts prüft das. */
+export const BLATT: BlattZeile[] = [
+  { id: 'allgemein', level: 1, teil: 'zuerst' },
+  { id: 'remis', level: 2, teil: 'zuerst' },
+  { id: 'falscherLaeufer', level: 8, teil: 'zuerst' },
+  { id: 'matt', level: 1, teil: 'zuerst' },
+  { id: 'l6eroeffnung', level: 9, teil: 'zuerst' },
+  { id: 'mattDame', level: 1, teil: 'zuerst' },
+  { id: 'mattTurm', level: 5, teil: 'zuerst' },
+  { id: 'drohtUngedeckt', level: 1, teil: 'zuerst', bis: 1 },
+  { id: 'droht', level: 2, teil: 'zuerst' },
+  { id: 'drohtAbzug', level: 5, teil: 'zuerst' },
+  { id: 'schlagen1', level: 1, teil: 'zuerst', bis: 1 },
+  { id: 'schachSchlag', level: 2, teil: 'zuerst' },
+  { id: 'gabel', level: 3, teil: 'zuerst' },
+  { id: 'spiessFesselungAbzug', level: 4, teil: 'zuerst' },
+  { id: 'ueberlastungHinlenkung', level: 5, teil: 'zuerst' },
+  { id: 'bauerKombi', level: 5, teil: 'zuerst' },
+  { id: 'schlagen2', level: 2, teil: 'zuerst' },
+  { id: 'schlagenBauern', level: 4, teil: 'zuerst' },
+  { id: 'abtausch', level: 5, teil: 'zuerst' },
+  { id: 'spannung', level: 6, teil: 'zuerst' },
+  { id: 'nachTausch', level: 8, teil: 'zuerst' },
+  { id: 'umwandeln', level: 2, teil: 'zuerst' },
+  { id: 'sicher', level: 2, teil: 'aussortieren' },
+  { id: 'gegnerKombi', level: 5, teil: 'aussortieren' },
+  { id: 'ungedeckt', level: 2, teil: 'aussortieren' },
+  { id: 'bauernSchonen', level: 4, teil: 'aussortieren' },
+  { id: 'koenig', level: 3, teil: 'aussortieren' },
+  { id: 'zentrumFrei', level: 3, teil: 'aussortieren' },
+  { id: 'dame', level: 3, teil: 'aussortieren' },
+  { id: 'schlechterLaeufer', level: 7, teil: 'aussortieren' },
+  { id: 'geschlossen', level: 7, teil: 'aussortieren' },
+  { id: 'quadrat', level: 8, teil: 'aussortieren' },
+  { id: 'ecke', level: 8, teil: 'ruhig' },
+  { id: 'bauernEndspiel', level: 8, teil: 'ruhig' },
+  { id: 'turmEndspiel', level: 8, teil: 'ruhig' },
+  { id: 'eroeffnung', level: 3, teil: 'ruhig' },
+  { id: 'freibauerVor', level: 1, teil: 'ruhig' },
+  { id: 'abschneiden', level: 8, teil: 'ruhig' },
+  { id: 'freibauerSchutz', level: 4, teil: 'ruhig' },
+  { id: 'freibauerBlockade', level: 5, teil: 'ruhig' },
+  { id: 'freibauerAbwehr', level: 4, teil: 'ruhig' },
+  { id: 'tauschAnbieten', level: 5, teil: 'ruhig' },
+  { id: 'bauernAngreifen', level: 4, teil: 'ruhig' },
+  { id: 'bauernHolen', level: 4, teil: 'ruhig' },
+  { id: 'koenigsangriff', level: 7, teil: 'ruhig' },
+  { id: 'l6plaene', level: 7, teil: 'ruhig' },
+  { id: 'zweiSchwaechen', level: 9, teil: 'ruhig' },
+  { id: 'schwacherBauer', level: 7, teil: 'ruhig' },
+  { id: 'rueckstaendig', level: 7, teil: 'ruhig' },
+  { id: 'mehrheit', level: 7, teil: 'ruhig' },
+  { id: 'laeuferTausch', level: 7, teil: 'ruhig' },
+  { id: 'laeuferSpringer', level: 7, teil: 'ruhig' },
+  { id: 'prophylaxe', level: 9, teil: 'ruhig' },
+  { id: 'figurVerbessern', level: 3, teil: 'ruhig' },
+  { id: 'koenigMitte', level: 3, teil: 'ruhig' },
+  { id: 'bauerKoenig', level: 3, teil: 'ruhig' },
+  { id: 'bauerMitte', level: 4, teil: 'ruhig' },
+  { id: 'bauer', level: 1, teil: 'ruhig' },
+  { id: 'mitte', level: 1, teil: 'ruhig' },
+  { id: 'l6aktiv', level: 6, teil: 'gleichstand' },
+  { id: 'l6mitte', level: 6, teil: 'gleichstand' },
+  { id: 'l6tuerme', level: 6, teil: 'gleichstand' },
+  { id: 'l6koenig', level: 6, teil: 'gleichstand' },
+  { id: 'l6bauern', level: 6, teil: 'gleichstand' },
+  { id: 'l6drohung', level: 6, teil: 'gleichstand' },
+  { id: 'mitteTie', level: 1, teil: 'gleichstand' },
+  { id: 'pruefung', level: 6, teil: 'pruefung' },
 ];
-/** Regelblatt einer Stufe: Zeilen bis zu ihrem Level, ohne abgeschaltete, mit abweichenden Fassungen.
- *  ab = erste Stufe, ab der die Zeile in dieser Fassung gilt */
-function blattRoh(nr: number): { id: string; level: Level }[] {
+/** Regelblatt einer Stufe: Zeilen bis zu ihrem Level, ohne abgeschaltete, mit abweichenden Fassungen */
+function blattRoh(nr: number): BlattZeile[] {
   const st = stufe(nr);
-  const out: { id: string; level: Level }[] = [];
+  const out: BlattZeile[] = [];
   for (const b of BLATT) {
-    if (b.level > st.level || (b.nurMitPruefung && !st.pruefTiefe)) continue;
-    // „Wenn du schlagen kannst, tu es“ gilt nur auf Level 1; ab Level 2 ersetzt die Schlagregel nach Figurenwerten sie
-    if (b.id === 'schlagen1' && st.level >= 2) continue;
+    if (b.level > st.level || (b.bis && st.level > b.bis) || (b.teil === 'pruefung' && !st.pruefTiefe)) continue;
     const e = b.id === 'allgemein' && st.pruefTiefe ? 'allgemeinPruefung' : st.blatt?.[b.id];
     if (e === null) continue;
-    out.push(e ? { id: e, level: b.level } : b);
+    out.push(e ? { ...b, id: e } : b);
   }
   return out;
 }
-export function blattFuerStufe(nr: number): { id: string; level: Level; ab: number }[] {
+/** ab = erste Stufe, ab der die Zeile in dieser Fassung gilt */
+export function blattFuerStufe(nr: number): (BlattZeile & { ab: number })[] {
   return blattRoh(nr).map((z) => ({ ...z, ab: STUFEN.find((s) => blattRoh(s.nr).some((y) => y.id === z.id))?.nr ?? nr }));
 }
 
-/** Welche Zeile der Regelliste hat die Entscheidung ausgelöst (zum Aufleuchten) */
-export function blattZeile(e: Entscheidung): string {
+/** Welche Zeile des Regelblatts der Stufe nr hat die Entscheidung ausgelöst (zum Aufleuchten)? '' = keine, der Zug war der einzige */
+export function blattZeile(e: Entscheidung, nr: number = PRUEF_STUFE.nr): string {
+  const id = zeileZu(e);
+  const da = blattRoh(nr);
+  const fassung = [stufe(nr).blatt?.[id] ?? id, ...(id === 'droht' ? ['drohtUngedeckt'] : id === 'umwandeln' ? ['freibauerVor'] : [])];
+  return fassung.find((f) => da.some((z) => z.id === f)) ?? '';
+}
+function zeileZu(e: Entscheidung): string {
   if (e.pruefung) return 'pruefung';
   switch (e.regel) {
-    case 'matt': case 'mattDame': return 'matt';
-    case 'koenigHeran': return e.level === 5 ? 'mattTurm' : 'matt';
+    case 'einziger': return '';
+    case 'matt': case 'mattDame': return e.regel;
+    case 'koenigHeran': return e.level === 5 ? 'mattTurm' : 'mattDame';
     case 'mattTurm': return 'mattTurm';
     case 'mattAbwehr': case 'wegziehen': case 'decken': case 'angreiferSchlagen': return 'droht';
     case 'schlagen': return e.level === 1 ? 'schlagen1' : 'schlagen2';
-    case 'notfall': return 'schlagen2';
+    case 'notfall': return 'sicher';
     case 'abtausch': return 'abtausch';
     case 'taktik': return e.p.typ === 'schachSchlag' ? 'schachSchlag' : e.p.typ === 'gabel' ? 'gabel' : (e.p.typ === 'ueberlastung' || e.p.typ === 'hinlenkung') ? 'ueberlastungHinlenkung' : 'spiessFesselungAbzug';
     case 'rochade': case 'mittelbauer': case 'springer': case 'laeufer': case 'tuermeDoppeln': return 'eroeffnung';
-    case 'koenigMitte': return 'koenig';
+    case 'koenigMitte': return 'koenigMitte';
     case 'figurVerbessern': return 'figurVerbessern';
-    case 'freibauerVor': return 'freibauerVor';
+    case 'freibauerVor': return e.move.promotion ? 'umwandeln' : 'freibauerVor';
     case 'freibauerTurm': case 'freibauerKoenig': return 'freibauerSchutz';
     case 'freibauerAbwehrTurm': return 'freibauerAbwehr';
     case 'freibauerBlockade': return 'freibauerBlockade';
     case 'bauernAngreifen': return 'bauernAngreifen';
-    case 'bauerSchlagen': return 'schlagenBauern';
+    case 'bauerSchlagen': return 'bauernHolen';
     case 'bauerMitte': return 'bauerMitte';
     case 'bauer': return 'bauer';
     case 'l6': return 'l6' + e.p.prinzip;
     case 'buch': return 'l6eroeffnung';
-    case 'plan': return e.p.plan === 'laeuferTausch' ? 'schlechterLaeufer' : ['koenigsangriff', 'rueckstaendig', 'laeuferSpringer', 'zweiSchwaechen'].includes(String(e.p.plan)) ? String(e.p.plan) : 'l6plaene';
+    case 'plan': { const pl = String(e.p.plan); return ['vorposten', 'offeneLinie', 'siebteReihe'].includes(pl) ? 'l6plaene' : pl === 'laeuferpaar' ? 'mehrheit' : pl; }
     case 'tauschAnbieten': case 'prophylaxe': return e.regel;
     case 'quadratVor': case 'quadratAbwehr': case 'opposition': return 'bauernEndspiel';
-    case 'lucena': case 'philidor': case 'abschneiden': return 'turmEndspiel';
-    case 'ecke': return 'falscherLaeufer';
+    case 'lucena': case 'philidor': return 'turmEndspiel';
+    case 'abschneiden': case 'ecke': return e.regel;
     default: return 'mitte';
   }
 }
