@@ -1,3 +1,4 @@
+import { erklaere } from '../packages/regel-engine/src/texte';
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
@@ -124,5 +125,27 @@ describe('Rule-Bot: neue Regeln', () => {
     const weg = [stellungsSchluessel(g)];
     for (const u of ['d3e3', 'd5e5', 'e3d3', 'e5d5']) { g.play(parseUci(u)!); weg.push(stellungsSchluessel(g)); }
     expect(waehle(g, 9, { zufall: false, verlauf: weg })!.uci).toBe('d3e3');
+  });
+
+  it('zählt Wiederholungen in der Prüfung als Remis: meidet sie vorn, sucht Dauerschach hinten', () => {
+    const zieh = (fen: string, vorher: string[] = []) => {
+      const p = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+      const verlauf = [stellungsSchluessel(p)];
+      for (const u of vorher) { p.play(parseUci(u)!); verlauf.push(stellungsSchluessel(p)); }
+      const s = STUFEN[12];
+      return waehle(p, s.level, { zufall: false, aus: s.aus, pruefTiefe: s.pruefTiefe, nachsicht: s.nachsicht, verlauf })!;
+    };
+    // Lichess 25.12. (LhYYAHpe): mit Läufer und Bauern mehr pendelte der Turm a7–a8, weil Ke2 0,2 Bauern „schlechter“ war
+    const p = zieh('5k2/R4p2/8/3pP3/1P1r3P/P1rB3R/5K2/8 w - - 9 41', ['a7a8', 'f8g7', 'a8a7', 'g7f8']);
+    expect(p.uci).not.toBe('a7a8');
+    // Dauerschach des Gegners in Sicht (kein tieferes Rechnen, 6 Halbzüge)
+    const d = zieh('8/6pk/1p3r1p/2p5/2P1P3/4qPRP/3p4/6RK b - - 1 33');
+    expect(d.uci).toBe('g7g5');
+    expect(d.pruefung!.art).toBe('dauerschach');
+    expect(erklaere(d, 'de')).toContain('wiederholt sich die Stellung');
+    // Im Nachteil rettet ihn das Dauerschach
+    const r = zieh('8/3Q3p/1r1b1ppk/1p6/2p1Pp2/6P1/P5KP/8 w - - 0 36');
+    expect(r).toMatchObject({ uci: 'd7h3', pruefung: { art: 'rettet' } });
+    expect(erklaere(r, 'en')).toContain('holds a draw by repetition');
   });
 });

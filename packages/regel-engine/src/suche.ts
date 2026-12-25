@@ -2,7 +2,8 @@
 // Sie zählt Material (Figurenwerte wie im Regelblatt) und Matt, auf den obersten Stufen dazu Stellungsmerkmale (stellung.ts).
 // Dadurch lässt sich jedes Urteil als Zugfolge zeigen: Die Hauptvariante endet genau mit dem Wert, den die Suche meldet. Eigenes kleines Brett (0x88), weil chessops
 // für einige hunderttausend Stellungen je Zug zu langsam ist.
-import type { Chess } from 'chessops/chess';
+import { Chess } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
 import type { NormalMove, Role } from 'chessops/types';
 import { makeUci } from 'chessops/util';
 import { beitraege, stellungswert, STELLUNG_HOECHSTENS, type Merkmal } from './stellung';
@@ -276,6 +277,8 @@ export interface Variante {
   /** Material am Ende der Zugfolge und Beitrag jedes Merkmals dort, aus derselben Sicht; merkmale nur, wenn die Suche die Stellung zählt */
   material: number;
   merkmale: Record<Merkmal, number> | null;
+  /** Die Zugfolge endet in einer Stellung, die schon da war */
+  wiederholt: boolean;
 }
 
 /** Prüfung aller Züge einer Stellung bis zu einer festen Tiefe (in Halbzügen, der eigene Zug zählt mit). */
@@ -285,6 +288,10 @@ export class Pruefsuche {
   private killer: Int32Array[] = [];
   private pv: number[][] = [];
   private verlauf = new Int32Array(1 << 14);
+  /** Schlüssel der Stellungen auf dem Weg von der Wurzel, je Halbzug zwei Zahlen */
+  private pfad: number[] = [];
+  /** Schlüssel der Stellungen, die in der Partie schon da waren und noch einmal entstehen können */
+  private dagewesen = new Map<number, number>();
   /** Wert jetzt, aus Sicht der Seite am Zug */
   readonly stand: number;
   /** erreichte Tiefe in Halbzügen */
@@ -293,8 +300,16 @@ export class Pruefsuche {
   best = -MATT_WERT;
   knoten = 0;
 
-  constructor(pos: Chess, tiefe: number, readonly stellung = false) {
+  /** frueher: bisherige Stellungen der Partie (FEN ohne Zugzähler); kommt eine wieder vor, zählt die Suche das als Remis */
+  constructor(pos: Chess, tiefe: number, readonly stellung = false, frueher: readonly string[] = []) {
     this.br = new Brett(pos);
+    this.pfad = [this.br.h1, this.br.h2];
+    const figuren = pos.board.occupied.size();
+    for (const f of frueher) {
+      if (f.split(' ')[0].replace(/[^a-z]/gi, '').length !== figuren) continue;
+      const alt = new Brett(Chess.fromSetup(parseFen(f).unwrap()).unwrap());
+      this.dagewesen.set(alt.h1, alt.h2);
+    }
     this.br.stellung = stellung;
     this.stand = this.br.wertung();
     tab ??= { h: new Int32Array(TAB), w: new Int16Array(TAB), t: new Int8Array(TAB), a: new Uint8Array(TAB), m: new Int32Array(TAB), g: new Int32Array(TAB) };
@@ -337,10 +352,24 @@ export class Pruefsuche {
     const { br } = this;
     const zuege = [x, ...(this.pv[1] ?? [])];
     const s = br.seite;
-    const linie = zuege.map((y) => { const u = br.uci(y); br.ziehe(y); return u; });
-    const ende = { material: br.mat * s, merkmale: this.stellung ? beitraege(br.b, br.k, s) : null };
+    const linie = zuege.map((y, i) => {
+      const u = br.uci(y);
+      br.ziehe(y);
+      if (i < zuege.length - 1) { this.pfad[2 * i + 2] = br.h1; this.pfad[2 * i + 3] = br.h2; }
+      return u;
+    });
+    const ende = { wiederholt: this.wiederholt(zuege.length), material: br.mat * s, merkmale: this.stellung ? beitraege(br.b, br.k, s) : null };
     for (const _ of zuege) br.zurueck();
     return { wert, linie, ...ende };
+  }
+
+  /** War die Stellung auf dem Brett in der Partie oder auf dem Weg hierher schon da? Dann zählt sie als Remis: Wer besser steht,
+   *  meidet sie, und ein Dauerschach fällt auf, ohne tiefer zu rechnen. */
+  private wiederholt(ply: number): boolean {
+    const { h1, h2 } = this.br;
+    if (this.dagewesen.size && this.dagewesen.get(h1) === h2) return true;
+    for (let j = 2 * (ply - 4); j >= 0; j -= 4) if (this.pfad[j] === h1 && this.pfad[j + 1] === h2) return true;
+    return false;
   }
 
   private ordne(l: number[], tabZug: number, ply: number): number[] {
@@ -364,7 +393,10 @@ export class Pruefsuche {
   }
 
   private suche(d: number, alpha: number, beta: number, ply: number): number {
+    if (this.wiederholt(ply)) { this.pv[ply] = []; return 0; }
     if (d <= 0) return this.ruhe(alpha, beta, ply);
+    this.pfad[2 * ply] = this.br.h1;
+    this.pfad[2 * ply + 1] = this.br.h2;
     this.knoten++;
     this.pv[ply] = [];
     const { br } = this;
@@ -392,7 +424,7 @@ export class Pruefsuche {
       if (!br.ziehe(m)) continue;
       let w: number;
       // Letzter Halbzug: Nach einem ruhigen Zug ohne Schach darf der Gegner einfach aufhören, mehr als jetzt wird es also nicht
-      if (d === 1 && ruhig && jetzt <= alpha && !imSchach && !br.schach()) w = jetzt;
+      if (d === 1 && ruhig && jetzt <= alpha && !imSchach && !br.schach() && !this.wiederholt(ply + 1)) w = jetzt;
       else if (best === -Infinity || !hauptweg) w = -this.suche(d - 1, -beta, -alpha, ply + 1);
       else {
         w = -this.suche(d - 1, -alpha - 1, -alpha, ply + 1);

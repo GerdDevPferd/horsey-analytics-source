@@ -108,9 +108,9 @@ describe('Rule-Bot mit Prüfung', () => {
     // nur nach Material besteht der Regelzug
     expect(mit().pruefung).toBeUndefined();
     const e = mit(10);
-    expect(e.pruefung).toMatchObject({ art: 'stellung', merkmale: ['turm'] });
-    expect(erklaere(e, 'de')).toMatch(/^Regel „Plan“ wollte Tf7, aber nach .+ steht er um 0,\d Bauern schlechter als mit Td3, vor allem bei: Türme\. Deshalb Td3: /);
-    expect(erklaere(e, 'en')).toMatch(/ its position is 0\.\d pawns worse than with Rd3, mainly in: rooks\. Therefore Rd3: /);
+    expect(e.pruefung).toMatchObject({ art: 'stellung', merkmale: ['turm', 'laeufer'] });
+    expect(erklaere(e, 'de')).toMatch(/^Regel „Plan“ wollte Tf7, aber nach .+ steht er um 0,\d Bauern schlechter als mit Td3, vor allem bei: Türme, Läufer\. Deshalb Td3: /);
+    expect(erklaere(e, 'en')).toMatch(/ its position is 0\.\d pawns worse than with Rd3, mainly in: rooks, bishops\. Therefore Rd3: /);
     // mit genug Nachsicht bleibt es beim Regelzug
     expect(mit(200).uci).toBe('d7f7');
   });

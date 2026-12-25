@@ -96,9 +96,11 @@ export interface Einwand {
   statt: Entscheidung;
   /** verliert: der Zug kostet Material · matt: er wird matt gesetzt · patt: er führt zum Patt ·
    *  wiederholung: er führt, obwohl er besser steht, zu einer schon dagewesenen Stellung ·
+   *  dauerschach: nach ihm kann der Gegner eine Stellung wiederholen, obwohl er selbst besser steht ·
+   *  rettet: der gespielte Zug hält in schlechterer Stellung durch Wiederholung remis ·
    *  verpasst: der gespielte Zug gewinnt mehr · verpasstMatt: der gespielte Zug setzt matt ·
    *  stellung: gleich viel Material, aber der gespielte Zug führt zur besseren Stellung */
-  art: 'verliert' | 'matt' | 'patt' | 'wiederholung' | 'verpasst' | 'verpasstMatt' | 'stellung';
+  art: 'verliert' | 'matt' | 'patt' | 'wiederholung' | 'dauerschach' | 'rettet' | 'verpasst' | 'verpasstMatt' | 'stellung';
   /** verlorene bzw. gewonnene Punkte (bei Matt: Züge bis zum Matt; bei stellung: Bauern, auf Zehntel) */
   punkte: number;
   /** was der gespielte Zug trotzdem verliert (nur bei „verliert“) */
@@ -746,7 +748,7 @@ const BUCH_NACHSICHT = 100;
  */
 function geprueft(pos: Chess, level: Level, opt: Optionen, e: Entscheidung, tiefe: number): Entscheidung {
   if (OHNE_PRUEFUNG.has(e.regel)) return e;
-  const s = new Pruefsuche(pos, tiefe, opt.nachsicht !== undefined);
+  const s = new Pruefsuche(pos, tiefe, opt.nachsicht !== undefined, opt.verlauf);
   // Beim Matt gibt es nichts nachzusehen
   const mindestens = Math.abs(s.best) < MATT_GRENZE ? s.best - (opt.nachsicht ?? 0) : s.best;
   const alle = zuege(pos);
@@ -778,10 +780,12 @@ function einwand(pos: Chess, s: Pruefsuche, statt: Entscheidung, neu: Entscheidu
   const v = s.variante(statt.move);
   // Punkte sind ganze Figurenwerte: was am Ende der Zugfolge auf dem Brett steht
   const stand = bilanz(pos, ich);
-  if (v.wert >= best) return { statt, art: 'wiederholung', punkte: 0, rest: 0, linie: [statt.uci], tiefe };
+  if (v.wert >= best || (v.wiederholt && v.linie.length === 1)) return { statt, art: 'wiederholung', punkte: 0, rest: 0, linie: [statt.uci], tiefe };
   if (best >= MATT_GRENZE) return { statt, art: 'verpasstMatt', punkte: Math.ceil((MATT_WERT - best) / 2), rest: 0, linie: s.variante(neu.move).linie, tiefe };
   if (v.wert <= -MATT_GRENZE) return { statt, art: 'matt', punkte: Math.floor((MATT_WERT + v.wert) / 2), rest: 0, linie: v.linie, tiefe };
+  if (v.wiederholt && best < MATT_GRENZE) return { statt, art: 'dauerschach', punkte: 0, rest: 0, linie: v.linie, tiefe };
   const n = s.variante(neu.move);
+  if (n.wiederholt) return { statt, art: 'rettet', punkte: 0, rest: 0, linie: n.linie, tiefe };
   const hier = v.material / 100, dort = n.material / 100;
   const patt = spiele(pos, v.linie).isStalemate();
   if (!patt && n.merkmale && v.merkmale && dort <= hier) {
