@@ -1,6 +1,7 @@
 // Sucht selbst gewertete Partien gegen andere Bots: solange ein Platz für Menschen frei bleibt, mit Tagesgrenze und wechselnden Gegnern.
 import { Lichess, LichessFehler } from './lichess';
 import type { Plaetze } from './konto';
+import type { Messung } from './messung';
 import { stufe } from '../../regel-engine/src/engine';
 
 const STUNDE = 3_600_000;
@@ -57,6 +58,9 @@ export function waehleBedenkzeit(l: Bedenkzeit[], perfs: BotProfil['perfs']): Be
   return l.reduce((a, b) => (rang(b) < rang(a) ? b : a));
 }
 
+/** Messpartien nur im Schnellschach, denn dafür gelten die Ratings der Stufen */
+const MESSZEIT: Bedenkzeit = { limit: 600, increment: 0, tempo: 'rapid' };
+
 const WEITESTER = 500;
 /** Kleinster Wert gewinnt (Leon 25.12.: Abstand mal Partienzahl, quadriert). Ohne die 50 wäre ein Bot mit genau gleichem
  *  Rating immer dran, ohne die 1 zählte bei neuen Gegnern der Abstand nicht. */
@@ -103,13 +107,15 @@ export interface SucheOpt {
   bedenkzeit: string;
   amTag: number;
   stand: SucheStand;
+  /** misst nebenbei untere Stufen in ungewerteten Partien */
+  messung?: Messung;
   speichere: () => void;
   melde: (s: string) => void;
   jetzt?: () => number;
 }
 
 export class Suche {
-  private offen: { id: string; name: string; tempo: string; bis: number } | null = null;
+  private offen: { id: string; name: string; tempo: string; frei: boolean; bis: number } | null = null;
   /** Absagen, die schneller da waren als die Antwort auf die Herausforderung selbst */
   private frueh = new Map<string, string | undefined>();
   private laeuft = false;
@@ -160,13 +166,16 @@ export class Suche {
 
   abgelehnt(id: string, grund?: string) {
     if (this.offen?.id !== id) { this.frueh.set(id, grund); return; }
-    const { name, tempo } = this.offen;
+    const { name, tempo, frei } = this.offen;
     this.offen = null;
+    this.o.messung?.vergiss(name);
     this.o.plaetze.gib(id);
     this.o.melde(`${name} lehnt ab${grund ? ` (${grund})` : ''}`);
     // „später“ heißt nur gerade nicht; andere Gründe gelten auch morgen noch
     const nurTempo = /^(timecontrol|toofast|tooslow)$/i.test(grund ?? '');
-    this.sperre(nurTempo ? `${name}@${tempo}` : name, grund === 'later' ? WIEDER : 7 * TAG);
+    // „nur gewertet“ sperrt ihn nicht für die gewertete Suche
+    const nurGewertet = frei && /^rated$/i.test(grund ?? '');
+    this.sperre(nurTempo ? `${name}@${tempo}` : nurGewertet ? `${name}@frei` : name, grund === 'later' ? WIEDER : 7 * TAG);
     this.fehlschlag();
   }
 
@@ -184,6 +193,7 @@ export class Suche {
         await o.lichess.anfrage('POST', `/api/challenge/${id}/cancel`, {}, true).catch(() => {});
         if (!this.offen || laeuft(id)) return;
         this.offen = null;
+        o.messung?.vergiss(name);
         o.plaetze.gib(id);
         const stumm = (o.stand.stumm ??= {}), n = (stumm[name.toLowerCase()] ?? 0) + 1;
         stumm[name.toLowerCase()] = n;
@@ -231,29 +241,38 @@ export class Suche {
         for await (const b of o.lichess.stream<BotProfil>('/api/bot/online?nb=512')) liste.push(b);
         this.bots = { zeit: this.jetzt(), liste };
       }
-      const zeit = waehleBedenkzeit(liesBedenkzeiten(o.bedenkzeit)!, ich.perfs);
+      const bots = this.bots.liste;
       const s = o.stand;
       const eigene = new Set(o.eigene.map((x) => x.toLowerCase()));
       const neulich = new Set(Object.values(s.partien).filter((p) => p.zeit > this.jetzt() - WIEDER).map((p) => p.gegner));
-      const g = waehleGegner(this.bots.liste, zeit.tempo, zielRating(o.stufe, zeit.tempo, ich.perfs?.[zeit.tempo]), (n) => eigene.has(n) || neulich.has(n) || [n, `${n}@${zeit.tempo}`].some((x) => (s.gesperrt[x] ?? 0) > this.jetzt()), (n) => s.gespielt![n] ?? 0);
+      const waehle = (tempo: string, ziel: number, frei: boolean) => waehleGegner(bots, tempo, ziel, (n) => eigene.has(n) || neulich.has(n) || [n, `${n}@${tempo}`, ...(frei ? [`${n}@frei`] : [])].some((x) => (s.gesperrt[x] ?? 0) > this.jetzt()), (n) => s.gespielt![n] ?? 0);
+      // Fehlen Messpartien, gehen sie vor; findet sich für keine Stufe ein Gegner, sucht er gewertet weiter
+      let zeit = MESSZEIT, g: BotProfil | null = null, mess: number | undefined;
+      for (const m of o.messung?.offen() ?? []) if ((g = waehle(zeit.tempo, m.ziel, true))) { mess = m.stufe; break; }
+      if (!g) {
+        zeit = waehleBedenkzeit(liesBedenkzeiten(o.bedenkzeit)!, ich.perfs);
+        g = waehle(zeit.tempo, zielRating(o.stufe, zeit.tempo, ich.perfs?.[zeit.tempo]), false);
+      }
       if (!g) { o.melde('Gerade ist kein passender Bot online.'); this.fehlschlag(15 * 60_000); return false; }
       // Ist inzwischen jemand gekommen, geht der vor (der eigene Platz ist hier schon mitgezählt)
       if (o.plaetze.schluss || o.plaetze.laufend >= o.plaetze.anzahl) return false;
       name = g.username;
+      if (mess !== undefined) o.messung!.merkeVor(name, mess);
       const h = await o.lichess.anfrage<{ id?: string; challenge?: { id: string } }>('POST', `/api/challenge/${encodeURIComponent(name)}`, {
-        rated: 'true', 'clock.limit': String(zeit.limit), 'clock.increment': String(zeit.increment), color: 'random', variant: 'standard',
+        rated: String(mess === undefined), 'clock.limit': String(zeit.limit), 'clock.increment': String(zeit.increment), color: 'random', variant: 'standard',
       }, true);
       const id = h.id ?? h.challenge?.id;
       if (!id) throw new Error('Lichess nennt keine Partie-Kennung');
       const bisher = s.gespielt![name.toLowerCase()] ?? 0;
-      o.melde(`fordert ${name} heraus (${g.perfs![zeit.tempo]!.rating}, ${zeit.limit / 60}+${zeit.increment}, gewertet, bisher ${bisher} ${bisher === 1 ? 'Partie' : 'Partien'} gegeneinander)`);
+      o.melde(`fordert ${name} heraus (${g.perfs![zeit.tempo]!.rating}, ${zeit.limit / 60}+${zeit.increment}, ${mess === undefined ? 'gewertet' : `ungewertet, Messung Stufe ${mess}`}, bisher ${bisher} ${bisher === 1 ? 'Partie' : 'Partien'} gegeneinander)`);
       // Die Partie kann schon laufen, bevor diese Antwort da ist
       if (s.partien[id]) { s.fehlversuche = 0; o.speichere(); return false; }
       o.plaetze.nimm(id);
-      this.offen = { id, name, tempo: zeit.tempo, bis: this.jetzt() + o.lichess.zeiten.antwort };
+      this.offen = { id, name, tempo: zeit.tempo, frei: mess !== undefined, bis: this.jetzt() + o.lichess.zeiten.antwort };
       if (this.frueh.has(id)) this.abgelehnt(id, this.frueh.get(id));
       this.frueh.clear();
     } catch (e) {
+      if (name) o.messung?.vergiss(name);
       const text = (e as Error).message;
       const sekunden = Number(text.match(/"seconds"\s*:\s*(\d+)/)?.[1] ?? 0);
       const wirSelbst = /\byou played\b/i.test(text);

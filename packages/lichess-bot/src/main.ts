@@ -10,6 +10,7 @@ import type { Wunsch } from './partie';
 import { halteWach } from './wach';
 import { leererStand, liesBedenkzeiten, type SucheStand } from './suche';
 import type { Ergebnis } from './auswertung';
+import { leereMessung, liesStufen, MESS_AB, MESS_PARTIEN, MESS_STUFEN, type MessStand } from './messung';
 
 const HIER = dirname(fileURLToPath(import.meta.url));
 const ORT = process.env.RULE_BOT_ORDNER ?? HIER;
@@ -17,6 +18,7 @@ const KONTEN = join(ORT, 'konten.json');
 const STUFEN = join(ORT, 'gewaehlte-stufen.json');
 const SUCHE = join(ORT, 'bot-suche.json');
 const ERGEBNISSE = join(ORT, 'ergebnisse.json');
+const MESSUNG = join(ORT, 'messung.json');
 const ENGINE = join(HIER, 'engine.mjs');
 const BASIS = process.env.LICHESS_URL ?? 'https://lichess.org';
 const TOKEN_SEITE = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Rule-Bot';
@@ -105,6 +107,25 @@ Bei Ja spielt er alle gewerteten Partien auf Stufe ${hoechste}, auch gegen Mensc
   } finally { rl.close(); }
 }
 
+/** Fragt je Konto mit Bot-Suche einmal, ob es auch die unteren Stufen messen soll */
+async function frageMessung(e: Einstellungen): Promise<void> {
+  const offen = e.konten.filter((k) => k.sucheBots && k.messStufen === undefined);
+  if (!offen.length || !process.stdin.isTTY) return;
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    for (const k of offen) {
+      const a = (await rl.question(`Soll ${k.name} auch messen, wie stark die Stufen ${MESS_STUFEN} auf Lichess sind?
+Dafür spielt er je ${MESS_PARTIEN} ungewertete Partien gegen Bots, sein Rating ändert sich dadurch nicht. Er beginnt,
+sobald die höchste Stufe ${MESS_AB} gewertete Partien gegen Bots hat, und sucht danach wieder gewertet.
+[j/n, Enter = ja]: `)).trim().toLowerCase();
+      k.messStufen = a.startsWith('n') ? '' : MESS_STUFEN;
+      if (k.messStufen) k.messPartien ??= MESS_PARTIEN;
+      speichere(KONTEN, e);
+      console.log(`Gut, er misst ${k.messStufen ? 'mit' : 'nicht'}. Ändern kannst du das in konten.json bei messStufen.\n`);
+    }
+  } finally { rl.close(); }
+}
+
 async function start() {
   const m = new Maschine(ENGINE);
   const hoechste = await m.hoechsteStufe();
@@ -128,16 +149,20 @@ async function start() {
 
   // Die erste Fassung merkte sich nur die Stufe als Zahl
   await frageBotSuche(e, hoechste);
+  await frageMessung(e);
   for (const k of e.konten) {
     if (k.bedenkzeit !== undefined && !liesBedenkzeiten(k.bedenkzeit)) throw new Error(`konten.json: bedenkzeit von ${k.name} muss wie "10+0" oder "10+0, 5+0" aussehen (je 3 bis 30 Minuten, höchstens 30 Sekunden pro Zug).`);
     if (k.zuschauer !== undefined && !['alle', 'menschen', 'aus'].includes(k.zuschauer)) throw new Error(`konten.json: zuschauer von ${k.name} muss "alle", "menschen" oder "aus" sein.`);
     if (k.nachTagesgrenze !== undefined && !['ablehnen', 'annehmen'].includes(k.nachTagesgrenze)) throw new Error(`konten.json: nachTagesgrenze von ${k.name} muss "ablehnen" oder "annehmen" sein.`);
+    if (k.messStufen !== undefined && !(typeof k.messStufen === 'string' && liesStufen(k.messStufen, hoechste))) throw new Error(`konten.json: messStufen von ${k.name} muss wie "${MESS_STUFEN}" aussehen, mit Stufen von 1 bis ${hoechste}. "" heißt: nicht messen.`);
+    if (k.messPartien !== undefined && !(Number.isInteger(k.messPartien) && k.messPartien >= 1)) throw new Error(`konten.json: messPartien von ${k.name} muss eine ganze Zahl ab 1 sein.`);
     const n = k.botPartienAmTag;
     if (n !== undefined && !(Number.isInteger(n) && n >= 0 && n <= 90)) throw new Error(`konten.json: botPartienAmTag von ${k.name} muss zwischen 0 und 90 liegen. Lichess erlaubt 100 Partien zwischen Bots am Tag.`);
   }
 
   const suchen = lade<Record<string, SucheStand>>(SUCHE, {});
   const ergebnisse = lade<Record<string, Ergebnis>>(ERGEBNISSE, {});
+  const messungen = lade<Record<string, MessStand>>(MESSUNG, {});
   const gewaehlt = lade<Record<string, Wunsch | number>>(STUFEN, {});
   const wunsch = (s: string): Wunsch => { const w = gewaehlt[s]; return typeof w === 'number' ? { stufe: w } : (w ?? {}); };
   const plaetze = new Plaetze(e.gleichzeitigePartien);
@@ -160,6 +185,10 @@ async function start() {
     return bediene({
       eigene: e.konten.map((x) => x.name),
       suche: { stand: (suchen[k.name.toLowerCase()] ??= leererStand()), speichere: () => speichere(SUCHE, suchen) },
+      messung: {
+        stand: (messungen[k.name.toLowerCase()] ??= leereMessung()), speichere: () => speichere(MESSUNG, messungen),
+        bereit: () => Object.values(ergebnisse).filter((x) => x.bot && x.konto === k.name && x.stufe === k.gewerteteStufe).length >= MESS_AB,
+      },
       ergebnisNeu: (id, x) => { ergebnisse[id] = x; speichere(ERGEBNISSE, ergebnisse); },
       konto: k, lichess: new Lichess(k.token, BASIS), engine: ENGINE, hoechste, plaetze, melde: sag, ende: ende.signal,
       wuensche: {

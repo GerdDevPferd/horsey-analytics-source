@@ -35,6 +35,8 @@ export interface PartieOpt {
   wunsch: (gegner: string) => Wunsch;
   merke: (gegner: string, neu: Wunsch) => void;
   melde: (s: string) => void;
+  /** Stufe, falls diese ungewertete Partie eine Messpartie ist; dann gilt sie fest */
+  messStufe?: (gegner: string) => number | undefined;
   /** Gegner steht fest */
   beginnt: (gegner: string, bot: boolean) => void;
   /** Partie zu Ende; punkte null = abgebrochen */
@@ -70,6 +72,7 @@ export async function spiele(o: PartieOpt): Promise<void> {
   let bearbeitet: string | null = null;
   let zuEnde = false;
   let ruhig = false;
+  let gemessen = false;
   let gegnerIstBot = false;
   let gegnerRating: number | null = null;
   let zuletztGesagt = 0;
@@ -148,7 +151,7 @@ export async function spiele(o: PartieOpt): Promise<void> {
     if (b.sprache) sprache = b.sprache;
     const t = TEXT[sprache];
     if (b.art === 'stufe') {
-      if (voll.rated) return sage([t.fest(stufe)]);
+      if (voll.rated || gemessen) return sage([t.fest(stufe)]);
       if (b.nr < 1 || b.nr > o.hoechste) return sage([t.grenze(o.hoechste)]);
       stufe = b.nr;
       o.merke(gegner, { stufe });
@@ -191,12 +194,14 @@ export async function spiele(o: PartieOpt): Promise<void> {
             gegner = g.name ?? '?';
             if (erstes) {
               const w = o.wunsch(gegner);
-              stufe = e.rated ? o.gewertet : Math.min(w.stufe ?? o.frei, o.hoechste);
+              const mess = e.rated ? undefined : o.messStufe?.(gegner);
+              gemessen = mess !== undefined;
+              stufe = e.rated ? o.gewertet : Math.min(mess ?? w.stufe ?? o.frei, o.hoechste);
               ruhig = w.ruhig ?? false;
               gegnerIstBot = g.title === 'BOT';
               gegnerRating = g.rating ?? null;
               o.beginnt(gegner, gegnerIstBot);
-              if (LAEUFT.has(e.state.status)) o.melde(`Partie ${id} gegen ${gegner}, ${e.rated ? 'gewertet' : 'frei'}, Stufe ${stufe}`);
+              if (LAEUFT.has(e.state.status)) o.melde(`Partie ${id} gegen ${gegner}, ${e.rated ? 'gewertet' : gemessen ? 'Messung' : 'frei'}, Stufe ${stufe}`);
             }
             stand(e.state);
             if (erstes && !zuEnde && e.state.moves.split(' ').filter(Boolean).length < 2 && !gegnerIstBot) void sage(e.rated ? TEXT.en.grussGewertet(stufe) : TEXT.en.grussFrei(stufe, o.hoechste, ruhig));

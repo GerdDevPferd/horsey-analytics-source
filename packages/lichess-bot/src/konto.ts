@@ -3,6 +3,7 @@ import { Lichess, LichessFehler, warte, wartezeit } from './lichess';
 import { spiele, type Wunsch } from './partie';
 import { Suche, type SucheStand } from './suche';
 import type { Ergebnis } from './auswertung';
+import { liesStufen, Messung, MESS_PARTIEN, type MessStand } from './messung';
 
 export interface Herausforderung {
   id: string;
@@ -42,6 +43,10 @@ export interface KontoEinstellung {
   nachTagesgrenze?: 'ablehnen' | 'annehmen';
   /** Bedenkzeiten dieser Partien, Minuten+Sekunden, mit Komma getrennt; fehlt = 10+0 und 5+0 */
   bedenkzeit?: string;
+  /** misst diese Stufen in ungewerteten Partien gegen Bots, mit Komma getrennt; '' = nein, fehlt = noch nicht gefragt */
+  messStufen?: string;
+  /** so viele Messpartien je Stufe; fehlt = 20 */
+  messPartien?: number;
 }
 
 /** Ablehnungsgrund nach der Lichess-API oder null = annehmen. bots: nur gesetzt, wenn das Konto gewertet gegen Bots spielt */
@@ -87,6 +92,7 @@ export interface KontoOpt {
   /** eigene Konten, gegen die nie gespielt wird */
   eigene: string[];
   suche: { stand: SucheStand; speichere: () => void };
+  messung: { stand: MessStand; speichere: () => void; bereit: () => boolean };
   ergebnisNeu: (id: string, e: Ergebnis) => void;
   melde: (s: string) => void;
   ende: AbortSignal;
@@ -97,8 +103,10 @@ export async function bediene(o: KontoOpt): Promise<void> {
   const { konto, lichess, plaetze } = o;
   const partien = new Map<string, Promise<void>>();
 
+  // Auch ohne Suche, damit eine laufende Messpartie nach einem Neustart auf ihrer Stufe weitergeht
+  const messung = new Messung({ ...o.messung, stufen: liesStufen(konto.messStufen ?? '', o.hoechste) ?? [], partien: konto.messPartien ?? MESS_PARTIEN, melde: o.melde });
   const suche = konto.sucheBots && konto.gewerteteStufe !== null && plaetze.anzahl > 1
-    ? new Suche({ ich: konto.name, eigene: o.eigene, lichess, plaetze, stufe: konto.gewerteteStufe, bedenkzeit: konto.bedenkzeit ?? BEDENKZEITEN, amTag: konto.botPartienAmTag ?? BOT_PARTIEN, stand: o.suche.stand, speichere: o.suche.speichere, melde: o.melde })
+    ? new Suche({ ich: konto.name, eigene: o.eigene, lichess, plaetze, stufe: konto.gewerteteStufe, bedenkzeit: konto.bedenkzeit ?? BEDENKZEITEN, amTag: konto.botPartienAmTag ?? BOT_PARTIEN, stand: o.suche.stand, messung, speichere: o.suche.speichere, melde: o.melde })
     : null;
   if (konto.sucheBots && !suche) o.melde(konto.gewerteteStufe === null ? 'Er sucht keine Bots, weil gewerteteStufe auf null steht.' : 'Er sucht keine Bots, weil gleichzeitigePartien auf 1 steht: Der einzige Platz bleibt für Menschen frei.');
 
@@ -110,11 +118,12 @@ export async function bediene(o: KontoOpt): Promise<void> {
       gewertet: Math.min(konto.gewerteteStufe ?? konto.freieStufe, o.hoechste),
       frei: konto.freieStufe, erklaereGewertet: konto.erklaereGewertet ?? false, zuschauer: konto.zuschauer ?? 'alle',
       wunsch: o.wuensche.lies, merke: o.wuensche.merke, melde: o.melde,
+      messStufe: (gegner) => messung.beginnt(id, gegner),
       beginnt: (gegner, bot) => { if (bot) suche?.beginnt(id, gegner); },
       fertig: (e) => {
-        if (e.punkte === null) { if (e.bot) suche?.abgebrochen(e.gegner); return; }
-        if (!e.gewertet) return;
-        o.ergebnisNeu(id, { zeit: new Date().toISOString(), konto: konto.name, gegner: e.gegner, bot: e.bot, tempo: e.tempo, stufe: e.stufe, gegnerRating: e.gegnerRating, punkte: e.punkte });
+        if (e.punkte === null) { messung.fertig(id, null); if (e.bot) suche?.abgebrochen(e.gegner); return; }
+        const ergebnis: Ergebnis = { zeit: new Date().toISOString(), konto: konto.name, gegner: e.gegner, bot: e.bot, tempo: e.tempo, stufe: e.stufe, gegnerRating: e.gegnerRating, punkte: e.punkte };
+        if (e.gewertet) o.ergebnisNeu(id, ergebnis); else messung.fertig(id, ergebnis);
       },
     }).catch((e) => o.melde(`Fehler in Partie ${id}: ${(e as Error).message}`)).finally(() => { partien.delete(id); plaetze.gib(id); }));
   };

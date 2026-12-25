@@ -12,6 +12,7 @@ import { parseUci } from 'chessops/util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { lies, teile, MAX_LAENGE, TEXT } from '../packages/lichess-bot/src/chat';
 import type { Ergebnis } from '../packages/lichess-bot/src/auswertung';
+import { leereMessung, leistung, liesStufen, Messung } from '../packages/lichess-bot/src/messung';
 import { ablehnen, bediene, Plaetze, type Herausforderung, type KontoEinstellung } from '../packages/lichess-bot/src/konto';
 import { Lichess, LichessFehler, ZEITEN } from '../packages/lichess-bot/src/lichess';
 import { leererStand, liesBedenkzeit, liesBedenkzeiten, pause, Suche, TAG, waehleBedenkzeit, waehleGegner, zielRating, type BotProfil } from '../packages/lichess-bot/src/suche';
@@ -159,18 +160,20 @@ describe('Bot-Suche', () => {
   });
 
   /** Suche mit eigener Uhr; antwort bestimmt, was Lichess auf eine Herausforderung sagt */
-  const aufbau = (antwort: (name: string) => unknown, stand = leererStand(), amTag = 20) => {
+  const aufbau = (antwort: (name: string) => unknown, stand = leererStand(), amTag = 20, messung?: Messung) => {
     let uhr = 1_000_000_000;
     let nr = 0;
     const gefordert: string[] = [];
+    const gewertet: string[] = [];
     const zeilen: string[] = [];
     const lichess = {
       zeiten: { ...ZEITEN, leerlauf: 0 },
-      anfrage: async (_m: string, pfad: string) => {
+      anfrage: async (_m: string, pfad: string, form?: Record<string, string>) => {
         if (pfad === '/api/account') return { username: 'Ich', perfs: { rapid: { games: 50, rating: 1900 } } };
         if (pfad.endsWith('/cancel')) return {};
         const name = pfad.split('/').pop()!;
         gefordert.push(name);
+        gewertet.push(form!.rated);
         const r = antwort(name);
         if (r instanceof Error) throw r;
         return { id: `p${++nr}` };
@@ -178,8 +181,8 @@ describe('Bot-Suche', () => {
       stream: async function* () { for (const n of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'Zweitkonto']) yield bot(n, 1900); },
     } as unknown as Lichess;
     const plaetze = new Plaetze(3);
-    const s = new Suche({ ich: 'Ich', eigene: ['Ich', 'Zweitkonto'], lichess, plaetze, stufe: 11, bedenkzeit: '10+0', amTag, stand, speichere: () => {}, melde: (z) => { zeilen.push(z); }, jetzt: () => uhr });
-    return { s, stand, gefordert, zeilen, plaetze, vor: (ms: number) => { uhr += ms; }, jetzt: () => uhr, schritt: () => s.schritt(() => false), nr: () => `p${nr}` };
+    const s = new Suche({ ich: 'Ich', eigene: ['Ich', 'Zweitkonto'], lichess, plaetze, stufe: 11, bedenkzeit: '10+0', amTag, stand, messung, speichere: () => {}, melde: (z) => { zeilen.push(z); }, jetzt: () => uhr });
+    return { s, stand, gefordert, gewertet, zeilen, plaetze, vor: (ms: number) => { uhr += ms; }, jetzt: () => uhr, schritt: () => s.schritt(() => false), nr: () => `p${nr}` };
   };
 
   it('macht nach Absagen und Schweigen kurze Pausen und fragt denselben Bot nicht gleich wieder', async () => {
@@ -201,6 +204,54 @@ describe('Bot-Suche', () => {
     expect(a.gefordert).toHaveLength(6);
     expect([1, 9, 10, 30].map(pause).map((x) => x / 60_000)).toEqual([0.5, 0.5, 5, 5]);
     expect(a.zeilen.at(-1)).toMatch(/^Nächste Suche nach einem Bot um \d\d:\d\d Uhr\.$/);
+  });
+  it('misst untere Stufen ungewertet, sucht danach gewertet weiter und merkt sich „nur gewertet“ getrennt', async () => {
+    const stand = leereMessung();
+    let bereit = false;
+    const gemeldet: string[] = [];
+    // Stufe 1 findet unter lauter 1900ern keinen Gegner, Stufe 9 (1725) schon
+    const m = new Messung({ stufen: [1, 9], partien: 1, stand, speichere: () => {}, melde: (z) => { gemeldet.push(z); }, bereit: () => bereit });
+    const a = aufbau(() => 'ok', leererStand(), 20, m);
+    const naechste = async () => { const n = a.gefordert.length; a.vor(pause(1)); await a.schritt(); expect(a.gefordert).toHaveLength(n + 1); return a.gefordert[n]; };
+    await naechste();
+    expect(a.gewertet).toEqual(['true']);
+    a.s.abgelehnt(a.nr(), 'later');
+    bereit = true;
+    const nein = await naechste();
+    expect(a.gewertet.at(-1)).toBe('false');
+    expect(a.zeilen.at(-1)).toContain('ungewertet, Messung Stufe 9');
+    a.s.abgelehnt(a.nr(), 'rated');
+    expect(a.stand.gesperrt).toHaveProperty(`${nein.toLowerCase()}@frei`);
+    expect(m.beginnt('fremd', nein)).toBe(undefined);
+    const gegner = await naechste();
+    expect(m.beginnt(a.nr(), gegner)).toBe(9);
+    a.s.beginnt(a.nr(), gegner);
+    // Stufe 9 ist versorgt: gewertet weiter. Nach einem Neustart bleibt die laufende Partie auf ihrer Stufe
+    expect(m.offen().map((x) => x.stufe)).toEqual([1]);
+    const neu = new Messung({ stufen: [1, 9], partien: 1, stand: JSON.parse(JSON.stringify(stand)), speichere: () => {}, melde: () => {}, bereit: () => true });
+    expect(neu.beginnt(a.nr(), 'egal')).toBe(9);
+    const e = (stufe: number): Ergebnis => ({ zeit: '', konto: 'Ich', gegner, bot: true, tempo: 'rapid', stufe, gegnerRating: 1900, punkte: 1 });
+    m.fertig(a.nr(), e(9));
+    expect(gemeldet).toEqual([]);
+    m.merkeVor('Schwach', 1);
+    expect(m.beginnt('s1', 'schwach')).toBe(1);
+    m.fertig('s1', null);
+    expect(m.offen().map((x) => x.stufe)).toEqual([1]);
+    m.merkeVor('Schwach', 1);
+    m.beginnt('s2', 'schwach');
+    m.fertig('s2', e(1));
+    expect(gemeldet).toHaveLength(1);
+    expect(m.offen()).toEqual([]);
+  });
+  it('liest die Messstufen und schätzt die Leistung', () => {
+    expect(liesStufen('1, 3,3, 9', 13)).toEqual([1, 3, 9]);
+    expect(liesStufen('', 13)).toEqual([]);
+    for (const s of ['0', '14', '1;3', '1,,3', 'alle']) expect(liesStufen(s, 13), s).toBe(null);
+    expect(leistung(1000, [])).toBe(1000);
+    // zehnmal halbe Punkte gegen 700: weit von der Schätzung weg, aber noch nicht ganz dort
+    const l = leistung(1000, Array.from({ length: 20 }, (_, i) => ({ gegnerRating: 700, punkte: i % 2 })));
+    expect(l).toBeGreaterThan(700);
+    expect(l).toBeLessThan(760);
   });
   it('hält die Tagesgrenze auch nach einem Neustart ein', async () => {
     const a = aufbau(() => 'ok', leererStand(), 2);
@@ -525,7 +576,7 @@ describe('Bot-Programm', () => {
     const lauf = bediene({
       konto, eigene: ['BotA'],
       lichess: new Lichess('BotA', schein.url, { ...ZEITEN, leerlauf: 300 }), engine: join(paket, 'engine.mjs'), hoechste: 11, plaetze: new Plaetze(3),
-      suche: { stand, speichere: () => {} }, ergebnisNeu: (_id, e) => { neu.push(e); },
+      suche: { stand, speichere: () => {} }, messung: { stand: leereMessung(), speichere: () => {}, bereit: () => false }, ergebnisNeu: (_id, e) => { neu.push(e); },
       wuensche: { lies: () => ({}), merke: () => {} }, melde: (s) => { zeilen.push(s); }, ende: ende.signal,
     });
     try {
@@ -564,6 +615,28 @@ describe('Bot-Programm', () => {
     expect(neu).toHaveLength(1);
   }, 20_000);
 
+  it('spielt Messpartien ungewertet auf ihrer Stufe und speichert sie getrennt', async () => {
+    const ende = new AbortController();
+    const zeilen: string[] = [];
+    const neu: Ergebnis[] = [];
+    const messung = leereMessung();
+    const lauf = bediene({
+      konto: { name: 'BotA', token: 'BotA', gewerteteStufe: 11, freieStufe: 6, sucheBots: true, botPartienAmTag: 1, messStufen: '9', messPartien: 1 }, eigene: ['BotA'],
+      lichess: new Lichess('BotA', schein.url, { ...ZEITEN, leerlauf: 300 }), engine: join(paket, 'engine.mjs'), hoechste: 11, plaetze: new Plaetze(3),
+      suche: { stand: leererStand(), speichere: () => {} }, messung: { stand: messung, speichere: () => {}, bereit: () => true }, ergebnisNeu: (_id, e) => { neu.push(e); },
+      wuensche: { lies: () => ({ stufe: 2 }), merke: () => {} }, melde: (s) => { zeilen.push(s); }, ende: ende.signal,
+    });
+    try {
+      await bis(() => schein.partien.get('gesucht')?.verbunden, 'Messpartie');
+      expect(schein.partien.get('gesucht')!.rated).toBe(false);
+      await bis(() => zeilen.some((z) => /FremderBot, Messung, Stufe 9$/.test(z)), 'feste Stufe');
+      schein.partien.get('gesucht')!.status = 'draw';
+      schein.sende('gesucht', schein.stand('gesucht'));
+      await bis(() => messung.ergebnisse.gesucht, 'Ergebnis');
+      expect(messung).toMatchObject({ ergebnisse: { gesucht: { stufe: 9, gegnerRating: 1950, punkte: 0.5 } }, laufend: {}, gemeldet: true });
+    } finally { ende.abort(); await lauf; }
+    expect(neu).toEqual([]);
+  }, 20_000);
   it('macht nach einem Verbindungsabbruch weiter, auch wenn der Chat streikt', async () => {
     konten({ name: 'BotA', gewerteteStufe: null });
     schein.chatFehler = 429;

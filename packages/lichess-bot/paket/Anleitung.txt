@@ -136,6 +136,16 @@ letzten steht ein Komma:
                              Bot herausfordert. "annehmen" = er spielt weiter mit,
                              bis zur Grenze von Lichess, sucht aber selbst nicht
                              mehr. Menschen nimmt er immer an.
+  "messStufen": "1, 3, 5, 7, 9"
+                             misst, wie stark diese Stufen auf Lichess sind,
+                             "" = nicht messen
+  "messPartien": 20          Messpartien je Stufe
+
+UNTERE STUFEN MESSEN: Danach fragt das Programm einmal beim Start. Die
+Messpartien sind ungewertet, im Schnellschach (10+0) und gegen Bots, die etwa so
+stark sind wie die Stufe. Sie beginnen, sobald die gewertete Stufe 40 Partien
+gegen Bots hat, und zählen zu botPartienAmTag. Sind alle gespielt, meldet das
+Fenster es, und er sucht wieder gewertet. Die Ergebnisse stehen in messung.json.
 
 
 6. MEHRERE KONTEN
