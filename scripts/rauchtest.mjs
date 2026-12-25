@@ -9,7 +9,7 @@ const { chromium, devices } = require('playwright');
 const ZIELE = [
   'start', 'trainer/openings', 'trainer/critical', 'trainer/traps', 'trainer/tactics', 'trainer/blunders', 'trainer/better-move', 'trainer/woodpecker',
   'trainer/books', 'trainer/endgames', 'trainer/conversion', 'trainer/play', 'trainer/plan', 'editor', 'positions', 'generator', 'search', 'merger', 'derive', 'opponent',
-  ...['list', 'novelties', 'course', 'evaluation', 'mistakes', 'positions', 'volume', 'forecast', 'coverage', 'repertoire-check'].map((t) => `games/tab-${t}`), 'analysis', 'export', 'settings', 'help', 'feedback', 'log',
+  ...['overview', 'list', 'time', 'novelties', 'course', 'evaluation', 'mistakes', 'positions', 'volume', 'forecast', 'coverage', 'repertoire-check'].map((t) => `games/tab-${t}`), 'analysis', 'export', 'settings', 'help', 'feedback', 'log',
 ];
 const PGN = '[Event "Weiß"]\n[Orientation "white"]\n\n1. e4 e5 (1... c5 2. Nf3 d6 3. d4) (1... a6 2. d4) 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 *\n';
 const server = await preview({ preview: { port: 4179, strictPort: true }, logLevel: 'error' });

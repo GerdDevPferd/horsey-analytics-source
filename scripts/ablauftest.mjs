@@ -953,7 +953,7 @@ const ABLAEUFE = {
         await p.locator('.partie').first().waitFor();
       }
       const h = await p.locator('.lc-tabs').evaluate((e) => [e.offsetHeight, e.querySelector('button').offsetHeight, e.scrollWidth - e.clientWidth, e.querySelectorAll(':scope > button').length]);
-      soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 12, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
+      soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 13, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
       if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/auswertung-${breite}${en ? '-en' : ''}.png` });
     }
     await p.locator('.am-knopf').click();
@@ -1444,6 +1444,37 @@ const ABLAEUFE = {
     const d = await profilDaten(p, 'standard');
     soll(d.dateien.length === 2 && d.partien.length === 8, 'Daten: ' + JSON.stringify(d));
     return p;
+  },
+  async 'Auswertung › Überblick: Veränderung und Auffälliges, jede Zeile führt zur Ansicht'() {
+    const tag = 86400000;
+    // 400 Partien, zwei am Tag: immer 60 s Rückstand nach Zug 20; früher oft abgewichen (3.Lc4), in den neuesten 150 selten
+    const zuege = (lc4) => `e4 e5 Nf3 Nc6 ${lc4 ? 'Bc4' : 'Bb5'} a6${' Ng1 Nf6 Nf3 Ng8'.repeat(9)}`;
+    const partien = Object.fromEntries(Array.from({ length: 400 }, (_, i) => {
+      const lc4 = i < 150 ? i % 10 === 0 : i % 5 < 3;
+      const uhr = Array.from({ length: 40 }, (_, k) => (k % 2 ? 120 : 60) + ((i * 7 + k) % 11));
+      return ['g' + i, { id: 'g' + i, link: 'x', zeit_ms: Date.now() - Math.floor(i / 2) * tag - (i % 2) * 3600e3, farbe: 'white', gegner: 'Gegner' + i, eigeneElo: 1500, gegnerElo: 1500, ergebnis: (i * 13) % 7 < 3 ? '1-0' : '0-1', tempo: 'Blitz', plattform: 'lichess', moves: zuege(lc4), evals: null, tc: '180+2', uhr, aufZeit: false }];
+    }));
+    for (const geraet of [PC, IPHONE]) {
+      const p = await seite({ geraet, ls: { 'zeit-tempo': 'Rapid' }, kv: { 'lichess-name': 'Test', 'lc-autostart': false, 'lc-settings': { ohneStockfish: true }, games: { partien, letzte_partie_ms: Date.now() } } });
+      await gehe(p, 'games/tab-overview');
+      const u = p.locator('.ub');
+      await bis(async () => /Du bleibst deinem Repertoire öfter treu/.test(await u.innerText()), 'Veränderung fehlt', 30000);
+      const text = flach(await u.innerText());
+      soll(/Nach Zug 20 hast du weniger Zeit als dein Gegner Im Schnitt −1:00 min bei 3 min Grundzeit 400 Partien/.test(text), 'Uhr: ' + text);
+      soll(/In [89]\d % der Partien nicht als Erster abgewichen, davor \d+ %/.test(text), 'Abweichen: ' + text);
+      soll((await u.locator('.liste svg').count()) === 1, 'Kurve fehlt');
+      soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'Seite ist zu breit');
+      if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/ueberblick-${geraet === PC ? 'pc' : 'handy'}.png`, fullPage: true });
+      await u.locator('[data-id="s|Blitz|uhr"]').click();
+      await bis(async () => (await p.evaluate(() => location.hash)) === '#games/tab-time' && (await p.locator('.zn .seg-ik .an').first().innerText()) === 'Blitz', 'führt nicht zu Zeit, Blitz');
+      await gehe(p, 'games/tab-overview');
+      await u.locator('[data-id="t|Blitz|treue"]').click();
+      await p.locator('.partie').first().waitFor();
+      soll((await p.evaluate(() => location.hash)).startsWith('#games/tab-list'), 'führt nicht zu den Partien');
+      if (geraet === IPHONE) return p;
+      soll(!p.fehler.length, p.fehler.join());
+      await p.context().close();
+    }
   },
   async 'Auswertung › Zeit: Uhrzeiten kommen für alte Partien nach, Denkpausen erst nach dem Repertoire'() {
     const zeit = Date.now() - 5 * 86400000;

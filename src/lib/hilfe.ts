@@ -369,6 +369,17 @@ export const HILFE: HilfeAbschnitt[] = [
   }
  },
  {
+  "a": "kernpunkte",
+  "de": {
+   "t": "Auswertung: Überblick",
+   "h": "<p>Sammelt aus allen Auswertungen das, was wirklich etwas aussagt. Ein Klick auf eine Zeile öffnet die passende Ansicht.</p><ul><li>Hier stehen nur Unterschiede, die für die Zahl deiner Partien zu groß sind, um gut Zufall zu sein. „Wahrscheinlich“ heißt: Es spricht viel dafür, gesichert ist es noch nicht.</li><li><b>Zuletzt</b> sind die letzten 90 Tage, mindestens aber 100 Partien. Verglichen wird mit den Partien davor bei gleicher Plattform und Bedenkzeit.</li><li>Punkte zählen gegenüber dem, was beide Ratings erwarten lassen, die Uhr gegenüber deinem Gegner. So stören stärkere Gegner den Vergleich nicht.</li><li>Zeitraum, Konten und Gegner-Rating kommen aus dem Menü ⋯.</li></ul><p><b>Verändert</b>: Leistung, Uhr, Niederlagen auf Zeit, Treue zum Repertoire und die Stellung nach Zug 10. Die kleine Kurve zeigt den Verlauf, der hervorgehobene Teil ist „zuletzt“.</p><p><b>Fällt auf</b>: Uhr, Farben, Eröffnungen ab 40 Partien, eigene Abweichungen und die Phasen der Partie. Bei den Phasen zählen nur Partien mit Lichess-Analyse, verglichen mit den übrigen Phasen derselben Partien.</p><p>Bei vielen Vergleichen sieht immer etwas zufällig auffällig aus. Deshalb steigt die Hürde mit ihrer Zahl. Was sie nicht nimmt, steht unten unter „Sonst geprüft“.</p>"
+  },
+  "en": {
+   "t": "Insights: Overview",
+   "h": "<p>Collects what is really meaningful from all insights. Click a line to open the matching view.</p><ul><li>This only lists differences that are too large for your number of games to be easily explained by chance. “Likely” means the evidence is good but not conclusive yet.</li><li><b>Recent</b> means the last 90 days, but at least 100 games. They are compared with the games before that on the same platform and time control.</li><li>Points are measured against what both ratings predict, the clock against your opponent. That way stronger opponents do not distort the comparison.</li><li>Period, accounts and opponent rating come from the ⋯ menu.</li></ul><p><b>Changing</b>: performance, clock, losses on time, sticking to the repertoire and the position after move 10. The small curve shows the course; the highlighted part is “recent”.</p><p><b>Stands out</b>: clock, colours, openings from 40 games, your own deviations and the phases of the game. For the phases only games with a Lichess analysis count, compared with the other phases of the same games.</p><p>With many comparisons something always looks striking by chance. That is why the bar rises with their number. Whatever does not clear it is listed at the bottom under “Also checked”.</p>"
+  }
+ },
+ {
   "a": "fehlerkarte",
   "de": {
    "t": "Auswertung: Fehler",
