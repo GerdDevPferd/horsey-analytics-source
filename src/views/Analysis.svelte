@@ -45,6 +45,8 @@
   import ReviewPanel from '../lib/ReviewPanel.svelte';
   import { spaltenZeilen } from '../lib/notation';
   import * as RV from '../lib/review';
+  import * as RR from '../lib/regelReview';
+  import RegelReviewPanel from '../lib/RegelReviewPanel.svelte';
   import Durcharbeiten from '../lib/Durcharbeiten.svelte';
   import { ensureLoaded } from '../lib/gamesRun.svelte';
   import type { GameEntry } from '../lib/games';
@@ -431,10 +433,11 @@
       fertig: (nm, meta) => speichernAls(nm, meta, tt),
     };
   }
-  /** gelöschte Züge aus dem Tab entfernen; die Bewertungen der Review ziehen mit um */
+  /** gelöschte Züge aus dem Tab entfernen; Bewertungen der Review und Erklärungen des Rule-Bots ziehen mit um */
   function verdichten(tt: A.Tab, k: ReturnType<typeof A.kompakt>) {
+    const um = <T,>(x: Record<number, T> = {}) => Object.fromEntries(Object.entries(x).flatMap(([i, v]) => (k.map[+i] !== undefined ? [[k.map[+i], v]] : []))) as Record<number, T>;
+    if (tt.regel) tt.regel = { ...tt.regel, z: um(tt.regel.z) };
     if (tt.review) {
-      const um = <T,>(x: Record<number, T> = {}) => Object.fromEntries(Object.entries(x).flatMap(([i, v]) => (k.map[+i] !== undefined ? [[k.map[+i], v]] : []))) as Record<number, T>;
       tt.review = { sek: tt.review.sek, cp: um(tt.review.cp), best: um(tt.review.best), zweit: um(tt.review.zweit) };
     }
     tt.knoten = k.knoten;
@@ -473,6 +476,8 @@
     verdichten(tt, k);
     if (tt.review) a.review = $state.snapshot(tt.review);
     else delete a.review;
+    if (tt.regel) a.regel = $state.snapshot(tt.regel);
+    else delete a.regel;
     tt.id = a.id;
     tt.name = a.name;
     tt.meta = a.meta;
@@ -543,28 +548,17 @@
     tabWahl(tabs.length - 1);
   }
   // ---------------- Export (PGN) und PDF
-  const pgnFuerExport = (mitKom: boolean) => A.anPgn({ name: A.tabName(tab, t('an.start')), knoten: N, meta: tab.meta }, mitKom);
+  const pgnFuerExport = (mitKom: boolean, mitRegel: boolean) => A.anPgn({ name: A.tabName(tab, t('an.start')), knoten: N, meta: tab.meta }, mitKom, mitRegel ? RR.regelTexte(tab.regel, i18n.lang) : undefined);
   const exportName = $derived((A.tabName(tab, 'Analyse').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 80) || 'Analyse') + '.pgn');
-  const druckTexte = () => ({
-      titel: t('an.start'),
-      weiss: t('rv.weiss'),
-      schwarz: t('rv.schwarz'),
-      genau: t('rv.genau'),
-      ungenau: t('rv.ungenau'),
-      fehler: t('rv.fehler'),
-      patzer: t('rv.patzer'),
-      erstellt: t('ax.fuss', { d: new Date().toLocaleDateString() }),
-      inhalt: t('ax.heftInhalt'),
-  });
   function pdfErstellen(o: D.DruckOptionen, heftTitel: string) {
     exportArt = null;
     if (heftAuswahl) {
       const liste = heftAuswahl;
       heftAuswahl = null;
-      D.drucken(D.heftHtml(liste.map((a) => ({ name: a.name, knoten: a.knoten, akt: a.akt, meta: a.meta, review: a.review })), heftTitel, o, druckTexte()));
+      D.drucken(D.heftHtml(liste.map((a) => ({ name: a.name, knoten: a.knoten, akt: a.akt, meta: a.meta, review: a.review, regel: RR.regelTexte(a.regel, i18n.lang) })), heftTitel, o, D.druckTexte()));
       return;
     }
-    D.drucken(D.druckHtml({ name: tab.name || A.tabName(tab, t('an.start')), knoten: N, akt, meta: tab.meta, review: tab.review }, o, druckTexte()));
+    D.drucken(D.druckHtml({ name: tab.name || A.tabName(tab, t('an.start')), knoten: N, akt, meta: tab.meta, review: tab.review, regel: RR.regelTexte(tab.regel, i18n.lang) }, o, D.druckTexte()));
   }
   // Turnierheft: im Öffnen-Fenster ausgewählte Analysen
   let heftAuswahl = $state<A.Saved[] | null>(null);
@@ -702,14 +696,30 @@
   });
   const plabels = $derived(RV.partieLabels(N, rvErg, buchTab));
   const labels = $derived(plabels.alle);
-  const listenLabel = (id: number): RV.Label | undefined => plabels.liste.get(id);
+  const listenLabel = (id: number): RV.Label | undefined => (zeigEv ? plabels.liste.get(id) : undefined);
+  // Knöpfe wie im Editor (Leon 25.12.): Bewertung, Kommentare und Erklärungen des Rule-Bots ein- und ausblenden
+  const merkWahl = (k: string) => localStorage.getItem(k) !== '0';
+  let zeigEv = $state(merkWahl('an-ev'));
+  let zeigKom = $state(merkWahl('an-kom'));
+  let zeigRegel = $state(merkWahl('an-regel'));
+  $effect(() => {
+    for (const [k, v] of [['an-ev', zeigEv], ['an-kom', zeigKom], ['an-regel', zeigRegel]] as const) localStorage.setItem(k, v ? '1' : '0');
+  });
+  const hatRegel = $derived(Object.keys(tab.regel?.z ?? {}).length > 0);
+  let regelPanel = $state<{ starten: () => void } | null>(null);
+  /** ohne Erklärungen startet der Knopf die Prüfung, sonst blendet er sie ein und aus */
+  function regelKnopf() {
+    if (hatRegel) return void (zeigRegel = !zeigRegel);
+    zeigRegel = true;
+    regelPanel?.starten();
+  }
   // Zugliste in Spalten wie auf Lichess (Leon 21.12.): Hauptlinie Zeile für Zeile, Kommentare und Varianten dazwischen
   const spalten = $derived(
     spaltenZeilen(0, {
       kids: (i) => N[i]?.k ?? [],
       weissAmZug: (i) => N[i]!.f.split(' ')[1] === 'w',
       nummer: (i) => Number(N[i]!.f.split(' ')[5]) || 1,
-      kom: (i) => N[i]?.c ?? '',
+      kom: (i) => (zeigKom && N[i]?.c) || (zeigRegel && tab.regel?.z[i] ? ' ' : ''),
     }),
   );
   // eigene Seite = Brett unten
@@ -791,7 +801,15 @@
   {@const p = N[n.p!]!}
   {@const w = p.f.split(' ')[1] === 'w'}
   {@const l = listenLabel(id)}
-  <button class="z" class:akt={id === akt} style:color={l && l !== 'buch' && id !== akt ? RV.LABEL_FARBE[l] : null} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}{@render glyphe(l)}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>{' '}{#if n.c}<span class="kom">{n.c}</span>{' '}{/if}
+  <button class="z" class:akt={id === akt} style:color={l && l !== 'buch' && id !== akt ? RV.LABEL_FARBE[l] : null} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}{@render glyphe(l)}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>{@render bewertung(id)}{' '}{@render texte(id)}
+{/snippet}
+
+{#snippet bewertung(id: number)}{#if zeigEv && tab.review?.cp[id] !== undefined}<span class="ev">{RV.evText(tab.review.cp[id])}</span>{/if}{/snippet}
+
+{#snippet texte(id: number)}
+  {@const r = zeigRegel ? tab.regel?.z[id] : undefined}
+  {#if zeigKom && N[id]!.c}<span class="kom">{N[id]!.c}</span>{' '}{/if}
+  {#if r}<span class="rb {r.art}"><Icon name="robot" size={13} />{RR.notizText(r, i18n.lang)}</span>{' '}{/if}
 {/snippet}
 
 {#snippet glyphe(l: RV.Label | undefined)}{#if l === 'buch'}<span class="gl buch" title={t('rv.l.buch')}><Icon name="buch" size={11} stroke={2.2} /></span>{:else if l}<span class="gl" title={t(('rv.l.' + l) as never)}>{RV.LABEL_ZEICHEN[l]}</span>{/if}{/snippet}
@@ -800,7 +818,7 @@
   {#if id === null}<span class="nt-z leer">…</span>{:else}
     {@const n = N[id]!}
     {@const l = listenLabel(id)}
-    <button class="nt-z" class:akt={id === akt} style:color={l && l !== 'buch' && id !== akt ? RV.LABEL_FARBE[l] : null} onclick={() => waehle(id)}>{zeigeSan(n.s ?? '')}{@render glyphe(l)}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>
+    <button class="nt-z" class:akt={id === akt} style:color={l && l !== 'buch' && id !== akt ? RV.LABEL_FARBE[l] : null} onclick={() => waehle(id)}>{zeigeSan(n.s ?? '')}{@render glyphe(l)}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}{@render bewertung(id)}</button>
   {/if}
 {/snippet}
 
@@ -905,6 +923,7 @@
               <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
               {#if darf('review')}
                 <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} punkte={kurvenPunkte} onwaehle={waehle} partieId={tab.partie} ondurch={tab.partie ? durchStarten : undefined} onfazit={fazitSichern} onbewertet={reviewFertig} onaendern={(r) => { tab.review = r; sichern(); }} />
+                <RegelReviewPanel bind:this={regelPanel} {tab} {akt} onaendern={sichern} />
               {/if}
             </div>
             {#if obenTab === 'zuege'}
@@ -929,6 +948,11 @@
       <section class="unten" class:zu={bereich !== 'unten'}>
         <Reiter klein tabs={untenTabs} aktiv={untenTab} onwahl={(k) => { untenSetzen(k); bereichSetzen('unten'); }}>
           {#snippet rechts()}
+            {#if untenTab === 'moves'}
+              <button class="ik" class:an={zeigEv} title={t('ed.showEval') + ': ' + t('an.showEvalT')} aria-label={t('ed.showEval')} onclick={() => (zeigEv = !zeigEv)}><Icon name="gauge" size={16} /></button>
+              <button class="ik" class:an={zeigKom} title={t('ed.showComments') + ': ' + t('an.showCommentsT')} aria-label={t('ed.showComments')} onclick={() => (zeigKom = !zeigKom)}><Icon name="message" size={16} /></button>
+              {#if hatRegel || darf('review')}<button class="ik" class:an={hatRegel && zeigRegel} title={t('rr.zeig') + ': ' + t(hatRegel ? 'rr.zeigT' : 'rr.zeigLeer')} aria-label={t('rr.zeig')} disabled={!hatRegel && !N[0]!.k.length} onclick={regelKnopf}><Icon name="robot" size={16} /></button>{/if}
+            {/if}
             <button class="ik" class:an={zuVar.size > 0} onclick={alleKlappen} title={t('an.alleVarT')} aria-label={t('an.alleVarT')}><Icon name={zuVar.size ? 'unfold' : 'fold'} size={16} /></button>
             <button class="ik" class:an={spaltenAn} onclick={() => spaltenSetzen(!spaltenAn)} title={t('an.spaltenT')} aria-label={t('an.spaltenT')}><Icon name="table" size={16} /></button>
             <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" size={16} /></button>
@@ -939,7 +963,7 @@
         {#if untenTab === 'moves'}
           <div class="baum">
             {#if !N[0]!.k.length}<span class="muted small">{N[0]!.f === A.START ? t('an.start') : 'FEN: ' + N[0]!.f}</span>{/if}
-            {#if N[0]!.c}<span class="kom">{N[0]!.c}</span>{' '}{/if}
+            {#if N[0]!.c && zeigKom}<span class="kom">{N[0]!.c}</span>{' '}{/if}
             {#if spaltenAn}
               <div class="nt-spalten">
                 {#each spalten as z, i (i)}
@@ -947,7 +971,7 @@
                     <span class="nt-nr">{z.nr}</span>{@render zelle(z.w)}{#if z.b !== null || z.w === null}{@render zelle(z.b)}{:else if spalten[i + 1]?.art === 'e'}{@render zelle(null)}{:else}<span class="nt-z leer"></span>{/if}
                   {:else}
                     <div class="nt-ein">
-                      {#if z.kom}<span class="kom">{z.kom}</span>{/if}
+                      {@render texte(z.nach)}
                       {#each z.vars as v (v)}{@render variante(v)}{/each}
                     </div>
                   {/if}
@@ -983,9 +1007,9 @@
 {/if}
 {#if exportArt}
   {#if heftAuswahl}
-    <AnalyseExport art="pdf" heft={heftAuswahl.length} hatReview={heftAuswahl.some((a) => a.review && Object.keys(a.review.cp).length > 0)} hatMarkiert={heftAuswahl.some((a) => a.knoten.some((n) => n?.d))} hatKommentare dreh={false} pgn={pgnFuerExport} dateiname={exportName} onpdf={pdfErstellen} onzu={() => { exportArt = null; heftAuswahl = null; }} />
+    <AnalyseExport art="pdf" heft={heftAuswahl.length} hatReview={heftAuswahl.some((a) => a.review && Object.keys(a.review.cp).length > 0)} hatRegel={heftAuswahl.some((a) => Object.keys(a.regel?.z ?? {}).length > 0)} hatMarkiert={heftAuswahl.some((a) => a.knoten.some((n) => n?.d))} hatKommentare dreh={false} pgn={pgnFuerExport} dateiname={exportName} onpdf={pdfErstellen} onzu={() => { exportArt = null; heftAuswahl = null; }} />
   {:else}
-    <AnalyseExport art={exportArt} hatReview={!!tab.review && Object.keys(tab.review.cp).length > 0} hatMarkiert={N.some((n) => n?.d)} hatKommentare={N.some((n) => n?.c)} dreh={tab.dreh} pgn={pgnFuerExport} dateiname={exportName} onpdf={pdfErstellen} onzu={() => (exportArt = null)} />
+    <AnalyseExport art={exportArt} hatReview={!!tab.review && Object.keys(tab.review.cp).length > 0} {hatRegel} hatMarkiert={N.some((n) => n?.d)} hatKommentare={N.some((n) => n?.c)} dreh={tab.dreh} pgn={pgnFuerExport} dateiname={exportName} onpdf={pdfErstellen} onzu={() => (exportArt = null)} />
   {/if}
 {/if}
 
@@ -1224,6 +1248,35 @@
     font-style: italic;
     color: var(--muted);
     font-size: 13px;
+  }
+  .ev {
+    margin-left: 4px;
+    font-size: 11.5px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .nt-z.akt .ev {
+    color: inherit;
+  }
+  /* Rule-Bot: aufrecht, damit sich die Erklärung von eigenen Kommentaren abhebt */
+  .rb {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .rb :global(svg) {
+    display: inline-block;
+    vertical-align: -2px;
+    margin-right: 4px;
+  }
+  .rb.schlecht :global(svg) {
+    color: var(--error);
+  }
+  .rb.gut :global(svg) {
+    color: #2e7d32;
+  }
+  .nt-ein .rb {
+    display: block;
   }
   .dia-m {
     font-size: 10px;

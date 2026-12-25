@@ -4,7 +4,7 @@
 import cburnett from '@lichess-org/chessground/assets/chessground.cburnett.css?raw';
 import type { Knoten, Meta } from './analysis';
 import * as RV from './review';
-import { zeigeSan } from './i18n.svelte';
+import { t, zeigeSan } from './i18n.svelte';
 
 export interface DruckOptionen {
   kommentare: boolean;
@@ -31,9 +31,11 @@ export interface DruckOptionen {
   figurinen: boolean;
   /** zweispaltiger Satz */
   zweispaltig: boolean;
+  /** Erklärungen des Rule-Bots */
+  regel: boolean;
 }
 
-export const STANDARD: DruckOptionen = { kommentare: true, varianten: true, markiert: true, nachKommentar: false, alleN: 0, aktuell: false, ende: true, review: true, papier: 'A4', dreh: false, zeichen: true, pfeile: true, figurinen: false, zweispaltig: false };
+export const STANDARD: DruckOptionen = { kommentare: true, varianten: true, markiert: true, nachKommentar: false, alleN: 0, aktuell: false, ende: true, review: true, papier: 'A4', dreh: false, zeichen: true, pfeile: true, figurinen: false, zweispaltig: false, regel: true };
 
 const FIG: Record<string, string> = {};
 for (const m of cburnett.matchAll(/piece\.(\w+)\.(white|black)\s*\{\s*background-image:\s*url\('([^']+)'\)/g)) FIG[m[1] + m[2]] = m[3];
@@ -147,11 +149,23 @@ export interface Texte {
   erstellt: string;
 }
 
+export const druckTexte = (): Texte & { inhalt: string } => ({
+  titel: t('an.start'),
+  weiss: t('rv.weiss'),
+  schwarz: t('rv.schwarz'),
+  genau: t('rv.genau'),
+  ungenau: t('rv.ungenau'),
+  fehler: t('rv.fehler'),
+  patzer: t('rv.patzer'),
+  erstellt: t('ax.fuss', { d: new Date().toLocaleDateString() }),
+  inhalt: t('ax.heftInhalt'),
+});
+
 const FIGURINE: Record<string, string> = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘' };
 /** SAN für den Druck: Figurinen (unabhängig von der Sprache) oder Buchstaben der Sprache */
 const sanDruck = (san: string, fig: boolean) => (fig ? esc(san).replace(/[KQRBN]/g, (x) => `<span class="fig">${FIGURINE[x]}</span>`) : esc(zeigeSan(san)));
 
-export type DruckAnalyse = { name: string; knoten: (Knoten | null)[]; akt: number; meta?: Meta; review?: RV.ReviewDaten };
+export type DruckAnalyse = { name: string; knoten: (Knoten | null)[]; akt: number; meta?: Meta; review?: RV.ReviewDaten; /** Erklärungen des Rule-Bots je Knoten */ regel?: Record<number, string> };
 
 /** Ganze Druckseite als HTML */
 export function druckHtml(a: DruckAnalyse, o: DruckOptionen, texte: Texte): string {
@@ -170,6 +184,9 @@ export function heftHtml(liste: DruckAnalyse[], titel: string, o: DruckOptionen,
   const partien = liste.map((a, i) => `<section class="partie${i ? ' neu' : ''}">${partieHtml(a, o, texte, 'h2', i + 1)}</section>`).join('\n');
   return seite(titel, o, inhalt + `<div class="heft">${partien}</div>`, texte);
 }
+
+/** Roboter wie der Knopf in der Notation (lib/Icon.svelte) */
+const ROBOTER = '<svg class="robi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -4"/><path d="M12 2v2M9 12v9M15 12v9M5 16l4 -2M15 14l4 2M9 18h6M10 8v.01M14 8v.01"/></svg>';
 
 function partieHtml(a: DruckAnalyse, o: DruckOptionen, texte: Texte, h: 'h1' | 'h2', nummer?: number): string {
   const N = a.knoten;
@@ -205,7 +222,8 @@ function partieHtml(a: DruckAnalyse, o: DruckOptionen, texte: Texte, h: 'h1' | '
     const z = +p.f.split(' ')[5];
     return (w ? z + '.' : nr ? z + '…' : '') + ' ' + sanDruck(n.s ?? '', o.figurinen) + (urteil.get(id) ?? '');
   };
-  const kom = (id: number) => (o.kommentare && N[id]!.c?.trim() ? `<span class="kom">${esc(N[id]!.c!.trim())}</span>` : '');
+  const regel = (id: number) => (o.regel && a.regel?.[id] ? `<span class="rb">${ROBOTER}${esc(a.regel[id])}</span>` : '');
+  const kom = (id: number) => [o.kommentare && N[id]!.c?.trim() ? `<span class="kom">${esc(N[id]!.c!.trim())}</span>` : '', regel(id)].filter(Boolean).join(' ');
   /** Variante als Text (rekursiv, in Klammern) */
   const variante = (start: number): string => {
     const teile: string[] = [];
@@ -259,6 +277,8 @@ function partieHtml(a: DruckAnalyse, o: DruckOptionen, texte: Texte, h: 'h1' | '
       dia(v, zugText(v, true));
       nr = true;
     }
+    // Mit Erklärung des Rule-Bots steht jeder Zug für sich, sonst wird daraus ein einziger langer Absatz
+    if (regel(id)) absatzZu();
   }
   const ergebnis = m.result && m.result !== '*' ? m.result.replace('1/2', '½').replace('1/2', '½') : '';
   if (ergebnis) absatz.push(`<b>${ergebnis}</b>`);
@@ -289,6 +309,8 @@ h1 { font: 600 15pt/1.25 system-ui, -apple-system, 'Segoe UI', sans-serif; margi
 .zuege b { font-weight: 700; }
 .var { color: #444; font-size: 9.5pt; }
 .var .kom, .kom { font-style: italic; color: #222; }
+.rb { font: 9pt/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #444; }
+.robi { width: 3.2mm; height: 3.2mm; vertical-align: -0.5mm; margin-right: 0.8mm; }
 .vorweg { margin: 0 0 3mm; }
 figure { margin: 2mm auto 4mm; width: 68mm; break-inside: avoid; page-break-inside: avoid; text-align: center; }
 figure .dia { width: 68mm; height: auto; display: block; }

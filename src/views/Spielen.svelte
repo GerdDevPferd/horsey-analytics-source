@@ -2,7 +2,7 @@
   // Trainer › Spielen: gegen den Regel-Gegner (Level 1–6 nach Leons Schachblatt), Maia oder Stockfish in Stufen.
   // Beim Regel-Gegner steht nach jedem Zug, welche Regel gegriffen hat; die Zeile leuchtet im Regelblatt auf.
   // „Was würde das Blatt ziehen?“ zeigt den Regelzug für dich, der Regel-Check bewertet deinen Zug.
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { Chess, normalizeMove } from 'chessops/chess';
   import { parseFen, makeFen, INITIAL_FEN } from 'chessops/fen';
   import { makeSanAndPlay } from 'chessops/san';
@@ -17,7 +17,11 @@
   import Mehr from '../lib/Mehr.svelte';
   import { anmelden, menue } from '../lib/ansichtMenue.svelte';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
-  import { openInAnalysis } from '../lib/analysis';
+  import { openInAnalysis, lineKnoten, anPgn, type Meta } from '../lib/analysis';
+  import * as D from '../lib/analyseDruck';
+  import * as RR from '../lib/regelReview';
+  import AnalyseExport from '../lib/AnalyseExport.svelte';
+  import { aktivesProfil } from '../lib/profile';
   import { Engine } from '../lib/engine';
   import * as RG from '../../packages/regel-engine/src/index';
   import { regelZug, regelCheck } from '../lib/regelBot';
@@ -58,6 +62,9 @@
   let farbeWahl = $state<'white' | 'black' | 'zufall'>((LS('farbe') as 'white') ?? 'white');
   let zufall = $state(LS('zufall') !== '0');
   let check = $state(LS('check') !== '0');
+  // Leon 25.12.: Stufe des Regel-Checks für die eigenen Züge, 0 = dieselbe wie der Rule-Bot
+  let checkStufeWahl = $state(Number(LS('checkStufe')) || 0);
+  const checkStufe = $derived(art === 'regeln' && RG.STUFEN.some((s) => s.nr === checkStufeWahl) ? checkStufeWahl : stufeNr);
   let fenEingabe = $state('');
   // Repertoire: aus, Gegner spielt es (und fragt ab), nur abfragen
   type RepModus = 'aus' | 'spielen' | 'abfragen';
@@ -71,7 +78,7 @@
   let stellungWahl = $state('');
   let stellungName = $state('');
 
-  interface Zug { uci: string; san: string; wer: 'ich' | 'gegner'; regel?: RG.Entscheidung; pruef?: RG.Pruefung; rep?: { ok: boolean; soll: string[] }; ausRep?: boolean }
+  interface Zug { uci: string; san: string; wer: 'ich' | 'gegner'; regel?: RG.Entscheidung; pruef?: RG.Pruefung; /** Stufe des Regel-Checks */ pruefStufe?: number; rep?: { ok: boolean; soll: string[] }; ausRep?: boolean }
   let startFen = $state(INITIAL_FEN);
   let ich = $state<Color>('white');
   let zuege = $state.raw<Zug[]>([]);
@@ -81,6 +88,10 @@
   let hinweis = $state.raw<RG.Entscheidung | null>(null);
   let gegnerName = $state('');
   let laeuft = $state(false);
+  /** Gegner beim Start dieser Partie: Exportieren lassen sich Partien gegen den Rule-Bot */
+  let partieArt = $state<Art>('regeln');
+  let aufgegeben = $state(false);
+  let datum = $state('');
 
   const posAus = (fen: string, ucis: string[]) => {
     const p = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
@@ -214,8 +225,9 @@
     const meiner: Zug = { uci, san: sanVon(pos, uci), wer: 'ich', rep };
     if (check) {
       // Das Ergebnis kommt nach; bis dahin kann der Zug schon zurückgenommen oder eine neue Partie begonnen sein
-      regelCheck(makeFen(pos.toSetup()), stufeNr, verlauf(), uci).then((pruef) => {
-        zuege = zuege.map((z) => (z === meiner ? { ...z, pruef } : z));
+      const pruefStufe = checkStufe;
+      regelCheck(makeFen(pos.toSetup()), pruefStufe, verlauf(), uci).then((pruef) => {
+        zuege = zuege.map((z) => (z === meiner ? { ...z, pruef, pruefStufe } : z));
       }).catch((ex) => { meldung = String(ex); });
     }
     hinweis = null;
@@ -290,6 +302,10 @@
     }
     hinweis = null;
     gegnerName = gegnerText();
+    partieArt = art;
+    aufgegeben = false;
+    const h = new Date();
+    datum = [h.getFullYear(), h.getMonth() + 1, h.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
     laeuft = true;
     tick().then(gegnerZug);
   }
@@ -326,6 +342,7 @@
     lauf++;
     denkt = false;
     ergebnis = '';
+    aufgegeben = false;
     hinweis = null;
     let z = [...zuege];
     while (z.length && z[z.length - 1].wer === 'gegner') z.pop();
@@ -336,6 +353,7 @@
   function aufgeben() {
     lauf++;
     denkt = false;
+    aufgegeben = true;
     ergebnis = t('rg.e.aufgegeben');
   }
   let hinweisRechnet = $state(false);
@@ -355,13 +373,79 @@
     }
   }
   function zurAnalyse() {
-    openInAnalysis(startFen, zuege.map((z) => z.uci), zuege.length, gegnerName, ich === 'black');
+    openInAnalysis(startFen, zuege.map((z) => z.uci), zuege.length, gegnerName, ich === 'black', {}, undefined, partieArt === 'regeln' ? { meta: partieMeta(), regel: { stufe: stufeNr, z: notizen(true, true) } } : {});
+  }
+
+  // ---------- Export (Leon 25.12.): Partie gegen den Rule-Bot als PGN oder PDF, mit seinen Begründungen und dem Regel-Check ----------
+  let exportOffen = $state(false);
+  let expBot = $state(true);
+  let expFehler = $state('');
+  let stand = $state<{ n: number; von: number } | null>(null);
+  const partieKnoten = () => lineKnoten(startFen, zuege.map((z) => z.uci));
+  function partieMeta(): Meta {
+    const verloren = aufgegeben || (pos.isCheckmate() && pos.turn === ich);
+    const ichHeisse = aktivesProfil().name || t('rr.ich');
+    return {
+      event: t('rr.event'),
+      site: 'Horsey Analytics',
+      date: datum,
+      white: ich === 'white' ? ichHeisse : gegnerName,
+      black: ich === 'white' ? gegnerName : ichHeisse,
+      result: !ergebnis ? '*' : verloren || pos.isCheckmate() ? ((ich === 'white') === verloren ? '0-1' : '1-0') : '1/2-1/2',
+      farbe: ich,
+    };
+  }
+  /** Erklärungen je Zug; Knoten i + 1 der Partie gehört zu Zug i */
+  function notizen(bot: boolean, meine: boolean): Record<number, RR.RegelNotiz> {
+    const out: Record<number, RR.RegelNotiz> = {};
+    const p = posAus(startFen, []);
+    zuege.forEach((z, i) => {
+      const n = bot && z.regel ? RR.notizBot(z.regel) : meine && z.pruef ? RR.notizCheck(z.pruef, makeFen(p.toSetup()), z.uci, true) : null;
+      if (n) out[i + 1] = n;
+      p.play(parseUci(z.uci)!);
+    });
+    return out;
+  }
+  // Fehlt der Regel-Check zu eigenen Zügen (war aus) oder galt eine andere Stufe, rechnet ihn das Fenster nach
+  $effect(() => {
+    if (!exportOffen || !check) return;
+    const st = checkStufe;
+    let weg = false;
+    untrack(async () => {
+      expFehler = '';
+      const offen = zuege.flatMap((z, i) => (z.wer === 'ich' && (!z.pruef || z.pruefStufe !== st) ? [i] : []));
+      if (!offen.length) return;
+      const linie = RR.halbzuege(partieKnoten());
+      try {
+        for (const [n, i] of offen.entries()) {
+          stand = { n, von: offen.length };
+          const pruef = await RR.pruefeHalbzug(linie[i], st);
+          if (weg) return;
+          zuege = zuege.map((z, j) => (j === i ? { ...z, pruef, pruefStufe: st } : z));
+        }
+      } catch (ex) {
+        if (!weg) expFehler = String(ex);
+      }
+      if (!weg) stand = null;
+    });
+    return () => {
+      weg = true;
+      stand = null;
+    };
+  });
+  const expTexte = () => RR.regelTexte({ stufe: stufeNr, z: notizen(expBot, check) }, i18n.lang);
+  const exportName = $derived(`Rule-Bot ${datum}.pgn`);
+  const expPgn = () => anPgn({ name: t('rr.event'), knoten: partieKnoten(), meta: partieMeta() }, true, expTexte());
+  function expPdf(o: D.DruckOptionen) {
+    exportOffen = false;
+    const knoten = partieKnoten();
+    D.drucken(D.druckHtml({ name: t('rr.event'), knoten, akt: knoten.length - 1, meta: partieMeta(), regel: expTexte() }, o, D.druckTexte()));
   }
   const speichern = () => {
     LS('art', art); LS('stufe', String(stufeNr)); LS('maia', String(maiaElo)); LS('maiaArt', maiaArt); LS('sf', String(sfStufe));
-    LS('farbe', farbeWahl); LS('zufall', zufall ? '1' : '0'); LS('check', check ? '1' : '0'); LS('rep', repModus);
+    LS('farbe', farbeWahl); LS('zufall', zufall ? '1' : '0'); LS('check', check ? '1' : '0'); LS('rep', repModus); LS('checkStufe', String(checkStufeWahl));
   };
-  $effect(() => { void [art, stufeNr, maiaElo, maiaArt, sfStufe, farbeWahl, zufall, check, repModus]; speichern(); });
+  $effect(() => { void [art, stufeNr, maiaElo, maiaArt, sfStufe, farbeWahl, zufall, check, repModus, checkStufeWahl]; speichern(); });
 
   const statusText = $derived.by(() => {
     if (!laeuft) return { kl: '', txt: t('rg.waehle') };
@@ -387,6 +471,7 @@
     fenEingabe.trim() && t('rg.start') + ': ' + (stellungWahl || 'FEN'),
     !zufall && t('rg.ohneZufall'),
     !check && t('rg.ohneCheck'),
+    check && checkStufe !== stufeNr && t('rr.abweichend', { n: checkStufe }),
   ].filter(Boolean) as string[]);
   let zuegeEl = $state<HTMLDivElement | null>(null);
   $effect(() => { void zuege.length; if (zuegeEl) zuegeEl.scrollTop = zuegeEl.scrollHeight; });
@@ -477,6 +562,20 @@
       </div>
       <label class="haken"><input type="checkbox" bind:checked={zufall} /> {t('rg.zufall')}</label>
       <label class="haken"><input type="checkbox" bind:checked={check} /> {t('rg.check')}</label>
+      {#if art === 'regeln' && check}{@render checkStufenWahl()}{/if}
+{/snippet}
+{#snippet checkStufenWahl()}
+      <label class="haken">{t('rr.checkStufe')}
+        <select bind:value={checkStufeWahl}>
+          <option value={0}>{t('rr.wieBot')}</option>
+          {#each RG.STUFEN as s (s.nr)}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)}</option>{/each}
+        </select>
+      </label>
+{/snippet}
+{#snippet exportWahl()}
+  <label class="haken"><input type="checkbox" bind:checked={expBot} /> {t('rr.expBot')}</label>
+  <label class="haken"><input type="checkbox" bind:checked={check} /> {t('rr.expIch')}</label>
+  {#if check}{@render checkStufenWahl()}{/if}
 {/snippet}
 
 <div class="ed">
@@ -544,6 +643,7 @@
       <button title={t('rg.hinweisT')} disabled={!laeuft || !dranIch || denkt || !!ergebnis || hinweisRechnet} onclick={blattHinweis}>{t('rg.hinweis')}</button>
       <button disabled={!laeuft || !!ergebnis} onclick={aufgeben}>{t('rg.aufgeben')}</button>
       <button class="ikon" title={t('rg.analyse')} aria-label={t('rg.analyse')} disabled={!zuege.length} onclick={zurAnalyse}><Icon name="brett" /></button>
+      {#if partieArt === 'regeln'}<button class="ikon" title={t('rr.export')} aria-label={t('rr.export')} disabled={!zuege.length || denkt} onclick={() => (exportOffen = true)}><Icon name="export" /></button>{/if}
     </div>{/if}
     <div class="kasten sp-zuege" class:leer={!zuege.length} bind:this={zuegeEl}>
       {#each zugZeilen as zl}
@@ -564,6 +664,9 @@
   </div>
 </div>
 
+{#if exportOffen}
+  <AnalyseExport art="pgn" spiel={exportWahl} wartet={expFehler || (stand ? t('rr.prueft', { n: stand.n + 1, von: stand.von }) : '')} hatReview={false} hatMarkiert={false} hatKommentare={false} dreh={ich === 'black'} pgn={expPgn} dateiname={exportName} onpdf={expPdf} onzu={() => (exportOffen = false)} />
+{/if}
 {#if erklOffen}
   <div class="erkl-hg" role="presentation" onclick={(e) => { if (e.target === e.currentTarget) erklOffen = false; }} onkeydown={(e) => { if (e.key === 'Escape') erklOffen = false; }}>
     <div class="erkl" role="dialog" aria-modal="true" aria-label={t('rg.alle')}>

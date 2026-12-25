@@ -37,6 +37,12 @@ export function winPct(cp: number): number {
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
 }
 
+/** Bewertung als Text aus Sicht von Weiß, geschrieben wie im PGN ([%eval]): 0.35, -1.20, #3, #-2 */
+export function evText(cp: number): string {
+  if (Math.abs(cp) >= 9000) return '#' + (cp < 0 ? '-' : '') + (10000 - Math.abs(cp));
+  return (cp / 100).toFixed(2);
+}
+
 /** Genauigkeit eines Zugs aus der Gewinnchance des Ziehenden davor und danach (lila AccuracyPercent.fromWinPercents) */
 export function zugGenauigkeit(vorher: number, nachher: number): number {
   if (nachher >= vorher) return 100;

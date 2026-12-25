@@ -94,6 +94,8 @@ export interface Tab {
   neu?: number[];
   /** Partie-Review: Bewertungen der Hauptlinie */
   review?: import('./review').ReviewDaten;
+  /** Erklärungen des Rule-Bots */
+  regel?: import('./regelReview').RegelReview;
   meta?: Meta;
   /** eigene Partie (ID aus der Auswertung): zählt für den Trainingsplan „Partien analysieren“ */
   partie?: string;
@@ -111,6 +113,8 @@ export interface Saved {
   meta?: Meta;
   /** Partie-Review (für PDF und Turnierheft) */
   review?: import('./review').ReviewDaten;
+  /** Erklärungen des Rule-Bots */
+  regel?: import('./regelReview').RegelReview;
   /** eigene Partie (ID aus der Auswertung) */
   partie?: string;
 }
@@ -253,16 +257,19 @@ const kommentar = (c: string | undefined, a?: string[]) => {
   const t = [zeichnungPgn(a), c?.trim().replace(/[{}]/g, '') ?? ''].filter(Boolean).join(' ');
   return t ? ' {' + t + '}' : '';
 };
-const hatKommentar = (n: Knoten) => !!(n.c?.trim() || n.a?.length);
 
-/** PGN mit allen Varianten (für „In Lichess öffnen“ und den Export), Kommentare in {} */
-export function pgnText(N: (Knoten | null)[], mitKommentar = true): string {
+/** PGN mit allen Varianten (für „In Lichess öffnen“ und den Export), Kommentare in {}; regel: Erklärungen des Rule-Bots je Knoten */
+export function pgnText(N: (Knoten | null)[], mitKommentar = true, regel: Record<number, string> = {}): string {
+  const text = (id: number) => {
+    const eigen = mitKommentar ? N[id]!.c?.trim() : '';
+    return kommentar([eigen, regel[id] && 'Rule-Bot: ' + regel[id]].filter(Boolean).join(' '), mitKommentar ? N[id]!.a : undefined);
+  };
   const zug = (id: number, nr: boolean) => {
     const n = N[id]!;
     const p = N[n.p!]!;
     const w = p.f.split(' ')[1] === 'w';
     const z = +p.f.split(' ')[5];
-    return (w ? z + '. ' : nr ? z + '... ' : '') + n.s + (mitKommentar ? kommentar(n.c, n.a) : '');
+    return (w ? z + '. ' : nr ? z + '... ' : '') + n.s + text(id);
   };
   const lin = (id: number, nr: boolean): string => {
     let cur = id;
@@ -273,9 +280,9 @@ export function pgnText(N: (Knoten | null)[], mitKommentar = true): string {
       const h = k[0];
       t.push(zug(h, nn));
       nn = false;
-      if (mitKommentar && hatKommentar(N[h]!)) nn = true;
+      if (text(h)) nn = true;
       for (const v of k.slice(1)) {
-        t.push('(' + zug(v, true) + (N[v]!.k.length ? ' ' + lin(v, !!(mitKommentar && hatKommentar(N[v]!))) : '') + ')');
+        t.push('(' + zug(v, true) + (N[v]!.k.length ? ' ' + lin(v, !!text(v)) : '') + ')');
         nn = true;
       }
       cur = h;
@@ -283,12 +290,12 @@ export function pgnText(N: (Knoten | null)[], mitKommentar = true): string {
     return t.join(' ');
   };
   const kopf = N[0]!.f !== START ? '[SetUp "1"]\n[FEN "' + N[0]!.f + '"]\n\n' : '';
-  const vorweg = mitKommentar ? kommentar(N[0]!.c, N[0]!.a).trim() : '';
+  const vorweg = text(0).trim();
   return kopf + ((vorweg ? vorweg + ' ' : '') + lin(0, true) || '*');
 }
 
 /** an_pgn: gespeicherte Analyse als PGN mit allen Varianten */
-export function anPgn(a: { name: string; knoten: (Knoten | null)[]; zeit?: number; meta?: Meta }, mitKommentar = true): string {
+export function anPgn(a: { name: string; knoten: (Knoten | null)[]; zeit?: number; meta?: Meta }, mitKommentar = true, regel?: Record<number, string>): string {
   const N = a.knoten;
   if (!N.length || !N[0]) return '';
   const m = a.meta ?? {};
@@ -314,7 +321,7 @@ export function anPgn(a: { name: string; knoten: (Knoten | null)[]; zeit?: numbe
   ];
   let kopf = kz.filter(([, v]) => v?.trim()).map(([k, v]) => `[${k} "${esc(v!.trim())}"]`).join('\n') + '\n';
   if (N[0].f.split(' ').slice(0, 4).join(' ') !== START.split(' ').slice(0, 4).join(' ')) kopf += `[SetUp "1"]\n[FEN "${N[0].f}"]\n`;
-  const t = pgnText(N, mitKommentar).replace(/^\[SetUp[^\n]*\n\[FEN[^\n]*\n\n/, '');
+  const t = pgnText(N, mitKommentar, regel).replace(/^\[SetUp[^\n]*\n\[FEN[^\n]*\n\n/, '');
   return kopf + '\n' + (t === '*' ? erg : t + ' ' + erg) + '\n';
 }
 
@@ -379,6 +386,7 @@ export const tabAus = (a: Saved): Tab => ({
   geaendert: false,
   ...(a.meta ? { meta: { ...a.meta } } : {}),
   ...(a.review ? { review: JSON.parse(JSON.stringify(a.review)) } : {}),
+  ...(a.regel ? { regel: JSON.parse(JSON.stringify(a.regel)) } : {}),
   ...(a.partie ? { partie: a.partie } : {}),
 });
 /** Gespeicherte Analyse aus einem anderen Reiter öffnen, auf Wunsch nach einem Halbzug der Hauptlinie. */
@@ -407,7 +415,7 @@ const hatLinie = (N: (Knoten | null)[], ucis: string[]) => {
  * Aus anderen Reitern (Trainer, Partien …): öffnet die Linie in einem neuen Tab des Analysebretts.
  * Ist eine gespeicherte Analyse schon offen, wird nur ihr Tab aktiv.
  */
-export async function openInAnalysis(startFen: string, ucis: string[], cursor = ucis.length, name = '', dreh = false, neben: Record<number, string[]> = {}, partie?: string) {
+export async function openInAnalysis(startFen: string, ucis: string[], cursor = ucis.length, name = '', dreh = false, neben: Record<number, string[]> = {}, partie?: string, mehr: Pick<Tab, 'regel' | 'meta'> = {}) {
   const kn = lineKnoten(startFen, ucis, neben);
   // schon gespeicherte eigene Partie: dort weitermachen statt eine zweite Fassung anzulegen (Leon 23.12.)
   if (partie && !Object.keys(neben).length) {
@@ -416,7 +424,7 @@ export async function openInAnalysis(startFen: string, ucis: string[], cursor = 
     if (da) return openSaved(da, cursor);
   }
   const { tabs } = await loadTabs();
-  const t: Tab = { ...newTab(startFen), name, knoten: kn, akt: Math.min(cursor, kn.length - 1), dreh, partie };
+  const t: Tab = { ...newTab(startFen), name, knoten: kn, akt: Math.min(cursor, kn.length - 1), dreh, partie, ...mehr };
   const neu = [...tabs, t];
   await saveTabs(neu, neu.length - 1);
   location.hash = '#analysis';

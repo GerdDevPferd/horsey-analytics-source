@@ -1,7 +1,7 @@
 // Ablauftest der gebauten App (vorher: npm run build): klickt durch, was früher auf der Prüf-Checkliste stand.
 // Die Lichess-Datenbank ist nachgebaut, es wird nichts Fremdes abgefragt. Einzelne Abläufe: npm run ablauftest -- Editor
 import { createRequire } from 'node:module';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { preview } from 'vite';
 import { Chess } from 'chessops/chess';
@@ -1982,6 +1982,96 @@ ABLAEUFE['Feedback: senden, Fehler, ohne Netzdienst'] = async () => {
   await p.getByText('Danke!').waitFor();
   soll(post.mail === 'a@b.de' && post.log.includes('gestartet'), 'Adresse oder Protokoll fehlt');
   soll((await p.locator('.fb textarea').inputValue()) === '' && (await ab.isDisabled()), 'Formular nicht geleert');
+  return p;
+};
+
+/** Text der PDF-Seite, die an den Druckdialog geht */
+const druckseite = (p) => p.evaluate(() => document.querySelector('iframe')?.contentDocument?.body?.innerText ?? '');
+async function pgnLaden(p) {
+  const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'PGN-Datei herunterladen' }).click()]);
+  return readFileSync(await d.path(), 'utf8');
+}
+
+ABLAEUFE['Analyse: Rule-Bot-Review, Knöpfe der Notation, Export'] = async () => {
+  const p = await seite({ ls: { 'rr-stufe': '9', 'an-sf': '0' } });
+  await gehe(p, 'analysis');
+  await p.locator('.am-knopf').click();
+  await p.getByRole('button', { name: 'PGN / FEN' }).or(p.locator('.am-inhalt .m-b', { hasText: 'mport' })).first().click();
+  await p.locator('.pgn-imp textarea').fill('[White "A"]\n[Black "B"]\n[Result "*"]\n\n1. e4 {mein Text} e5 2. Nf3 (2. f4 exf4) Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5 6. Nxf7 Kxf7 *');
+  await p.locator('.pgn-imp .primary').click();
+  const knopf = (n) => p.locator('section.unten').getByRole('button', { name: n, exact: true });
+  const robi = knopf('Rule-Bot-Erklärungen');
+  await robi.click();
+  await bis(async () => (await p.locator('.baum .rb').count()) === 12, 'nicht zu jedem Zug der Hauptlinie eine Erklärung');
+  const baum = async () => flach(await p.locator('.baum').innerText());
+  soll(/2 Punkte gewinnen \(auf f7\).*Der Rule-Bot hätte/.test(await baum()), 'Sxf7 nicht erklärt: ' + (await baum()));
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/analyse.png` });
+  await robi.click();
+  soll((await p.locator('.baum .rb').count()) === 0, 'Roboter-Knopf blendet nicht aus');
+  soll((await baum()).includes('mein Text'), 'Kommentar fehlt');
+  await knopf('Kommentare').click();
+  soll(!(await baum()).includes('mein Text'), 'Kommentar bleibt stehen');
+  await p.waitForTimeout(800); // offene Tabs speichert die Analyse nach 0,6 s
+  await p.reload();
+  await p.locator('.baum .nt-z').first().waitFor();
+  soll(!(await baum()).includes('mein Text') && !(await p.locator('.baum .rb').count()), 'Knöpfe nicht gemerkt');
+  await robi.click();
+  soll((await p.locator('.baum .rb').count()) === 12, 'Erklärungen nach dem Neuladen weg');
+  // Export: Haken wirkt in PGN und PDF, eigene Kommentare bleiben davon unberührt
+  await p.locator('.am-knopf').click();
+  await p.getByRole('button', { name: 'Als PGN exportieren' }).click();
+  const haken = p.getByRole('dialog').getByLabel('Rule-Bot-Erklärungen');
+  soll(await haken.isChecked(), 'Haken fehlt');
+  let pgn = await pgnLaden(p);
+  soll(pgn.includes('mein Text Rule-Bot: ') && pgn.match(/Rule-Bot: /g).length === 12, 'PGN ohne Erklärungen: ' + pgn);
+  await haken.uncheck();
+  pgn = await pgnLaden(p);
+  soll(pgn.includes('{mein Text}') && !pgn.includes('Rule-Bot'), 'Haken wirkt im PGN nicht: ' + pgn);
+  await haken.check();
+  await p.getByRole('button', { name: 'PDF', exact: true }).click();
+  await p.getByRole('button', { name: 'PDF erstellen' }).click();
+  await bis(async () => /Der Rule-Bot hätte/.test(await druckseite(p)), 'PDF ohne Erklärungen');
+  if (process.env.BILDER) writeFileSync(`${process.env.BILDER}/analyse.html`, await p.evaluate(() => document.querySelector('iframe').contentDocument.documentElement.outerHTML));
+  return p;
+};
+ABLAEUFE['Spielen: Rule-Bot-Partie exportieren'] = async () => {
+  const p = await seite({ ls: { 'sp-stufe': '9', 'sp-check': '0', 'sp-zufall': '0' } });
+  await gehe(p, 'trainer/play');
+  await p.getByRole('button', { name: 'Neue Partie' }).click();
+  const exp = p.getByRole('button', { name: 'Partie exportieren' });
+  soll(await exp.isDisabled(), 'Export ohne Züge möglich');
+  const feld = async (f) => {
+    const b = await p.locator('.ed-m cg-board').boundingBox();
+    await p.mouse.click(b.x + ((f.charCodeAt(0) - 97 + 0.5) * b.width) / 8, b.y + ((8.5 - +f[1]) * b.height) / 8);
+  };
+  const zuege = () => p.locator('.sp-zuege .z').count();
+  for (const [i, [a, b]] of [['a2', 'a3'], ['h2', 'h3']].entries()) {
+    await feld(a);
+    await feld(b);
+    await bis(async () => (await zuege()) === 2 * i + 2, `kein Gegnerzug nach ${a}${b}`);
+  }
+  await p.getByRole('button', { name: 'Aufgeben' }).click();
+  await exp.click();
+  const dlg = p.getByRole('dialog');
+  // ohne Regel-Check nur die Begründungen des Bots
+  let pgn = await pgnLaden(p);
+  soll(pgn.match(/Rule-Bot: /g)?.length === 2 && pgn.includes('[Result "0-1"]') && /\[Black "Rule-Bot Stufe 9/.test(pgn), 'PGN: ' + pgn);
+  await dlg.getByLabel('Regel-Check zu deinen Zügen').check();
+  pgn = await pgnLaden(p);
+  soll(pgn.match(/Rule-Bot: /g).length === 4 && pgn.includes('Der Rule-Bot hätte'), 'eigene Züge nicht erklärt: ' + pgn);
+  const stufen = dlg.getByLabel('Stufe für deine Züge');
+  soll((await stufen.inputValue()) === '0', 'Standard ist nicht die Stufe des Rule-Bots');
+  await stufen.selectOption('1');
+  const eins = await pgnLaden(p);
+  soll(eins !== pgn && eins.match(/Rule-Bot: /g).length === 4, 'eigene Stufe wirkt nicht: ' + eins);
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/spielen.png` });
+  await p.getByRole('button', { name: 'PDF', exact: true }).click();
+  await p.getByRole('button', { name: 'PDF erstellen' }).click();
+  await bis(async () => (await p.evaluate(() => document.querySelector('iframe')?.contentDocument.querySelectorAll('.rb').length)) === 4, 'PDF ohne Erklärungen');
+  if (process.env.BILDER) writeFileSync(`${process.env.BILDER}/spielen.html`, await p.evaluate(() => document.querySelector('iframe').contentDocument.documentElement.outerHTML));
+  // die Analyse übernimmt die Erklärungen
+  await p.getByRole('button', { name: 'In der Analyse öffnen' }).click();
+  await bis(async () => (await p.locator('.baum .rb').count()) === 4, 'Analyse ohne Erklärungen');
   return p;
 };
 

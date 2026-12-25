@@ -2947,6 +2947,32 @@ const de = {
   'set.importTkHint': 'repertoire_tactics.json aus dem alten Programm (%LOCALAPPDATA%\\RepertoireTools\\data). Aufgaben, gelöschte Aufgaben und durchsuchte Partien werden übernommen; was schon da ist, bleibt.',
   'set.importTkDone': '{n} Aufgaben übernommen.',
   "tr.play": "Spielen",
+  "rr.titel": "Rule-Bot-Review",
+  "rr.start": "Review",
+  "rr.startT": "Der Rule-Bot prüft jeden Zug der Hauptlinie und erklärt, welche Regel passt oder welchen Zug er gespielt hätte",
+  "rr.stufeT": "Stufe, nach deren Regeln geprüft wird",
+  "rr.leer": "Erklärt die Züge mit den Regeln der gewählten Stufe. Die Erklärungen stehen danach in der Notation.",
+  "rr.fertig": "Erklärungen stehen in der Notation (Knopf mit dem Roboter).",
+  "rr.wegT": "Rule-Bot-Erklärungen entfernen",
+  "rr.zeig": "Rule-Bot-Erklärungen",
+  "rr.zeigT": "in der Notation zeigen oder ausblenden",
+  "rr.zeigLeer": "Noch keine da. Ein Klick lässt den Rule-Bot die Partie prüfen (Stufe unter Stockfish)",
+  "rr.verlust": "Danach kann der Gegner {n} Punkte gewinnen (auf {feld}).",
+  "rr.verlust1": "Danach kann der Gegner 1 Punkt gewinnen (auf {feld}).",
+  "rr.passt": "Passt zur Regel „{regel}“.",
+  "rr.anders": "Der Rule-Bot hätte {zug} gespielt. {regel}",
+  "rr.export": "Partie exportieren (PGN oder PDF)",
+  "rr.expLeer": "Erst unter „Stockfish“ den Rule-Bot prüfen lassen",
+  "rr.expBot": "Erklärungen zu den Zügen des Rule-Bots",
+  "rr.expIch": "Regel-Check zu deinen Zügen",
+  "rr.checkStufe": "Stufe für deine Züge",
+  "rr.wieBot": "Wie der Rule-Bot",
+  "rr.prueft": "Prüft deine Züge: {n}/{von}",
+  "rr.event": "Partie gegen den Rule-Bot",
+  "rr.ich": "Ich",
+  "rr.abweichend": "Regel-Check: Stufe {n}",
+  "an.showEvalT": "Bewertungen und Zeichen aus dem Partie-Review in der Notation zeigen",
+  "an.showCommentsT": "Kommentare in der Notation zeigen",
   "rg.ck.matt": "Danach kann der Gegner sofort matt setzen.",
   "rg.ck.verlust": "Danach kann der Gegner {n} Punkte gewinnen (auf {feld}). Schlagregel: Was droht nach meinem Zug?",
   "rg.ck.passt": "passt zum Blatt ({regel}).",
@@ -6489,6 +6515,32 @@ const en: Record<Key, string> = {
   'set.importTkHint': 'repertoire_tactics.json from the old program (%LOCALAPPDATA%\\RepertoireTools\\data). Puzzles, deleted puzzles and searched games are taken over; what is already there stays.',
   'set.importTkDone': '{n} puzzles imported.',
   "tr.play": "Play",
+  "rr.titel": "Rule-Bot review",
+  "rr.start": "Review",
+  "rr.startT": "The Rule-Bot checks every main-line move and explains which rule fits or which move it would have played",
+  "rr.stufeT": "Level whose rules are used",
+  "rr.leer": "Explains the moves using the rules of the chosen level. The explanations then appear in the notation.",
+  "rr.fertig": "The explanations are in the notation (robot button).",
+  "rr.wegT": "Remove the Rule-Bot explanations",
+  "rr.zeig": "Rule-Bot explanations",
+  "rr.zeigT": "show or hide in the notation",
+  "rr.zeigLeer": "None yet. Click to let the Rule-Bot check the game (choose the level under Stockfish)",
+  "rr.verlust": "After it, the opponent can win {n} points (on {feld}).",
+  "rr.verlust1": "After it, the opponent can win 1 point (on {feld}).",
+  "rr.passt": "Fits the rule “{regel}”.",
+  "rr.anders": "The Rule-Bot would have played {zug}. {regel}",
+  "rr.export": "Export game (PGN or PDF)",
+  "rr.expLeer": "Run the Rule-Bot review under “Stockfish” first",
+  "rr.expBot": "Explanations for the Rule-Bot’s moves",
+  "rr.expIch": "Rule check for your moves",
+  "rr.checkStufe": "Level for your moves",
+  "rr.wieBot": "Same as the Rule-Bot",
+  "rr.prueft": "Checking your moves: {n}/{von}",
+  "rr.event": "Game against the Rule-Bot",
+  "rr.ich": "Me",
+  "rr.abweichend": "Rule check: level {n}",
+  "an.showEvalT": "Show evaluations and symbols from the game review in the notation",
+  "an.showCommentsT": "Show comments in the notation",
   "rg.ck.matt": "After it, the opponent can mate at once.",
   "rg.ck.verlust": "After it, the opponent can win {n} points (on {feld}). Capture rule: what is threatened after my move?",
   "rg.ck.passt": "matches the sheet ({regel}).",
@@ -7124,9 +7176,15 @@ export async function setLang(v: Lang | 'auto') {
 /** Texte, die am Ende eine Taste in Klammern nennen: zeigt die Taste aus Optionen › Tastenkürzel, wenn sie geändert wurde. */
 const MIT_TASTE: Record<string, string> = { 'an.save': 'speichern', 'an.newTab': 'tabNeu', 'an.closeTab': 'tabZu', 'an.first': 'anfang', 'an.prev': 'zurueck', 'an.next': 'vor', 'an.last': 'ende', 'an.flipT': 'drehen', 'an.undo': 'rueckgaengig', 'an.delMoveT': 'loeschen', 'ed.anfangT': 'anfang', 'ed.zurueckT': 'zurueck', 'ed.vorT': 'vor', 'ed.endeT': 'ende', 'ed.drehT': 'drehen', 'ed.transT': 'umstellung', 'ed.komSpT': 'speichern', 'ed.deleteT': 'loeschen', 'st.undoT': 'rueckgaengig', 'st.anT': 'analyse', 'st.edT': 'editor', 'mg.drehT': 'drehen', 'mg.zurT': 'varHoch', 'mg.vorT': 'varRunter', 'gg.anfT': 'anfang', 'gg.zurT': 'zurueck', 'tr.hintT': 'hinweis', 'tr.loesT': 'loesung', 'tr.skipT': 'ueberspringen', 'tr.weiterT': 'weiter', 'tr.weiterL': 'weiter', 'tr.n1T': 'nochmal', 'tr.n2T': 'schwer', 'tr.n3T': 'gut', 'tr.n4T': 'leicht', 'tr.anT': 'analyse', 'ed.anT': 'analyse', 'tk.anT': 'analyse', 'tk.delT': 'loeschen', 'es.weiterT': 'weiter', 'es.nochmalT': 'esNochmal', 'es.loeT': 'loeschen', 'es.runterT': 'esLeichter', 'es.hochT': 'esSchwerer', 'es.zurT': 'rueckgaengig', 'es.hintT': 'hinweis', 'es.sfT': 'esStockfish', 'es.aufT': 'esAufgeben', 'es.drehT': 'drehen', 'es.anT': 'analyse', 'bt.placeholder': 'zugEingabe' };
 
-export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  let s = dicts[i18n.lang][key] ?? de[key];
+/** Text in einer bestimmten Sprache, ohne Tastenkürzel */
+export function tIn(lang: Lang, key: Key, vars: Record<string, string | number> = {}): string {
+  let s = dicts[lang][key] ?? de[key];
   for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v));
+  return s;
+}
+
+export function t(key: Key, vars: Record<string, string | number> = {}): string {
+  let s = tIn(i18n.lang, key, vars);
   const id = MIT_TASTE[key];
   if (id && tasten.eigene[id]) {
     s = s.replace(/\(([^()]*)\)( …)?$/, (_m, alt: string, rest = '') => `(${/^(Taste|key) /.test(alt) ? alt.split(' ')[0] + ' ' : ''}${zeigeTaste(tasten.eigene[id], i18n.lang === 'en')})${rest}`);
