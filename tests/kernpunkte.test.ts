@@ -4,6 +4,7 @@ vi.hoisted(() => {
   Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }) });
 });
 import * as KP from '../src/lib/kernpunkte';
+import * as LC from '../src/lib/lc';
 import type { GameEntry } from '../src/lib/games';
 
 const TAG = 86_400_000;
@@ -97,5 +98,37 @@ describe('Überblick', () => {
     const e = KP.kernpunkte(partien(800, 2, (i) => ({ tempo: i % 2 ? 'Blitz' : 'Rapid' })));
     expect(e.partien).toEqual({ Blitz: 400, Rapid: 400 });
     expect(e.geprueft.filter((x) => x.kennzahl === 'uhr').length).toBe(2);
+  });
+  describe('Eröffnungen', () => {
+    /** je die Hälfte Sizilianisch und Italienisch mit Weiß; ein Drittel der sizilianischen Partien im Alapin */
+    const eroeffnungen = (alapin: number, sonst: number) =>
+      partien(1200, 8, (i, r) => {
+        const opening = i % 2 ? 'Italian Game' : i % 3 ? `Sicilian Defense: ${['Old Sicilian', 'Closed', 'Open, Najdorf'][i % 7 % 3]}` : 'Sicilian Defense: Alapin Variation, Barmen Defense';
+        const quote = i % 2 ? 0.55 : i % 3 ? sonst : alapin;
+        return { farbe: 'white', opening, ergebnis: r() < quote ? '1-0' : '0-1' };
+      });
+    const S = 'Blitz|eroeffnung|white|Sicilian Defense';
+    const A = S + ': Alapin Variation, Barmen Defense';
+
+    it('zählt in der übergeordneten alle Partien und lässt doppelte Gruppen weg', () => {
+      const l = LC.eroeffnungenMitUnter(eroeffnungen(0.5, 0.5), 40);
+      const n = Object.fromEntries(l.map((x) => [x.name, x.games.length]));
+      expect(n['Sicilian Defense']).toBe(600);
+      expect(n['Sicilian Defense: Alapin Variation, Barmen Defense']).toBe(200);
+      // hätte genau dieselben Partien
+      expect(n['Sicilian Defense: Alapin Variation']).toBeUndefined();
+    });
+    it('benennt, wenn es nur an der Untervariante liegt', () => {
+      const l = eroeffnungen(0.12, 0.55);
+      expect(finde(l, A)).toMatchObject({ gut: -1, unter: S });
+      const x = finde(l, S)!;
+      expect(x.gesamt.n).toBe(600);
+      expect(x.ohne).toMatchObject({ namen: ['Sicilian Defense: Alapin Variation, Barmen Defense'], n: 400, art: 'daran' });
+      expect(Math.abs(x.ohne!.a)).toBeLessThan(Math.abs(x.gesamt.a) / 2);
+    });
+    it('sagt es auch, wenn die übergeordnete ohne sie weiter auffällt', () => {
+      const x = finde(eroeffnungen(0.1, 0.3), S)!;
+      expect(x.ohne!.art).toBe('auch');
+    });
   });
 });

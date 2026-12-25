@@ -48,6 +48,34 @@ export function eroeffnungName(g: GameEntry): string {
   return n || EROEFFNUNG_UNBEKANNT;
 }
 
+/** „Familie: Variante, Untervariante“ → alle Stufen von der Familie bis zum vollen Namen */
+function eroeffnungsStufen(name: string): string[] {
+  const i = name.indexOf(':');
+  const fam = (i >= 0 ? name.slice(0, i) : name).trim();
+  const teile = i >= 0 ? name.slice(i + 1).split(',').map((x) => x.trim()) : [];
+  return [fam, ...teile.map((_, j) => fam + ': ' + teile.slice(0, j + 1).join(', '))];
+}
+/** Liegt die Eröffnung `name` unter `ueber`? */
+export const eroeffnungUnter = (name: string, ueber: string) => name.startsWith(ueber + ':') || name.startsWith(ueber + ',');
+
+/** Jede Eröffnung je Farbe mit ALLEN ihren Partien, auch denen der Untervarianten (Leon 25.12.); die Gruppen überschneiden
+ *  sich also. Hat eine Eröffnung genau die Partien einer Untervariante, bleibt nur die genauere. */
+export function eroeffnungenMitUnter(games: GameEntry[], mindest: number): { farbe: Color; name: string; games: GameEntry[] }[] {
+  const je = new Map<string, { farbe: Color; name: string; games: GameEntry[] }>();
+  for (const g of games) {
+    const voll = eroeffnungName(g);
+    if (voll === EROEFFNUNG_UNBEKANNT || voll === '?') continue;
+    for (const name of eroeffnungsStufen(voll)) {
+      const k = `${g.farbe}|${name}`;
+      const gr = je.get(k);
+      if (gr) gr.games.push(g);
+      else je.set(k, { farbe: g.farbe, name, games: [g] });
+    }
+  }
+  const l = [...je.values()].filter((x) => x.games.length >= mindest);
+  return l.filter((x) => !l.some((y) => y.farbe === x.farbe && y.games.length === x.games.length && eroeffnungUnter(y.name, x.name)));
+}
+
 /** Jede Partie genau einmal der tiefsten Stufe ihres Eröffnungsnamens („Familie: Variante, Untervariante“)
  *  zuordnen, die je Farbe mindestens `mindest` Partien hat. Seltene Äste fallen auf die Elternvariante zurück;
  *  hat diese auch tiefere eigene Gruppen, heißt sie „… (übrige)“. */
@@ -57,15 +85,7 @@ export function eroeffnungenZuordnen(games: GameEntry[], mindest = 10): Map<stri
     const liste: [string[], GameEntry][] = [];
     for (const g of games) {
       if (g.farbe !== farbe) continue;
-      const name = eroeffnungName(g);
-      const i = name.indexOf(':');
-      const fam = (i >= 0 ? name.slice(0, i) : name).trim();
-      const stufen = [fam];
-      if (i >= 0) {
-        const teile = name.slice(i + 1).split(',').map((x) => x.trim());
-        for (let j = 0; j < teile.length; j++) stufen.push(fam + ': ' + teile.slice(0, j + 1).join(', '));
-      }
-      liste.push([stufen, g]);
+      liste.push([eroeffnungsStufen(eroeffnungName(g)), g]);
     }
     const zahl = new Map<string, number>();
     for (const [st] of liste) for (const s of st) zahl.set(s, (zahl.get(s) ?? 0) + 1);
@@ -78,7 +98,7 @@ export function eroeffnungenZuordnen(games: GameEntry[], mindest = 10): Map<stri
       l.push(g);
     }
     for (const [name, gl] of gruppen) {
-      const tiefer = [...gruppen.keys()].some((x) => x !== name && (x.startsWith(name + ':') || x.startsWith(name + ',')));
+      const tiefer = [...gruppen.keys()].some((x) => eroeffnungUnter(x, name));
       const n = name + (tiefer ? ' (übrige)' : '');
       out.set(`${farbe}|${n}`, { farbe, name: n, games: gl });
     }

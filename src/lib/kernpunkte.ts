@@ -53,6 +53,16 @@ export interface Abschnitt {
   n: number;
 }
 export type Lage = 'neu' | 'vorbei' | 'durchgehend';
+/** Eine übergeordnete Eröffnung ohne ihre Untervarianten, die in dieselbe Richtung auffallen */
+export interface Ohne {
+  /** Namen der weggelassenen Untervarianten */
+  namen: string[];
+  n: number;
+  /** Punkte gegenüber der Erwartung ohne sie */
+  a: number;
+  /** daran = der Rest ist höchstens halb so auffällig, auch = fällt auch ohne sie auf, unklar = weder noch, wenige = zu wenig übrig */
+  art: 'daran' | 'auch' | 'unklar' | 'wenige';
+}
 export interface Aussage {
   id: string;
   kennzahl: Kennzahl;
@@ -74,6 +84,9 @@ export interface Aussage {
   farbe?: Color;
   /** Name der Eröffnung oder Phase */
   name?: string;
+  /** Id der nächsten übergeordneten Eröffnung, die auch gezeigt wird */
+  unter?: string;
+  ohne?: Ohne;
   /** Uhr: häufigste Grundzeit in Sekunden, um den Anteil in Sekunden zu zeigen */
   basis?: number;
 }
@@ -281,6 +294,8 @@ interface Insight {
   farbe?: Color;
   name?: string;
   basis?: number;
+  /** Eröffnung: ihre Partien */
+  games?: GameEntry[];
 }
 
 function insights(partien: GameEntry[]): Insight[] {
@@ -301,10 +316,9 @@ function insights(partien: GameEntry[]): Insight[] {
     b: null,
   });
   out.push({ kennzahl: 'farbe', a: ueber(partien.filter((g) => g.farbe === 'white')), b: ueber(partien.filter((g) => g.farbe === 'black')) });
-  for (const gr of LC.eroeffnungenZuordnen(partien, MIN_EROEFFNUNG).values()) {
-    if (gr.name === LC.EROEFFNUNG_UNBEKANNT || gr.games.length < MIN_EROEFFNUNG) continue;
+  for (const gr of LC.eroeffnungenMitUnter(partien, MIN_EROEFFNUNG)) {
     const drin = new Set(gr.games);
-    out.push({ kennzahl: 'eroeffnung', a: ueber(gr.games), b: ueber(partien.filter((g) => g.farbe === gr.farbe && !drin.has(g))), farbe: gr.farbe, name: gr.name });
+    out.push({ kennzahl: 'eroeffnung', a: ueber(gr.games), b: ueber(partien.filter((g) => g.farbe === gr.farbe && !drin.has(g))), farbe: gr.farbe, name: gr.name, games: gr.games });
   }
   out.push({ kennzahl: 'abweichenPunkte', a: ueber(rep.filter((g) => g.check!.status === 'abweichung')), b: ueber(rep.filter((g) => g.check!.status !== 'abweichung')) });
   // Fehler: Wer Partien zum Analysieren aussucht, nimmt oft Niederlagen. Deshalb zählt nicht der Abstand zum Gegner selbst,
@@ -398,6 +412,34 @@ function verlaufVon(x: Insight, teile: Abschnitt[]): Punkt[] {
   });
 }
 
+/** Hängt gezeigte Untervarianten an ihre übergeordnete Eröffnung und rechnet, wie diese ohne sie dasteht */
+function verknuepfen(aussagen: Aussage[], von: Map<Aussage, Insight>) {
+  const er = aussagen.filter((x) => x.kennzahl === 'eroeffnung');
+  // unter „nichts Klares“ nur, wo beide für sich genommen auffallen
+  const auffaellig = (x: Aussage) => x.sicher !== undefined || !!x.zeigt.zustand;
+  for (const x of er) {
+    // die nächste: der längste passende Name
+    const ueber = er.filter((y) => y.tempo === x.tempo && y.farbe === x.farbe && LC.eroeffnungUnter(x.name!, y.name!)).sort((a, b) => b.name!.length - a.name!.length)[0];
+    if (ueber) x.unter = ueber.id;
+  }
+  for (const x of er) {
+    const kinder = er.filter((y) => y.unter === x.id && auffaellig(y) && Math.sign(y.zeigt.diff) === Math.sign(x.zeigt.diff));
+    if (!kinder.length || !auffaellig(x)) continue;
+    const weg = new Set(kinder.flatMap((y) => von.get(y)!.games!));
+    const { games, b } = von.get(x)!;
+    const im = (w: Wert) => w.t >= x.zeigt.von && w.t <= x.zeigt.bis;
+    const rest = werte(games!.filter((g) => !weg.has(g)), ueberErwartung).filter(im);
+    const v = rest.length < MIN_EROEFFNUNG ? null : vergleich(rest, b!.filter(im), TAG);
+    const anteil = v ? v.diff / x.zeigt.diff : 0;
+    x.ohne = {
+      namen: kinder.map((y) => y.name!),
+      n: rest.length,
+      a: rest.length ? mittel(rest) : 0,
+      art: !v ? 'wenige' : v.p < NIVEAU && anteil > 0 && Math.abs(v.diff) >= MINDEST.eroeffnung ? 'auch' : anteil <= 1 / 2 ? 'daran' : 'unklar',
+    };
+  }
+}
+
 /** Alle Insights über alle Tempi; Stand und Wechsel sind jeweils gemeinsam abgesichert */
 export function kernpunkte(partien: GameEntry[]): Ergebnis {
   const je = new Map<string, GameEntry[]>();
@@ -422,6 +464,7 @@ export function kernpunkte(partien: GameEntry[]): Ergebnis {
 
   const aussagen: Aussage[] = [];
   const geprueft: Aussage[] = [];
+  const quelle = new Map<Aussage, Insight>();
   for (const k of alle) {
     const { x, tempo, gesamt } = k;
     const teile = wechsel.has(k) ? zerlegen(x, k.w!.zeit) : null;
@@ -430,7 +473,7 @@ export function kernpunkte(partien: GameEntry[]): Ergebnis {
     const lage: Lage = !teile ? 'durchgehend' : jetzt.zustand ? 'neu' : 'vorbei';
     const zeigt = lage === 'vorbei' ? abschnitte.at(-2)! : jetzt;
     const urteil = x.kennzahl === 'farbe' ? -1 : Math.sign(zeigt.diff) * HOCH_GUT[x.kennzahl];
-    const { a: _a, b: _b, anteile: _c, ...rest } = x;
+    const { a: _a, b: _b, anteile: _c, games: _d, ...rest } = x;
     const out: Aussage = {
       ...rest, tempo, lage, gesamt, abschnitte, zeigt,
       id: [tempo, x.kennzahl, x.farbe, x.name].filter(Boolean).join('|'),
@@ -439,6 +482,7 @@ export function kernpunkte(partien: GameEntry[]): Ergebnis {
       verlauf: [],
     };
     geprueft.push(out);
+    quelle.set(out, x);
     if (teile || (stand.has(k) && Math.abs(gesamt.diff) >= MINDEST[x.kennzahl])) {
       out.sicher = (teile ? wechselSicher : standSicher).has(k);
       if (!teile) gesamt.zustand = Math.sign(gesamt.diff) as Zustand;
@@ -446,5 +490,7 @@ export function kernpunkte(partien: GameEntry[]): Ergebnis {
       aussagen.push(out);
     }
   }
+  verknuepfen(aussagen, quelle);
+  verknuepfen(geprueft.filter((x) => x.sicher === undefined), quelle);
   return { aussagen, geprueft, partien: Object.fromEntries([...je].map(([k, l]) => [k, l.length])) };
 }

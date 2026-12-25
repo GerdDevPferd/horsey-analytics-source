@@ -1,6 +1,7 @@
 <script lang="ts">
   // Reiter „Eröffnungen“ wie im alten Bericht (eroeffnungen_tabelle): je Farbe Streudiagramm und Tabelle
   // „Bewertung je Eröffnung“ an allen Messpunkten + Δ 5 Züge danach, gewichtet sortierbar, Zeile → Partien.
+  import EroeffnungHover from '../lib/EroeffnungHover.svelte';
   import Help from '../lib/Help.svelte';
   import Scatter from '../lib/charts/Scatter.svelte';
   import { t } from '../lib/i18n.svelte';
@@ -35,7 +36,7 @@
   const SP = 4; // drei Messpunkte + Δ danach
 
   const tabelle = $derived.by(() => {
-    const reihen: { name: string; anzahl: number; spalten: number[][]; quote: number | null; wrv: [number, number, number]; treue: number; abw: number; zuege: number }[] = [];
+    const reihen: { name: string; games: GameEntry[]; anzahl: number; spalten: number[][]; quote: number | null; wrv: [number, number, number]; treue: number; abw: number; zuege: number }[] = [];
     for (const gr of gruppen.values()) {
       if (gr.farbe !== farbe) continue;
       const l: GameEntry[] = gr.games;
@@ -46,7 +47,7 @@
       const wrv: [number, number, number] = [pk.filter((x) => x === 'S').length, pk.filter((x) => x === 'R').length, pk.filter((x) => x === 'N').length];
       const abw = l.filter((g) => g.check?.status === 'abweichung').length;
       const zuege = l.reduce((a, g) => a + (g.check?.halbzuege ?? 0), 0) / Math.max(1, l.length) / 2;
-      reihen.push({ name: gr.name, anzahl: l.length, spalten, quote: pk.length ? pk.reduce((a, x) => a + (x === 'S' ? 1 : x === 'R' ? 0.5 : 0), 0) / pk.length : null, wrv, treue: 1 - abw / Math.max(1, l.length), abw, zuege });
+      reihen.push({ name: gr.name, games: l, anzahl: l.length, spalten, quote: pk.length ? pk.reduce((a, x) => a + (x === 'S' ? 1 : x === 'R' ? 0.5 : 0), 0) / pk.length : null, wrv, treue: 1 - abw / Math.max(1, l.length), abw, zuege });
     }
     const schnitte = Array.from({ length: SP }, (_, i) => {
       const alle = reihen.flatMap((r) => r.spalten[i]);
@@ -97,7 +98,7 @@
     const ende = setTimeout(schluss, 3000);
     EIGENES.forEach((n) => addEventListener(n, schluss, { passive: true }));
   }
-  const gesucht = (n: string) => !!ziel && ziel.farbe === farbe && (n === ziel.name || n.startsWith(ziel.name + ':') || n.startsWith(ziel.name + ' ('));
+  const gesucht = (n: string) => !!ziel && ziel.farbe === farbe && (n === ziel.name || LC.eroeffnungUnter(n, ziel.name) || n.startsWith(ziel.name + ' ('));
   const fmtAxis = (v: number) => (ein === 'cp' ? (v >= 0 ? '+' : '') + LC.fx(v, 1) : (v >= 0 ? '+' : '') + LC.fx(v, 0) + ' %');
   const nameOf = (n: string) => (n === LC.EROEFFNUNG_UNBEKANNT ? t('gm.other') : n.replace(/ \(übrige\)$/, ' ' + t('gm.rest')));
 </script>
@@ -142,7 +143,7 @@
           {#each tabelle.rows as r}
             {@const sum = r.wrv[0] + r.wrv[1] + r.wrv[2] || 1}
             <tr class="erzeile" class:gesucht={gesucht(r.name)} class:unsicher={r.anzahl < 10} title={t('le.rowT')} onclick={() => onfilter(farbe, r.name)}>
-              <td>{nameOf(r.name)}</td>
+              <td>{#if r.name === LC.EROEFFNUNG_UNBEKANNT}{nameOf(r.name)}{:else}<EroeffnungHover name={r.name.replace(/ \(übrige\)$/, '')} {farbe} partien={() => r.games} text={nameOf(r.name)} />{/if}</td>
               <td>{r.anzahl}</td>
               <td data-s={(r.quote ?? -1).toFixed(4)} title={t('le.ausbeuteZ', { s: r.wrv[0], r: r.wrv[1], n: r.wrv[2], p: r.quote === null ? '–' : Math.round(r.quote * 100) })}>
                 <span class="wrv"><span class="g" style:width="{(r.wrv[0] / sum) * 100}%"></span><span class="r" style:width="{(r.wrv[1] / sum) * 100}%"></span><span class="v" style:width="{(r.wrv[2] / sum) * 100}%"></span></span>

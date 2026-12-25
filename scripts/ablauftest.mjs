@@ -1500,6 +1500,39 @@ const ABLAEUFE = {
       await p.context().close();
     }
   },
+  async 'Auswertung › Überblick: übergeordnete Eröffnung mit Untervariante, Brett beim Überfahren des Namens'() {
+    const tag = 86400000;
+    // Sizilianisch läuft schlecht, aber nur wegen des Alapin
+    const partien = Object.fromEntries(Array.from({ length: 900 }, (_, i) => {
+      const art = i % 2 ? 2 : i % 6 ? 1 : 0;
+      const k = Math.floor(i / 6);
+      const sieg = art ? (k * 7 + i) % 9 < 5 : k % 10 === 0;
+      return ['g' + i, { id: 'g' + i, link: 'x', zeit_ms: Date.now() - Math.floor(i / 2) * tag - (i % 2) * 3600e3, farbe: 'white', gegner: 'Gegner' + i, eigeneElo: 1500, gegnerElo: 1500, ergebnis: sieg ? '1-0' : '0-1', tempo: 'Blitz', plattform: 'lichess', tc: '180+2', evals: null, opening: ['Sicilian Defense: Alapin Variation', `Sicilian Defense: ${i % 4 ? 'Old Sicilian' : 'Closed'}`, 'Italian Game'][art], moves: ['e4 c5 c3 d5', i % 4 ? 'e4 c5 Nf3 Nc6' : 'e4 c5 Nc3 Nc6', 'e4 e5 Nf3 Nc6 Bc4'][art] }];
+    }));
+    const netz = (u) => u.pathname.includes('/chess-openings/') && { text: 'eco\tname\tpgn\n' + (u.pathname.endsWith('b.tsv') ? 'B20\tSicilian Defense\t1. e4 c5\nB22\tSicilian Defense: Alapin Variation\t1. e4 c5 2. c3\n' : '') };
+    const p = await seite({ netz, kv: { 'lichess-name': 'Test', 'lc-autostart': false, 'lc-settings': { ohneStockfish: true }, games: { partien, letzte_partie_ms: Date.now() } } });
+    await gehe(p, 'games/tab-overview');
+    const u = p.locator('.ub');
+    const oben = u.locator('[data-id="Blitz|eroeffnung|white|Sicilian Defense"]');
+    await oben.waitFor({ timeout: 30000 });
+    const text = flach(await oben.innerText());
+    soll(/Sicilian Defense \(Weiß\) läuft schlecht für dich.*450 Partien.*Das liegt vor allem an Alapin Variation\. Ohne diese Partien: .* unauffällig \(300 Partien\)/.test(text), 'Text: ' + text);
+    soll((await u.locator('li:has(> [data-id="Blitz|eroeffnung|white|Sicilian Defense"]) > .unter [data-id="Blitz|eroeffnung|white|Sicilian Defense: Alapin Variation"]').count()) === 1, 'Untervariante steht nicht darunter');
+    const bauer = async (feld) => p.locator('.brett piece').evaluateAll((l, [x, y]) => l.some((s) => s.style.left === x * 12.5 + '%' && s.style.top === y * 12.5 + '%'), feld);
+    await oben.locator('.name').hover();
+    await p.locator('.brett').waitFor();
+    // 1.e4 c5: e4, c5 besetzt, c3 leer
+    soll((await bauer([4, 4])) && (await bauer([2, 3])) && !(await bauer([2, 5])), 'falsche Stellung');
+    const r = await p.locator('.brett').boundingBox();
+    soll(r.width === 208 && r.x >= 0 && r.y >= 0 && r.y + r.height <= 1000, 'Brett: ' + JSON.stringify(r));
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/eroeffnung-hover.png` });
+    await p.mouse.move(2, 2);
+    await bis(async () => !(await p.locator('.brett').count()), 'Brett bleibt stehen');
+    await u.locator('[data-id="Blitz|eroeffnung|white|Sicilian Defense: Alapin Variation"] .name').hover();
+    await p.locator('.brett').waitFor();
+    soll(await bauer([2, 5]), 'Alapin ohne c3');
+    return p;
+  },
   async 'Auswertung › Zeit: Uhrzeiten kommen für alte Partien nach, Denkpausen erst nach dem Repertoire'() {
     const zeit = Date.now() - 5 * 86400000;
     const zuege = 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5'.split(' ');
