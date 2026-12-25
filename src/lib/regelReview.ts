@@ -30,7 +30,18 @@ const sanText = (fen: string, uci: string, l: Lang) => {
   const san = makeSan(Chess.fromSetup(parseFen(fen).unwrap()).unwrap(), parseUci(uci)!);
   return l === 'de' ? san.replace(/^[NBRQ]/, (x) => DE_FIG[x]).replace(/=([NBRQ])/, (_, x) => '=' + DE_FIG[x]) : san;
 };
-const mitRegel = (e: RG.Entscheidung, l: Lang) => `${RG.regelName(e, l)}: ${RG.erklaere(e, l)}`;
+/** Regelname vor der Begründung; beginnt sie selbst mit dem Namen („Prophylaxe: …“, „Plan „Offene Linie“ …“), steht er nur einmal da */
+const mitRegel = (e: RG.Entscheidung, l: Lang) => {
+  const name = RG.regelName(e, l);
+  const text = RG.erklaere(e, l);
+  if (new RegExp(`^${name} [„“]`).test(text)) return text;
+  const teile = name.toLowerCase().split(': ');
+  const [kopf, ...rest] = text.split(': ');
+  if (!rest.length) return `${name}: ${text}`;
+  if (kopf.toLowerCase() === teile.at(-1)) return text;
+  const ab = rest.join(': ');
+  return `${name}: ${kopf.toLowerCase() === teile[0] ? ab[0].toUpperCase() + ab.slice(1) : text}`;
+};
 
 /** Der Rule-Bot hat selbst gezogen: seine Regel mit Begründung */
 export const notizBot = (e: RG.Entscheidung): RegelNotiz => ({ art: 'bot', ...beide((l) => mitRegel(e, l)) });
@@ -49,7 +60,7 @@ export function notizCheck(p: RG.Pruefung, fen: string, uci: string, aenderungen
       if (b.uci === uci) teile.push(mitRegel(b, l));
       else if (p.passt) teile.push(tIn(l, 'rr.passt', { regel: RG.regelName(b, l) }));
       else teile.push(tIn(l, 'rr.anders', { zug: sanText(fen, b.uci, l), regel: mitRegel(b, l) }));
-      if (aenderungen) teile.push(...p.aenderungen.map((a) => RG.aenderungText(a, l)));
+      if (aenderungen) teile.push(...p.aenderungen.map((a) => `${a.gut ? '+' : '−'} ${RG.aenderungText(a, l)}`));
       return teile.join(' ');
     }),
   };

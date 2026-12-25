@@ -10,6 +10,7 @@ import { makeUci, opposite, parseUci, squareFile, squareRank } from 'chessops/ut
 import type { Color, NormalMove, Role, Square } from 'chessops/types';
 import { makeFen } from 'chessops/fen';
 import { BUCH } from './buch';
+import { BUCH_BAUERN } from './buchBauern';
 import { MATT_GRENZE, MATT_WERT, Pruefsuche } from './suche';
 
 export type Level = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
@@ -1603,50 +1604,85 @@ export type AenderungId = 'ungedeckt' | 'koenigOffen' | 'rochiert' | 'entwickelt
   | 'doppelbauer' | 'isolani' | 'mitteMehr' | 'mitteWeniger' | 'aktiver' | 'passiver' | 'dameFrueh' | 'droht' | 'laeuferpaarWeg';
 export interface Aenderung { id: AenderungId; gut: boolean; p: Record<string, string | number> }
 
-/** Bis zu 3 Stellungsmerkmale, die sich durch den Zug m für die ziehende Seite geändert haben */
+/** Bauernzug, der in der Eröffnung normal ist, auch wenn der König dadurch Bauernschutz verliert (Leon 25.12.):
+ *  d- oder e-Bauer vor dem unrochierten König, solange Figuren unentwickelt sind, oder ein Zug aus einer benannten Eröffnung */
+function eroeffnungsBauer(pos: Chess, m: NormalMove): boolean {
+  if (!pos.board.pawn.has(m.from)) return false;
+  const c = pos.turn;
+  const k = pos.board.kingOf(c);
+  const f = squareFile(m.from);
+  if ((f === 3 || f === 4) && k !== undefined && squareFile(k) === 4 && reihe(k, c) === 0 && unentwickelt(pos, c).length) return true;
+  return !!BUCH_BAUERN[stellungsSchluessel(pos)]?.split(' ').includes(makeUci(m));
+}
+
+/** Stellung nach dem erwarteten Zurückschlagen, wenn m etwas geschlagen hat und der Gegner auf dem Feld ohne Verlust wiedernehmen kann */
+function nachZurueckschlagen(pos: Chess, m: NormalMove, a: Chess): Chess | null {
+  if (!opfer(pos, m)) return null;
+  let best: NormalMove | undefined;
+  let bw = 0;
+  for (const x of zuege(a)) {
+    if (x.to !== m.to || !opfer(a, x)) continue;
+    const w = see(a, x.from, x.to);
+    if (w > bw || (w === bw && !best)) { bw = w; best = x; }
+  }
+  return best ? nach(a, best) : null;
+}
+
+/** Gewicht der Stellungsmerkmale in Hundertstel Bauern, damit das Wichtigste oben steht (Leon 25.12.). Läuferpaar, offene Linie,
+ *  Bauernstruktur, Bauernschutz und Beweglichkeit sind an Stockfish-Bewertungen angepasst, die übrigen geschätzt. */
+const MERKMAL = {
+  laeuferpaarWeg: 45, rochiert: 40, offeneLinie: 32, /** je fehlendem Bauern */ koenigOffen: 26, ungedeckt: 25, dameFrueh: 25, entwickelt: 20,
+  doppelbauer: 12, isolani: 11, vorposten: 10, /** je Punkt Kontrolle */ mitte: 5,
+} as const;
+const JE_FELD: Partial<Record<Role, number>> = { knight: 6, bishop: 4, rook: 4.5, queen: 2.5 };
+
+/** Bis zu 3 Änderungen durch den Zug m für die ziehende Seite, die wichtigste zuerst: Material, dann Stellungsmerkmale nach MERKMAL */
 export function aenderungen(pos: Chess, m: NormalMove): Aenderung[] {
   const ich = pos.turn;
   const du = opposite(ich);
   const a = nach(pos, m);
-  const out: Aenderung[] = [];
+  const out: (Aenderung & { gewicht: number })[] = [];
   const figur = pos.board.getRole(m.from)!;
   const ziel = zielFeld(pos, m);
   const ungedeckt = (p: Chess) => new Set([...p.board[ich].diff(p.board.pawn).diff(p.board.king)].filter((q) => p.kingAttackers(q, ich, p.board.occupied.without(q)).isEmpty()));
   const u0 = ungedeckt(pos);
-  for (const q of ungedeckt(a)) if (!u0.has(q)) out.push({ id: 'ungedeckt', gut: false, p: { figur: a.board.getRole(q)!, feld: feld(q) } });
+  // Mitten im Abtausch zählt nur, was nach dem erwarteten Zurückschlagen noch da ist; die schlagende Figur ist dann weg
+  const zurueck = nachZurueckschlagen(pos, m, a);
+  const s = zurueck ?? a;
+  for (const q of ungedeckt(s)) if (!u0.has(q)) out.push({ gewicht: MERKMAL.ungedeckt, id: 'ungedeckt', gut: false, p: { figur: s.board.getRole(q)!, feld: feld(q) } });
   const v = prinzipien(pos, ich);
-  const n = prinzipien(a, ich);
-  if (istRochade(pos, m)) out.push({ id: 'rochiert', gut: true, p: {} });
-  else if (n.koenig < v.koenig) out.push({ id: 'koenigOffen', gut: false, p: {} });
-  if (figur === 'queen' && unentwickelt(pos, ich).length >= 2) out.push({ id: 'dameFrueh', gut: false, p: {} });
-  else if ((figur === 'knight' || figur === 'bishop') && reihe(m.from, ich) === 0) out.push({ id: 'entwickelt', gut: true, p: { figur, feld: feld(ziel) } });
-  if (figur === 'knight' && vorposten(a, ich).includes(ziel)) out.push({ id: 'vorposten', gut: true, p: { feld: feld(ziel) } });
-  if (figur === 'rook' && squareFile(m.from) !== squareFile(ziel) && !linienBauern(a, squareFile(ziel)).length) out.push({ id: 'offeneLinie', gut: true, p: { linie: 'abcdefgh'[squareFile(ziel)] } });
+  const n = prinzipien(s, ich);
+  if (istRochade(pos, m)) out.push({ gewicht: MERKMAL.rochiert, id: 'rochiert', gut: true, p: {} });
+  else if (n.koenig < v.koenig && !eroeffnungsBauer(pos, m)) out.push({ gewicht: MERKMAL.koenigOffen * (v.koenig - n.koenig), id: 'koenigOffen', gut: false, p: {} });
+  if (figur === 'queen' && unentwickelt(pos, ich).length >= 2) out.push({ gewicht: MERKMAL.dameFrueh, id: 'dameFrueh', gut: false, p: {} });
+  else if ((figur === 'knight' || figur === 'bishop') && reihe(m.from, ich) === 0) out.push({ gewicht: MERKMAL.entwickelt, id: 'entwickelt', gut: true, p: { figur, feld: feld(ziel) } });
+  if (figur === 'knight' && vorposten(s, ich).includes(ziel)) out.push({ gewicht: MERKMAL.vorposten, id: 'vorposten', gut: true, p: { feld: feld(ziel) } });
+  if (figur === 'rook' && !zurueck && squareFile(m.from) !== squareFile(ziel) && !linienBauern(a, squareFile(ziel)).length) out.push({ gewicht: MERKMAL.offeneLinie, id: 'offeneLinie', gut: true, p: { linie: 'abcdefgh'[squareFile(ziel)] } });
   // Bauernstruktur
   const linien = (p: Chess) => { const l = [0, 0, 0, 0, 0, 0, 0, 0]; for (const q of p.board.pieces(ich, 'pawn')) l[squareFile(q)]++; return l; };
   const l0 = linien(pos);
-  const l1 = linien(a);
-  for (let f = 0; f < 8; f++) if (l1[f] > 1 && l1[f] > l0[f]) out.push({ id: 'doppelbauer', gut: false, p: { linie: 'abcdefgh'[f] } });
-  for (const q of a.board.pieces(ich, 'pawn')) {
-    if (istIsoliert(a, q) && pos.board.pieces(ich, 'pawn').has(q) && !istIsoliert(pos, q)) { out.push({ id: 'isolani', gut: false, p: { feld: feld(q) } }); break; }
+  const l1 = linien(s);
+  for (let f = 0; f < 8; f++) if (l1[f] > 1 && l1[f] > l0[f]) out.push({ gewicht: MERKMAL.doppelbauer, id: 'doppelbauer', gut: false, p: { linie: 'abcdefgh'[f] } });
+  for (const q of s.board.pieces(ich, 'pawn')) {
+    if (istIsoliert(s, q) && pos.board.pieces(ich, 'pawn').has(q) && !istIsoliert(pos, q)) { out.push({ gewicht: MERKMAL.isolani, id: 'isolani', gut: false, p: { feld: feld(q) } }); break; }
   }
-  if (pos.board.pieces(ich, 'bishop').size() === 2 && a.board.pieces(ich, 'bishop').size() < 2 && pos.board.pieces(du, 'bishop').size() < 2) out.push({ id: 'laeuferpaarWeg', gut: false, p: {} });
+  if (pos.board.pieces(ich, 'bishop').size() === 2 && s.board.pieces(ich, 'bishop').size() < 2 && pos.board.pieces(du, 'bishop').size() < 2) out.push({ gewicht: MERKMAL.laeuferpaarWeg, id: 'laeuferpaarWeg', gut: false, p: {} });
   // Drohung: gezogene Figur greift jetzt etwas an, das sich lohnt
-  const g = gegnerAmZug(a);
+  const g = zurueck ? null : gegnerAmZug(a);
   if (g) {
     const w = gegnerGewinn(g, 2, false);
-    if (w.wert >= 2 && w.feld !== undefined) out.push({ id: 'droht', gut: true, p: { opfer: a.board.getRole(w.feld)!, feld: feld(w.feld) } });
+    if (w.wert >= 2 && w.feld !== undefined) out.push({ gewicht: 100 * w.wert, id: 'droht', gut: true, p: { opfer: a.board.getRole(w.feld)!, feld: feld(w.feld) } });
   }
-  if (n.mitte - v.mitte >= 2) out.push({ id: 'mitteMehr', gut: true, p: {} });
-  else if (v.mitte - n.mitte >= 2) out.push({ id: 'mitteWeniger', gut: false, p: {} });
-  if (figur !== 'pawn' && figur !== 'king') {
+  if (n.mitte - v.mitte >= 2) out.push({ gewicht: MERKMAL.mitte * (n.mitte - v.mitte), id: 'mitteMehr', gut: true, p: {} });
+  else if (v.mitte - n.mitte >= 2) out.push({ gewicht: MERKMAL.mitte * (v.mitte - n.mitte), id: 'mitteWeniger', gut: false, p: {} });
+  if (!zurueck && figur !== 'pawn' && figur !== 'king') {
     const f0 = felderVon(pos, m.from);
     const f1 = felderVon(a, ziel);
-    if (f1 - f0 >= 4) out.push({ id: 'aktiver', gut: true, p: { figur, vorher: f0, nachher: f1 } });
-    else if (f0 - f1 >= 4) out.push({ id: 'passiver', gut: false, p: { figur, vorher: f0, nachher: f1 } });
+    if (f1 - f0 >= 4) out.push({ gewicht: (JE_FELD[figur] ?? 0) * (f1 - f0), id: 'aktiver', gut: true, p: { figur, vorher: f0, nachher: f1 } });
+    else if (f0 - f1 >= 4) out.push({ gewicht: (JE_FELD[figur] ?? 0) * (f0 - f1), id: 'passiver', gut: false, p: { figur, vorher: f0, nachher: f1 } });
   }
-  // Schlechtes zuerst (das will man wissen), höchstens 3
-  return [...out.filter((x) => !x.gut), ...out.filter((x) => x.gut)].slice(0, 3);
+  // Bei gleichem Gewicht das Schlechte zuerst (das will man wissen)
+  return out.sort((x, y) => y.gewicht - x.gewicht || Number(x.gut) - Number(y.gut)).slice(0, 3).map(({ gewicht: _, ...x }) => x);
 }
 
 export type BlattTeil = 'zuerst' | 'aussortieren' | 'ruhig' | 'gleichstand' | 'pruefung';

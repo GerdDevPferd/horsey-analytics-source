@@ -474,7 +474,7 @@
     check && checkStufe !== stufeNr && t('rr.abweichend', { n: checkStufe }),
   ].filter(Boolean) as string[]);
   let zuegeEl = $state<HTMLDivElement | null>(null);
-  $effect(() => { void zuege.length; if (zuegeEl) zuegeEl.scrollTop = zuegeEl.scrollHeight; });
+  $effect(() => { void zuege; if (zuegeEl) zuegeEl.scrollTop = zuegeEl.scrollHeight; });
   const spielt = $derived(laeuft && !ergebnis);
   anmelden({
     titel: () => t('tr.play'),
@@ -620,22 +620,7 @@
       <div class="sp-status {statusText.kl}">{statusText.txt}</div>
       {#if laeuft}<div class="klein">{t('rg.gegen', { name: gegnerName })}</div>{/if}
       {#if hinweis}
-        <div class="hinweis"><b>{t('rg.blattZug')}: {zeigeSan(sanVon(pos, hinweis.uci))}</b><br />{erklaere(hinweis)}</div>
-      {:else if letzter}
-        {@const meinZ = letzter.wer === 'ich' ? letzter : (zuege[zuege.length - 2] ?? letzter)}
-        {@const pt = pruefText(meinZ)}
-        {#if letzter.regel}
-          <div class="regel"><b>{zeigeSan(letzter.san)}</b> · {regelName(letzter.regel)}<br />{erklaere(letzter.regel)}</div>
-        {/if}
-        {#if meinZ.rep}
-          <div class="pruef {meinZ.rep.ok ? 'gut' : 'schlecht'}">{meinZ.rep.ok ? t('rg.repOk') + ' ✓' : t('rg.repAbw', { zuege: repSollText(meinZ) })}</div>
-        {/if}
-        {#if pt}<div class="pruef {pt.kl}">{t('rg.deinZug')}: {pt.txt}</div>{/if}
-        {#if meinZ.pruef?.aenderungen.length}
-          <ul class="aend">
-            {#each meinZ.pruef.aenderungen as ae}<li class={ae.gut ? 'gut' : 'schlecht'}>{ae.gut ? '+' : '−'} {RG.aenderungText(ae, sp)}</li>{/each}
-          </ul>
-        {/if}
+        <div class="hinweis"><b>{t('rg.botZug')}: {zeigeSan(sanVon(pos, hinweis.uci))}</b><br />{erklaere(hinweis)}</div>
       {/if}
     </div>
     {#if laeuft}<div class="kasten sp-knoepfe">
@@ -651,12 +636,26 @@
           <span class="nr">{zl.nr}</span>
           {#each zl.z as z}
             {@const pt = pruefText(z)}
-            <span class="z" class:ich={z.wer === 'ich'} title={z.regel ? erklaere(z.regel) : z.rep && !z.rep.ok ? t('rg.repAbw', { zuege: repSollText(z) }) : (pt?.txt ?? '')}>
+            <span class="z" class:ich={z.wer === 'ich'}>
               <span class="san">{zeigeSan(z.san)}{#if pt && pt.kl !== 'neutral'}<span class="ck {pt.kl}">{pt.kl === 'schlecht' ? '?' : '✓'}</span>{/if}</span>
               {#if z.regel}<span class="r-tag lv{z.regel.level}">{regelName(z.regel)}</span>{#if z.regel.pruefung && z.regel.regel !== 'pruefung'}<span class="r-tag veto">Veto</span>{/if}{/if}
               {#if z.ausRep}<span class="r-tag rep">{t('rg.repZug')}</span>{/if}
               {#if z.rep}<span class="r-tag rep" class:abw={!z.rep.ok}>{z.rep.ok ? t('rg.repZug') + ' ✓' : t('rg.repZug') + ' ✗'}</span>{/if}
             </span>
+          {/each}
+          <!-- Leon 25.12.: Die Erläuterungen beider Seiten bleiben in der Zugliste stehen, der Bot zieht sonst zu schnell weiter -->
+          {#each zl.z as z}
+            {@const pt = pruefText(z)}
+            {@const aend = z.pruef?.aenderungen ?? []}
+            {#if z.regel || pt || aend.length || (z.rep && !z.rep.ok)}
+              <div class="notiz">
+                <b>{zeigeSan(z.san)}</b>
+                {#if z.regel}<span class="regel">{erklaere(z.regel)}</span>{/if}
+                {#if z.rep && !z.rep.ok}<span class="schlecht">{t('rg.repAbw', { zuege: repSollText(z) })}</span>{/if}
+                {#if pt}<span class="pruef {pt.kl}">{pt.txt}</span>{/if}
+                {#each aend as ae}<span class="aend {ae.gut ? 'gut' : 'schlecht'}">{ae.gut ? '+' : '−'} {RG.aenderungText(ae, sp)}</span>{/each}
+              </div>
+            {/if}
           {/each}
         </div>
       {/each}
@@ -727,16 +726,14 @@
   .lv9 { border-left-color: #6d4c41; }
   .sp-status { font-size: 16px; font-weight: 600; min-height: 22px; }
   .sp-status.ende { color: #2e7d32; }
-  .regel, .hinweis, .pruef { margin-top: 8px; font-size: 13px; line-height: 1.4; }
-  .hinweis { color: var(--accent); }
-  .pruef.gut { color: #2e7d32; }
-  .pruef.schlecht { color: #c62828; }
-  .aend { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.45; }
-  .aend .gut { color: #2e7d32; }
-  .aend .schlecht { color: #c62828; }
+  .hinweis { margin-top: 8px; font-size: 13px; line-height: 1.4; color: var(--accent); }
+  .notiz { grid-column: 2 / -1; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+  .notiz .gut { color: #2e7d32; }
+  .notiz .schlecht { color: #c62828; }
+  .notiz .aend { display: block; }
   .sp-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .sp-zuege { flex: 1 1 0; min-height: 220px; overflow: auto; font-size: 14px; line-height: 1.75; font-variant-numeric: tabular-nums; }
-  .zz { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 8px; padding: 2px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.15); }
+  .zz { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 4px 8px; padding: 4px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.15); }
   .sp-zuege .nr { color: #888; }
   .sp-zuege .z { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
   .sp-zuege .z.ich { font-weight: 600; }

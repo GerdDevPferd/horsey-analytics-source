@@ -253,7 +253,10 @@ async function wechseln(p, id) {
 async function gleicheAb(p, drive) {
   const vorher = drive.hochgeladen;
   await gehe(p, 'start');
+  // auf das Hochladen dieses Geräts warten, nicht auf ein spätes des anderen
+  const hoch = p.waitForRequest((r) => r.method() === 'PATCH' && r.url().includes('/upload/'));
   await p.reload();
+  await hoch;
   await bis(() => drive.hochgeladen > vorher, 'kein Abgleich');
   await p.waitForTimeout(500);
 }
@@ -432,7 +435,7 @@ const ABLAEUFE = {
     await p.locator('.am-inhalt').getByPlaceholder(/Startstellung als FEN/).fill('3r4/p4p1p/1p3kp1/3P1n2/5K2/1P1B1P2/P5PP/3R4 w - - 3 33');
     await p.locator('.am-knopf').click();
     await p.getByRole('button', { name: 'Neue Partie' }).click();
-    await bis(async () => /wollte g4, aber nach …g5\+ Ke4 Te8# ist es matt\. Deshalb/.test(flach(await p.locator('.regel').innerText())), 'keine Widerlegung in der Begründung');
+    await bis(async () => /wollte g4, aber nach …g5\+ Ke4 Te8# ist es matt\. Deshalb/.test(flach(await p.locator('.notiz .regel').innerText())), 'keine Widerlegung in der Begründung');
     soll(await p.locator('.r-tag.veto').count() === 1, 'Zugliste ohne Veto');
     soll(/^ab \d+\s*Prüfung/.test(flach(await p.locator('.b-zeile.an').innerText())), 'Prüfzeile im Regelblatt leuchtet nicht');
     const [zeile, kasten] = await Promise.all([p.locator('.b-zeile.an').boundingBox(), p.locator('.blatt').boundingBox()]);
@@ -445,7 +448,11 @@ const ABLAEUFE = {
     await klick(4, 7);
     await bis(async () => (await p.locator('.sp-zuege .z').count()) === 3, 'Bot antwortet nicht');
     await p.locator('.pruef').waitFor();
-    await p.getByRole('button', { name: 'Was würde das Blatt ziehen?' }).click();
+    // Erläuterungen beider Seiten bleiben in der Zugliste stehen, auch wenn der Bot weitergezogen hat
+    soll(await p.locator('.sp-zuege .notiz .regel').count() === 2, 'Begründung eines früheren Bot-Zugs fehlt in der Zugliste');
+    soll(/wollte g4/.test(flach(await p.locator('.sp-zuege .notiz').first().innerText())), 'erste Begründung ist weg');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/rule-bot-notation.png` });
+    await p.getByRole('button', { name: 'Was würde der Bot ziehen?' }).click();
     await p.locator('.hinweis').waitFor();
     return p;
   },
@@ -1773,7 +1780,7 @@ const ABLAEUFE = {
     const pc = await seite({ drive, ls: DRIVE_LS, kv: { ...lernDaten('a'), ...plan, probe: 1 } });
     await bis(() => drive.dateien.some((x) => x.inhalt), 'kein erster Abgleich');
     const h = await seite({ geraet: IPHONE, drive, ls: DRIVE_LS, kv: { ...lernDaten('a'), ...plan, probe: 1, 'plan-log': { [heute]: { '@taktik': { sek: 720 } } } } });
-    await bis(() => drive.hochgeladen >= 2, 'Handy lädt nicht hoch');
+    await gleicheAb(h, drive);
     await h.context().close();
     await gleicheAb(pc, drive);
     soll(!(await pc.locator('.sync-meldung').count()), 'Meldung trotz bloßer Übungszeit');
