@@ -54,6 +54,8 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "e.wiederholung": "Regel „{regel}“ wollte {zug}, aber diese Stellung gab es schon, und er steht zu gut für ein Remis. Deshalb {neu}:",
     "e.dauerschach": "Regel „{regel}“ wollte {zug}, aber nach {linie} wiederholt sich die Stellung, und er steht zu gut für ein Remis. Deshalb {neu}:",
     "e.rettet": "Regel „{regel}“ wollte {zug}, aber {linie} hält durch Wiederholung remis. Deshalb {neu}:",
+    "e.karg": "Regel „{regel}“ wollte {zug}, aber nach {linie} reicht sein Material kaum noch zum Mattsetzen. Deshalb {neu}:",
+    "e.kargRettet": "Regel „{regel}“ wollte {zug}, aber nach {linie} hat der Gegner kaum genug Material zum Mattsetzen. Deshalb {neu}:",
     "e.verpasst": "Regel „{regel}“ wollte {zug}, aber {linie} bringt {punkte}. Deshalb {neu}:",
     "e.verpasstMatt": "Regel „{regel}“ wollte {zug}, aber {linie} setzt matt. Deshalb {neu}:",
     "e.stellung": "Regel „{regel}“ wollte {zug}, aber nach {linie} steht er um {bauern} Bauern schlechter als mit {neu}{gruende}. Deshalb {neu}:",
@@ -64,6 +66,8 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "k.wiederholung": "Nicht {zug} (Regel „{regel}“): Das wiederholt die Stellung, er steht aber zu gut für ein Remis.",
     "k.dauerschach": "Nicht {zug} (Regel „{regel}“): Der Gegner erzwingt Remis durch Wiederholung: {linie}",
     "k.rettet": "Nicht {zug} (Regel „{regel}“): Dieser Zug hält durch Wiederholung remis: {linie}",
+    "k.karg": "Nicht {zug} (Regel „{regel}“): Danach reicht das Material kaum zum Matt: {linie}",
+    "k.kargRettet": "Nicht {zug} (Regel „{regel}“): So reicht dem Gegner das Material kaum zum Matt: {linie}",
     "k.verpasst": "Nicht {zug} (Regel „{regel}“): Dieser Zug bringt {punkte}: {linie}",
     "k.verpasstMatt": "Nicht {zug} (Regel „{regel}“): Dieser Zug setzt matt: {linie}",
     "k.stellung": "Nicht {zug} (Regel „{regel}“): {bauern} Bauern schlechter{gruende}.",
@@ -141,8 +145,8 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.mitte": "Sonst: die Figur, die am meisten vom Rand zur Mitte kommt.",
     "b.l6aktiv": "Punkte entscheiden. Aktiv spielen: mehr Felder für die Figuren (×1).",
     "b.mitteTie": "Zug, der eine Figur am weitesten vom Rand zur Mitte bringt. Ist auch das gleich, entscheidet der Zufall.",
-    "b.pruefung": "Prüfung: Hält der Regelzug? Alle Züge und Antworten bis zu {n} Halbzüge tief durchrechnen, danach Schlagfolgen bis zur Ruhe; gezählt werden nur Figurenwerte und Matt. Kostet der Zug Material oder verpasst er einen Gewinn, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen. Vorn im Material keine Stellung wiederholen.",
-    "b.pruefungStellung": "Prüfung: Hält der Regelzug? Alle Züge und Antworten bis zu {n} Halbzüge tief durchrechnen, danach Schlagfolgen bis zur Ruhe; gezählt werden Figurenwerte, Matt und die Stellung (Königssicherheit, Freibauern, Beweglichkeit der Figuren, Türme auf offenen Linien, Läuferpaar, Vorposten, Bauernstruktur). Ist der Zug um mehr als {nachsicht} Bauern schlechter als der beste, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen. Wer besser steht, wiederholt keine Stellung.",
+    "b.pruefung": "Prüfung: Hält der Regelzug? Alle Züge und Antworten bis zu {n} Halbzüge tief durchrechnen, danach Schlagfolgen bis zur Ruhe; gezählt werden nur Figurenwerte und Matt. Kostet der Zug Material oder verpasst er einen Gewinn, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen. Vorn im Material keine Stellung wiederholen. Ein Vorteil, der ohne Bauern kaum zum Matt reicht (etwa eine Leichtfigur mehr), zählt fast als Remis.",
+    "b.pruefungStellung": "Prüfung: Hält der Regelzug? Alle Züge und Antworten bis zu {n} Halbzüge tief durchrechnen, danach Schlagfolgen bis zur Ruhe; gezählt werden Figurenwerte, Matt und die Stellung (Königssicherheit, Freibauern, Beweglichkeit der Figuren, Türme auf offenen Linien, Läuferpaar, Vorposten, Bauernstruktur). Ist der Zug um mehr als {nachsicht} Bauern schlechter als der beste, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen. Wer besser steht, wiederholt keine Stellung. Ein Vorteil, der ohne Bauern kaum zum Matt reicht (etwa eine Leichtfigur mehr), zählt fast als Remis.",
     "b.zufall": "Sonst: irgendein Zug.",
     "n.einziger": "Einziger Zug",
     "n.matt": "Matt",
@@ -335,6 +339,8 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "e.wiederholung": "Rule “{regel}” wanted {zug}, but that repeats a position, and it stands too well for a draw. Therefore {neu}:",
     "e.dauerschach": "Rule “{regel}” wanted {zug}, but after {linie} the position repeats, and it stands too well for a draw. Therefore {neu}:",
     "e.rettet": "Rule “{regel}” wanted {zug}, but {linie} holds a draw by repetition. Therefore {neu}:",
+    "e.karg": "Rule “{regel}” wanted {zug}, but after {linie} its material is hardly enough to mate. Therefore {neu}:",
+    "e.kargRettet": "Rule “{regel}” wanted {zug}, but after {linie} the opponent hardly has enough material to mate. Therefore {neu}:",
     "e.verpasst": "Rule “{regel}” wanted {zug}, but {linie} gains {punkte}. Therefore {neu}:",
     "e.verpasstMatt": "Rule “{regel}” wanted {zug}, but {linie} forces mate. Therefore {neu}:",
     "e.stellung": "Rule “{regel}” wanted {zug}, but after {linie} its position is {bauern} pawns worse than with {neu}{gruende}. Therefore {neu}:",
@@ -345,6 +351,8 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "k.wiederholung": "Not {zug} (rule “{regel}”): it repeats a position, but it stands too well for a draw.",
     "k.dauerschach": "Not {zug} (rule “{regel}”): the opponent forces a draw by repetition: {linie}",
     "k.rettet": "Not {zug} (rule “{regel}”): this move holds a draw by repetition: {linie}",
+    "k.karg": "Not {zug} (rule “{regel}”): then the material is hardly enough to mate: {linie}",
+    "k.kargRettet": "Not {zug} (rule “{regel}”): this way the opponent can hardly mate: {linie}",
     "k.verpasst": "Not {zug} (rule “{regel}”): this move gains {punkte}: {linie}",
     "k.verpasstMatt": "Not {zug} (rule “{regel}”): this move forces mate: {linie}",
     "k.stellung": "Not {zug} (rule “{regel}”): {bauern} pawns worse{gruende}.",
@@ -422,8 +430,8 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.mitte": "Otherwise: the piece that gets furthest from the edge toward the center.",
     "b.l6aktiv": "Points decide. Play actively: more squares for the pieces (×1).",
     "b.mitteTie": "The move that brings a piece furthest from the edge toward the center. If that is equal too, chance decides.",
-    "b.pruefung": "Verification: does the rule’s move hold up? Calculate all moves and replies up to {n} plies deep, then capture sequences until quiet; only piece values and mate count. If the move loses material or misses a win, go through the rules again from the top, using only moves that pass. When ahead in material, don’t repeat a position.",
-    "b.pruefungStellung": "Verification: does the rule’s move hold up? Calculate all moves and replies up to {n} plies deep, then capture sequences until quiet; piece values, mate and the position count (king safety, passed pawns, mobility of the pieces, rooks on open files, bishop pair, outposts, pawn structure). If the move is more than {nachsicht} pawns worse than the best one, go through the rules again from the top, using only moves that pass. When better, don’t repeat a position.",
+    "b.pruefung": "Verification: does the rule’s move hold up? Calculate all moves and replies up to {n} plies deep, then capture sequences until quiet; only piece values and mate count. If the move loses material or misses a win, go through the rules again from the top, using only moves that pass. When ahead in material, don’t repeat a position. An advantage that is hardly enough to mate without pawns (such as one extra minor piece) counts almost as a draw.",
+    "b.pruefungStellung": "Verification: does the rule’s move hold up? Calculate all moves and replies up to {n} plies deep, then capture sequences until quiet; piece values, mate and the position count (king safety, passed pawns, mobility of the pieces, rooks on open files, bishop pair, outposts, pawn structure). If the move is more than {nachsicht} pawns worse than the best one, go through the rules again from the top, using only moves that pass. When better, don’t repeat a position. An advantage that is hardly enough to mate without pawns (such as one extra minor piece) counts almost as a draw.",
     "b.zufall": "Otherwise: any move.",
     "n.einziger": "Only move",
     "n.matt": "Checkmate",
@@ -631,7 +639,7 @@ function einwandText(e: Entscheidung, lang: Sprache): string {
   const verlust = w.art === 'verliert';
   const neu = sanLinie(e.fen, [e.uci], lang);
   // Beim verworfenen Zug beginnt die gezeigte Zugfolge mit der Antwort des Gegners (setzt er selbst patt, mit dem Zug)
-  const gewinn = w.art === 'verpasst' || w.art === 'verpasstMatt' || w.art === 'rettet';
+  const gewinn = w.art === 'verpasst' || w.art === 'verpasstMatt' || w.art === 'rettet' || w.art === 'kargRettet';
   return text('e.' + w.art + (verlust && w.rest ? 'Rest' : ''), lang, {
     regel: regelName(w.statt, lang),
     zug: sanLinie(e.fen, [w.statt.uci], lang),
@@ -689,7 +697,7 @@ export function andereZuege(e: Entscheidung, lang: Sprache = 'en'): string {
 export function erklaereKurz(e: Entscheidung, lang: Sprache = 'en'): string {
   const w = e.pruefung;
   if (w && e.fen) {
-    const gewinn = w.art === 'verpasst' || w.art === 'verpasstMatt' || w.art === 'rettet';
+    const gewinn = w.art === 'verpasst' || w.art === 'verpasstMatt' || w.art === 'rettet' || w.art === 'kargRettet';
     return text('k.' + w.art, lang, {
       regel: regelName(w.statt, lang),
       zug: sanLinie(e.fen, [w.statt.uci], lang),
