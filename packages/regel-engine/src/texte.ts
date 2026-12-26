@@ -1,6 +1,6 @@
 // Texte des Regel-Gegners (Deutsch/Englisch): Regelnamen, Begründungen, Regelblatt, Level.
 // Schlüssel: fig.<rolle>, t.<taktik>, g.<merkmal>, n.<regel> (Name), r.<regel> (Begründung mit {Platzhaltern}), b.<zeile> (Regelblatt), l1–l6.
-import type { Aenderung, BlattTeil, Einwand, Entscheidung, Level } from './engine';
+import type { Aenderung, BereichId, BlattTeil, Einwand, Entscheidung, Level } from './engine';
 import { stufe } from './engine';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
@@ -86,6 +86,14 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "e.weg": "gehen {n} Punkte verloren",
     "e.punkt1": "1 Punkt",
     "e.punkte": "{n} Punkte",
+    "be.grund": "Grundregeln",
+    "be.taktik": "Taktik und Strategie",
+    "be.stellung": "Stellung bewerten",
+    "be.voraus": "Vorausrechnen",
+    "bz.grund": "Matt sehen, schlagen und nichts einstellen.",
+    "bz.taktik": "Schlagfolgen, Kombinationen, Eröffnung und Bauern kommen dazu.",
+    "bz.stellung": "Pläne kommen dazu, und jeder Regelzug muss nach Punkten gut genug sein.",
+    "bz.voraus": "Dieselben Regeln, und jeder Zug wird einen bis drei Züge weit geprüft.",
     "bt.zuerst": "Zuerst",
     "bt.aussortieren": "Züge aussortieren, solange andere übrig bleiben",
     "bt.ruhig": "Dann: der erste passende Zug",
@@ -348,6 +356,14 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "e.weg": "{n} points are lost",
     "e.punkt1": "1 point",
     "e.punkte": "{n} points",
+    "be.grund": "Basic rules",
+    "be.taktik": "Tactics and strategy",
+    "be.stellung": "Judging the position",
+    "be.voraus": "Calculating ahead",
+    "bz.grund": "See mates, capture and hang nothing.",
+    "bz.taktik": "Adds capture sequences, combinations, opening and pawns.",
+    "bz.stellung": "Adds plans, and every rule move must score well enough in points.",
+    "bz.voraus": "The same rules, and every move is checked one to three moves ahead.",
     "bt.zuerst": "First",
     "bt.aussortieren": "Rule out moves as long as others remain",
     "bt.ruhig": "Then: the first move that fits",
@@ -553,6 +569,9 @@ export function stufeName(nr: number, lang: Sprache = 'en'): string {
   if (st.name) return text('s.' + st.name, lang);
   return TEXTE[lang]['s' + nr] ?? TEXTE.de['s' + nr] ?? levelName(st.level, lang);
 }
+/** Name eines Bereichs der Stufen (BEREICHE) und ein Satz, was dort dazukommt */
+export const bereichName = (id: BereichId, lang: Sprache = 'en') => text('be.' + id, lang);
+export const bereichSatz = (id: BereichId, lang: Sprache = 'en') => text('bz.' + id, lang);
 /** Überschrift eines Teils des Regelblatts (BLATT[i].teil) */
 export const blattTeil = (teil: BlattTeil, lang: Sprache = 'en') => text('bt.' + teil, lang);
 const komma = (n: number, lang: Sprache) => (lang === 'de' ? n.toFixed(1).replace('.', ',') : n.toFixed(1));

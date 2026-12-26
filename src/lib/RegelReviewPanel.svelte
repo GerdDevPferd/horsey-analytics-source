@@ -5,6 +5,7 @@
   import type { Tab } from './analysis';
   import { i18n, t } from './i18n.svelte';
   import { starte } from './prozesse.svelte';
+  import RegelStufen from './RegelStufen.svelte';
   import * as RR from './regelReview';
 
   let { tab, akt, onaendern }: { tab: Tab; akt: number; onaendern: () => void } = $props();
@@ -49,7 +50,7 @@
   <header>
     <h2>{t('rr.titel')}</h2>
     <select class="small" bind:value={stufe} disabled={!!lauf} title={t('rr.stufeT')} aria-label={t('rr.stufeT')}>
-      {#each RG.STUFEN as s (s.nr)}<option value={s.nr}>{t('rg.level')} {s.nr} · {RG.stufeName(s.nr, i18n.lang)}</option>{/each}
+      <RegelStufen sprache={i18n.lang} />
     </select>
     {#if lauf}
       <span class="muted small">{stand.n}/{stand.von}</span>

@@ -1,6 +1,10 @@
 // Vollständige Erklärung des Rule-Bots (Trainer › Spielen): Hilfe-Abschnitt „spielen“ und Fenster „Alle Stufen und Regeln“.
 // Muss zu packages/regel-engine/src/engine.ts passen – bei Regeländerungen hier mitziehen.
-import { PRUEF_STUFE, STUFEN_MIT_PRUEFUNG, stufe } from '../../packages/regel-engine/src/engine';
+import { BEREICHE, PRUEF_STUFE, STUFEN_MIT_PRUEFUNG, stufe, type BereichId } from '../../packages/regel-engine/src/engine';
+import { bereichName, bereichSatz, type Sprache } from '../../packages/regel-engine/src/texte';
+
+/** Farbe je Bereich der Stufen: Regelblatt, Auswahl, Hilfe und PDFs */
+export const BEREICH_FARBE: Record<BereichId, string> = { grund: '#1f6b49', taktik: '#2f62a0', stellung: '#7d4699', voraus: '#b0472b' };
 
 const E = (nr: number) => stufe(nr).elo;
 const OBEN = PRUEF_STUFE.nr;
@@ -11,9 +15,20 @@ const VORAUS = STUFEN_MIT_PRUEFUNG.find((s) => s.pruefTiefe! > 1)!.nr;
 const TIEFE = PRUEF_STUFE.pruefTiefe;
 const nachsicht = (PRUEF_STUFE.nachsicht / 100).toFixed(1);
 
+const punkt = (id: BereichId) => `<span style="display:inline-block;width:.75em;height:.75em;border-radius:50%;background:${BEREICH_FARBE[id]};margin-right:.4em"></span>`;
+const bereichListe = (l: Sprache) => `<ul style="list-style:none;padding-left:0">${BEREICHE.map((b) => `<li>${punkt(b.id)}<b>${l === 'de' ? 'Stufe' : 'Levels'} ${b.von}–${b.bis} · ${bereichName(b.id, l)}</b>: ${bereichSatz(b.id, l)}</li>`).join('')}</ul>`;
+/** Beschreibungen der Stufen unter der Überschrift ihres Bereichs; die Zeilen beginnen mit der ersten Stufe, für die sie gelten */
+const nachBereich = (zeilen: string, l: Sprache) => {
+  const li = zeilen.trim().split('\n').map((h) => ({ h, nr: Number(/\d+/.exec(h)![0]) }));
+  return BEREICHE.map((b) => `<div style="border-left:4px solid ${BEREICH_FARBE[b.id]};padding-left:12px;margin:12px 0"><p><b>${bereichName(b.id, l)}</b> (${l === 'de' ? 'Stufe' : 'levels'} ${b.von}–${b.bis})</p><ul>${li.filter((x) => x.nr >= b.von && x.nr <= b.bis).map((x) => x.h).join('')}</ul></div>`).join('');
+};
+
 const de = `
 <p>Unter Trainer › <b>Spielen</b> spielst du gegen den <b>Rule-Bot</b> in ${OBEN} Stufen, gegen <b>Maia</b> (spielt wie Menschen der gewählten Wertung, 1100–1900; mit „weniger Ausrutscher“ kommen seltene Züge kaum noch vor, dann spielt Maia etwas stärker) oder gegen <b>Stockfish</b> in acht Stufen. Der Rule-Bot beruht auf einem Schachblatt mit Faustregeln: Er zieht nicht „stark“, sondern <b>nachvollziehbar</b>. Ziel ist, dass du seine Regeln übernimmst und damit selbst besser spielst.</p>
 <p><b>Regelblatt zum Ausdrucken (PDF)</b>, um die Stufen selbst nachzuspielen: <a href="rulesheets/Regelblatt-Einstieg.pdf" download>Einstieg, Stufe 1–4</a> (eine Seite) · <a href="rulesheets/Regelblatt-alle-Stufen.pdf" download>alle ${OBEN} Stufen</a> (zwei Seiten)</p>
+
+<h3>Vier Bereiche</h3>
+${bereichListe('de')}
 
 <h3>Wie der Rule-Bot entscheidet</h3>
 <ul>
@@ -93,7 +108,7 @@ const de = `
 </ul>
 
 <h3>Die ${OBEN} Stufen</h3>
-<ul>
+${nachBereich(`
 <li><b>Stufe 1 · Erste Schritte</b> (≈ ${E(1)}): Matt in 1 und schlagen, wann immer es geht, sonst irgendein Zug. Kein „Was droht?“, kein Matt mit K+D, kein Freibauer, kein Bauernzug, kein Zug zur Mitte.</li>
 <li><b>Stufe 2 · Die Grundlagen</b> (≈ ${E(2)}): dazu Matt mit K+D, Was droht? (nur ungedeckte Figuren), Freibauer vor, sonst Bauernzug, sonst zur Mitte. Schlägt weiter, wann immer es geht, und entwickelt seine Figuren noch nicht gezielt.</li>
 <li><b>Stufe 3 · Figurenwerte</b> (≈ ${E(3)}): schlägt nur noch ohne Verlust nach Figurenwerten (Schlagen und Wiederschlagen auf dem einen Feld), sieht Schachs und Schläge mit Folgegewinn. Vorn im Material vermeidet er Patt und Wiederholungen. Prüft noch nicht, ob sein eigener Zug eine Figur einstellt.</li>
@@ -105,13 +120,13 @@ const de = `
 <li><b>Stufe 9 · Sicherer König und Endspiele</b> (≈ ${E(9)}): Quadratregel und Opposition in Bauernendspielen. Punkte auch für Königssicherheit, Bauernstruktur, Läuferpaar und Vorposten.</li>
 <li><b>Stufe 10 · Drohungen und Freibauern</b> (≈ ${E(10)}): Eröffnungsbuch und Prophylaxe. Punkte auch für Drohungen, Freibauern, Raum und das Verwerten eines Vorsprungs. Ab hier kennt er alle Regeln.</li>
 <li><b>Stufe 11, 12 und 13 · Einen, zwei und drei Züge voraus</b> (etwa ${E(11)}, ${E(12)} und ${E(13)}): dieselben Regeln, dazu die Vorausschau.</li>
-</ul>
+`, 'de')}
 <p><b>Auf Lichess gegen ihn spielen</b>: Der Rule-Bot hat dort ein eigenes Konto, <a href="https://lichess.org/@/Rule-Bot" target="_blank" rel="noopener">lichess.org/@/Rule-Bot</a>. In ungewerteten Partien wählst du die Stufe, indem du ihre Zahl in den Chat schreibst; gewertet spielt er immer auf seiner festen Stufe. „warum“ im Chat erklärt seinen letzten Zug. Er ist nur online, wenn das Bot-Programm gerade läuft.</p>
 <p>Die Zahlen sind geschätzte <b>Lichess-Ratings im Schnellschach</b>. Im Blitz liegen sie rund 230 Punkte niedriger, auf Chess.com und als DWZ gelten andere Zahlen. Gemessen ist in 1.840 Partien ohne Uhr gegen elf Bots und Bot-Fassungen von Lichess mit offenem Code; deren Ratings im Schnellschach lagen am 26.12.2026 zwischen 1087 und 1841. In diesem Bereich ist die Zahl auf etwa ± 75 genau. Für Stufe 1–3 und 13 ist sie grob hochgerechnet. Im direkten Vergleich mit der Stufe darunter holen Stufe 2 und 5 bis 10 jeweils 63 bis 69 % der Punkte, Stufe 3, 4 und 11 bis 13 83 bis 94 %. Maia 1100–1900 in der Auswahl „Gegner“ ist ein neueres Netz; die Zahl dort nennt die Wertung der Menschen, die es nachahmt, nicht seine eigene Stärke.</p>
 
 <h3>Lernhilfen</h3>
 <ul>
-<li><b>Regelblatt</b> (aufklappen): alle Regeln, die auf der gewählten Stufe gelten, in der Reihenfolge, in der er sie durchgeht; „ab 6“ davor heißt, dass die Zeile in dieser Fassung ab Stufe 6 gilt. Die Regel des letzten Gegnerzugs leuchtet auf.</li>
+<li><b>Regelblatt</b> (aufklappen): alle Regeln, die auf der gewählten Stufe gelten, in der Reihenfolge, in der er sie durchgeht; „ab 6“ davor heißt, dass die Zeile in dieser Fassung ab Stufe 6 gilt, die Farbe am Rand zeigt den Bereich. Die Regel des letzten Gegnerzugs leuchtet auf.</li>
 <li><b>Zugliste</b>: bei jedem Zug des Rule-Bots der Name der Regel und darunter die Begründung, bei deinen Zügen der Regel-Check. So kannst du auch frühere Züge nachlesen.</li>
 <li><b>Was würde der Bot ziehen?</b> zeigt für deine Stellung den Regelzug der gewählten Stufe als Pfeil mit Begründung.</li>
 <li><b>Regel-Check</b>: nach deinem Zug ✓, wenn er zur Regel passt, und ?, wenn der Gegner danach Material gewinnen oder matt setzen kann (mit Feld). Darunter steht, was sich durch deinen Zug geändert hat, z. B. „Läufer auf c4 ist jetzt ungedeckt“, „Dein König hat weniger Bauernschutz“, „Springer auf dem Vorposten d5“ oder „Doppelbauer auf der c-Linie“ (höchstens drei, das Wichtigste zuerst: Drohungen auf Material, dann die Stellung). Übliche Bauernzüge der Eröffnung und Doppelbauern, die beim Zurückschlagen gleich wieder verschwinden, zählen dabei nicht. Gegen den Rule-Bot gilt seine Stufe; unter „Stufe für deine Züge“ kannst du eine andere wählen. Beim Spiel gegen Maia oder Stockfish gilt die eingestellte Regel-Stufe.</li>
@@ -124,6 +139,9 @@ const de = `
 const en = `
 <p>Under Trainer › <b>Play</b> you play against the <b>Rule-Bot</b> in ${OBEN} levels, against <b>Maia</b> (plays like humans of the chosen rating, 1100–1900; with “fewer slips” rare moves hardly ever appear, which makes Maia a little stronger) or against <b>Stockfish</b> in eight levels. The Rule-Bot is based on a chess sheet of rules of thumb: it does not play “strong” moves but <b>understandable</b> ones. The aim is that you adopt its rules and play better yourself.</p>
 <p><b>Printable rule sheet (PDF)</b> for playing the levels yourself: <a href="rulesheets/Rule-sheet-beginners.pdf" download>beginners, levels 1–4</a> (one page) · <a href="rulesheets/Rule-sheet-all-levels.pdf" download>all ${OBEN} levels</a> (two pages)</p>
+
+<h3>Four sections</h3>
+${bereichListe('en')}
 
 <h3>How the Rule-Bot decides</h3>
 <ul>
@@ -203,7 +221,7 @@ const en = `
 </ul>
 
 <h3>The ${OBEN} levels</h3>
-<ul>
+${nachBereich(`
 <li><b>Level 1 · First steps</b> (≈ ${E(1)}): mate in one and capture whenever possible, otherwise any move. No “What is threatened?”, no mate with K+Q, no passed pawns, no pawn moves, no move toward the center.</li>
 <li><b>Level 2 · The basics</b> (≈ ${E(2)}): adds mate with K+Q, what is threatened? (undefended pieces only), push passed pawns, otherwise a pawn move, otherwise toward the center. Still captures whenever possible and does not yet develop its pieces deliberately.</li>
 <li><b>Level 3 · Piece values</b> (≈ ${E(3)}): only captures without loss by piece values (captures and recaptures on the one square), sees checks and captures that win material. When ahead in material it avoids stalemate and repetitions. Does not yet check whether its own move hangs a piece.</li>
@@ -215,13 +233,13 @@ const en = `
 <li><b>Level 9 · Safe king and endgames</b> (≈ ${E(9)}): rule of the square and opposition in pawn endgames. Points also for king safety, pawn structure, bishop pair and outposts.</li>
 <li><b>Level 10 · Threats and passed pawns</b> (≈ ${E(10)}): opening book and prophylaxis. Points also for threats, passed pawns, space and using a lead. From here on it knows all rules.</li>
 <li><b>Levels 11, 12 and 13 · One, two and three moves ahead</b> (about ${E(11)}, ${E(12)} and ${E(13)}): the same rules plus looking ahead.</li>
-</ul>
+`, 'en')}
 <p><b>Play it on Lichess</b>: Rule-Bot has its own account there, <a href="https://lichess.org/@/Rule-Bot" target="_blank" rel="noopener">lichess.org/@/Rule-Bot</a>. In casual games you choose the level by typing its number in the chat; in rated games it always plays its fixed level. “why” in the chat explains its last move. It is only online while the bot program is running.</p>
 <p>The numbers are estimated <b>Lichess rapid ratings</b>. In blitz they are about 230 points lower, and Chess.com or over-the-board ratings differ. They come from 1,840 games without a clock against eleven open-source Lichess bots and bot versions; their rapid ratings on December 26, 2026 were between 1087 and 1841. Within this range the number is accurate to about ± 75. For levels 1–3 and 13 it is a rough extrapolation. Against the level below, level 2 and levels 5 to 10 each score 63 to 69% of the points, levels 3, 4 and 11 to 13 score 83 to 94%. Maia 1100–1900 in the opponent list is a newer network; its number is the rating of the humans it imitates, not its own strength.</p>
 
 <h3>Learning aids</h3>
 <ul>
-<li><b>Rule sheet</b> (click to open): all rules that apply on the chosen level, in the order it goes through them; “6+” in front means the line applies in this form from level 6. The rule behind the bot’s last move lights up.</li>
+<li><b>Rule sheet</b> (click to open): all rules that apply on the chosen level, in the order it goes through them; “6+” in front means the line applies in this form from level 6, and the color at the edge shows the section. The rule behind the bot’s last move lights up.</li>
 <li><b>Move list</b>: the name of the rule for each Rule-Bot move with the reason below, and the rule check for your moves. That way you can also read up on earlier moves.</li>
 <li><b>What would the bot play?</b> shows the rule move of the chosen level for your position as an arrow with the reason.</li>
 <li><b>Rule check</b>: after your move ✓ if it matches the rule, and ? if the opponent can then win material or mate (with the square). Below that it shows what your move changed, e.g. “Bishop on c4 is now undefended”, “Your king has less pawn cover”, “Knight on the outpost d5” or “Doubled pawns on the c-file” (at most three, most important first: threats to win material, then the position). Normal opening pawn moves and doubled pawns that disappear with the expected recapture do not count. Against the Rule-Bot its own level applies; you can pick another one under “Level for your moves”. When playing Maia or Stockfish, the selected rule level is used.</li>

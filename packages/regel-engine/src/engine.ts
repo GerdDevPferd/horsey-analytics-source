@@ -842,6 +842,16 @@ export const PRUEF_STUFE: Stufe & { pruefTiefe: number; nachsicht: number } = { 
 export const STUFEN: Stufe[] = [...REGEL_STUFEN, PRUEF_STUFE];
 /** Stufen, auf denen eine Suche den Regelzug prüft, von der niedrigsten an */
 export const STUFEN_MIT_PRUEFUNG = STUFEN.filter((s) => s.pruefTiefe);
+/** Vier Bereiche der Stufen (Leon 27.12.): was in ihnen dazukommt. Namen in texte.ts (be.<id>) */
+export type BereichId = 'grund' | 'taktik' | 'stellung' | 'voraus';
+export interface Bereich { id: BereichId; von: number; bis: number }
+const letzte = (f: (s: Stufe) => boolean) => Math.max(...STUFEN.filter(f).map((s) => s.nr));
+/** Schlagen nur auf dem einen Feld · Schlagfolgen und Taktik · Punkte für die Stellung · Züge vorausrechnen */
+export const BEREICHE: readonly Bereich[] = (() => {
+  const bis = [letzte((s) => s.level === 1 || s.blatt?.schlagen2 === 'schlagen2a'), letzte((s) => !s.pruefTiefe), letzte((s) => (s.pruefTiefe ?? 0) <= 1), STUFEN.length];
+  return (['grund', 'taktik', 'stellung', 'voraus'] as const).map((id, i) => ({ id, von: (bis[i - 1] ?? 0) + 1, bis: bis[i] }));
+})();
+export const bereich = (nr: number): Bereich => BEREICHE.find((b) => nr <= b.bis) ?? BEREICHE[0];
 export const stufe = (nr: number): Stufe => STUFEN.find((s) => s.nr === nr) ?? STUFEN[1];
 /** Stufe zu einem alten Level 1–6 (gespeicherte Einstellungen) */
 export const stufeVonLevel = (l: number): number => STUFEN.find((s) => s.level >= l && !s.aus.length)?.nr ?? 2;

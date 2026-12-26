@@ -19,13 +19,14 @@
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { openInAnalysis, lineKnoten, anPgn, type Meta } from '../lib/analysis';
   import * as D from '../lib/analyseDruck';
+  import RegelStufen from '../lib/RegelStufen.svelte';
   import * as RR from '../lib/regelReview';
   import AnalyseExport from '../lib/AnalyseExport.svelte';
   import { aktivesProfil } from '../lib/profile';
   import { Engine } from '../lib/engine';
   import * as RG from '../../packages/regel-engine/src/index';
   import { regelZug, regelCheck } from '../lib/regelBot';
-  import { SPIELEN_HILFE } from '../lib/regelErklaerung';
+  import { BEREICH_FARBE, SPIELEN_HILFE } from '../lib/regelErklaerung';
   import { loadAll } from '../lib/repertoires';
   import { startPos } from '../lib/pgntree';
   import { parseSan } from 'chessops/san';
@@ -496,10 +497,11 @@
       <div class="zeile">
         <span class="lbl">{t('rg.level')}</span>
         <select bind:value={stufeNr}>
-          {#each RG.STUFEN as s}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)} ({s.grob ? '~' : '≈'}{s.elo})</option>{/each}
+          <RegelStufen sprache={sp} elo />
         </select>
       </div>
       <div class="unter">
+        <div class="bereich" style:--f={BEREICH_FARBE[RG.bereich(stufeNr).id]}><b>{RG.bereichName(RG.bereich(stufeNr).id, sp)}</b><br />{RG.bereichSatz(RG.bereich(stufeNr).id, sp)}</div>
         <div>{t(RG.stufe(stufeNr).grob ? 'rg.eloGrob' : 'rg.elo', { n: RG.stufe(stufeNr).elo })}</div>
         <a class="li" href="https://lichess.org/@/Rule-Bot" target="_blank" rel="noopener" title={t('rg.botKontoT')}><LichessLogo size={14} /> {t('rg.botKonto')}</a>
       </div>
@@ -535,7 +537,7 @@
       <div class="zeile">
         <span class="lbl">{t('rg.levelCheck')}</span>
         <select bind:value={stufeNr}>
-          {#each RG.STUFEN as s}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)} ({s.grob ? '~' : '≈'}{s.elo})</option>{/each}
+          <RegelStufen sprache={sp} elo />
         </select>
       </div>
       {/if}
@@ -568,7 +570,7 @@
       <label class="haken">{t('rr.checkStufe')}
         <select bind:value={checkStufeWahl}>
           <option value={0}>{t('rr.wieBot')}</option>
-          {#each RG.STUFEN as s (s.nr)}<option value={s.nr}>{s.nr} · {RG.stufeName(s.nr, sp)}</option>{/each}
+          <RegelStufen sprache={sp} />
         </select>
       </label>
 {/snippet}
@@ -604,7 +606,7 @@
       <div class="b-titel"><button class="auf" aria-expanded={blattAuf} onclick={() => (blattAuf = !blattAuf)}><span class="pf" class:offen={blattAuf}><Icon name="next" /></span>{t('rg.blatt')}</button> <button class="link" onclick={() => (erklOffen = true)}>{t('rg.alle')}</button></div>
       {#if blattAuf}{#each blattZeilen as b, i (b.id)}
         {#if b.teil !== blattZeilen[i - 1]?.teil}<div class="b-teil">{RG.blattTeil(b.teil, sp)}</div>{/if}
-        <div class="b-zeile lv{b.level}" class:an={leuchtet === b.id}><span class="b-lv" title={t('rg.abStufeT', { n: b.ab })}>{t('rg.abStufe', { n: b.ab })}</span><span>{RG.blattText(b.id, stufeNr, sp)}</span></div>
+        <div class="b-zeile" style:border-left-color={BEREICH_FARBE[RG.bereich(b.ab).id]} class:an={leuchtet === b.id}><span class="b-lv" title={t('rg.abStufeT', { n: b.ab })}>{t('rg.abStufe', { n: b.ab })}</span><span>{RG.blattText(b.id, stufeNr, sp)}</span></div>
       {/each}{/if}
     </div>
     {/if}
@@ -707,6 +709,7 @@
   .erkl-text :global(h3) { font-size: 15px; margin: 16px 0 4px; }
   .erkl-text :global(li) { margin-bottom: 4px; }
   .b-titel { font-weight: 600; margin-bottom: 8px; font-size: 13px; }
+  .bereich { border-left: 4px solid var(--f); padding-left: 8px; }
   .b-zeile { font-size: 12.5px; line-height: 1.35; padding: 4px 8px; border-radius: 5px; border-left: 4px solid transparent; margin-bottom: 2px; }
   .b-zeile { display: flex; gap: 8px; }
   .b-lv { flex: none; width: 34px; font-size: 11px; line-height: 17px; color: var(--muted); white-space: nowrap; }
@@ -715,15 +718,6 @@
   .unter { margin: -4px 0 8px 86px; font-size: 12px; line-height: 1.5; color: var(--muted); }
   .li { display: inline-flex; gap: 4px; align-items: center; color: var(--accent); }
   .b-zeile.an { background: var(--accent-soft); font-weight: 600; }
-  .lv1 { border-left-color: #9e9e9e; }
-  .lv2 { border-left-color: #616161; }
-  .lv3 { border-left-color: #00acc1; }
-  .lv4 { border-left-color: #43a047; }
-  .lv5 { border-left-color: #fbc02d; }
-  .lv6 { border-left-color: #d81b60; }
-  .lv7 { border-left-color: #8e24aa; }
-  .lv8 { border-left-color: #3949ab; }
-  .lv9 { border-left-color: #6d4c41; }
   .sp-status { font-size: 16px; font-weight: 600; min-height: 22px; }
   .sp-status.ende { color: #2e7d32; }
   .hinweis { margin-top: 8px; font-size: 13px; line-height: 1.4; color: var(--accent); }

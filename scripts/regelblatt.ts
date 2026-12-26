@@ -1,8 +1,9 @@
 // Regelblatt des Rule-Bots als Druckseite (Leon 25.12.). Regeln, Reihenfolge und Stufen kommen aus der Regel-Engine;
 // hier stehen nur Gestaltung, Überschriften und die fett gesetzten Stellen. PDFs erzeugen: node scripts/regelblatt_pdf.mjs
 import fs from 'node:fs';
-import { BLATT, blattFassung, blattFuerStufe, STUFEN, STUFEN_MIT_PRUEFUNG, type BlattTeil } from '../packages/regel-engine/src/engine';
-import { blattTeil, blattText, stufeName, type Sprache } from '../packages/regel-engine/src/texte';
+import { BEREICHE, BLATT, blattFassung, blattFuerStufe, STUFEN, type BlattTeil } from '../packages/regel-engine/src/engine';
+import { bereichName, bereichSatz, blattTeil, blattText, stufeName, type Sprache } from '../packages/regel-engine/src/texte';
+import { BEREICH_FARBE } from '../src/lib/regelErklaerung';
 
 const cburnett = fs.readFileSync('node_modules/@lichess-org/chessground/assets/chessground.cburnett.css', 'utf8');
 const logo = fs.readFileSync('public/icons/logo.svg', 'utf8');
@@ -15,14 +16,7 @@ export const DATEI: Record<Sprache, Record<Fassung, string>> = {
 };
 const OBEN = STUFEN.length;
 /** Letzte Stufe des einfachen Blatts: danach müssen Schlagfolgen über das ganze Brett gerechnet werden */
-export const EINFACH_BIS = Math.max(...STUFEN.filter((s) => s.blatt?.schlagen2 === 'schlagen2a').map((s) => s.nr));
-const PRUEF_AB = STUFEN_MIT_PRUEFUNG[0].nr;
-/** Drei Bereiche: am Brett zu sehen, vorauszurechnen, nur mit Prüfung */
-export const BEREICHE = [
-  { von: 1, bis: EINFACH_BIS },
-  { von: EINFACH_BIS + 1, bis: PRUEF_AB - 1 },
-  { von: PRUEF_AB, bis: OBEN },
-];
+export const EINFACH_BIS = BEREICHE[0].bis;
 
 export interface Zeile { id: string; teil: BlattTeil; stufen: number[]; bereich: number }
 /** Alle Zeilen in Spielreihenfolge, abweichende Fassungen niedriger Stufen direkt an der Stelle der Zeile, die sie ersetzen */
@@ -79,7 +73,6 @@ const T = {
     stufe: 'Stufe', stufen: 'Stufen',
     soEinfach: ['Such dir eine Stufe aus. Es gelten nur die Zeilen mit einem Punkt in ihrer Spalte.', 'Geh sie vor jedem Zug von oben nach unten durch.', 'Spiel den ersten Zug, den eine Zeile vorgibt.'],
     soVoll: ['Such dir eine Stufe aus. Zeilen mit einer höheren Zahl überspringst du, umrandete gelten nur für die genannten Stufen.', 'Geh die übrigen vor jedem Zug von oben nach unten durch.', 'Spiel den ersten Zug, den eine Zeile vorgibt.'],
-    bereiche: ['Am Brett zu sehen', 'Einige Züge vorausrechnen', 'Planen und jeden Zug prüfen'],
     werte: 'Was die Figuren wert sind', brett: 'Zur Mitte: Welcher Zug ist besser?',
     brettText: 'Zahl des Zielfelds minus Zahl des Startfelds: Der größte Gewinn zählt. Bei Gleichstand gewinnt das Zielfeld mit der höheren Zahl, danach wählst du frei. Beispiel: Springer von b1 nach c3 bringt 2, nach a3 bringt 0.',
     zufall1: 'Auf Stufe 1 wählst du bei Gleichstand immer frei.',
@@ -95,7 +88,6 @@ const T = {
     stufe: 'Level', stufen: 'Levels',
     soEinfach: ['Pick a level. Only the lines with a dot in its column apply.', 'Before every move, go through them from top to bottom.', 'Play the first move a line gives you.'],
     soVoll: ['Pick a level. Skip every line with a higher number; outlined ones apply only on the levels named.', 'Before every move, go through the others from top to bottom.', 'Play the first move a line gives you.'],
-    bereiche: ['Visible on the board', 'Calculate a few moves', 'Plan and verify every move'],
     werte: 'What the pieces are worth', brett: 'Toward the center: which move is better?',
     brettText: 'Number of the target square minus number of the starting square: the biggest gain wins. If tied, the target square with the higher number wins, then choose freely. Example: knight from b1 to c3 gains 2, to a3 gains 0.',
     zufall1: 'On level 1, always choose freely between equal moves.',
@@ -145,24 +137,25 @@ h2 { font-size: 10pt; margin: 3mm 0 .8mm }
 .z { border-top: .2mm solid #dcdcdc; break-inside: avoid }
 footer { margin-top: auto; padding-top: 2mm; display: flex; justify-content: space-between; color: #666; font-size: 7.5pt }
 footer a { color: inherit } footer span { white-space: nowrap }
-.b0 { --f: #1f6b49 } .b1 { --f: #2f62a0 } .b2 { --f: #9c3f27 }
+${BEREICHE.map((b, i) => `.b${i} { --f: ${BEREICH_FARBE[b.id]} }`).join(' ')}
 
 .voll { font-size: 9.2pt; line-height: 1.17 }
 .voll h2 { margin: .6em 0 .15em; font-size: 1.1em }
 .voll.rueck header { margin-bottom: 0 } .voll.rueck h1 { font-size: 12pt } .voll.rueck header svg { width: 6mm; height: 6mm }
-.voll .z { display: grid; grid-template-columns: 9mm 9mm 9mm 1fr; padding: .17em 0 }
+.voll .z { display: grid; grid-template-columns: repeat(4, 9mm) 1fr; padding: .17em 0 }
 .voll .z p { padding-left: 2mm }
 .voll .z.u p { padding-left: 6mm }
 .pille { grid-row: 1; justify-self: start; align-self: start; min-width: 7.4mm; padding: 0 1mm; text-align: center; border-radius: 1mm; background: var(--f); color: #fff; font-weight: 700; font-size: .87em; line-height: 1.3 }
 .pille.nur { background: #fff; color: var(--f); box-shadow: inset 0 0 0 .3mm var(--f) }
-.b0 .pille { grid-column: 1 } .b1 .pille { grid-column: 2 } .b2 .pille { grid-column: 3 }
-.voll .z p { grid-column: 4; grid-row: 1 }
-.leg { display: flex; gap: 5mm; align-items: center; font-size: 8pt }
-.leg span { display: flex; gap: 1.5mm; align-items: center }
+.b0 .pille { grid-column: 1 } .b1 .pille { grid-column: 2 } .b2 .pille { grid-column: 3 } .b3 .pille { grid-column: 4 }
+.voll .z p { grid-column: 5; grid-row: 1 }
+.leg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 1mm 0 }
+.leg div { border: .3mm solid var(--f); border-top-width: 1.2mm; border-radius: 1mm; padding: 1.2mm 1.8mm; font-size: .92em }
+.leg i { font-style: normal; display: inline-block; margin-right: 1.5mm } .leg b { color: var(--f) } .leg p { margin-top: .6mm }
 .weiter { text-align: right; font-weight: 700; padding-top: 2mm }
-.stufen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm; font-size: .87em }
+.stufen { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; font-size: .87em }
 .stufen h3 { font-size: 1em; color: var(--f); border-bottom: .4mm solid var(--f); margin-bottom: .6mm }
-.stufen div div { display: flex; gap: 1.5mm } .stufen b { width: 4mm; text-align: right } .stufen i { font-style: normal; margin-left: auto; color: #555 }
+.stufen div div { display: flex; gap: 1.5mm } .stufen b { width: 4mm; text-align: right } .stufen i { font-style: normal; margin-left: auto; color: #555; white-space: nowrap } .stufen b { flex: none }
 
 .einfach { font-size: 12.5pt; line-height: 1.22 }
 .einfach ol.so { font-size: 10pt; margin-bottom: 4mm }
@@ -186,7 +179,7 @@ footer a { color: inherit } footer span { white-space: nowrap }
 export function regelblattHtml(fassung: Fassung, l: Sprache): string {
   const t = T[l];
   const einfach = fassung === 'einfach';
-  const kopf = (n: number) => `<header>${logo}<h1>${einfach ? t.titelEinfach : t.titelVoll}</h1><small>${einfach ? t.vonBis(1, EINFACH_BIS) : t.seite(n)}</small></header>`;
+  const kopf = (n: number) => `<header>${logo}<h1>${einfach ? t.titelEinfach : t.titelVoll}</h1><small>${einfach ? `${bereichName(BEREICHE[0].id, l)} · ${t.vonBis(1, EINFACH_BIS)}` : t.seite(n)}</small></header>`;
   const so = `<ol class="so">${(einfach ? t.soEinfach : t.soVoll).map((s) => `<li><span>${s}</span></li>`).join('')}</ol>`;
   const fuss = `<footer><span>${t.ausBlatt}</span><span>${t.lichess[0]}<a href="https://lichess.org/@/Rule-Bot">lichess.org/@/Rule-Bot</a>${t.lichess[1]}</span><span>horsey-analytics.pages.dev</span></footer>`;
   const alle = zeilen(einfach ? EINFACH_BIS : OBEN);
@@ -211,8 +204,8 @@ export function regelblattHtml(fassung: Fassung, l: Sprache): string {
       return teil(t.tiefe, (x) => String(x.pruefTiefe)) + teil(t.nachsicht, (x) => komma((x.nachsicht ?? 0) / 100));
     };
     const vorn = (z: Zeile) => z.teil === 'zuerst' || z.teil === 'aussortieren';
-    const legende = `<div class="leg">${BEREICHE.map((b, i) => `<span class="b${i}"><i class="pille" style="font-style:normal">${b.von}–${b.bis}</i>${t.bereiche[i]}</span>`).join('')}</div>`;
-    const stufen = `<h2>${t.elo}</h2><div class="stufen">${BEREICHE.map((b, i) => `<div class="b${i}"><h3>${t.bereiche[i]}</h3>${STUFEN.slice(b.von - 1, b.bis).map((s) => `<div><b>${s.nr}</b>${stufeName(s.nr, l)}<i>≈ ${s.elo}</i></div>`).join('')}</div>`).join('')}</div>`;
+    const legende = `<div class="leg">${BEREICHE.map((b, i) => `<div class="b${i}"><i class="pille">${b.von}–${b.bis}</i><b>${bereichName(b.id, l)}</b><p>${bereichSatz(b.id, l)}</p></div>`).join('')}</div>`;
+    const stufen = `<h2>${t.elo}</h2><div class="stufen">${BEREICHE.map((b, i) => `<div class="b${i}"><h3>${bereichName(b.id, l)}</h3>${STUFEN.slice(b.von - 1, b.bis).map((s) => `<div><b>${s.nr}</b>${stufeName(s.nr, l)}<i>≈ ${s.elo}</i></div>`).join('')}</div>`).join('')}</div>`;
     seiten = `<section class="seite voll">${kopf(1)}${so}${legende}${mitTiteln(alle.filter(vorn), zeile)}<p class="weiter">${t.weiter}</p>${fuss}</section>
       <section class="seite voll rueck">${kopf(2)}${mitTiteln(alle.filter((z) => !vorn(z)), zeile)}${stufen}${fuss}</section>`;
   }

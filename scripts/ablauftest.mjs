@@ -2069,6 +2069,25 @@ ABLAEUFE['Analyse: Rule-Bot-Review, Knöpfe der Notation, Export'] = async () =>
   if (process.env.BILDER) writeFileSync(`${process.env.BILDER}/analyse.html`, await p.evaluate(() => document.querySelector('iframe').contentDocument.documentElement.outerHTML));
   return p;
 };
+ABLAEUFE['Spielen: Rule-Bot-Stufen in vier Bereichen'] = async () => {
+  const p = await seite({ ls: { 'sp-stufe': '9' } });
+  await gehe(p, 'trainer/play');
+  const gruppen = await p.locator('.ed-l optgroup').evaluateAll((l) => l.map((g) => `${g.label} (${g.children.length})`));
+  soll(gruppen.slice(0, 4).join(', ') === '1–4 · Grundregeln (4), 5–7 · Taktik und Strategie (3), 8–10 · Stellung bewerten (3), 11–13 · Vorausrechnen (3)', 'Bereiche: ' + gruppen);
+  const bereich = p.locator('.unter .bereich b');
+  soll((await bereich.textContent()) === 'Stellung bewerten', 'Bereich zu Stufe 9 fehlt');
+  await p.locator('.ed-l select:has(optgroup)').first().selectOption('12');
+  soll((await bereich.textContent()) === 'Vorausrechnen', 'Bereich wechselt nicht mit der Stufe');
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/stufen.png` });
+  await p.getByRole('button', { name: 'Alle Stufen und Regeln' }).click();
+  await bis(async () => (await p.locator('.erkl-hg').innerText()).includes('Taktik und Strategie (Stufe 5–7)'), 'Hilfe ohne Bereiche');
+  if (process.env.BILDER) {
+    await p.screenshot({ path: `${process.env.BILDER}/hilfe.png` });
+    await p.locator('.erkl-hg').getByText('Taktik und Strategie (Stufe 5–7)').scrollIntoViewIfNeeded();
+    await p.screenshot({ path: `${process.env.BILDER}/hilfe2.png` });
+  }
+  return p;
+};
 ABLAEUFE['Spielen: Rule-Bot-Partie exportieren'] = async () => {
   const p = await seite({ ls: { 'sp-stufe': '9', 'sp-check': '0', 'sp-zufall': '0' } });
   await gehe(p, 'trainer/play');
