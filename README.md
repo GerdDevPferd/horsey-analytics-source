@@ -86,8 +86,8 @@ Third-party parts:
   [public/licenses/](public/licenses/)
 - Piece sets from Lichess: cburnett and Merida (GPLv2+), Chessnut (Apache 2.0), Celtic, Fantasy, Spatial (MIT,
   Maurizio Monge), MPChess (GPLv3+, Maxime Chupin), Papercut (CC BY 4.0, Nikolay Anzarov), Totoy (CC BY 4.0, Kosal
-  Sen), RhosGFX (CC0); Maestro, Tatiana, Staunty, Fresca, Cardinal (sadsnake1) and California (Jerry S.) under
-  CC BY-NC-SA 4.0 – non-commercial use only
+  Sen), kiwen-suwi (CC BY 4.0, neverRare), RhosGFX (CC0); Maestro, Tatiana, Staunty, Fresca, Cardinal (sadsnake1)
+  and California (Jerry S.) under CC BY-NC-SA 4.0 – non-commercial use only
 - Opening names: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0)
 
 Not affiliated with Lichess or Chess.com.

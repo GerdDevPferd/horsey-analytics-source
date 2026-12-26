@@ -146,7 +146,7 @@ export function ladeFiguren(satz: string, id = 'fig-css') {
   l.href = `${import.meta.env.BASE_URL}pieces/${satz}.css`;
 }
 
-/** Figurensätze in der Reihenfolge des alten Programms */
+/** Figurensätze in der Reihenfolge des alten Programms, neue am Ende */
 export const FIGUREN: [string, string][] = [
   ['standard', 'Standard (cburnett)'],
   ['merida', 'Merida'],
@@ -164,6 +164,7 @@ export const FIGUREN: [string, string][] = [
   ['papercut', 'Papercut'],
   ['totoy', 'Totoy'],
   ['rhosgfx', 'RhosGFX'],
+  ['kiwen-suwi', 'kiwen-suwi'],
 ];
 
 /** Stimmt das Tempo der Partie mit der Liste „Zeitformate“ überein? (leer = alle) */
