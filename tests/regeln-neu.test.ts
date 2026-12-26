@@ -101,7 +101,8 @@ describe('Rule-Bot: neue Regeln', () => {
     for (const u of ['c8f8', 'a3a4', 'g8f7', 'b3b4']) spiele(u);
     for (const s of STUFEN.filter((x) => x.level >= 4)) {
       const e = waehle(p, s.level, { zufall: false, aus: s.aus, pruefTiefe: s.pruefTiefe, nachsicht: s.nachsicht, verlauf })!;
-      expect(['f7g8', 'f8c8'], `Stufe ${s.nr}`).not.toContain(e.uci);
+      // zählt die Stellung, darf der Turm auf die offene Linie zurück: Mit dem König auf f7 ist das eine neue Aufstellung
+      expect(s.nachsicht === undefined ? ['f7g8', 'f8c8'] : ['f7g8'], `Stufe ${s.nr}`).not.toContain(e.uci);
     }
     // Bei gleichem Material darf er abwarten: Der König hält das Feld, statt nach c2 zurückzuweichen
     const g = Chess.fromSetup(parseFen('8/8/p7/3k1p1p/1p5P/1P1K2P1/P7/8 w - - 4 36').unwrap()).unwrap();

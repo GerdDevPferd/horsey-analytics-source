@@ -4,7 +4,7 @@ import { parseFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
 import { blattFuerStufe, material, PRUEF_STUFE, STUFEN, STUFEN_MIT_PRUEFUNG, stellungsSchluessel, waehle, blattZeile, type Entscheidung } from '../packages/regel-engine/src/engine';
 import { Brett, MATT_WERT, Pruefsuche, zaehleStellungen } from '../packages/regel-engine/src/suche';
-import { beitraege, stellungswert } from '../packages/regel-engine/src/stellung';
+import { beitraege, gewichteFuer, MERKMALE, stellungswert } from '../packages/regel-engine/src/stellung';
 import { blattText, erklaere } from '../packages/regel-engine/src/texte';
 
 const stellung = (fen: string) => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
@@ -56,7 +56,8 @@ describe('Rule-Bot mit Prüfung', () => {
           else if (w.art === 'matt' || w.art === 'verpasstMatt') expect([q.isCheckmate(), q.turn === ich]).toEqual([true, w.art === 'matt']);
           else if (w.art === 'patt') expect(q.isStalemate()).toBe(true);
           expect(e.uci).not.toBe(w.statt.uci);
-          expect(blattZeile(e, 9)).toBe('pruefung');
+          expect(blattZeile(e, 9)).toBe('pruefungPunkte');
+          expect(blattZeile(e)).toBe('pruefungStellung');
         }
         p.play(e.move);
       }
@@ -94,11 +95,13 @@ describe('Rule-Bot mit Prüfung', () => {
     expect(e.pruefung).toBeUndefined();
     expect(STUFEN_MIT_PRUEFUNG.at(-1)).toBe(PRUEF_STUFE);
     for (const s of STUFEN) {
-      const id = s.nachsicht === undefined ? 'pruefung' : 'pruefungStellung';
       const zeile = blattFuerStufe(s.nr).find((z) => z.teil === 'pruefung');
-      expect(zeile && [zeile.id, zeile.ab]).toEqual(s.pruefTiefe ? [id, STUFEN_MIT_PRUEFUNG.find((x) => (x.nachsicht === undefined) === (s.nachsicht === undefined))!.nr] : undefined);
-      if (zeile) expect(blattText(id, s.nr, 'de')).toContain(`bis zu ${s.pruefTiefe} Halbzüge`);
-      if (s.nachsicht) expect(blattText(id, s.nr, 'de')).toContain(`mehr als 0,${s.nachsicht / 10} Bauern`);
+      // bis Level 9 zählt nur die Stellung nach dem eigenen Zug, danach kommt je Stufe ein Zug Vorausschau dazu
+      const id = s.pruefTiefe === 1 ? 'pruefungPunkte' : 'pruefungStellung';
+      expect(zeile && [zeile.id, zeile.ab]).toEqual(s.pruefTiefe ? [id, STUFEN.find((x) => x.pruefTiefe === 1 ? id === 'pruefungPunkte' : x.pruefTiefe && id === 'pruefungStellung')!.nr] : undefined);
+      if (!zeile) continue;
+      if (s.pruefTiefe! > 1) expect(blattText(id, s.nr, 'de')).toContain(`bis zu ${s.pruefTiefe} Halbzüge`);
+      expect(blattText(id, s.nr, 'de')).toContain(`mehr als 0,${s.nachsicht! / 10} Bauern`);
     }
   });
 
@@ -109,14 +112,15 @@ describe('Rule-Bot mit Prüfung', () => {
     expect(mit().pruefung).toBeUndefined();
     const e = mit(10);
     expect(e.pruefung).toMatchObject({ art: 'stellung', merkmale: ['turm', 'laeufer'] });
-    expect(erklaere(e, 'de')).toMatch(/^Regel „Plan“ wollte Tf7, aber nach .+ steht er um 0,\d Bauern schlechter als mit Td3, vor allem bei: Türme, Läufer\. Deshalb Td3: /);
-    expect(erklaere(e, 'en')).toMatch(/ its position is 0\.\d pawns worse than with Rd3, mainly in: rooks, bishops\. Therefore Rd3: /);
+    expect(erklaere(e, 'de')).toMatch(/^Regel „Plan“ wollte Tf7, aber nach .+ steht er um \d,\d Bauern schlechter als mit Td3, vor allem bei: Türme, Läufer\. Deshalb Td3: /);
+    expect(erklaere(e, 'en')).toMatch(/ its position is \d\.\d pawns worse than with Rd3, mainly in: rooks, bishops\. Therefore Rd3: /);
     // mit genug Nachsicht bleibt es beim Regelzug
     expect(mit(200).uci).toBe('d7f7');
   });
 });
 
 describe('Stellungsmerkmale', () => {
+  const ALLE = gewichteFuer(MERKMALE);
   const FENS = ['r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R w KQ - 4 8', '8/5pk1/3P2p1/8/8/1r6/5PPP/3R2K1 w - - 0 1', '2kr1b1r/ppqn1p2/2p4p/5pp1/3PR3/5NP1/PPP2PBP/R2Q2K1 w - - 0 14'];
   const brett = (fen: string) => new Brett(stellung(fen));
   it('bewertet beide Farben gleich', () => {
@@ -124,15 +128,15 @@ describe('Stellungsmerkmale', () => {
       const [felder, , , , ...rest] = fen.split(' ');
       const gedreht = felder.split('/').reverse().join('/').replace(/[a-z]/gi, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
       const a = brett(fen), g = brett(`${gedreht} b - - ${rest.join(' ')}`);
-      expect(stellungswert(g.b, g.k, g.seite)).toBeCloseTo(stellungswert(a.b, a.k, a.seite), 6);
+      expect(stellungswert(g.b, g.k, g.seite, g.mat, ALLE)).toBeCloseTo(stellungswert(a.b, a.k, a.seite, a.mat, ALLE), 6);
     }
   });
   it('zerlegt den Wert in seine Merkmale', () => {
     for (const fen of FENS) {
       const a = brett(fen);
-      const summe = Object.values(beitraege(a.b, a.k, a.seite)).reduce((x, y) => x + y, 0);
+      const summe = Object.values(beitraege(a.b, a.k, a.seite, a.mat)).reduce((x, y) => x + y, 0);
       // der Rest ist der Vorteil, am Zug zu sein
-      expect(stellungswert(a.b, a.k, a.seite) - summe).toBeCloseTo(25, 6);
+      expect(stellungswert(a.b, a.k, a.seite, a.mat, ALLE) - summe).toBeCloseTo(30, 6);
     }
   });
 });

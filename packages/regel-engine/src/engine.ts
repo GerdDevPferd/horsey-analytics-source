@@ -2,7 +2,7 @@
 // den eine Regel vorgibt. Er denkt höchstens bis zur nächsten Antwort voraus (Ausnahme: Taktiken, die brauchen den
 // eigenen Folgezug). Zufall nur bei echtem Gleichstand; ohne Zufall entscheidet die feste Reihenfolge (UCI-Sortierung).
 // Levels bauen aufeinander auf: 1 Grundlagen · 2 Ausführliche Schlagregel · 3 Gute Orte · 4 Bauern · 5 Letzte Kniffe ·
-// 6 Prinzipien (entscheiden zwischen gleich guten Zügen, siehe prinzipWahl) + Eröffnungsbuch.
+// 6 Spannung halten · 7 Pläne · 8 Endspielwissen · 9 Eröffnungsbuch und Vorbeugen. Ab Level 7 zählt dazu die Stellung nach Punkten (MERKMAL_AB).
 import { Chess } from 'chessops/chess';
 import { SquareSet } from 'chessops/squareSet';
 import { attacks, ray } from 'chessops/attacks';
@@ -11,8 +11,8 @@ import type { Color, NormalMove, Role, Square } from 'chessops/types';
 import { makeFen } from 'chessops/fen';
 import { BUCH } from './buch';
 import { BUCH_BAUERN } from './buchBauern';
-import { MATT_GRENZE, MATT_WERT, Pruefsuche } from './suche';
-import { MERKMALE, type Merkmal } from './stellung';
+import { Brett, MATT_GRENZE, MATT_WERT, Pruefsuche } from './suche';
+import { beitraege, MERKMALE, type Merkmal } from './stellung';
 
 export type Level = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export const LEVELS: Level[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -60,7 +60,6 @@ export type RegelId =
   | 'mitte'
   | 'notfall'
   | 'pruefung'
-  | 'l6'
   | 'tauschAnbieten'
   | 'prophylaxe'
   | 'quadratVor'
@@ -608,10 +607,9 @@ const felderVon = (pos: Chess, s: Square) => {
   return attacks(p, s, pos.board.occupied).diff(pos.board[p.color]).size();
 };
 
-// ---------- Level 6: Prinzipien mit fester Gewichtung ----------
+// ---------- Prinzipien: was sich durch einen Zug geändert hat (aenderungen) ----------
 
 export type Prinzip = 'aktiv' | 'mitte' | 'tuerme' | 'koenig' | 'bauern';
-export const GEWICHT: Record<Prinzip, number> = { aktiv: 1, mitte: 3, tuerme: 4, koenig: 5, bauern: 4 };
 
 export function prinzipien(pos: Chess, c: Color): Record<Prinzip, number> {
   const b = pos.board;
@@ -652,21 +650,6 @@ export function prinzipien(pos: Chess, c: Color): Record<Prinzip, number> {
   }
   return { aktiv, mitte, tuerme, koenig, bauern };
 }
-
-const PRINZIPIEN: Prinzip[] = ['aktiv', 'mitte', 'tuerme', 'koenig', 'bauern'];
-/** Level 6: Bonus für Schach und Mattdrohung (Leon 13.12.; im Turnier ≈ +120 Elo, darum an) */
-export const L6_DROHUNG = { an: true, schach: 3, matt: 9 };
-/** Droht nach dem Zug Matt in 1 (wenn ich noch einmal zöge)? */
-function drohtMatt(a: Chess): boolean {
-  const g = gegnerAmZug(a);
-  if (!g) return false;
-  for (const m of zuege(g)) {
-    const p = nach(g, m);
-    if (p.isCheck() && p.isCheckmate()) return true;
-  }
-  return false;
-}
-const punkte = (r: Record<Prinzip, number>) => PRINZIPIEN.reduce((s, k) => s + (an('w_' + k) ? GEWICHT[k] : 0) * r[k], 0);
 
 // ---------- Hauptentscheidung ----------
 
@@ -717,6 +700,14 @@ const PENDEL_HALBZUEGE = 12;
 const eigeneAufstellung = (schluessel: string, c: Color): string =>
   schluessel.split(' ')[0].replace(/\d/g, (n) => '-'.repeat(Number(n))).replace(c === 'white' ? /[a-z]/g : /[A-Z]/g, '-');
 
+/** Zieht dieser Zug nur zurück, obwohl die Seite im Material vorn liegt? (Regel „Im Vorteil nicht abwarten“) */
+function pendelZug(pos: Chess, level: Level, opt: Optionen): (m: NormalMove) => boolean {
+  const ich = pos.turn;
+  if (level < 4 || !an('pendeln') || !opt.verlauf?.length || bilanz(pos, ich) <= 0) return () => false;
+  const frueher = new Set(opt.verlauf.slice(-PENDEL_HALBZUEGE).map((f) => eigeneAufstellung(f, ich)));
+  return (m) => frueher.has(eigeneAufstellung(stellungsSchluessel(nach(pos, m)), ich));
+}
+
 export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true }): Entscheidung | null {
   const vorher = AUS_JETZT;
   AUS_JETZT = new Set(opt.aus ?? []);
@@ -737,6 +728,14 @@ const OHNE_PRUEFUNG: ReadonlySet<RegelId> = new Set(['einziger', 'matt', 'mattDa
 /** So viel darf ein Buchzug kosten: Gambits geben einen Bauern */
 const BUCH_NACHSICHT = 100;
 
+/** Ab diesem Level zählt ein Merkmal der Stellung (stellung.ts): erst was man auf dem Brett sofort sieht */
+export const MERKMAL_AB: Record<Merkmal, Level> = {
+  springer: 7, laeufer: 9, turm: 7, dame: 7, angegriffen: 7, zentrum: 7,
+  koenig: 8, bauern: 8, laeuferpaar: 8, vorposten: 8, figuren: 8,
+  drohungen: 9, freibauern: 9, koenigAktiv: 9, raum: 9, vorsprung: 9,
+};
+const merkmaleFuer = (level: Level) => MERKMALE.filter((g) => MERKMAL_AB[g] <= level);
+
 /**
  * Oberste Stufe: Die Regeln schlagen vor, eine Suche prüft. Besteht der Regelzug, bleibt es bei ihm. Fällt er durch, gehen die
  * Regeln noch einmal von oben durch, aber nur mit den Zügen, die nach der Suche gleich viel Material halten wie der beste
@@ -744,14 +743,15 @@ const BUCH_NACHSICHT = 100;
  */
 function geprueft(pos: Chess, level: Level, opt: Optionen, e: Entscheidung, tiefe: number): Entscheidung {
   if (OHNE_PRUEFUNG.has(e.regel)) return e;
-  const s = new Pruefsuche(pos, tiefe, opt.nachsicht !== undefined, opt.verlauf);
+  const s = new Pruefsuche(pos, tiefe, opt.nachsicht !== undefined ? merkmaleFuer(level) : null, opt.verlauf);
   // Beim Matt gibt es nichts nachzusehen
   const mindestens = Math.abs(s.best) < MATT_GRENZE ? s.best - (opt.nachsicht ?? 0) : s.best;
   const alle = zuege(pos);
   const zug = (uci: string) => alle.find((m) => makeUci(m) === uci)!;
   const grenze = e.regel === 'buch' ? mindestens - BUCH_NACHSICHT : mindestens;
   const gewesen = new Set(s.best > 0 ? opt.verlauf : []);
-  const wiederholt = (m: NormalMove) => gewesen.size > 0 && gewesen.has(stellungsSchluessel(nach(pos, m)));
+  const pendelt = pendelZug(pos, level, opt);
+  const wiederholt = (m: NormalMove) => (gewesen.size > 0 && gewesen.has(stellungsSchluessel(nach(pos, m)))) || pendelt(m);
   if (s.haelt(e.move, grenze) && !wiederholt(e.move)) {
     // „ebenso möglich“ sind nur Züge, die die Prüfung auch bestehen
     const auch = e.auch.filter((u) => u === e.uci || (s.haelt(zug(u), grenze) && !wiederholt(zug(u))));
@@ -760,7 +760,9 @@ function geprueft(pos: Chess, level: Level, opt: Optionen, e: Entscheidung, tief
   const gut = alle.filter((m) => s.haelt(m, mindestens));
   // Die Suche kürzt Zugfolgen je nach Fragestellung verschieden ab; besteht deshalb kein Zug, gilt ihr bester
   if (!gut.length) gut.push(zug(s.bester));
-  const neue = gut.filter((m) => !wiederholt(m));
+  let neue = gut.filter((m) => !wiederholt(m));
+  // Besteht nur Hin- und Herziehen, darf ein anderer Zug etwas mehr kosten, aber keinen ganzen Bauern
+  if (!neue.length && gut.some(pendelt)) for (const mehr of [25, 50, 75]) if (!neue.length) neue = alle.filter((m) => !wiederholt(m) && s.haelt(m, mindestens - mehr));
   // Hält nur eine Wiederholung das Material, dann lieber wiederholen
   if (!neue.length && gut.some((m) => makeUci(m) === e.uci)) return { ...e, auch: [e.uci] };
   const nur = new Set((neue.length ? neue : gut).map(makeUci));
@@ -786,7 +788,7 @@ function einwand(pos: Chess, s: Pruefsuche, statt: Entscheidung, neu: Entscheidu
   const patt = spiele(pos, v.linie).isStalemate();
   if (!patt && n.merkmale && v.merkmale && dort <= hier) {
     const mehr = (g: Merkmal) => n.merkmale![g] - v.merkmale![g];
-    const merkmale = MERKMALE.filter((g) => mehr(g) >= 10).sort((a, b) => mehr(b) - mehr(a)).slice(0, 2);
+    const merkmale = s.stellung!.filter((g) => mehr(g) >= 10).sort((a, b) => mehr(b) - mehr(a)).slice(0, 2);
     return { statt, art: 'stellung', punkte: Math.max(1, Math.round((n.wert - v.wert) / 10)) / 10, rest: 0, linie: v.linie, tiefe, merkmale };
   }
   if (!patt && hier >= stand) return { statt, art: 'verpasst', punkte: dort - stand, rest: 0, linie: bisZumErgebnis(pos, n.linie, ich, dort), tiefe };
@@ -813,28 +815,30 @@ function bisZumErgebnis(pos: Chess, linie: string[], ich: Color, wert: number): 
  */
 /** Spielstärke-Stufen (Leon 14.12.): unter Level 2 Zwischenstufen, die einzelne Regeln abschalten.
  *  blatt: Zeilen des Regelblatts, die auf dieser Stufe wegfallen (null) oder anders lauten (neue id). 
- *  elo: geschätztes Lichess-Rating im Schnellschach, aus je 600 Partien gegen die Maia-Netze der Lichess-Bots maia1, maia5 und maia9
- *  (25.12.; deren Ratings an dem Tag: 1554, 1666, 1753; im Blitz 1291, 1398, 1573, dort liegt die Stufe rund 230 niedriger). */
+ *  elo: geschätztes Lichess-Rating im Schnellschach, aus 1.840 Partien aller Stufen gegen elf kopierte Lichess-Bots (1087 bis 1841)
+ *  und den Duellen der Nachbarstufen, 26.12.2026. Darunter und darüber hochgerechnet (grob). */
 export interface Stufe { nr: number; level: Level; aus: readonly string[]; elo: number; /** Zahl nur grob: außerhalb des Bereichs, in dem die Vergleichsgegner etwas aussagen */ grob?: boolean; /** eigener Name (texte.ts, Schlüssel s.<name>) */ name?: string; /** Regelzüge mit einer Suche dieser Tiefe (Halbzüge) prüfen; auf jeder Stufe einstellbar */ pruefTiefe?: number; /** Die Prüfung zählt auch die Stellung (siehe Optionen) */ nachsicht?: number; blatt?: Readonly<Record<string, string | null>> }
 const REGEL_STUFEN: Stufe[] = [
-  { nr: 1, level: 1, aus: ['droht', 'mitteTie', 'mattTechnik', 'freibauer', 'bauerRegel'], elo: 950, grob: true, blatt: { drohtUngedeckt: null, mattDame: null, freibauerVor: null, bauer: null, mitte: 'zufall', mitteTie: null } },
-  { nr: 2, level: 1, aus: [], elo: 1100, grob: true },
-  { nr: 3, level: 2, aus: ['sicher', 'ruhe', 'ungedeckt'], elo: 1200, grob: true, blatt: { schlagen2: 'schlagen2a', sicher: null, ungedeckt: null } },
-  { nr: 4, level: 2, aus: ['ruhe', 'ungedeckt'], elo: 1400, blatt: { schlagen2: 'schlagen2a', ungedeckt: null } },
-  { nr: 5, level: 2, aus: [], elo: 1475 },
-  { nr: 6, level: 3, aus: [], elo: 1550 },
-  { nr: 7, level: 4, aus: [], elo: 1575 },
-  { nr: 8, level: 5, aus: [], elo: 1625 },
-  // Ab hier prüft dazu eine Suche den Regelzug, je Stufe einen Zug tiefer. Level 6 und 7 (Prinzipien, Pläne) teilen sich eine
-  // Stufe: Einzeln war die obere im Test nicht messbar stärker (53 ± 2 %, 400 Partien), ebenso Level 9 bei gleicher Tiefe wie 8.
-  { nr: 9, level: 7, aus: [], elo: 1725, name: 'plaene', pruefTiefe: 2 },
-  { nr: 10, level: 8, aus: [], elo: 1850, pruefTiefe: 4 },
-  { nr: 11, level: 9, aus: [], elo: 1975, grob: true, pruefTiefe: 6 },
-  // Leon 25.12.: nicht tiefer rechnen. Darum zählt die Prüfung ab hier auch die Stellung, erst nachsichtig, dann streng
-  { nr: 12, level: 9, aus: [], elo: 2200, grob: true, name: 'abwaegen', pruefTiefe: 6, nachsicht: 30 },
+  { nr: 1, level: 1, aus: ['droht', 'mitteTie', 'mattTechnik', 'freibauer', 'bauerRegel'], elo: 775, grob: true, blatt: { drohtUngedeckt: null, mattDame: null, freibauerVor: null, bauer: null, mitte: 'zufall', mitteTie: null } },
+  { nr: 2, level: 1, aus: [], elo: 850, grob: true },
+  { nr: 3, level: 2, aus: ['sicher', 'ruhe', 'ungedeckt'], elo: 1100, grob: true, blatt: { schlagen2: 'schlagen2a', sicher: null, ungedeckt: null } },
+  { nr: 4, level: 2, aus: ['ruhe', 'ungedeckt'], elo: 1250, blatt: { schlagen2: 'schlagen2a', ungedeckt: null } },
+  { nr: 5, level: 2, aus: [], elo: 1325 },
+  { nr: 6, level: 4, aus: [], elo: 1400 },
+  { nr: 7, level: 5, aus: [], elo: 1425 },
+  // Ab hier muss der Regelzug auch nach Punkten taugen: Nach dem Zug werden Schlagfolgen zu Ende gespielt und die Stellung gezählt,
+  // je Stufe mit mehr Merkmalen (MERKMAL_AB). Alle zusammen holen so 78 ± 5 % gegen dieselben Regeln ohne Punkte (200 Partien, 26.12.).
+  // Ein halber Bauer Nachsicht, damit fast immer eine Regel den Zug erklärt (93 % statt 64 % bei 0,1; dabei nur wenig schwächer)
+  { nr: 8, level: 7, aus: [], elo: 1450, pruefTiefe: 1, nachsicht: 50 },
+  { nr: 9, level: 8, aus: [], elo: 1500, pruefTiefe: 1, nachsicht: 50 },
+  { nr: 10, level: 9, aus: [], elo: 1550, pruefTiefe: 1, nachsicht: 50 },
+  // Leon 26.12.: Bis hier unterscheiden sich die Stufen durch Regeln, die letzten drei nur durch 1, 2 und 3 Züge Vorausschau.
+  // Wer rechnet, darf strenger sein: Mit 0,3 statt 0,1 Bauern Nachsicht war die oberste Stufe klar schwächer
+  { nr: 11, level: 9, aus: [], elo: 1650, name: 'voraus1', pruefTiefe: 2, nachsicht: 10 },
+  { nr: 12, level: 9, aus: [], elo: 1800, name: 'voraus2', pruefTiefe: 4, nachsicht: 10 },
 ];
-/** Oberste Stufe: alle Regeln, am strengsten geprüft */
-export const PRUEF_STUFE: Stufe & { pruefTiefe: number; nachsicht: number } = { nr: REGEL_STUFEN.length + 1, level: 9, aus: [], elo: 2300, grob: true, name: 'streng', pruefTiefe: 6, nachsicht: 10 };
+/** Oberste Stufe: alle Regeln, drei Züge voraus geprüft; tiefer soll er nicht rechnen (Leon 25.12.) */
+export const PRUEF_STUFE: Stufe & { pruefTiefe: number; nachsicht: number } = { nr: REGEL_STUFEN.length + 1, level: 9, aus: [], elo: 2000, grob: true, name: 'voraus3', pruefTiefe: 6, nachsicht: 10 };
 export const STUFEN: Stufe[] = [...REGEL_STUFEN, PRUEF_STUFE];
 /** Stufen, auf denen eine Suche den Regelzug prüft, von der niedrigsten an */
 export const STUFEN_MIT_PRUEFUNG = STUFEN.filter((s) => s.pruefTiefe);
@@ -859,13 +863,13 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
     if (ohne.length) alle = ohne;
   }
   const wahl = (l: NormalMove[], regel: RegelId, lv: Level, p: Record<string, string | number> = {}) => {
-    // Level 6: lässt die Regel mehrere Züge zu, entscheiden die Prinzipien
-    if (level >= 6 && l.length > 1 && an('l6prinzipien')) {
+    // Zählt die Stellung, entscheidet sie auch, wenn die Regel mehrere Züge zulässt
+    if (opt.nachsicht !== undefined && l.length > 1) {
       const n = l.length;
-      const pw = prinzipWahl(pos, l);
+      const pw = punkteWahl(pos, l, merkmaleFuer(level));
       if (pw.l.length < n) {
         l = pw.l;
-        p = { ...p, prinzip: pw.haupt, aus: n };
+        p = { ...p, punkte: pw.haupt, aus: n };
       }
     }
     const w = mitte(pos, l, rng);
@@ -1052,9 +1056,8 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
     // Im Vorteil nicht abwarten (L4): mit mehr Material keinen Zug, nach dem alle eigenen Figuren wieder so stehen wie vor Kurzem. Sonst nehmen sich zwei
     // Regeln gegenseitig zurück, solange der Gegner andere Züge macht (Leon 25.12.: Kf7 „zur Mitte“, Kg8 „Bauern angreifen“). Bei gleichem Material darf er abwarten
     pendeln() {
-      if (level < 4 || !an('pendeln') || !opt.verlauf?.length || bilanz(pos, ich) <= 0) return;
-      const frueher = new Set(opt.verlauf.slice(-PENDEL_HALBZUEGE).map((f) => eigeneAufstellung(f, ich)));
-      behalte((m) => !frueher.has(eigeneAufstellung(stellungsSchluessel(nach(pos, m)), ich)));
+      const pendelt = pendelZug(pos, level, opt);
+      behalte((m) => !pendelt(m));
     },
   };
   for (const f of opt.reihenfolge?.filter ?? FILTER) filter[f as keyof typeof filter]();
@@ -1199,22 +1202,15 @@ function gibtNach(pos: Chess, m: NormalMove): boolean {
   return false;
 }
 
-/** Level 6: unter den Zügen, die eine Regel zulässt, die besten nach fünf gewichteten Prinzipien (+ Bonus für Schach/Mattdrohung);
- *  genannt wird das Prinzip mit dem größten Beitrag. */
-function prinzipWahl(pos: Chess, zz: NormalMove[]): { l: NormalMove[]; haupt: string } {
-  const ich = pos.turn;
-  const vorher = prinzipien(pos, ich);
-  const bewertet = zz.map((m) => {
-    const a = nach(pos, m);
-    const r = prinzipien(a, ich);
-    const d = Object.fromEntries(PRINZIPIEN.map((k) => [k, GEWICHT[k] * (r[k] - vorher[k])])) as Record<Prinzip, number>;
-    const bonus = !L6_DROHUNG.an ? 0 : a.isCheck() ? L6_DROHUNG.schach : drohtMatt(a) ? L6_DROHUNG.matt : 0;
-    return { m, d, s: punkte(r) - punkte(vorher) + bonus, bonus };
-  });
-  const top = besteNach(bewertet, (x) => x.s);
-  const x = top[0];
-  const p = PRINZIPIEN.reduce((a, k) => (x.d[k] > x.d[a] ? k : a), PRINZIPIEN[0]);
-  return { l: top.map((y) => y.m), haupt: x.bonus > x.d[p] ? 'drohung' : p };
+/** Die Züge mit den meisten Punkten und die Merkmale, die sie am deutlichsten über den Schnitt der übrigen heben */
+function punkteWahl(pos: Chess, zz: NormalMove[], merkmale: readonly Merkmal[]): { l: NormalMove[]; haupt: string } {
+  const seite = pos.turn === 'white' ? 1 : -1;
+  const bew = zz.map((m) => { const b = new Brett(nach(pos, m)); return { m, r: beitraege(b.b, b.k, seite, b.mat), mat: b.mat * seite }; });
+  const summe = (x: (typeof bew)[number]) => Math.round(merkmale.reduce((n, g) => n + x.r[g], x.mat));
+  const beste = besteNach(bew, summe);
+  const schnitt = (g: Merkmal) => bew.reduce((n, x) => n + x.r[g], 0) / bew.length;
+  const haupt = merkmale.map((g) => ({ g, d: beste[0].r[g] - schnitt(g) })).filter((x) => x.d >= 3).sort((a, b) => b.d - a.d).slice(0, 2).map((x) => x.g);
+  return { l: beste.map((x) => x.m), haupt: haupt.join(' ') };
 }
 
 // ---------- Level 7: Pläne nach Silmans Ungleichgewichten ----------
@@ -1527,7 +1523,7 @@ export function aenderungen(pos: Chess, m: NormalMove): Aenderung[] {
   return out.sort((x, y) => y.gewicht - x.gewicht || Number(x.gut) - Number(y.gut)).slice(0, 3).map(({ gewicht: _, ...x }) => x);
 }
 
-export type BlattTeil = 'zuerst' | 'aussortieren' | 'ruhig' | 'gleichstand' | 'pruefung';
+export type BlattTeil = 'zuerst' | 'aussortieren' | 'ruhig' | 'gleichstand' | 'pruefung' | 'punkte';
 export interface BlattZeile { id: string; level: Level; teil: BlattTeil; /** letztes Level, auf dem die Zeile gilt (danach ersetzt eine genauere sie) */ bis?: Level }
 /** Das Regelblatt in der Reihenfolge, in der der Bot die Regeln wirklich durchgeht (waehleKern, FILTER, FOLGE);
  *  tests/regelblatt.test.ts prüft das. */
@@ -1580,24 +1576,32 @@ export const BLATT: BlattZeile[] = [
   { id: 'bauerMitte', level: 4, teil: 'ruhig' },
   { id: 'bauer', level: 1, teil: 'ruhig' },
   { id: 'mitte', level: 1, teil: 'ruhig' },
-  { id: 'l6aktiv', level: 6, teil: 'gleichstand' },
-  { id: 'l6mitte', level: 6, teil: 'gleichstand' },
-  { id: 'l6tuerme', level: 6, teil: 'gleichstand' },
-  { id: 'l6koenig', level: 6, teil: 'gleichstand' },
-  { id: 'l6bauern', level: 6, teil: 'gleichstand' },
-  { id: 'l6drohung', level: 6, teil: 'gleichstand' },
+  { id: 'punkteTie', level: 7, teil: 'gleichstand' },
   { id: 'mitteTie', level: 1, teil: 'gleichstand' },
-  { id: 'pruefung', level: 6, teil: 'pruefung' },
+  { id: 'pruefungPunkte', level: 7, teil: 'pruefung' },
+  { id: 'pkFiguren', level: 7, teil: 'punkte' },
+  { id: 'pkAngegriffen', level: 7, teil: 'punkte' },
+  { id: 'pkMitte', level: 7, teil: 'punkte' },
+  { id: 'pkKoenig', level: 8, teil: 'punkte' },
+  { id: 'pkBauern', level: 8, teil: 'punkte' },
+  { id: 'pkLaeuferpaar', level: 8, teil: 'punkte' },
+  { id: 'pkDrohungen', level: 9, teil: 'punkte' },
+  { id: 'pkFreibauern', level: 9, teil: 'punkte' },
+  { id: 'pkRaum', level: 9, teil: 'punkte' },
+  { id: 'pkEndspiel', level: 9, teil: 'punkte' },
 ];
+/** So lautet eine Zeile auf einer Stufe: andere id = andere Fassung, null = sie fehlt */
+export const blattFassung = (id: string, st: Stufe): string | null =>
+  id === 'allgemein' && st.pruefTiefe ? 'allgemeinPruefung' : id === 'pruefungPunkte' && (st.pruefTiefe ?? 0) > 1 ? 'pruefungStellung' : st.blatt?.[id] === undefined ? id : st.blatt[id];
 /** Regelblatt einer Stufe: Zeilen bis zu ihrem Level, ohne abgeschaltete, mit abweichenden Fassungen */
 function blattRoh(nr: number): BlattZeile[] {
   const st = stufe(nr);
   const out: BlattZeile[] = [];
   for (const b of BLATT) {
-    if (b.level > st.level || (b.bis && st.level > b.bis) || (b.teil === 'pruefung' && !st.pruefTiefe)) continue;
-    const e = b.id === 'allgemein' && st.pruefTiefe ? 'allgemeinPruefung' : b.id === 'pruefung' && st.nachsicht !== undefined ? 'pruefungStellung' : st.blatt?.[b.id];
+    if (b.level > st.level || (b.bis && st.level > b.bis)) continue;
+    const e = blattFassung(b.id, st);
     if (e === null) continue;
-    out.push(e ? { ...b, id: e } : b);
+    out.push({ ...b, id: e });
   }
   return out;
 }
@@ -1610,11 +1614,11 @@ export function blattFuerStufe(nr: number): (BlattZeile & { ab: number })[] {
 export function blattZeile(e: Entscheidung, nr: number = PRUEF_STUFE.nr): string {
   const id = zeileZu(e);
   const da = blattRoh(nr);
-  const fassung = [stufe(nr).blatt?.[id] ?? id, ...(id === 'droht' ? ['drohtUngedeckt'] : id === 'umwandeln' ? ['freibauerVor'] : id === 'pruefung' ? ['pruefungStellung'] : [])];
-  return fassung.find((f) => da.some((z) => z.id === f)) ?? '';
+  const fassung = [blattFassung(id, stufe(nr)), ...(id === 'droht' ? ['drohtUngedeckt'] : id === 'umwandeln' ? ['freibauerVor'] : [])];
+  return fassung.find((f) => f !== null && da.some((z) => z.id === f)) ?? '';
 }
 function zeileZu(e: Entscheidung): string {
-  if (e.pruefung) return 'pruefung';
+  if (e.pruefung) return 'pruefungPunkte';
   switch (e.regel) {
     case 'einziger': return '';
     case 'matt': case 'mattDame': return e.regel;
@@ -1636,7 +1640,6 @@ function zeileZu(e: Entscheidung): string {
     case 'bauerSchlagen': return 'bauernHolen';
     case 'bauerMitte': return 'bauerMitte';
     case 'bauer': return 'bauer';
-    case 'l6': return 'l6' + e.p.prinzip;
     case 'buch': return 'l6eroeffnung';
     case 'plan': { const pl = String(e.p.plan); return ['vorposten', 'offeneLinie', 'siebteReihe'].includes(pl) ? 'l6plaene' : pl === 'laeuferpaar' ? 'mehrheit' : pl; }
     case 'tauschAnbieten': case 'prophylaxe': return e.regel;

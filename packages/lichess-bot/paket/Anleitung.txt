@@ -108,8 +108,8 @@ gegen andere Bots suchen soll. Bei Ja:
   (Rating-Abstand + 50) x (bisherige Partien gegeneinander + 1)²,
   höchstens 500 Punkte entfernt. Es zählt auch, wenn der andere gefordert hat.
 - Solange sein Rating vorläufig ist (auf Lichess mit Fragezeichen), sucht er
-  Gegner um die geschätzte Stärke seiner Stufe, bei Stufe 13 um 2300, im Blitz
-  um 2070.
+  Gegner um die geschätzte Stärke seiner Stufe, bei Stufe 13 um 2000, im Blitz
+  um 1770.
 - Bots, die ihre 100 Partien am Tag schon hatten, überspringt er.
 - Höchstens 70 Partien in 24 Stunden, denselben Bot frühestens nach 6 Stunden
   wieder.

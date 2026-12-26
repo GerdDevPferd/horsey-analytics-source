@@ -1,7 +1,7 @@
 // Regelblatt des Rule-Bots als Druckseite (Leon 25.12.). Regeln, Reihenfolge und Stufen kommen aus der Regel-Engine;
 // hier stehen nur Gestaltung, Überschriften und die fett gesetzten Stellen. PDFs erzeugen: node scripts/regelblatt_pdf.mjs
 import fs from 'node:fs';
-import { BLATT, blattFuerStufe, STUFEN, STUFEN_MIT_PRUEFUNG, type BlattTeil } from '../packages/regel-engine/src/engine';
+import { BLATT, blattFassung, blattFuerStufe, STUFEN, STUFEN_MIT_PRUEFUNG, type BlattTeil } from '../packages/regel-engine/src/engine';
 import { blattTeil, blattText, stufeName, type Sprache } from '../packages/regel-engine/src/texte';
 
 const cburnett = fs.readFileSync('node_modules/@lichess-org/chessground/assets/chessground.cburnett.css', 'utf8');
@@ -30,7 +30,7 @@ export function zeilen(bis = OBEN): Zeile[] {
   const jeStufe = STUFEN.map((s) => blattFuerStufe(s.nr));
   const out: Zeile[] = [];
   for (const b of BLATT) {
-    const ids = STUFEN.map((s) => (b.id === 'allgemein' && s.pruefTiefe ? 'allgemeinPruefung' : b.id === 'pruefung' && s.nachsicht !== undefined ? 'pruefungStellung' : s.blatt?.[b.id] ?? b.id));
+    const ids = STUFEN.map((s) => blattFassung(b.id, s) ?? b.id);
     for (const id of [...new Set(ids)]) {
       const stufen = STUFEN.filter((_, i) => jeStufe[i].some((z) => z.id === id)).map((s) => s.nr);
       if (!stufen.length || stufen[0] > bis || out.some((z) => z.id === id)) continue;
@@ -38,7 +38,7 @@ export function zeilen(bis = OBEN): Zeile[] {
     }
   }
   // Fassungen derselben Zeile: die für niedrigere Stufen zuerst
-  const platz = (z: Zeile) => BLATT.findIndex((b) => b.id === z.id || (b.id === 'pruefung' && z.id === 'pruefungStellung') || STUFEN.some((s) => s.blatt?.[b.id] === z.id));
+  const platz = (z: Zeile) => BLATT.findIndex((b) => b.id === z.id || STUFEN.some((s) => blattFassung(b.id, s) === z.id));
   return out.filter((z) => !z.id.startsWith('allgemein')).sort((a, b) => platz(a) - platz(b) || a.stufen[0] - b.stufen[0]);
 }
 
@@ -56,7 +56,7 @@ export const FETT: Record<Sprache, Record<string, string>> = {
     tauschAnbieten: 'Tausch anbieten', mehrheit: 'die Bauernmehrheit vorziehen',
     figurVerbessern: 'Der Figur mit den wenigsten Feldern', bauerKoenig: '', bauerMitte: 'Bauernzug in der Mitte', bauer: 'Irgendein anderer Bauernzug.',
     bauernHolen: 'Bauern holen', koenigMitte: 'König zur Mitte', mitte: 'am meisten vom Rand zur Mitte', zufall: 'irgendein Zug',
-    l6aktiv: 'Aktiv spielen', l6drohung: 'Extrapunkte', l6bauern: 'Keine Doppel- oder isolierten Bauern', l6tuerme: 'Türme', mitteTie: 'am weitesten vom Rand zur Mitte',
+    punkteTie: 'nach dem er am besten steht', pkLaeuferpaar: 'Läuferpaar behalten', mitteTie: 'am weitesten vom Rand zur Mitte',
   },
   en: {
     matt: 'mate in one', mattTurm: '', drohtAbzug: '', schlagen1: 'If you can capture, do it.', gabel: '', spiessFesselungAbzug: '',
@@ -68,8 +68,8 @@ export const FETT: Record<Sprache, Record<string, string>> = {
     freibauerVor: 'Passed pawn', freibauerSchutz: 'Protect your passed pawn', freibauerBlockade: 'Blockade an enemy passed pawn', bauernAngreifen: 'attack pawns',
     bauernHolen: 'grab pawns', tauschAnbieten: 'offer trades', mehrheit: 'push the pawn majority',
     figurVerbessern: 'Give the piece with the fewest squares', koenigMitte: 'king to the center', bauerMitte: 'Pawn move in the center', bauer: 'Any other pawn move.',
-    zufall: 'any move', l6bauern: 'No doubled or isolated pawns', mitte: 'furthest from the edge toward the center',
-    l6aktiv: 'Play actively', l6tuerme: 'Rooks', l6drohung: 'Extra points', mitteTie: 'furthest from the edge toward the center',
+    zufall: 'any move', mitte: 'furthest from the edge toward the center',
+    punkteTie: 'leaves it with the best position', pkLaeuferpaar: 'Keep the bishop pair', mitteTie: 'furthest from the edge toward the center',
   },
 };
 
@@ -115,7 +115,7 @@ function regelHtml(z: Zeile, l: Sprache): string {
   const i = f ? s.indexOf(f) : -1;
   return i < 0 ? esc(s) : `${esc(s.slice(0, i))}<b>${esc(f)}</b>${esc(s.slice(i + f.length))}`;
 }
-const unter = (id: string, l: Sprache) => FETT[l][id] === '' || /^l6(mitte|tuerme|koenig|bauern|drohung)$/.test(id);
+const unter = (id: string, l: Sprache) => FETT[l][id] === '';
 
 const figur = (rolle: string) => new RegExp(`\\.${rolle}\\.white[^{]*\\{[^}]*?(data:image[^'")]+)`).exec(cburnett)![1];
 const werte = () => ([['pawn', 1], ['knight', 3], ['bishop', 3], ['rook', 5], ['queen', 9]] as const).map(([r, n]) => `<span><img src="${figur(r)}">${n}</span>`).join('');
@@ -202,7 +202,7 @@ export function regelblattHtml(fassung: Fassung, l: Sprache): string {
       ${fuss}</section>`;
   } else {
     const pille = (z: Zeile) => (z.stufen.at(-1) === OBEN ? `<span class="pille">${z.stufen[0]}</span>` : `<span class="pille nur">${z.stufen.length > 1 ? `${z.stufen[0]}–${z.stufen.at(-1)}` : z.stufen[0]}</span>`);
-    const zeile = (z: Zeile) => `<div class="z b${z.bereich}${unter(z.id, l) ? ' u' : ''}">${pille(z)}<p>${regelHtml(z, l)}${z.teil === 'pruefung' ? jeStufe(z) : ''}${z === alle.at(-1) ? `<br><b>${t.hand}</b> ${t.handText}` : ''}</p></div>`;
+    const zeile = (z: Zeile) => `<div class="z b${z.bereich}${unter(z.id, l) ? ' u' : ''}">${pille(z)}<p>${regelHtml(z, l)}${z.teil === 'pruefung' ? jeStufe(z) : ''}${z.id === 'pruefungStellung' ? `<br><b>${t.hand}</b> ${t.handText}` : ''}</p></div>`;
     /** Werte, die sich innerhalb der Zeile je Stufe unterscheiden; im Text steht nur der der höchsten Stufe */
     const jeStufe = (z: Zeile) => {
       const s = STUFEN.filter((x) => z.stufen.includes(x.nr));

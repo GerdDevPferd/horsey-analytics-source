@@ -23,7 +23,7 @@ const ENGINE = join(HIER, 'engine.mjs');
 const BASIS = process.env.LICHESS_URL ?? 'https://lichess.org';
 const TOKEN_SEITE = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Rule-Bot';
 
-/** Bis hierher sind alte Voreinstellungen schon angehoben: 2 = 70 statt 20 Bot-Partien am Tag, 3 = auch Blitz, 4 = Stufe 13 statt 11 */
+/** Bis hierher sind alte Voreinstellungen schon angehoben: 2 = 70 statt 20 Bot-Partien am Tag, 3 = auch Blitz, 4 = Stufe 13 statt 11, 5 = neue Regeln ab Stufe 6 */
 interface Einstellungen { fassung?: number; gleichzeitigePartien: number; konten: KontoEinstellung[] }
 interface Profil { username: string; title?: string; count?: { all?: number } }
 
@@ -130,15 +130,23 @@ async function start() {
   const m = new Maschine(ENGINE);
   const hoechste = await m.hoechsteStufe();
   m.ende();
-  const e = lade<Einstellungen>(KONTEN, { fassung: 4, gleichzeitigePartien: 3, konten: [] });
+  const e = lade<Einstellungen>(KONTEN, { fassung: 5, gleichzeitigePartien: 3, konten: [] });
   // Jeweils nur einmal: Wer danach selbst wieder den alten Wert einträgt, behält ihn
   const fassung = e.fassung ?? 1;
-  if (fassung < 4) {
-    e.fassung = 4;
+  if (fassung < 5) {
+    e.fassung = 5;
+    // Ab Stufe 6 gelten andere Regeln: Bisherige Messpartien dieser Stufen zählen nicht mehr, bleiben aber in einer eigenen Datei
+    const alt = lade<Record<string, MessStand>>(MESSUNG, {});
+    if (Object.values(alt).some((m) => Object.values(m.ergebnisse).some((x) => x.stufe > 5))) {
+      speichere(join(ORT, 'messung-alte-stufen.json'), alt);
+      for (const m of Object.values(alt)) { m.ergebnisse = Object.fromEntries(Object.entries(m.ergebnisse).filter(([, x]) => x.stufe <= 5)); m.laufend = {}; delete m.gemeldet; }
+      speichere(MESSUNG, alt);
+      console.log('Die Stufen ab 6 haben neue Regeln und werden neu gemessen. Die bisherigen Messpartien stehen in messung-alte-stufen.json.');
+    }
     if (fassung < 2) for (const k of e.konten) if (k.botPartienAmTag === 20) { k.botPartienAmTag = BOT_PARTIEN; console.log(`${k.name} spielt jetzt bis zu ${BOT_PARTIEN} statt 20 Partien am Tag gegen Bots.`); }
     if (fassung < 3) for (const k of e.konten) if (k.bedenkzeit === '10+0') { k.bedenkzeit = BEDENKZEITEN; console.log(`${k.name} spielt gegen Bots jetzt auch Blitz (5+0).`); }
     // Wer Bots sucht, spielte bisher auf der damals höchsten Stufe
-    for (const k of e.konten) if (k.sucheBots && k.gewerteteStufe === 11) { k.gewerteteStufe = hoechste; console.log(`${k.name} spielt gewertet jetzt auf Stufe ${hoechste} statt 11.`); }
+    if (fassung < 4) for (const k of e.konten) if (k.sucheBots && k.gewerteteStufe === 11) { k.gewerteteStufe = hoechste; console.log(`${k.name} spielt gewertet jetzt auf Stufe ${hoechste} statt 11.`); }
     speichere(KONTEN, e);
   }
   if (process.argv[2] === 'hinzufuegen') return hinzufuegen(e, hoechste);

@@ -430,28 +430,28 @@ const ABLAEUFE = {
     const p = await seite({ ls: { 'sp-farbe': 'black', 'sp-zufall': '0', 'sp-blatt': '1' } });
     await gehe(p, 'trainer/play');
     const stufen = p.locator('.ed-l select').nth(1);
-    // Stufe 11: eine andere Regel springt ein (Veto). Auf 12 und 13 entscheidet hier die Prüfung selbst, dann steht statt „Veto“ die Prüfung da
-    await stufen.selectOption('11');
+    // Stufe 12 (zwei Züge Vorausschau): eine andere Regel springt ein (Veto)
+    await stufen.selectOption('12');
     await p.locator('.am-knopf').click();
-    await p.locator('.am-inhalt').getByPlaceholder(/Startstellung als FEN/).fill('3r4/p4p1p/1p3kp1/3P1n2/5K2/1P1B1P2/P5PP/3R4 w - - 3 33');
+    await p.locator('.am-inhalt').getByPlaceholder(/Startstellung als FEN/).fill('6k1/2p3p1/1p1p2p1/pP1Pp3/P2r4/R7/5pPP/5R1K w - - 0 29');
     await p.locator('.am-knopf').click();
     await p.getByRole('button', { name: 'Neue Partie' }).click();
-    await bis(async () => /wollte g4, aber nach …g5\+ Ke4 Te8# ist es matt\. Deshalb/.test(flach(await p.locator('.notiz .regel').innerText())), 'keine Widerlegung in der Begründung');
+    await bis(async () => /wollte Txf2, aber nach …Td1\+ Tf1 Txf1# ist es matt\. Deshalb/.test(flach(await p.locator('.notiz .regel').innerText())), 'keine Widerlegung in der Begründung');
     soll(await p.locator('.r-tag.veto').count() === 1, 'Zugliste ohne Veto');
-    soll(/^ab \d+\s*Prüfung/.test(flach(await p.locator('.b-zeile.an').innerText())), 'Prüfzeile im Regelblatt leuchtet nicht');
+    soll(/^ab \d+\s*Taugt der Regelzug/.test(flach(await p.locator('.b-zeile.an').innerText())), 'Prüfzeile im Regelblatt leuchtet nicht');
     const [zeile, kasten] = await Promise.all([p.locator('.b-zeile.an').boundingBox(), p.locator('.blatt').boundingBox()]);
     soll(zeile.y >= kasten.y && zeile.y < kasten.y + kasten.height, 'leuchtende Zeile steht außer Sicht');
     if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/rule-bot-10.png` });
-    // eigener Zug (Kf6–e7): Regel-Check kommt nach, der Bot antwortet
+    // eigener Zug (Kg8–h7): Regel-Check kommt nach, der Bot antwortet
     const feld = await p.locator('cg-board').boundingBox();
     const klick = (f, r) => p.mouse.click(feld.x + ((7.5 - f) * feld.width) / 8, feld.y + ((r - 0.5) * feld.height) / 8);
-    await klick(5, 6);
-    await klick(4, 7);
+    await klick(6, 8);
+    await klick(7, 7);
     await bis(async () => (await p.locator('.sp-zuege .z').count()) === 3, 'Bot antwortet nicht');
     await p.locator('.pruef').waitFor();
     // Erläuterungen beider Seiten bleiben in der Zugliste stehen, auch wenn der Bot weitergezogen hat
     soll(await p.locator('.sp-zuege .notiz .regel').count() === 2, 'Begründung eines früheren Bot-Zugs fehlt in der Zugliste');
-    soll(/wollte g4/.test(flach(await p.locator('.sp-zuege .notiz').first().innerText())), 'erste Begründung ist weg');
+    soll(/wollte Txf2/.test(flach(await p.locator('.sp-zuege .notiz').first().innerText())), 'erste Begründung ist weg');
     if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/rule-bot-notation.png` });
     await p.getByRole('button', { name: 'Was würde der Bot ziehen?' }).click();
     await p.locator('.hinweis').waitFor();
@@ -1860,8 +1860,8 @@ const ABLAEUFE = {
     await bis(async () => /✓ Taktik-Aufgaben suchen: Partie 2\/2/.test(await protokoll()), 'Taktik endet nicht', 60000);
     // Daten vom Handy, während etwas läuft: beide Fenster sichtbar
     const h = await seite({ geraet: IPHONE, drive, ls: DRIVE_LS, kv: lernDaten('handy') });
-    await bis(() => drive.hochgeladen >= 3, 'Handy lädt nicht hoch');
-    await h.waitForTimeout(500);
+    // auf das Hochladen des Handys selbst warten: Der PC lädt nebenher auch hoch, je nach Tempo verschieden oft
+    await gleicheAb(h, drive);
     await h.context().close();
     await gleicheAb(p, drive);
     await p.locator('.sync-meldung').waitFor();

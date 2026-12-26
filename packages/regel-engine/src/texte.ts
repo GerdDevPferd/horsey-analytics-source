@@ -1,5 +1,5 @@
 // Texte des Regel-Gegners (Deutsch/Englisch): Regelnamen, Begründungen, Regelblatt, Level.
-// Schlüssel: fig.<rolle>, t.<taktik>, p.<prinzip>, n.<regel> (Name), r.<regel> (Begründung mit {Platzhaltern}), b.<zeile> (Regelblatt), l1–l6.
+// Schlüssel: fig.<rolle>, t.<taktik>, g.<merkmal>, n.<regel> (Name), r.<regel> (Begründung mit {Platzhaltern}), b.<zeile> (Regelblatt), l1–l6.
 import type { Aenderung, BlattTeil, Einwand, Entscheidung, Level } from './engine';
 import { stufe } from './engine';
 import { Chess } from 'chessops/chess';
@@ -22,12 +22,6 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "t.abzug": "Abzug",
     "t.ueberlastung": "Überlastung",
     "t.hinlenkung": "Hinlenkung",
-    "p.aktiv": "Aktiv spielen",
-    "p.mitte": "Mitte kontrollieren",
-    "p.tuerme": "Türme auf offene Linien",
-    "p.koenig": "König sichern",
-    "p.bauern": "Gesunde Bauernstruktur",
-    "p.drohung": "Schach geben oder Matt drohen",
     "l1": "Die Grundlagen",
     "l2": "Ausführliche Schlagregel",
     "l3": "Gute Orte für die Figuren",
@@ -40,9 +34,13 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "s1": "Erste Schritte",
     "s3": "Figurenwerte",
     "s4": "Sicher ziehen",
-    "s.plaene": "Prinzipien und Pläne",
-    "s.abwaegen": "Stellung abwägen",
-    "s.streng": "Streng geprüft",
+    "s6": "Gute Orte und Bauern",
+    "s8": "Aktive Figuren und Pläne",
+    "s9": "Sicherer König und Endspiele",
+    "s10": "Drohungen und Freibauern",
+    "s.voraus1": "Einen Zug voraus",
+    "s.voraus2": "Zwei Züge voraus",
+    "s.voraus3": "Drei Züge voraus",
     "n.pruefung": "Prüfung",
     "r.pruefung": "Kein anderer Zug ist in der Prüfung so gut.",
     "r.pruefungMehrere": "{zahl} Züge bestehen die Prüfung; dieser verliert auf den ersten Blick am wenigsten.",
@@ -81,6 +79,9 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "g.angegriffen": "von Bauern angegriffene Figuren",
     "g.bauern": "Bauernstruktur",
     "g.zentrum": "Bauern im Zentrum",
+    "g.drohungen": "Drohungen",
+    "g.raum": "Raum",
+    "g.vorsprung": "Vorsprung verwerten",
     "e.weg1": "geht 1 Punkt verloren",
     "e.weg": "gehen {n} Punkte verloren",
     "e.punkt1": "1 Punkt",
@@ -90,6 +91,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "bt.ruhig": "Dann: der erste passende Zug",
     "bt.gleichstand": "Lässt eine Regel mehrere Züge zu",
     "bt.pruefung": "Zum Schluss: die Prüfung",
+    "bt.punkte": "Punkte für die Stellung (am wichtigsten sind die Figurenwerte)",
     "b.allgemein": "Regeln von oben nach unten durchgehen. Gespielt wird der erste Zug, den eine Regel vorgibt.",
     "b.allgemeinPruefung": "Regeln von oben nach unten durchgehen. Gespielt wird der erste Zug, den eine Regel vorgibt, wenn er die Prüfung ganz unten besteht.",
     "b.matt": "Matt in einem Zug spielen.",
@@ -130,10 +132,20 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.bauerMitte": "Bauernzug in der Mitte (c–f).",
     "b.bauer": "Irgendein anderer Bauernzug.",
     "b.mitte": "Sonst: die Figur, die am meisten vom Rand zur Mitte kommt.",
-    "b.l6aktiv": "Punkte entscheiden. Aktiv spielen: mehr Felder für die Figuren (×1).",
     "b.mitteTie": "Zug, der eine Figur am weitesten vom Rand zur Mitte bringt. Ist auch das gleich, entscheidet der Zufall.",
-    "b.pruefung": "Prüfung: Hält der Regelzug? Alle Züge und Antworten bis zu {n} Halbzüge tief durchrechnen, danach Schlagfolgen bis zur Ruhe; gezählt werden nur Figurenwerte und Matt. Kostet der Zug Material oder verpasst er einen Gewinn, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen. Vorn im Material keine Stellung wiederholen.",
-    "b.pruefungStellung": "Prüfung: Hält der Regelzug? Alle Züge und Antworten bis zu {n} Halbzüge tief durchrechnen, danach Schlagfolgen bis zur Ruhe; gezählt werden Figurenwerte, Matt und die Stellung (Königssicherheit, Freibauern, Beweglichkeit der Figuren, Türme auf offenen Linien, Läuferpaar, Vorposten, Bauernstruktur). Ist der Zug um mehr als {nachsicht} Bauern schlechter als der beste, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen. Wer besser steht, wiederholt keine Stellung.",
+    "b.pruefungPunkte": "Taugt der Regelzug? Nach jedem möglichen Zug Schlagfolgen bis zur Ruhe durchrechnen und zählen, wer danach besser steht: Figurenwerte und dazu die Punkte unten. Ist der Regelzug um mehr als {nachsicht} Bauern schlechter als der beste, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen.",
+    "b.pruefungStellung": "Taugt der Regelzug? Alle Züge und Antworten bis zu {n} Halbzüge tief durchrechnen, danach Schlagfolgen bis zur Ruhe, und zählen, wer am Ende besser steht: Figurenwerte und dazu die Punkte unten. Ist der Regelzug um mehr als {nachsicht} Bauern schlechter als der beste, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen. Wer besser steht, wiederholt keine Stellung.",
+    "b.punkteTie": "Der Zug, nach dem er am besten steht (Punkte unten).",
+    "b.pkFiguren": "Aktive Figuren: viele Felder für Springer, Türme und Dame, Türme auf offenen Linien, Springer weg vom Rand.",
+    "b.pkAngegriffen": "Angriff durch Bauern: Eine Figur, die ein Bauer angreift, steht schlecht.",
+    "b.pkMitte": "Bauern in der Mitte: d- und e-Bauer auf der 4. Reihe oder weiter vorn.",
+    "b.pkKoenig": "Sicherer König: rochiert, Bauern davor, keine offene Linie, kein sicheres Schach für den Gegner. Umgekehrt: eigene Figuren nah am gegnerischen König.",
+    "b.pkBauern": "Gesunde Bauern: verbunden und gedeckt, nicht doppelt, isoliert oder rückständig.",
+    "b.pkLaeuferpaar": "Läuferpaar behalten, Springer und Läufer auf Vorposten.",
+    "b.pkDrohungen": "Drohungen: wertvollere oder schlecht gedeckte Figuren angreifen, auch mit dem nächsten Bauernzug.",
+    "b.pkFreibauern": "Freibauern: weit vorn, der Weg frei, der eigene König nah, der gegnerische fern.",
+    "b.pkRaum": "Raum: sichere Felder hinter den eigenen Mittelbauern, den Gegner einengen. Läufer mit freien Diagonalen, eigene Bauern nicht auf ihrer Farbe.",
+    "b.pkEndspiel": "Endspiel: König in die Mitte. Wer vorn liegt, tauscht Figuren, aber keine Bauern; bei ungleichfarbigen Läufern zählt der Vorsprung weniger.",
     "b.zufall": "Sonst: irgendein Zug.",
     "n.einziger": "Einziger Zug",
     "n.matt": "Matt",
@@ -166,7 +178,6 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "n.bauer": "Bauernzug",
     "n.mitte": "Zur Mitte",
     "n.zufall": "Irgendein Zug",
-    "n.l6": "Prinzip",
     "n.buch": "Eröffnung kennen",
     "r.einziger": "Es gibt nur diesen einen legalen Zug.",
     "r.matt": "Matt in einem Zug: immer zuerst prüfen.",
@@ -203,7 +214,6 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.bauer": "Sonst nichts zu tun: ein Bauernzug ({von}–{nach}).",
     "r.mitte": "Keine Regel gibt einen Zug vor: die Figur, die am meisten vom Rand zur Mitte kommt.",
     "r.zufall": "Keine Regel gibt einen Zug vor: irgendein Zug.",
-    "r.l6": "Beste Punktzahl nach den Prinzipien, vor allem „{prinzip}“.",
     "r.buch": "Eröffnung kennen: {linien} benannte Eröffnungslinien gehen durch diesen Zug.",
     "tausch": "(Abtausch: Material bleibt gleich.)",
     "gleich": "{n} Züge waren gleich gut, „Zur Mitte“ und die feste Reihenfolge entschieden.",
@@ -234,16 +244,11 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "a.dameFrueh": "Dame früh im Spiel, Springer und Läufer stehen noch.",
     "a.droht": "Du drohst {opfer} auf {feld} zu gewinnen.",
     "a.laeuferpaarWeg": "Läuferpaar aufgegeben.",
-    "l6wahl": "Diese Regel erlaubte {aus} Züge; nach den Prinzipien war dieser am besten, vor allem „{prinzip}“.",
+    "punktewahl": "Diese Regel erlaubte {aus} Züge; danach steht er mit diesem am besten{gruende}.",
     "b.schlagen1": "Wenn du schlagen kannst, tu es.",
     "b.freibauerSchutz": "Eigenen Freibauern schützen: Turm dahinter oder König daneben.",
     "b.bauernAngreifen": "Im Endspiel Bauern angreifen, die danach öfter angegriffen als gedeckt sind.",
     "b.abtausch": "Hinten im Material: nicht tauschen. Vorn: tauschen.",
-    "b.l6mitte": "Mitte kontrollieren: d4, e4, d5, e5 angreifen oder besetzen (×3).",
-    "b.l6tuerme": "Türme auf offene und halboffene Linien und die 7. Reihe (×4).",
-    "b.l6koenig": "König sichern: rochieren, Bauern vor dem König stehen lassen (×5).",
-    "b.l6bauern": "Keine Doppel- oder isolierten Bauern (×4).",
-    "b.l6drohung": "Extrapunkte für Schach (+3) und Mattdrohung (+9).",
     "b.spannung": "Spannung halten: keinen gleichen Tausch, der das Läuferpaar kostet oder eine unentwickelte Figur des Gegners ins Spiel bringt, außer du liegst vorn.",
     "n.tauschAnbieten": "Tausch anbieten, wenn vorn",
     "n.prophylaxe": "Prophylaxe",
@@ -279,12 +284,6 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "t.abzug": "Discovered attack",
     "t.ueberlastung": "Overloading",
     "t.hinlenkung": "Deflection",
-    "p.aktiv": "Play actively",
-    "p.mitte": "Control the center",
-    "p.tuerme": "Rooks on open files",
-    "p.koenig": "King safety",
-    "p.bauern": "Healthy pawn structure",
-    "p.drohung": "Give check or threaten mate",
     "l1": "The basics",
     "l2": "The full capture rule",
     "l3": "Good squares for the pieces",
@@ -297,9 +296,13 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "s1": "First steps",
     "s3": "Piece values",
     "s4": "Safe moves",
-    "s.plaene": "Principles and plans",
-    "s.abwaegen": "Weighing the position",
-    "s.streng": "Strictly verified",
+    "s6": "Good squares and pawns",
+    "s8": "Active pieces and plans",
+    "s9": "Safe king and endgames",
+    "s10": "Threats and passed pawns",
+    "s.voraus1": "One move ahead",
+    "s.voraus2": "Two moves ahead",
+    "s.voraus3": "Three moves ahead",
     "n.pruefung": "Verification",
     "r.pruefung": "No other move does as well in the verification.",
     "r.pruefungMehrere": "{zahl} moves pass the verification; at first sight this one loses the least.",
@@ -338,6 +341,9 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "g.angegriffen": "pieces attacked by pawns",
     "g.bauern": "pawn structure",
     "g.zentrum": "central pawns",
+    "g.drohungen": "threats",
+    "g.raum": "space",
+    "g.vorsprung": "using the lead",
     "e.weg1": "1 point is lost",
     "e.weg": "{n} points are lost",
     "e.punkt1": "1 point",
@@ -347,6 +353,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "bt.ruhig": "Then: the first move that fits",
     "bt.gleichstand": "If a rule allows several moves",
     "bt.pruefung": "Finally: the verification",
+    "bt.punkte": "Points for the position (piece values matter most)",
     "b.allgemein": "Go through the rules from top to bottom. The first move a rule gives is played.",
     "b.allgemeinPruefung": "Go through the rules from top to bottom. The first move a rule gives is played if it passes the verification at the very bottom.",
     "b.matt": "Play mate in one.",
@@ -387,10 +394,20 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.bauerMitte": "Pawn move in the center (c–f).",
     "b.bauer": "Any other pawn move.",
     "b.mitte": "Otherwise: the piece that gets furthest from the edge toward the center.",
-    "b.l6aktiv": "Points decide. Play actively: more squares for the pieces (×1).",
     "b.mitteTie": "The move that brings a piece furthest from the edge toward the center. If that is equal too, chance decides.",
-    "b.pruefung": "Verification: does the rule’s move hold up? Calculate all moves and replies up to {n} plies deep, then capture sequences until quiet; only piece values and mate count. If the move loses material or misses a win, go through the rules again from the top, using only moves that pass. When ahead in material, don’t repeat a position.",
-    "b.pruefungStellung": "Verification: does the rule’s move hold up? Calculate all moves and replies up to {n} plies deep, then capture sequences until quiet; piece values, mate and the position count (king safety, passed pawns, mobility of the pieces, rooks on open files, bishop pair, outposts, pawn structure). If the move is more than {nachsicht} pawns worse than the best one, go through the rules again from the top, using only moves that pass. When better, don’t repeat a position.",
+    "b.pruefungPunkte": "Is the rule’s move good enough? After every possible move, calculate capture sequences until quiet and count who stands better: piece values plus the points below. If the rule’s move is more than {nachsicht} pawns worse than the best one, go through the rules again from the top, only with moves that pass.",
+    "b.pruefungStellung": "Is the rule’s move good enough? Calculate all moves and replies up to {n} plies deep, then capture sequences until quiet, and count who stands better at the end: piece values plus the points below. If the rule’s move is more than {nachsicht} pawns worse than the best one, go through the rules again from the top, only with moves that pass. Whoever stands better does not repeat a position.",
+    "b.punkteTie": "The move that leaves it with the best position (points below).",
+    "b.pkFiguren": "Active pieces: many squares for knights, rooks and queen, rooks on open files, knights away from the edge.",
+    "b.pkAngegriffen": "Attacked by a pawn: a piece that a pawn attacks is badly placed.",
+    "b.pkMitte": "Pawns in the center: d- and e-pawn on the 4th rank or further up.",
+    "b.pkKoenig": "Safe king: castled, pawns in front, no open file, no safe check for the opponent. The other way round: own pieces close to the enemy king.",
+    "b.pkBauern": "Healthy pawns: connected and defended, not doubled, isolated or backward.",
+    "b.pkLaeuferpaar": "Keep the bishop pair, knights and bishops on outposts.",
+    "b.pkDrohungen": "Threats: attack more valuable or badly defended pieces, also with the next pawn move.",
+    "b.pkFreibauern": "Passed pawns: far advanced, the path clear, the own king close, the enemy king far away.",
+    "b.pkRaum": "Space: safe squares behind the own center pawns, cramping the opponent. Bishops with open diagonals, own pawns not on their color.",
+    "b.pkEndspiel": "Endgame: king to the center. Whoever is ahead trades pieces but not pawns; with opposite-colored bishops the lead counts less.",
     "b.zufall": "Otherwise: any move.",
     "n.einziger": "Only move",
     "n.matt": "Checkmate",
@@ -423,7 +440,6 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "n.bauer": "Pawn move",
     "n.mitte": "Toward the center",
     "n.zufall": "Any move",
-    "n.l6": "Principle",
     "n.buch": "Know your opening",
     "r.einziger": "This is the only legal move.",
     "r.matt": "Mate in one: always check this first.",
@@ -460,7 +476,6 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.bauer": "Nothing else to do: a pawn move ({von}–{nach}).",
     "r.mitte": "No rule gives a move: the piece that gets furthest from the edge toward the center.",
     "r.zufall": "No rule gives a move: any move.",
-    "r.l6": "Best score by the principles, mostly “{prinzip}”.",
     "r.buch": "Know your opening: {linien} named opening lines go through this move.",
     "tausch": "(Trade: material stays equal.)",
     "gleich": "{n} moves were equally good; “toward the center” and the fixed order decided.",
@@ -491,16 +506,11 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "a.dameFrueh": "Queen out early while knights and bishops are still at home.",
     "a.droht": "You threaten to win the {opfer} on {feld}.",
     "a.laeuferpaarWeg": "Gave up the bishop pair.",
-    "l6wahl": "This rule allowed {aus} moves; by the principles this one was best, mostly “{prinzip}”.",
+    "punktewahl": "This rule allowed {aus} moves; this one leaves it with the best position{gruende}.",
     "b.schlagen1": "If you can capture, do it.",
     "b.freibauerSchutz": "Protect your passed pawn: rook behind it or king next to it.",
     "b.bauernAngreifen": "In the endgame, attack pawns that are then attacked more often than defended.",
     "b.abtausch": "Behind in material: avoid trades. Ahead: trade.",
-    "b.l6mitte": "Control the center: attack or occupy d4, e4, d5, e5 (×3).",
-    "b.l6tuerme": "Rooks on open and half-open files and the 7th rank (×4).",
-    "b.l6koenig": "King safety: castle, keep the pawns in front of the king (×5).",
-    "b.l6bauern": "No doubled or isolated pawns (×4).",
-    "b.l6drohung": "Extra points for a check (+3) and a mate threat (+9).",
     "b.spannung": "Keep the tension: no even trade that gives up the bishop pair or develops one of the opponent’s pieces, unless you are ahead.",
     "n.tauschAnbieten": "Offer a trade when ahead",
     "n.prophylaxe": "Prophylaxis",
@@ -558,7 +568,6 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   for (const k of ['figur', 'opfer', 'bedroht', 'gfigur']) if (p[k]) p[k] = text('fig.' + p[k], lang);
   if (p.typ) p.typ = text('t.' + p.typ, lang);
   if (e.regel === 'taktik') p.punkte = punkteText(Number(p.gewinn), 'punkte', lang);
-  if (p.prinzip) p.prinzip = text('p.' + p.prinzip, lang);
   if (p.fluegel) p.fluegel = text('fl.' + p.fluegel, lang);
   if (e.regel === 'pruefung') {
     const art = e.pruefung?.art === 'wiederholung' ? 'Wdh' : Number(e.p.zahl) > 1 ? 'Mehrere' : '';
@@ -568,7 +577,7 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   const abzug = e.p.bedroht === '' && (e.regel === 'decken' || e.regel === 'angreiferSchlagen') ? 'Abzug' : '';
   let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel === 'plan' ? 'plan.' + e.p.plan + (e.p.plan === 'vorposten' && Number(e.p.zuege) > 1 ? 'Weg' : '') : e.regel === 'freibauerVor' && e.move.promotion ? 'umwandeln' : e.regel + abzug), lang, p);
   if (e.regel === 'schlagen' && e.p.tausch) s += ' ' + text('tausch', lang);
-  if (e.p.aus && e.regel !== 'l6') s += ' ' + text('l6wahl', lang, p);
+  if (e.p.punkte !== undefined) s += ' ' + text('punktewahl', lang, { aus: e.p.aus, gruende: e.p.punkte ? text('e.gruende', lang, { liste: String(e.p.punkte).split(' ').map((g) => text('g.' + g, lang)).join(', ') }) : '' });
   if (e.gleich > 1 && e.regel !== 'zufall') s += ' ' + text(e.zufall ? 'gleichZufall' : 'gleich', lang, { n: e.gleich });
   const andere = andereZuege(e, lang);
   if (andere) s += ' ' + text('auchMoeglich', lang, { zuege: andere });
@@ -652,6 +661,6 @@ export function erklaereKurz(e: Entscheidung, lang: Sprache = 'en'): string {
     });
   }
   const p = { ...e.p };
-  if (e.regel !== 'l6') delete p.aus;
+  delete p.punkte;
   return erklaere({ ...e, p, gleich: 1, auch: [] }, lang);
 }

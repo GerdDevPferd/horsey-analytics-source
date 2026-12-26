@@ -17,7 +17,7 @@ import { ablehnen, bediene, Plaetze, type Herausforderung, type KontoEinstellung
 import { Lichess, LichessFehler, ZEITEN } from '../packages/lichess-bot/src/lichess';
 import { leererStand, liesBedenkzeit, liesBedenkzeiten, pause, Suche, TAG, waehleBedenkzeit, waehleGegner, zielRating, type BotProfil } from '../packages/lichess-bot/src/suche';
 import { kurzschrift } from '../packages/lichess-bot/src/partie';
-import { STUFEN, waehle } from '../packages/regel-engine/src/engine';
+import { stufe, STUFEN, waehle } from '../packages/regel-engine/src/engine';
 import { erklaere, erklaereKurz } from '../packages/regel-engine/src/texte';
 
 describe('Chat', () => {
@@ -88,14 +88,13 @@ describe('Kurzfassung auf den geprüften Stufen', () => {
       }
     }
     expect(geprueft).toBeGreaterThan(20);
-    expect(arten).toContain('verliert');
+    expect(arten).toContain('verpasst');
     expect(arten).toContain('stellung');
     expect(zwei / geprueft).toBeLessThan(0.05);
   }, 30_000);
   it('nennt zuerst, was schiefgeht, und kürzt die Zugfolge', () => {
     const pos = Chess.fromSetup(parseFen('3r4/p4p1p/1p3kp1/3P1n2/5K2/1P1B1P2/P5PP/3R4 w - - 3 33').unwrap()).unwrap();
-    const st = STUFEN[10];
-    const e = waehle(pos, st.level, { zufall: false, aus: st.aus, pruefTiefe: st.pruefTiefe })!;
+    const e = waehle(pos, 9, { zufall: false, pruefTiefe: 6 })!;
     expect(erklaereKurz(e, 'en')).toBe('Not g4 (rule “What is threatened? Defend”): checkmate after …g5+ Ke4 Re8#');
     expect(erklaereKurz(e, 'de')).toMatch(/^Nicht g4 \(Regel „[^“]+“\): matt nach …g5\+ Ke4 Te8#$/);
   });
@@ -169,8 +168,8 @@ describe('Bot-Suche', () => {
     expect(wahl(1975, '', { a: 2, b: 2, c: 2, d: 2, e: 2 })).toBe('weit');
   });
   it('sucht mit vorläufigem Rating um die Stärke der Stufe', () => {
-    expect(zielRating(11, 'rapid', { rating: 2421, prov: true })).toBe(1975);
-    expect(zielRating(11, 'blitz')).toBe(1745);
+    expect(zielRating(11, 'rapid', { rating: 2421, prov: true })).toBe(stufe(11).elo);
+    expect(zielRating(11, 'blitz')).toBe(stufe(11).elo - 230);
     expect(zielRating(11, 'rapid', { rating: 2050 })).toBe(2050);
   });
 
@@ -581,6 +580,21 @@ describe('Bot-Programm', () => {
     await bis(() => schein.ereignisse.size === 2, 'wieder online');
     expect(liesN()).toEqual([20, 35]);
     expect(JSON.parse(readFileSync(datei, 'utf8')).konten[1].bedenkzeit).toBe('10+0, 5+0');
+  }, 30_000);
+
+  it('misst die Stufen mit neuen Regeln neu und hebt die alten Messpartien auf', async () => {
+    const partie = (stufe: number) => ({ stufe, punkte: 1, gegner: 'x', gegnerRating: 1200 });
+    const alt = { bota: { ergebnisse: { a: partie(5), b: partie(9) }, laufend: {}, gemeldet: true } };
+    writeFileSync(join(ordner, 'konten.json'), JSON.stringify({ fassung: 4, gleichzeitigePartien: 3, konten: [{ name: 'BotA', token: 'BotA', gewerteteStufe: 11, freieStufe: 6, sucheBots: false }] }));
+    writeFileSync(join(ordner, 'messung.json'), JSON.stringify(alt));
+    los();
+    await bis(() => schein.ereignisse.size === 1, 'online');
+    const lies = (n: string) => JSON.parse(readFileSync(join(ordner, n), 'utf8'));
+    expect(Object.keys(lies('messung.json').bota.ergebnisse)).toEqual(['a']);
+    expect(lies('messung.json').bota.gemeldet).toBeUndefined();
+    expect(lies('messung-alte-stufen.json')).toEqual(alt);
+    // Fassung 4 hat die Stufe schon angehoben, eine selbst gewählte 11 bleibt
+    expect(lies('konten.json').konten[0].gewerteteStufe).toBe(11);
   }, 30_000);
 
   it('bedient zwei Konten, jedes gewertet auf seiner festen Stufe', async () => {
