@@ -98,10 +98,9 @@ export interface Einwand {
    *  wiederholung: er führt, obwohl er besser steht, zu einer schon dagewesenen Stellung ·
    *  dauerschach: nach ihm kann der Gegner eine Stellung wiederholen, obwohl er selbst besser steht ·
    *  rettet: der gespielte Zug hält in schlechterer Stellung durch Wiederholung remis ·
-   *  karg: danach reicht der eigene Vorteil kaum noch zum Mattsetzen · kargRettet: der gespielte Zug lässt dem Gegner so wenig ·
    *  verpasst: der gespielte Zug gewinnt mehr · verpasstMatt: der gespielte Zug setzt matt ·
    *  stellung: gleich viel Material, aber der gespielte Zug führt zur besseren Stellung */
-  art: 'verliert' | 'matt' | 'patt' | 'wiederholung' | 'dauerschach' | 'rettet' | 'karg' | 'kargRettet' | 'verpasst' | 'verpasstMatt' | 'stellung';
+  art: 'verliert' | 'matt' | 'patt' | 'wiederholung' | 'dauerschach' | 'rettet' | 'verpasst' | 'verpasstMatt' | 'stellung';
   /** verlorene bzw. gewonnene Punkte (bei Matt: Züge bis zum Matt; bei stellung: Bauern, auf Zehntel) */
   punkte: number;
   /** was der gespielte Zug trotzdem verliert (nur bei „verliert“) */
@@ -788,8 +787,6 @@ function einwand(pos: Chess, s: Pruefsuche, statt: Entscheidung, neu: Entscheidu
   const n = s.variante(neu.move);
   if (n.wiederholt) return { statt, art: 'rettet', punkte: 0, rest: 0, linie: n.linie, tiefe };
   const hier = v.material / 100, dort = n.material / 100;
-  if (v.karg && hier > 0 && !n.karg) return { statt, art: 'karg', punkte: 0, rest: 0, linie: bisZumErgebnis(pos, v.linie, ich, hier), tiefe };
-  if (n.karg && dort < 0 && !v.karg) return { statt, art: 'kargRettet', punkte: 0, rest: 0, linie: bisZumErgebnis(pos, n.linie, ich, dort), tiefe };
   const patt = spiele(pos, v.linie).isStalemate();
   if (!patt && n.merkmale && v.merkmale && dort <= hier) {
     const mehr = (g: Merkmal) => n.merkmale![g] - v.merkmale![g];

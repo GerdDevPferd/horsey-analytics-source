@@ -1,5 +1,4 @@
 import { erklaere } from '../packages/regel-engine/src/texte';
-import { Brett } from '../packages/regel-engine/src/suche';
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
@@ -148,23 +147,5 @@ describe('Rule-Bot: neue Regeln', () => {
     const r = zieh('8/3Q3p/1r1b1ppk/1p6/2p1Pp2/6P1/P5KP/8 w - - 0 36');
     expect(r).toMatchObject({ uci: 'd7h3', pruefung: { art: 'rettet' } });
     expect(erklaere(r, 'en')).toContain('holds a draw by repetition');
-  });
-
-  it('zählt einen Vorteil, der kaum zum Matt reicht, fast als Remis', () => {
-    const wert = (fen: string) => new Brett(pos(fen)).wertung();
-    expect(wert('8/4k3/8/8/3N4/4K3/8/8 w - - 0 1')).toBe(0); // Springer
-    expect(wert('8/4k3/8/8/3NN3/4K3/8/8 w - - 0 1')).toBe(0); // zwei Springer
-    expect(wert('8/4k3/8/8/3BN3/4K3/8/8 w - - 0 1')).toBe(600); // Läufer und Springer
-    expect(wert('8/r3k3/8/8/3N4/4K3/8/7R w - - 0 1')).toBe(60); // Turm und Springer gegen Turm
-    expect(wert('8/r3k3/8/8/3N4/4K3/7P/7R b - - 0 1')).toBe(-400); // mit Bauer zählt alles
-    expect(wert('7k/8/8/8/5B1P/4K3/8/8 w - - 0 1')).toBe(400); // Läufer beherrscht h8
-    expect(wert('7k/8/8/8/P4B2/4K3/8/8 w - - 0 1')).toBe(400); // König fern der Ecke
-    expect(wert('k7/8/8/8/P4B2/4K3/8/8 w - - 0 1')).toBe(0); // falscher Läufer
-    // a7 verlöre den letzten Bauern gegen den Läufer
-    const s = STUFEN[10];
-    const e = waehle(pos('1bN5/8/P7/1K1k4/8/8/8/8 w - - 3 65'), s.level, { zufall: false, aus: s.aus, pruefTiefe: s.pruefTiefe })!;
-    expect(e.uci).not.toBe('a6a7');
-    expect(e.pruefung!.art).toBe('karg');
-    expect(erklaere(e, 'de')).toContain('reicht sein Material kaum noch zum Mattsetzen');
   });
 });

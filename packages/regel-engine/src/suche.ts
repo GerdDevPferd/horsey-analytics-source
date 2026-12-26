@@ -70,9 +70,6 @@ export class Brett {
   mat = 0;
   h1 = 0;
   h2 = 0;
-  /** Bauern und Figurenwert (ohne Bauern): [Weiß, Schwarz] */
-  bauern = [0, 0];
-  figuren = [0, 0];
   /** zählt neben Material auch die Stellung */
   stellung = false;
   private stapel: number[] = [];
@@ -96,15 +93,9 @@ export class Brett {
     this.h2 ^= ZR2[this.rechte] ^ (this.ep >= 0 ? ZE2[this.ep] : 0) ^ (this.seite < 0 ? ZS2 : 0);
   }
 
-  private zaehle(p: number, n: number) {
-    const c = p > 0 ? 0 : 1, art = Math.abs(p), w = n * WERTE[art];
-    this.mat += c ? -w : w;
-    if (art === B) this.bauern[c] += n;
-    else this.figuren[c] += w;
-  }
   private setze(f: number, p: number) {
     this.b[f] = p;
-    this.zaehle(p, 1);
+    this.mat += p > 0 ? WERTE[p] : -WERTE[-p];
     const i = (p + 6) * 128 + f;
     this.h1 ^= Z1[i];
     this.h2 ^= Z2[i];
@@ -112,51 +103,15 @@ export class Brett {
   private leere(f: number) {
     const p = this.b[f];
     this.b[f] = 0;
-    this.zaehle(p, -1);
+    this.mat -= p > 0 ? WERTE[p] : -WERTE[-p];
     const i = (p + 6) * 128 + f;
     this.h1 ^= Z1[i];
     this.h2 ^= Z2[i];
   }
 
-  /** Welcher Anteil des Vorteils zählt? 1, solange er zu gewinnen ist. Ohne Bauern genügt höchstens eine Leichtfigur mehr
-   *  selten zum Matt, zwei Springer genügen auch nicht, und ebenso wenig Läufer und Randbauer mit falscher Eckfarbe. */
-  anteil(): number {
-    if (!this.mat) return 1;
-    const c = this.mat > 0 ? 0 : 1, g = 1 - c;
-    if (this.bauern[c]) return this.figuren[c] === 300 && !this.figuren[g] && !this.bauern[g] && this.falscheEcke(c) ? 0 : 1;
-    const [ich, er] = [this.figuren[c], this.figuren[g]];
-    if (ich === 600 && !er && this.nurSpringer(c)) return 0;
-    if (ich - er > 300) return 1;
-    return ich < 500 ? 0 : er <= 300 ? 1 / 16 : 1 / 5;
-  }
-  private nurSpringer(c: number): boolean {
-    for (let f = 0; f < 120; f++) if (!(f & 0x88) && this.b[f] === (c ? -L : L)) return false;
-    return true;
-  }
-  /** Seite c hat einen Läufer und nur Bauern auf einer Randlinie, der Läufer beherrscht das Umwandlungsfeld nicht, und der gegnerische König steht dort */
-  private falscheEcke(c: number): boolean {
-    const s = c ? -1 : 1;
-    let laeufer = -1, linie = -1;
-    for (let f = 0; f < 120; f++) {
-      if (f & 0x88) continue;
-      const p = this.b[f] * s;
-      if (p === L) laeufer = f;
-      if (p !== B) continue;
-      const l = f & 7;
-      if ((l !== 0 && l !== 7) || (linie >= 0 && linie !== l)) return false;
-      linie = l;
-    }
-    if (laeufer < 0) return false;
-    const ecke = (c ? 0 : 0x70) | linie, k = this.k[1 - c];
-    const farbe = (f: number) => ((f >> 4) + f) & 1;
-    return farbe(laeufer) !== farbe(ecke) && Math.abs((k & 7) - linie) <= 1 && Math.abs((k >> 4) - (ecke >> 4)) <= 1;
-  }
-
   /** Wert aus Sicht der Seite am Zug. Liegt er sicher außerhalb von alpha und beta, genügt das Material */
   wertung(alpha = -Infinity, beta = Infinity): number {
     const m = this.mat * this.seite;
-    const teil = this.anteil();
-    if (teil < 1) return Math.round((m + (this.stellung ? stellungswert(this.b, this.k, this.seite) : 0)) * teil);
     if (!this.stellung || m + STELLUNG_HOECHSTENS <= alpha || m - STELLUNG_HOECHSTENS >= beta) return m;
     return m + Math.round(stellungswert(this.b, this.k, this.seite));
   }
@@ -324,8 +279,6 @@ export interface Variante {
   merkmale: Record<Merkmal, number> | null;
   /** Die Zugfolge endet in einer Stellung, die schon da war */
   wiederholt: boolean;
-  /** Der Vorteil am Ende der Zugfolge reicht kaum zum Mattsetzen (Brett.anteil) */
-  karg: boolean;
 }
 
 /** Prüfung aller Züge einer Stellung bis zu einer festen Tiefe (in Halbzügen, der eigene Zug zählt mit). */
@@ -405,7 +358,7 @@ export class Pruefsuche {
       if (i < zuege.length - 1) { this.pfad[2 * i + 2] = br.h1; this.pfad[2 * i + 3] = br.h2; }
       return u;
     });
-    const ende = { wiederholt: this.wiederholt(zuege.length), karg: br.anteil() < 1, material: br.mat * s, merkmale: this.stellung ? beitraege(br.b, br.k, s) : null };
+    const ende = { wiederholt: this.wiederholt(zuege.length), material: br.mat * s, merkmale: this.stellung ? beitraege(br.b, br.k, s) : null };
     for (const _ of zuege) br.zurueck();
     return { wert, linie, ...ende };
   }
@@ -471,7 +424,7 @@ export class Pruefsuche {
       if (!br.ziehe(m)) continue;
       let w: number;
       // Letzter Halbzug: Nach einem ruhigen Zug ohne Schach darf der Gegner einfach aufhören, mehr als jetzt wird es also nicht
-      if (d === 1 && ruhig && jetzt <= alpha && !imSchach && !br.schach() && br.anteil() === 1 && !this.wiederholt(ply + 1)) w = jetzt;
+      if (d === 1 && ruhig && jetzt <= alpha && !imSchach && !br.schach() && !this.wiederholt(ply + 1)) w = jetzt;
       else if (best === -Infinity || !hauptweg) w = -this.suche(d - 1, -beta, -alpha, ply + 1);
       else {
         w = -this.suche(d - 1, -alpha - 1, -alpha, ply + 1);
@@ -505,10 +458,10 @@ export class Pruefsuche {
     const { br } = this;
     const schach = br.schach();
     let best = -Infinity;
-    let hoechster = this.stellung || br.anteil() < 1 ? MATT_WERT : br.mat * br.seite;
+    let hoechster = this.stellung ? MATT_WERT : br.mat * br.seite;
     if (!schach) {
       best = br.wertung(alpha, beta);
-      if (br.anteil() === 1) hoechster = best + (this.stellung ? RAND : 0);
+      hoechster = best + (this.stellung ? RAND : 0);
       if (best >= beta) return best;
       if (best > alpha) alpha = best;
     }
@@ -516,7 +469,7 @@ export class Pruefsuche {
       const hoechstens = hoechster + WERTE[m & EP ? B : Math.abs(br.b[nach(m)])] + (umw(m) ? WERTE[umw(m)] - WERTE[B] : 0);
       if (!br.ziehe(m)) continue;
       // Reicht der Schlag selbst nicht über alpha, hört der Gegner einfach auf (außer er steht im Schach)
-      const w = hoechstens <= alpha && !br.schach() && br.anteil() === 1 ? hoechstens : -this.ruhe(-beta, -alpha, ply + 1);
+      const w = hoechstens <= alpha && !br.schach() ? hoechstens : -this.ruhe(-beta, -alpha, ply + 1);
       br.zurueck();
       if (w > best) {
         best = w;
