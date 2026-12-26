@@ -686,7 +686,7 @@ export const FOLGE = [
   'prophylaxe', 'figur', 'koenigMitte', 'bauerMitte', 'bauer',
 ] as const;
 /** Züge, die vor den ruhigen Regeln wegfallen (jeweils nur, solange andere übrig bleiben), in dieser Reihenfolge */
-export const FILTER = ['gegnerKombi', 'ungedeckt', 'bauernSchonen', 'koenig', 'zentrumFrei', 'dame', 'quadrat', 'pendeln'] as const;
+export const FILTER = ['gegnerKombi', 'ungedeckt', 'koenig', 'zentrumFrei', 'dame', 'quadrat', 'pendeln'] as const;
 const EROEFFNUNG = ['rochade', 'mitte1', 'springer', 'laeufer', 'mitte2'] as const;
 const PLAENE: readonly PlanId[] = ['vorposten', 'offeneLinie', 'siebteReihe', 'schwacherBauer', 'rueckstaendig', 'mehrheit', 'laeuferpaar'];
 /** Andere Reihenfolge, nur für Tests */
@@ -1035,12 +1035,6 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
       const jetzt = zahl(pos);
       behalte((m) => zahl(nach(pos, m)) <= jetzt);
     },
-    // Bauern schonen (L4): keine neuen Doppel- oder isolierten Bauern ohne Gegenwert; Freibauern laufen und wandeln um wie sonst
-    bauernSchonen() {
-      if (level < 4 || !an('bauernSchonen')) return;
-      const jetzt = bauernSchwaechen(pos, ich);
-      behalte((m) => (pos.board.pawn.has(m.from) && istFreibauer(pos, m.from)) || bauernSchwaechen(nach(pos, m), ich) <= jetzt);
-    },
     // ab L5: Gegner-Kombination prüfen – keinen Zug, nach dem der Gegner eine Kombination hat, die das Level selbst kennt
     gegnerKombi() {
       if (level >= 5 && an('gegnerKombination')) behalte((m) => { const a = nach(pos, m); return taktik(a, level, zuege(a), 0, true).length === 0; });
@@ -1364,18 +1358,6 @@ function istRueckstaendig(pos: Chess, s: Square): boolean {
 
 const zentrum = (s: Square) => squareFile(s) === 3 || squareFile(s) === 4;
 
-/** Doppelbauern und isolierte Bauern einer Farbe */
-function bauernSchwaechen(pos: Chess, c: Color): number {
-  const linien = [0, 0, 0, 0, 0, 0, 0, 0];
-  for (const p of pos.board.pieces(c, 'pawn')) linien[squareFile(p)]++;
-  let n = 0;
-  for (let f = 0; f < 8; f++) {
-    if (linien[f] > 1) n += linien[f] - 1;
-    if (linien[f] && !linien[f - 1] && !linien[f + 1]) n++;
-  }
-  return n;
-}
-
 /** Ruhige Züge, nach denen die gezogene Figur einer gleichwertigen gegnerischen neu gegenübersteht (Tauschangebot) */
 function tauschAngebote(pos: Chess, l: NormalMove[]): NormalMove[] {
   const du = opposite(pos.turn);
@@ -1573,7 +1555,6 @@ export const BLATT: BlattZeile[] = [
   { id: 'sicher', level: 2, teil: 'aussortieren' },
   { id: 'gegnerKombi', level: 5, teil: 'aussortieren' },
   { id: 'ungedeckt', level: 2, teil: 'aussortieren' },
-  { id: 'bauernSchonen', level: 4, teil: 'aussortieren' },
   { id: 'koenig', level: 3, teil: 'aussortieren' },
   { id: 'zentrumFrei', level: 3, teil: 'aussortieren' },
   { id: 'dame', level: 3, teil: 'aussortieren' },

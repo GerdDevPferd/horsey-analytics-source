@@ -42,7 +42,7 @@ describe('Rule-Bot: neue Regeln', () => {
     expect(plan(zug('3r2k1/1pq2ppp/p1p5/8/8/2B1Q2P/PPP2PP1/R5K1 w - - 0 1', 5))).toBe('tauschAnbieten');
   });
 
-  it('Bauern schonen hindert keinen Freibauern an der Umwandlung', () => {
+  it('Freibauern wandeln sich um, sobald es geht', () => {
     expect(zug('3Q4/1P6/8/2B5/P7/3K3p/6k1/8 w - - 1 44', 9).uci).not.toBe('a4a5');
     expect(zug('8/1P4k1/8/8/P7/3K4/8/8 w - - 0 1', 5).uci).toBe('b7b8q');
   });
