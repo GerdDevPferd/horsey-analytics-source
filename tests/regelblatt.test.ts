@@ -9,7 +9,7 @@ const brett = (fen: string) => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
 const lauf = (l: string[]) => l.filter((x, i) => x !== l[i - 1]);
 /** Zeile zu einer Regel aus FOLGE, wo sie nicht gleich heißt */
 const ZEILE: Record<string, string> = {
-  quadratVor: 'bauernEndspiel', quadratAbwehr: 'bauernEndspiel', opposition: 'bauernEndspiel', lucena: 'turmEndspiel', philidor: 'turmEndspiel',
+  quadratVor: 'bauernEndspiel', quadratAbwehr: 'bauernEndspiel', opposition: 'bauernEndspiel',
   rochade: 'eroeffnung', mitte1: 'eroeffnung', springer: 'eroeffnung', laeufer: 'eroeffnung', mitte2: 'eroeffnung', tuerme: 'eroeffnung',
   freiVor: 'freibauerVor', freiSchutz: 'freibauerSchutz', freiAbwehr: 'freibauerAbwehr', bauerSchlagen: 'bauernHolen',
   vorposten: 'l6plaene', offeneLinie: 'l6plaene', siebteReihe: 'l6plaene', laeuferpaar: 'mehrheit', figur: 'figurVerbessern',

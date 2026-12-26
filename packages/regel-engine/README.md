@@ -15,9 +15,9 @@ printed "chess sheet" with six colour-coded levels; three more were added later.
 | 4 | Pawns | Develop before grabbing pawns, passed pawn technique, no new pawn weaknesses, attack pawns in the endgame, skewers, pins, discovered attacks |
 | 5 | A few last tricks | Check the opponent's combinations before every move, overloading, deflection, trade when ahead, K+R mate |
 | 6 | Principles | When a rule allows several moves, weighted principles decide (activity, center, rooks, king safety, pawn structure, checks and mate threats); combinations from a one-pawn gain; keep the tension |
-| 7 | Plans | Silman's imbalances (outpost, open file/7th rank, weak pawns, pawn majority, bishop pair), king attack, bad bishop, bishop against knight |
-| 8 | Endgame knowledge | Rule of the square, opposition, Lucena, Philidor, cutting off the king, wrong bishop, what is left after a trade |
-| 9 | Openings and prevention | Opening book, prophylaxis, two weaknesses |
+| 7 | Plans | Silman's imbalances (outpost, open file/7th rank, weak pawns, pawn majority, bishop pair) |
+| 8 | Endgame knowledge | Rule of the square, opposition |
+| 9 | Openings and prevention | Opening book, prophylaxis |
 
 For playing there are thirteen **skill steps** (`STUFEN`, `stufe(nr)`). The lower ones switch single rules off via `waehle(pos, level, { aus })`,
 the upper ones verify the rules with a search via `{ pruefTiefe }`, the top two also weigh the position (`{ nachsicht }`):

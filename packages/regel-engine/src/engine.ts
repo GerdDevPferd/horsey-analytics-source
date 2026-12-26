@@ -65,11 +65,7 @@ export type RegelId =
   | 'prophylaxe'
   | 'quadratVor'
   | 'quadratAbwehr'
-  | 'opposition'
-  | 'lucena'
-  | 'philidor'
-  | 'abschneiden'
-  | 'ecke';
+  | 'opposition';
 
 export interface Entscheidung {
   move: NormalMove;
@@ -683,16 +679,16 @@ function ent(pos: Chess, m: NormalMove, regel: RegelId, level: Level, p: Record<
  * die einen Zug vorgibt. Welche davon auf einem Level gelten, steht in regelZug() bzw. plan().
  */
 export const FOLGE = [
-  'ecke', 'quadratVor', 'quadratAbwehr', 'opposition', 'lucena', 'philidor',
+  'quadratVor', 'quadratAbwehr', 'opposition',
   'rochade', 'mitte1', 'springer', 'laeufer', 'mitte2', 'tuerme',
-  'freiVor', 'abschneiden', 'freiSchutz', 'freiAbwehr', 'tauschAnbieten', 'bauernAngreifen', 'bauerSchlagen',
-  'koenigsangriff', 'vorposten', 'offeneLinie', 'siebteReihe', 'zweiSchwaechen', 'schwacherBauer', 'rueckstaendig', 'mehrheit', 'laeuferpaar', 'laeuferTausch', 'laeuferSpringer',
+  'freiVor', 'freiSchutz', 'freiAbwehr', 'tauschAnbieten', 'bauernAngreifen', 'bauerSchlagen',
+  'vorposten', 'offeneLinie', 'siebteReihe', 'schwacherBauer', 'rueckstaendig', 'mehrheit', 'laeuferpaar',
   'prophylaxe', 'figur', 'koenigMitte', 'bauerMitte', 'bauer',
 ] as const;
 /** Züge, die vor den ruhigen Regeln wegfallen (jeweils nur, solange andere übrig bleiben), in dieser Reihenfolge */
-export const FILTER = ['gegnerKombi', 'ungedeckt', 'bauernSchonen', 'koenig', 'zentrumFrei', 'dame', 'schlechterLaeufer', 'geschlossen', 'quadrat', 'pendeln'] as const;
+export const FILTER = ['gegnerKombi', 'ungedeckt', 'bauernSchonen', 'koenig', 'zentrumFrei', 'dame', 'quadrat', 'pendeln'] as const;
 const EROEFFNUNG = ['rochade', 'mitte1', 'springer', 'laeufer', 'mitte2'] as const;
-const PLAENE: readonly PlanId[] = ['koenigsangriff', 'vorposten', 'offeneLinie', 'siebteReihe', 'zweiSchwaechen', 'schwacherBauer', 'rueckstaendig', 'mehrheit', 'laeuferpaar', 'laeuferTausch', 'laeuferSpringer'];
+const PLAENE: readonly PlanId[] = ['vorposten', 'offeneLinie', 'siebteReihe', 'schwacherBauer', 'rueckstaendig', 'mehrheit', 'laeuferpaar'];
 /** Andere Reihenfolge, nur für Tests */
 export interface Reihenfolge { folge: readonly string[]; filter: readonly string[]; schlagenZuerst?: boolean }
 
@@ -862,11 +858,6 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
     const ohne = alle.filter((m) => { const a = nach(pos, m); return !a.isStalemate() && !frueher.has(stellungsSchluessel(a)); });
     if (ohne.length) alle = ohne;
   }
-  // Falscher Läufer (L8): nicht in „Läufer und Randbauer, falsche Eckfarbe“ abwickeln – das ist trotz Vorteil remis
-  if (level >= 8 && an('falscherLaeufer') && bilanz(pos, ich) >= 1 && !falscherLaeufer(pos, ich)) {
-    const ohne = alle.filter((m) => !falscherLaeufer(nach(pos, m), ich));
-    if (ohne.length) alle = ohne;
-  }
   const wahl = (l: NormalMove[], regel: RegelId, lv: Level, p: Record<string, string | number> = {}) => {
     // Level 6: lässt die Regel mehrere Züge zu, entscheiden die Prinzipien
     if (level >= 6 && l.length > 1 && an('l6prinzipien')) {
@@ -989,8 +980,6 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
         if (!(hinten ? n > 0 : n >= 0)) return false;
         // L6 „Spannung halten“ (Leon 14.12.): einen gleichen Tausch nicht eingehen, wenn er das eigene Läuferpaar kostet
         // oder der Gegner mit einer noch unentwickelten Figur zurückschlägt (er entwickelt sich dabei); wer vorn liegt, tauscht
-        // Was bleibt nach dem Tausch (L8)? Kein gleicher Tausch in ein schlechteres Endspiel
-        if (level >= 8 && an('nachTausch') && n === 0 && verlust(m).wert > 0 && schlechterNachTausch(pos, m)) return false;
         if (level >= 6 && an('spannung') && n === 0 && verlust(m).wert > 0 && bilanz(pos, ich) <= 0 && gibtNach(pos, m)) return false;
         return true;
       });
@@ -1062,17 +1051,6 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
     zentrumFrei() { if (level >= 3 && !damenWeg(pos) && an('zentrumFrei')) behalte((m) => !blockiertZentrum(pos, m)); },
     // Dame erst, wenn Springer und Läufer draußen sind (L3)
     dame() { if (level >= 3 && !damenWeg(pos) && unentwickelt(pos, ich).length) behalte((m) => !pos.board.queen.has(m.from)); },
-    // Schlechter Läufer (L7): eigene Bauern nicht auf die Farbe des einzigen eigenen Läufers stellen
-    schlechterLaeufer() {
-      const lf = pos.board.pieces(ich, 'bishop');
-      if (level < 7 || !an('schlechterLaeufer') || lf.size() !== 1) return;
-      const hell = feldHell(lf.first()!);
-      behalte((m) => !pos.board.pawn.has(m.from) || !!opfer(pos, m) || istFreibauer(pos, m.from) || (reihe(m.from, ich) === 1 && zentrum(m.from)) || feldHell(m.to) !== hell || feldHell(m.from) === hell);
-    },
-    // Springer gegen Läufer (L7): Stellung geschlossen halten, keine Bauernhebel
-    geschlossen() {
-      if (level >= 7 && an('laeuferSpringer') && leichtfiguren(pos, ich) === 'knight' && leichtfiguren(pos, du) === 'bishop') behalte((m) => !istHebel(pos, m));
-    },
     // Quadratregel (L8): im Bauernendspiel keinen Zug, nach dem ein gegnerischer Freibauer nicht mehr einzuholen ist
     quadrat() {
       if (level >= 8 && an('bauernEndspiel') && pos.board.occupied.diff(pos.board.pawn).diff(pos.board.king).isEmpty()) behalte((m) => !laeufer(nach(pos, m), du).length);
@@ -1098,9 +1076,9 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
       return e && wahl(e.l, e.regel, 3);
     }
     if ((PLAENE as readonly string[]).includes(r)) {
-      if (level < (r === 'zweiSchwaechen' ? 9 : 7) || !an('plaene')) return null;
+      if (level < 7 || !an('plaene')) return null;
       const pz = plan(pos, sicher, r as PlanId);
-      return pz && wahl(pz.l, 'plan', r === 'zweiSchwaechen' ? 9 : 7, { plan: pz.plan, ...pz.p });
+      return pz && wahl(pz.l, 'plan', 7, { plan: pz.plan, ...pz.p });
     }
     switch (r) {
       case 'tuerme': {
@@ -1250,7 +1228,7 @@ function prinzipWahl(pos: Chess, zz: NormalMove[]): { l: NormalMove[]; haupt: st
 // denselben Plan über mehrere Züge (z. B. Springer in zwei Zügen auf den Vorposten) – ohne Gedächtnis, also auch per UCI.
 
 export type PlanId = 'vorposten' | 'offeneLinie' | 'siebteReihe' | 'schwacherBauer' | 'mehrheit' | 'laeuferpaar'
-  | 'koenigsangriff' | 'rueckstaendig' | 'zweiSchwaechen' | 'laeuferTausch' | 'laeuferSpringer';
+  | 'rueckstaendig';
 
 /** Felder, die ein gegnerischer Bauer nie mehr angreifen kann (keine gegnerischen Bauern davor auf den Nachbarlinien) */
 function sicherVorBauern(pos: Chess, s: Square, c: Color): boolean {
@@ -1307,13 +1285,6 @@ function plan(pos: Chess, sicher: NormalMove[], was: PlanId): PlanZug | null {
   const b = pos.board;
   const ohneSchlag = sicher.filter((m) => !opfer(pos, m) && !istRochade(pos, m));
 
-  // 0. Königsangriff: fehlt dem gegnerischen König der Bauernschutz und ist die eigene Dame da → Figuren zu ihm bringen
-  if (was === 'koenigsangriff' && an('koenigsangriff') && b.pieces(ich, 'queen').nonEmpty() && offeneKoenigslinien(pos, du) >= 2) {
-    const druck = koenigsDruck(pos, ich);
-    const l = besteNach(ohneSchlag.filter((m) => !b.pawn.has(m.from) && !b.king.has(m.from)), (m) => koenigsDruck(nach(pos, m), ich));
-    if (l.length && koenigsDruck(nach(pos, l[0]), ich) >= druck + 2) return { plan: 'koenigsangriff', l, p: { koenig: feld(b.kingOf(du)!) } };
-  }
-
   // 1. Springer auf einen Vorposten
   const vp = was === 'vorposten' ? vorposten(pos, ich) : [];
   if (vp.length) {
@@ -1350,19 +1321,6 @@ function plan(pos: Chess, sicher: NormalMove[], was: PlanId): PlanZug | null {
   // 3. Schwachen Bauern angreifen: isoliert (oder rückständig) und nicht von einem Bauern gedeckt
   const isoliert = [...b.pieces(du, 'pawn')].filter((s) => istIsoliert(pos, s));
   const rueck = an('rueckstaendig') ? [...b.pieces(du, 'pawn')].filter((s) => istRueckstaendig(pos, s)) : [];
-  const schwach = [...isoliert, ...rueck];
-  // Zwei Schwächen (L9): ist die erste Schwäche ausreichend gedeckt, auf dem anderen Flügel eine zweite angreifen
-  if (was === 'zweiSchwaechen' && an('zweiSchwaechen')) {
-    const zahl = (s: Square, c: Color) => pos.kingAttackers(s, c, b.occupied).size();
-    const erste = schwach.find((s) => zahl(s, ich) >= 1 && zahl(s, du) >= zahl(s, ich));
-    if (erste !== undefined) {
-      for (const t of schwach) {
-        if (Math.abs(squareFile(t) - squareFile(erste)) < 3) continue;
-        const l = ohneSchlag.filter((m) => { const n = nach(pos, m); return !b.pawn.has(m.from) && !b.king.has(m.from) && n.kingAttackers(t, ich, n.board.occupied).size() > zahl(t, ich) && n.kingAttackers(erste, ich, n.board.occupied).nonEmpty(); });
-        if (l.length) return { plan: 'zweiSchwaechen', l, p: { bauer: feld(erste), zwei: feld(t) } };
-      }
-    }
-  }
   if (was === 'schwacherBauer' || was === 'rueckstaendig') for (const s of was === 'schwacherBauer' ? isoliert : rueck) {
     const angr = pos.kingAttackers(s, ich, b.occupied).size();
     const l = ohneSchlag.filter((m) => !b.pawn.has(m.from) && !b.king.has(m.from) && !pos.kingAttackers(s, ich, b.occupied).has(m.from)
@@ -1391,23 +1349,6 @@ function plan(pos: Chess, sicher: NormalMove[], was: PlanId): PlanZug | null {
     const l = ohneSchlag.filter((m) => b.pawn.has(m.from) && attacks({ role: 'pawn', color: ich }, m.to, b.occupied).intersects(b.pieces(du, 'pawn')));
     if (l.length) return { plan: 'laeuferpaar', l, p: {} };
   }
-  // 6. Schlechter Läufer: stehen die meisten eigenen Bauern auf seiner Farbe, ihn zum Tausch anbieten
-  const lf = [...b.pieces(ich, 'bishop')];
-  if (was === 'laeuferTausch' && an('schlechterLaeufer') && lf.length === 1) {
-    const meine = [...b.pieces(ich, 'pawn')];
-    const aufFarbe = meine.filter((p) => feldHell(p) === feldHell(lf[0])).length;
-    if (aufFarbe >= 3 && aufFarbe * 3 >= meine.length * 2) {
-      const l = tauschAngebote(pos, ohneSchlag).filter((m) => m.from === lf[0]);
-      if (l.length) return { plan: 'laeuferTausch', l, p: {} };
-    }
-  }
-
-  // 7. Läufer gegen Springer mit Bauern auf beiden Flügeln: die Stellung öffnen
-  if (was === 'laeuferSpringer' && an('laeuferSpringer') && leichtfiguren(pos, ich) === 'bishop' && leichtfiguren(pos, du) === 'knight') {
-    const linien = [...b.pawn].map(squareFile);
-    const l = ohneSchlag.filter((m) => istHebel(pos, m));
-    if (l.length && linien.some((f) => f <= 2) && linien.some((f) => f >= 5)) return { plan: 'laeuferSpringer', l, p: {} };
-  }
   return null;
 }
 
@@ -1421,7 +1362,6 @@ function istRueckstaendig(pos: Chess, s: Square): boolean {
   return attacks({ role: 'pawn', color: c }, vor, pos.board.occupied).intersects(pos.board.pieces(opposite(c), 'pawn'));
 }
 
-const feldHell = (s: Square) => (squareFile(s) + squareRank(s)) % 2 === 1;
 const zentrum = (s: Square) => squareFile(s) === 3 || squareFile(s) === 4;
 
 /** Doppelbauern und isolierte Bauern einer Farbe */
@@ -1436,17 +1376,6 @@ function bauernSchwaechen(pos: Chess, c: Color): number {
   return n;
 }
 
-/** Bauernhebel: ein Bauernzug, der einen gegnerischen Bauern angreift und so Linien öffnen kann */
-const istHebel = (pos: Chess, m: NormalMove) =>
-  pos.board.pawn.has(m.from) && !opfer(pos, m) && attacks({ role: 'pawn', color: pos.turn }, m.to, pos.board.occupied).intersects(pos.board.pieces(opposite(pos.turn), 'pawn'));
-
-/** Hat die Farbe nur Läufer oder nur Springer als Leichtfiguren? */
-function leichtfiguren(pos: Chess, c: Color): 'bishop' | 'knight' | null {
-  const l = pos.board.pieces(c, 'bishop').size();
-  const s = pos.board.pieces(c, 'knight').size();
-  return l && !s ? 'bishop' : s && !l ? 'knight' : null;
-}
-
 /** Ruhige Züge, nach denen die gezogene Figur einer gleichwertigen gegnerischen neu gegenübersteht (Tauschangebot) */
 function tauschAngebote(pos: Chess, l: NormalMove[]): NormalMove[] {
   const du = opposite(pos.turn);
@@ -1458,27 +1387,6 @@ function tauschAngebote(pos: Chess, l: NormalMove[]): NormalMove[] {
     const jetzt = attacks(p, m.to, pos.board.occupied.without(m.from));
     return gleich.some((s) => jetzt.has(s) && !vorher.has(s));
   });
-}
-
-/** Linien am König (eigene und Nachbarlinien) ohne eigenen Bauern davor */
-function offeneKoenigslinien(pos: Chess, c: Color): number {
-  const k = pos.board.kingOf(c)!;
-  let n = 0;
-  for (const df of [-1, 0, 1]) {
-    const f = squareFile(k) + df;
-    if (f < 0 || f > 7) continue;
-    if (![...pos.board.pieces(c, 'pawn')].some((p) => squareFile(p) === f && reihe(p, c) > reihe(k, c) && reihe(p, c) <= reihe(k, c) + 2)) n++;
-  }
-  return n;
-}
-
-/** Wie oft greifen Figuren der Farbe c die Felder um den gegnerischen König an? */
-function koenigsDruck(pos: Chess, c: Color): number {
-  const k = pos.board.kingOf(opposite(c))!;
-  const zone = attacks({ role: 'king', color: c }, k, SquareSet.empty()).with(k);
-  let n = 0;
-  for (const s of pos.board[c].diff(pos.board.pawn).diff(pos.board.king)) n += attacks(pos.board.get(s)!, s, pos.board.occupied).intersect(zone).size();
-  return n;
 }
 
 /** Prophylaxe: den nächsten Plan des Gegners (Vorposten, offene Linie, 7. Reihe) bestimmen und Züge suchen, nach denen er nicht mehr geht */
@@ -1507,16 +1415,6 @@ function besterSchlagAuf(pos: Chess, ziel: Square): number {
 
 const umwandlung = (s: Square, c: Color): Square => (c === 'white' ? 56 + squareFile(s) : squareFile(s));
 
-/** Läufer und nur Randbauern einer Linie, und der Läufer beherrscht das Umwandlungsfeld nicht → remis, wenn der König die Ecke erreicht */
-function falscherLaeufer(pos: Chess, c: Color): boolean {
-  const b = pos.board;
-  if (b[c].diff(b.pawn).diff(b.king).size() !== 1 || b.pieces(c, 'bishop').size() !== 1) return false;
-  if (b[opposite(c)].diff(b.king).diff(b.pawn).nonEmpty()) return false;
-  const l = [...new Set([...b.pieces(c, 'pawn')].map(squareFile))];
-  if (l.length !== 1 || (l[0] !== 0 && l[0] !== 7)) return false;
-  return feldHell(b.pieces(c, 'bishop').first()!) !== feldHell(umwandlung(l[0], c));
-}
-
 /** Quadratregel: Läuft der Freibauer (Farbe c) durch, ohne dass der gegnerische König ihn einholt? */
 function laeuftDurch(pos: Chess, s: Square, c: Color): boolean {
   const u = umwandlung(s, c);
@@ -1536,13 +1434,6 @@ function endspielZug(pos: Chess, sicher: NormalMove[], was: string): EndspielZug
   const figuren = b.occupied.diff(b.pawn).diff(b.king);
   const k = b.kingOf(ich)!;
   const gk = b.kingOf(du)!;
-
-  // Falscher Läufer des Gegners: mit dem König in die Ecke
-  if (was === 'ecke' && an('falscherLaeufer') && falscherLaeufer(pos, du)) {
-    const ecke = umwandlung(b.pieces(du, 'pawn').first()!, du);
-    const l = sicher.filter((m) => m.from === k && abstand(m.to, ecke) < abstand(k, ecke));
-    if (l.length) return { l, regel: 'ecke', p: { ecke: feld(ecke) } };
-  }
 
   // Bauernendspiel
   if (an('bauernEndspiel') && figuren.isEmpty() && b.pawn.nonEmpty()) {
@@ -1564,76 +1455,7 @@ function endspielZug(pos: Chess, sicher: NormalMove[], was: string): EndspielZug
         || (squareRank(m.to) === squareRank(gk) && Math.abs(squareFile(m.to) - squareFile(gk)) === 2)));
     if (opp.length) return { l: opp, regel: 'opposition', p: {} };
   }
-
-  // Turmendspiel: je ein Turm, sonst nur Bauern
-  if (an('turmEndspiel') && figuren.size() === 2 && b.pieces(ich, 'rook').size() === 1 && b.pieces(du, 'rook').size() === 1) {
-    const t = b.pieces(ich, 'rook').first()!;
-    const tz = sicher.filter((m) => m.from === t && !opfer(pos, m));
-    const meine = [...b.pieces(ich, 'pawn')].filter((s) => istFreibauer(pos, s));
-    const deine = [...b.pieces(du, 'pawn')].filter((s) => istFreibauer(pos, s));
-    // Lucena: Bauer auf der 7. Reihe, eigener König davor → Turm auf die 4. Reihe (Brücke), dann König heraus
-    if (was === 'lucena') for (const p of meine) {
-      if (reihe(p, ich) !== 6 || squareFile(p) === 0 || squareFile(p) === 7 || k !== umwandlung(p, ich)) continue;
-      if (reihe(t, ich) !== 3) {
-        const l = tz.filter((m) => reihe(m.to, ich) === 3);
-        if (l.length) return { l, regel: 'lucena', p: { bauer: feld(p) } };
-      } else {
-        const l = sicher.filter((m) => m.from === k && Math.abs(squareFile(m.to) - squareFile(gk)) >= Math.abs(squareFile(k) - squareFile(gk)));
-        if (l.length) return { l, regel: 'lucena', p: { bauer: feld(p) } };
-      }
-    }
-    // Philidor: König steht vor dem Freibauern → Turm auf der 3. Reihe halten; rückt der Bauer dorthin vor, Schachs von hinten
-    if (was === 'philidor' && deine.length && !meine.length) {
-      const p = besteNach(deine, (s) => reihe(s, du))[0];
-      const davor = Math.abs(squareFile(k) - squareFile(p)) <= 1 && reihe(k, ich) <= 1;
-      if (davor && reihe(p, du) <= 4) {
-        const l = tz.filter((m) => reihe(m.to, ich) === 2);
-        if (l.length) return { l, regel: 'philidor', p: { bauer: feld(p) } };
-      } else if (davor && reihe(p, du) === 5 && reihe(t, ich) < 6) {
-        const l = tz.filter((m) => reihe(m.to, ich) === 7);
-        if (l.length) return { l, regel: 'philidor', p: { bauer: feld(p) } };
-      }
-    }
-    // König abschneiden: Turm auf eine Linie zwischen gegnerischem König und eigenem Freibauern
-    if (was === 'abschneiden' && meine.length) {
-      const p = besteNach(meine, (s) => reihe(s, ich))[0];
-      const zwischen = (f: number) => (squareFile(gk) - f) * (f - squareFile(p)) > 0;
-      if (reihe(gk, ich) > reihe(p, ich) && !zwischen(squareFile(t))) {
-        const l = tz.filter((m) => zwischen(squareFile(m.to)));
-        if (l.length) return { l: besteNach(l, (m) => -Math.abs(squareFile(m.to) - squareFile(gk))), regel: 'abschneiden', p: { bauer: feld(p) } };
-      }
-    }
-  }
   return null;
-}
-
-/** Endspiel grob bewerten (in Bauern, ohne Material): Freibauern, König in der Mitte, schwache Bauern, schlechter/falscher Läufer */
-function endspielWert(pos: Chess, c: Color): number {
-  const b = pos.board;
-  const seite = (x: Color) => {
-    let w = randAbstand(b.kingOf(x)!) * 0.3 - bauernSchwaechen(pos, x) * 0.3;
-    for (const s of b.pieces(x, 'pawn')) if (istFreibauer(pos, s)) w += 0.3 + reihe(s, x) * 0.2;
-    const l = [...b.pieces(x, 'bishop')];
-    if (l.length === 1) {
-      const auf = [...b.pieces(x, 'pawn')].filter((p) => feldHell(p) === feldHell(l[0])).length;
-      if (auf * 3 >= b.pieces(x, 'pawn').size() * 2) w -= 0.4;
-    }
-    if (falscherLaeufer(pos, x)) w -= 3;
-    if (b.occupied.diff(b.pawn).diff(b.king).isEmpty() && laeufer(pos, x).length) w += 5;
-    return w;
-  };
-  return seite(c) - seite(opposite(c));
-}
-
-/** Führt der gleiche Tausch m (mit dem Wiederschlagen des Gegners) in ein deutlich schlechteres Endspiel? */
-function schlechterNachTausch(pos: Chess, m: NormalMove): boolean {
-  const ich = pos.turn;
-  const a = nach(pos, m);
-  const wieder = zuege(a).filter((q) => q.to === m.to);
-  if (!wieder.length) return false;
-  const enden = wieder.map((q) => nach(a, q)).filter(endspiel);
-  if (!enden.length) return false;
-  return Math.min(...enden.map((e) => endspielWert(e, ich))) < endspielWert(pos, ich) - 1;
 }
 
 // ---------- Was hat sich durch deinen Zug geändert? (nach Art des Automated Chess Tutor) ----------
@@ -1730,7 +1552,6 @@ export interface BlattZeile { id: string; level: Level; teil: BlattTeil; /** let
 export const BLATT: BlattZeile[] = [
   { id: 'allgemein', level: 1, teil: 'zuerst' },
   { id: 'remis', level: 2, teil: 'zuerst' },
-  { id: 'falscherLaeufer', level: 8, teil: 'zuerst' },
   { id: 'matt', level: 1, teil: 'zuerst' },
   { id: 'l6eroeffnung', level: 9, teil: 'zuerst' },
   { id: 'mattDame', level: 1, teil: 'zuerst' },
@@ -1748,7 +1569,6 @@ export const BLATT: BlattZeile[] = [
   { id: 'schlagenBauern', level: 4, teil: 'zuerst' },
   { id: 'abtausch', level: 5, teil: 'zuerst' },
   { id: 'spannung', level: 6, teil: 'zuerst' },
-  { id: 'nachTausch', level: 8, teil: 'zuerst' },
   { id: 'umwandeln', level: 2, teil: 'zuerst' },
   { id: 'sicher', level: 2, teil: 'aussortieren' },
   { id: 'gegnerKombi', level: 5, teil: 'aussortieren' },
@@ -1757,30 +1577,21 @@ export const BLATT: BlattZeile[] = [
   { id: 'koenig', level: 3, teil: 'aussortieren' },
   { id: 'zentrumFrei', level: 3, teil: 'aussortieren' },
   { id: 'dame', level: 3, teil: 'aussortieren' },
-  { id: 'schlechterLaeufer', level: 7, teil: 'aussortieren' },
-  { id: 'geschlossen', level: 7, teil: 'aussortieren' },
   { id: 'quadrat', level: 8, teil: 'aussortieren' },
   { id: 'pendeln', level: 4, teil: 'aussortieren' },
-  { id: 'ecke', level: 8, teil: 'ruhig' },
   { id: 'bauernEndspiel', level: 8, teil: 'ruhig' },
-  { id: 'turmEndspiel', level: 8, teil: 'ruhig' },
   { id: 'eroeffnung', level: 3, teil: 'ruhig' },
   { id: 'freibauerVor', level: 1, teil: 'ruhig' },
-  { id: 'abschneiden', level: 8, teil: 'ruhig' },
   { id: 'freibauerSchutz', level: 4, teil: 'ruhig' },
   { id: 'freibauerBlockade', level: 5, teil: 'ruhig' },
   { id: 'freibauerAbwehr', level: 4, teil: 'ruhig' },
   { id: 'tauschAnbieten', level: 5, teil: 'ruhig' },
   { id: 'bauernAngreifen', level: 4, teil: 'ruhig' },
   { id: 'bauernHolen', level: 4, teil: 'ruhig' },
-  { id: 'koenigsangriff', level: 7, teil: 'ruhig' },
   { id: 'l6plaene', level: 7, teil: 'ruhig' },
-  { id: 'zweiSchwaechen', level: 9, teil: 'ruhig' },
   { id: 'schwacherBauer', level: 7, teil: 'ruhig' },
   { id: 'rueckstaendig', level: 7, teil: 'ruhig' },
   { id: 'mehrheit', level: 7, teil: 'ruhig' },
-  { id: 'laeuferTausch', level: 7, teil: 'ruhig' },
-  { id: 'laeuferSpringer', level: 7, teil: 'ruhig' },
   { id: 'prophylaxe', level: 9, teil: 'ruhig' },
   { id: 'figurVerbessern', level: 3, teil: 'ruhig' },
   { id: 'koenigMitte', level: 3, teil: 'ruhig' },
@@ -1849,8 +1660,6 @@ function zeileZu(e: Entscheidung): string {
     case 'plan': { const pl = String(e.p.plan); return ['vorposten', 'offeneLinie', 'siebteReihe'].includes(pl) ? 'l6plaene' : pl === 'laeuferpaar' ? 'mehrheit' : pl; }
     case 'tauschAnbieten': case 'prophylaxe': return e.regel;
     case 'quadratVor': case 'quadratAbwehr': case 'opposition': return 'bauernEndspiel';
-    case 'lucena': case 'philidor': return 'turmEndspiel';
-    case 'abschneiden': case 'ecke': return e.regel;
     default: return 'mitte';
   }
 }

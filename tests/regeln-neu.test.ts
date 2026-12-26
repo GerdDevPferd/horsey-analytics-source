@@ -36,23 +36,6 @@ describe('Rule-Bot: neue Regeln', () => {
     expect(zug('8/4k3/8/8/3K4/4P3/8/8 w - - 0 1', 8)).toMatchObject({ regel: 'opposition', uci: 'd4e5' });
   });
 
-  it('Lucena: Turm baut die Brücke auf der 4. Reihe', () => {
-    expect(zug('1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1', 8)).toMatchObject({ regel: 'lucena', uci: 'c1c4' });
-  });
-
-  it('Philidor: Turm auf die 3. Reihe (aus Sicht des Verteidigers)', () => {
-    expect(zug('4k3/8/8/3KP3/8/8/r7/7R b - - 0 1', 8)).toMatchObject({ regel: 'philidor', uci: 'a2a6' });
-  });
-
-  it('König abschneiden', () => {
-    expect(zug('1r6/6k1/8/8/2P5/2K5/8/R7 w - - 0 1', 8, ['freibauer']).regel).toBe('abschneiden');
-  });
-
-  it('Falscher Läufer: der Verteidiger geht in die Ecke, aber nur bei falscher Eckfarbe', () => {
-    expect(zug('8/3k4/8/8/7P/6K1/8/5B2 b - - 0 1', 8).regel).toBe('ecke');
-    expect(zug('8/3k4/8/8/7P/6K1/8/2B5 b - - 0 1', 8).regel).not.toBe('ecke')
-  });
-
   it('Tausch anbieten, wenn deutlich vorn', () => {
     const e = zug('3rk3/pp3ppp/8/8/8/8/PPP2PPP/R3R1K1 b - - 0 1', 9);
     expect(e.regel).not.toBe('tauschAnbieten');
@@ -66,7 +49,7 @@ describe('Rule-Bot: neue Regeln', () => {
 
   it('Rückständiger Bauer wird angegriffen', () => {
     // d6 rückständig: c5 und e5 stehen weiter vorn, e4 beherrscht d5
-    const e = zug('3q1rk1/pp3ppp/3p4/2p1p3/2P1P3/8/PP2QPPP/5RK1 w - - 0 1', 7, ['koenigsangriff']);
+    const e = zug('3q1rk1/pp3ppp/3p4/2p1p3/2P1P3/8/PP2QPPP/5RK1 w - - 0 1', 7);
     expect(plan(e)).toBe('plan:rueckstaendig');
   });
 
