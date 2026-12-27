@@ -5,6 +5,9 @@ import cburnett from '@lichess-org/chessground/assets/chessground.cburnett.css?r
 import type { Knoten, Meta } from './analysis';
 import * as RV from './review';
 import { t, zeigeSan } from './i18n.svelte';
+import { weitergeben } from './abgleich';
+import { ask, message } from './dialog.svelte';
+import { pdfDatei } from './druckPdf';
 
 export interface DruckOptionen {
   kommentare: boolean;
@@ -340,8 +343,22 @@ ${inhalt}
 </body></html>`;
 }
 
+/** iPhone und iPad: In Apps vom Homebildschirm öffnet sich kein Druckdialog (Leon 27.12.), darum dort eine fertige
+ *  PDF-Datei fürs Teilen-Menü. In dem stehen auch „Drucken“ und „In Dateien sichern“. */
+export const alsDatei = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+
 /** Druckt die Seite über ein unsichtbares iframe (der Druckdialog bietet „Als PDF speichern“) */
-export function drucken(html: string) {
+export async function drucken(html: string) {
+  if (alsDatei()) {
+    try {
+      const datei = await pdfDatei(html);
+      // Das Teilen-Menü öffnet sich nur direkt nach einem Tippen, darum die Rückfrage
+      if (await ask(t('ax.pdfFertig'), t('ax.pdfTeilen'))) await weitergeben(datei);
+    } catch (e) {
+      void message(t('ax.pdfFehler', { fehler: String((e as Error)?.message ?? e) }));
+    }
+    return;
+  }
   const f = document.createElement('iframe');
   f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
   document.body.appendChild(f);

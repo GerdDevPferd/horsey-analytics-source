@@ -109,11 +109,11 @@
       <fieldset>
         <legend>{t('ax.satz')}</legend>
         <label class="h"><input type="checkbox" bind:checked={o.figurinen} /> {t('ax.figurinen')} <span class="muted small">(1. ♘f3 ♘f6)</span></label>
-        <label class="h"><input type="checkbox" bind:checked={o.zweispaltig} /> {t('ax.zweispaltig')}</label>
+        {#if !D.alsDatei()}<label class="h"><input type="checkbox" bind:checked={o.zweispaltig} /> {t('ax.zweispaltig')}</label>{/if}
         <label class="h"><input type="radio" bind:group={o.papier} value="A4" /> A4 <span class="muted small">(210 × 297 mm)</span></label>
         <label class="h"><input type="radio" bind:group={o.papier} value="Letter" /> US Letter <span class="muted small">(8.5 × 11 in)</span></label>
       </fieldset>
-      <p class="muted small">{wartet || t('ax.pdfHinweis')}</p>
+      <p class="muted small">{wartet || t(D.alsDatei() ? 'ax.pdfHinweisDatei' : 'ax.pdfHinweis')}</p>
       <div class="btns">
         <button class="primary" disabled={!!wartet} onclick={pdf}>{t('ax.pdf')}</button>
       </div>

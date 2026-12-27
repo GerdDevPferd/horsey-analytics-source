@@ -2264,6 +2264,20 @@ for (const [name, geraet] of [['iPhone', IPHONE], ['Android', ANDROID]])
     await exp.click();
     await p.getByRole('dialog').getByRole('button', { name: 'PDF', exact: true }).waitFor();
     await bild('dialog');
+    if (name === 'iPhone') {
+      // iOS druckt nicht aus Apps vom Homebildschirm: dort entsteht eine PDF-Datei
+      await p.getByRole('dialog').getByRole('button', { name: 'PDF', exact: true }).click();
+      await p.getByLabel('Figurinen').check();
+      await p.getByRole('button', { name: 'PDF erstellen' }).click();
+      const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Teilen oder drucken' }).click()]);
+      const pdf = readFileSync(await d.path());
+      if (process.env.BILDER) writeFileSync(`${process.env.BILDER}/partie.pdf`, pdf);
+      const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const dok = await getDocument({ data: new Uint8Array(pdf), verbosity: 0 }).promise;
+      const text = (await (await dok.getPage(1)).getTextContent()).items.map((x) => x.str).join(' ');
+      soll(/1\. \s*a3/.test(text) && /Rule-Bot Stufe 9/.test(text) && /0-1/.test(text), 'PDF-Inhalt: ' + text);
+      await exp.click();
+    }
     await p.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
     await p.locator('.sync-klein').click();
     await meldung.waitFor();
