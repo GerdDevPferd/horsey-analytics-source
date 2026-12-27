@@ -143,6 +143,10 @@ export function stellungswert(b: Int8Array, k: readonly number[], seite: number,
   return rechne(b, k, seite, mat, W, ZUG);
 }
 
+const VOLL = gewichteFuer(MERKMALE);
+/** … mit allen Merkmalen */
+export const stellungswertGenau = (b: Int8Array, k: readonly number[], seite: number, mat: number) => rechne(b, k, seite, mat, VOLL, ZUG);
+
 function rechne(b: Int8Array, k: readonly number[], seite: number, mat: number, W: Float64Array, zug: number): number {
   let sm = 0, se = 0, phase = 0;
   zahl.fill(0); at[0].fill(0); at[1].fill(0); by[0].fill(0); by[1].fill(0);

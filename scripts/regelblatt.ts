@@ -50,7 +50,7 @@ export const FETT: Record<Sprache, Record<string, string>> = {
     tauschAnbieten: 'Tausch anbieten', mehrheit: 'die Bauernmehrheit vorziehen',
     figurVerbessern: 'Der Figur mit den wenigsten Feldern', bauerKoenig: '', bauerMitte: 'Bauernzug in der Mitte', bauer: 'Irgendein anderer Bauernzug.',
     bauernHolen: 'Bauern holen', koenigMitte: 'König zur Mitte', mitte: 'am meisten vom Rand zur Mitte', zufall: 'irgendein Zug',
-    punkteTie: 'nach dem er am besten steht', pkLaeuferpaar: 'Läuferpaar behalten', mitteTie: 'am weitesten vom Rand zur Mitte',
+    punkteTie: 'nach dem er am besten steht', mitteTie: 'am weitesten vom Rand zur Mitte',
   },
   en: {
     matt: 'mate in one', mattTurm: '', drohtAbzug: '', schlagen1: 'If you can capture, do it.', gabel: '', spiessFesselungAbzug: '',
@@ -63,7 +63,7 @@ export const FETT: Record<Sprache, Record<string, string>> = {
     bauernHolen: 'grab pawns', tauschAnbieten: 'offer trades', mehrheit: 'push the pawn majority',
     figurVerbessern: 'Give the piece with the fewest squares', koenigMitte: 'king to the center', bauerMitte: 'Pawn move in the center', bauer: 'Any other pawn move.',
     zufall: 'any move', mitte: 'furthest from the edge toward the center',
-    punkteTie: 'leaves it with the best position', pkLaeuferpaar: 'Keep the bishop pair', mitteTie: 'furthest from the edge toward the center',
+    punkteTie: 'leaves it with the best position', mitteTie: 'furthest from the edge toward the center',
   },
 };
 
@@ -77,7 +77,7 @@ const T = {
     brettText: 'Zahl des Zielfelds minus Zahl des Startfelds: Der größte Gewinn zählt. Bei Gleichstand gewinnt das Zielfeld mit der höheren Zahl, danach wählst du frei. Beispiel: Springer von b1 nach c3 bringt 2, nach a3 bringt 0.',
     zufall1: 'Auf Stufe 1 wählst du bei Gleichstand immer frei.',
     hand: 'Von Hand:', handText: 'So viele Zugfolgen rechnet kein Mensch durch. Frag dich stattdessen: Verliert mein Zug etwas, oder übersehe ich einen Gewinn? Dann nimm den nächsten Zug nach den Regeln.',
-    seite: (n: number) => `Seite ${n} von 2`, weiter: 'Noch kein Zug gefunden? Weiter auf der Rückseite.',
+    seite: (n: number) => `Seite ${n} von 3`, weiter: 'Noch kein Zug gefunden? Weiter auf Seite 2.', pruefe: 'Ab Stufe 8: Prüfe den Zug auf Seite 3.',
     elo: 'Die Stufen und ihr vorläufig geschätztes Lichess-Rating im Schnellschach', ausBlatt: 'Rule-Bot · Horsey Analytics',
     lichess: ['Gegen ihn spielen: ', ' (nicht immer online, Zahl im Chat = Stufe)'],
     vonBis: (a: number, b: number) => `Stufe ${a} bis ${b}`,
@@ -92,7 +92,7 @@ const T = {
     brettText: 'Number of the target square minus number of the starting square: the biggest gain wins. If tied, the target square with the higher number wins, then choose freely. Example: knight from b1 to c3 gains 2, to a3 gains 0.',
     zufall1: 'On level 1, always choose freely between equal moves.',
     hand: 'By hand:', handText: 'No human calculates that many lines. Ask yourself instead: does my move lose something, or am I missing a win? Then take the next move the rules give.',
-    seite: (n: number) => `Page ${n} of 2`, weiter: 'No move found yet? Continue overleaf.',
+    seite: (n: number) => `Page ${n} of 3`, weiter: 'No move found yet? Continue on page 2.', pruefe: 'From level 8: check the move on page 3.',
     elo: 'The levels and their provisional estimated Lichess rapid rating', ausBlatt: 'Rule-Bot · Horsey Analytics',
     lichess: ['Play against it: ', ' (not always online, number in chat = level)'],
     vonBis: (a: number, b: number) => `Levels ${a} to ${b}`,
@@ -105,6 +105,8 @@ function regelHtml(z: Zeile, l: Sprache): string {
   const s = blattText(z.id, z.stufen.at(-1)!, l);
   const f = FETT[l][z.id] ?? /^.{3,46}?[:?](?= )/.exec(s)?.[0] ?? '';
   const i = f ? s.indexOf(f) : -1;
+  // bei den zählbaren Punkten stehen auch die Zahlen fett
+  if (z.id.startsWith('pz')) return `<b>${esc(f)}</b>${esc(s.slice(f.length)).replace(/[+−]\d[.,]\d+/g, '<b>$&</b>')}`;
   return i < 0 ? esc(s) : `${esc(s.slice(0, i))}<b>${esc(f)}</b>${esc(s.slice(i + f.length))}`;
 }
 const unter = (id: string, l: Sprache) => FETT[l][id] === '';
@@ -139,10 +141,10 @@ footer { margin-top: auto; padding-top: 2mm; display: flex; justify-content: spa
 footer a { color: inherit } footer span { white-space: nowrap }
 ${BEREICHE.map((b, i) => `.b${i} { --f: ${BEREICH_FARBE[b.id]} }`).join(' ')}
 
-.voll { font-size: 9.2pt; line-height: 1.17 }
+.voll { font-size: 10.8pt; line-height: 1.22 }
 .voll h2 { margin: .6em 0 .15em; font-size: 1.1em }
 .voll.rueck header { margin-bottom: 0 } .voll.rueck h1 { font-size: 12pt } .voll.rueck header svg { width: 6mm; height: 6mm }
-.voll .z { display: grid; grid-template-columns: repeat(4, 9mm) 1fr; padding: .17em 0 }
+.voll .z { display: grid; grid-template-columns: repeat(4, 9mm) 1fr; padding: .24em 0 }
 .voll .z p { padding-left: 2mm }
 .voll .z.u p { padding-left: 6mm }
 .pille { grid-row: 1; justify-self: start; align-self: start; min-width: 7.4mm; padding: 0 1mm; text-align: center; border-radius: 1mm; background: var(--f); color: #fff; font-weight: 700; font-size: .87em; line-height: 1.3 }
@@ -203,11 +205,13 @@ export function regelblattHtml(fassung: Fassung, l: Sprache): string {
       const komma = (n: number) => (l === 'de' ? n.toFixed(1).replace('.', ',') : n.toFixed(1));
       return teil(t.tiefe, (x) => String(x.pruefTiefe)) + teil(t.nachsicht, (x) => komma((x.nachsicht ?? 0) / 100));
     };
-    const vorn = (z: Zeile) => z.teil === 'zuerst' || z.teil === 'aussortieren';
+    /** Drei Seiten: was zuerst kommt · aussortieren und der erste passende Zug · Prüfung und Punkte zum Nachzählen */
+    const seite = (z: Zeile) => (z.teil === 'zuerst' ? 1 : z.teil === 'pruefung' || z.teil === 'punkte' ? 3 : 2);
     const legende = `<div class="leg">${BEREICHE.map((b, i) => `<div class="b${i}"><i class="pille">${b.von}–${b.bis}</i><b>${bereichName(b.id, l)}</b><p>${bereichSatz(b.id, l)}</p></div>`).join('')}</div>`;
     const stufen = `<h2>${t.elo}</h2><div class="stufen">${BEREICHE.map((b, i) => `<div class="b${i}"><h3>${bereichName(b.id, l)}</h3>${STUFEN.slice(b.von - 1, b.bis).map((s) => `<div><b>${s.nr}</b>${stufeName(s.nr, l)}<i>≈ ${s.elo}</i></div>`).join('')}</div>`).join('')}</div>`;
-    seiten = `<section class="seite voll">${kopf(1)}${so}${legende}${mitTiteln(alle.filter(vorn), zeile)}<p class="weiter">${t.weiter}</p>${fuss}</section>
-      <section class="seite voll rueck">${kopf(2)}${mitTiteln(alle.filter((z) => !vorn(z)), zeile)}${stufen}${fuss}</section>`;
+    seiten = `<section class="seite voll">${kopf(1)}${so}${legende}${mitTiteln(alle.filter((z) => seite(z) === 1), zeile)}<p class="weiter">${t.weiter}</p>${fuss}</section>
+      <section class="seite voll rueck">${kopf(2)}${mitTiteln(alle.filter((z) => seite(z) === 2), zeile)}<p class="weiter">${t.pruefe}</p>${fuss}</section>
+      <section class="seite voll rueck">${kopf(3)}${mitTiteln(alle.filter((z) => seite(z) === 3), zeile)}${stufen}${fuss}</section>`;
   }
   return `<!doctype html><html lang="${l}"><meta charset="utf-8"><title>${einfach ? t.titelEinfach : t.titelVoll} · Rule-Bot</title><style>${CSS}</style><body>${seiten}</body></html>`;
 }

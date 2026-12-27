@@ -36,10 +36,12 @@ describe('Regelblatt', () => {
     const rng = () => (saat = (saat * 16807) % 2147483647) / 2147483647;
     for (const s of STUFEN) {
       const ids = new Set(blattFuerStufe(s.nr).map((b) => b.id));
+      // sechs Halbzüge dauern hier zu lange; vier wählen dieselben Regeln und Zeilen
+      const pruefTiefe = s.pruefTiefe && Math.min(s.pruefTiefe, 4);
       for (const fen of ['rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', '8/5pk1/3P2p1/8/8/1r6/5PPP/3R2K1 w - - 0 1']) {
         const p = brett(fen);
-        for (let i = 0; i < 60 && !p.isEnd(); i++) {
-          const e: Entscheidung = waehle(p, s.level, { zufall: true, rng, aus: s.aus, pruefTiefe: s.pruefTiefe && 2, nachsicht: s.nachsicht })!;
+        for (let i = 0; i < (pruefTiefe === 4 ? 25 : 60) && !p.isEnd(); i++) {
+          const e: Entscheidung = waehle(p, s.level, { zufall: true, rng, aus: s.aus, pruefTiefe, nachsicht: s.nachsicht })!;
           const z = blattZeile(e, s.nr);
           if (e.regel === 'einziger' && !e.pruefung) expect(z).toBe('');
           else expect(ids, `Stufe ${s.nr}, Regel ${e.regel} ${e.p.plan ?? ''}`).toContain(z);

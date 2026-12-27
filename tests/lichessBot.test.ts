@@ -94,6 +94,9 @@ describe('Kurzfassung auf den geprüften Stufen', () => {
   }, 30_000);
   it('nennt zuerst, was schiefgeht, und kürzt die Zugfolge', () => {
     const pos = Chess.fromSetup(parseFen('3r4/p4p1p/1p3kp1/3P1n2/5K2/1P1B1P2/P5PP/3R4 w - - 3 33').unwrap()).unwrap();
+    const g = waehle(pos, 9, { zufall: false, pruefTiefe: 1, nachsicht: 50 })!;
+    expect(erklaereKurz(g, 'de')).toMatch(/^Nicht g4 \(Regel „[^“]+“\): Danach erzwingt …g5\+ matt$/);
+    // mit Vorausschau zeigt die Prüfung die ganze Zugfolge
     const e = waehle(pos, 9, { zufall: false, pruefTiefe: 6 })!;
     expect(erklaereKurz(e, 'en')).toBe('Not g4 (rule “What is threatened? Defend”): checkmate after …g5+ Ke4 Re8#');
     expect(erklaereKurz(e, 'de')).toMatch(/^Nicht g4 \(Regel „[^“]+“\): matt nach …g5\+ Ke4 Te8#$/);

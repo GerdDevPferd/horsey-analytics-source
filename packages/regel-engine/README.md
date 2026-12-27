@@ -52,14 +52,16 @@ with limited strength (UCI_Elo 2300, 60,000 nodes): 54 % and 68 % of the points 
   Mating with K+Q and K+R uses a small 4-ply search that shrinks the enemy king's box.
 - **From level 5** it also checks, before each move, whether the opponent would then have a combination (4 plies).
 - **Plans** (level 7): derived from the position every move (Silman's imbalances), so the bot keeps following a plan over several moves without any memory – this also works through UCI.
-- **Verification** (from step 9, `src/suche.ts`): the rules suggest a move, then an alpha-beta search looks at all moves 2 to 6 plies deep (depending on the step)
+- **Spot the danger** (steps 10 and 11, `src/gefahr.ts`): moves after which any reply, quiet ones included, wins at least 2 points or mates against every defense are dropped while others remain.
+- **Countable points** (steps 8 to 10, `src/zaehlen.ts`): twelve features that can be counted on the board, each worth a round number (step 8 uses 4, step 9 uses 10). A rule's move may be at most 0.5 pawns worse than the best one, and the reason shows the whole sum.
+- **Verification** (from step 11, `src/suche.ts`): the rules suggest a move, then an alpha-beta search looks at all moves 2 to 6 plies deep (depending on the step)
   plus captures until quiet, counting only piece values and mate. If the move loses material or misses a gain, the rules run again
   with only the moves that pass, and the reason names the refutation: *Rule “What is threatened? Defend” wanted g4, but after …g5+ Ke4 Re8#
   it is checkmate. Therefore Bc4: …* The line comes from the search itself, so replaying it always shows exactly the claimed result.
   Book moves may cost a pawn. When ahead in material it avoids repeating positions (pass `verlauf`; UCI does this by itself).
-- **Position** (steps 12 and 13, `src/stellung.ts`): the search also counts king safety, passed pawns, mobility, open files, bishop pair, outposts,
+- **Position** (from step 11, `src/stellung.ts`): the search also counts king safety, passed pawns, mobility, open files, bishop pair, outposts,
   pawn structure and more, in fractions of a pawn. The weights are fitted to 330,000 quiet positions from Lichess games that Stockfish evaluated and
-  rounded; 83,000 more positions were held back for checking. A rule's move passes if it is at most 0.3 (step 12) or 0.1 pawns (step 13) worse than
+  rounded; 83,000 more positions were held back for checking. A rule's move passes if it is at most 0.1 pawns worse than
   the best move; otherwise the reason names what would be worse: *… its position is 0.7 pawns worse than with Rd3, mainly in: rooks.*
 - **Opening book** (level 9 only): built from Lichess's list of named openings (`src/buch.ts`, CC0); a move is drawn in proportion to how many named lines go through it. Levels 3–8 follow opening principles.
 

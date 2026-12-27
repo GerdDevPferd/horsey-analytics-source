@@ -6,7 +6,14 @@ import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import type { NormalMove, Role } from 'chessops/types';
 import { makeUci } from 'chessops/util';
-import { beitraege, gewichteFuer, stellungswert, STELLUNG_HOECHSTENS, type Gewichte, type Merkmal } from './stellung';
+import { STELLUNG_HOECHSTENS } from './stellung';
+
+/** Was die Suche außer Material zählt: genau (stellung.ts) oder am Brett abzählbar (zaehlen.ts). Werte aus Sicht von `seite` in Hundertstel Bauern */
+export interface Bewertung {
+  merkmale: readonly string[];
+  wert(b: Int8Array, k: readonly number[], seite: number, mat: number): number;
+  je(b: Int8Array, k: readonly number[], seite: number, mat: number): Record<string, number>;
+}
 
 /** Alle Werte der Suche in Hundertstel Bauern */
 export const MATT_WERT = 30000;
@@ -71,7 +78,7 @@ export class Brett {
   h1 = 0;
   h2 = 0;
   /** zählt neben Material auch die Stellung */
-  stellung: Gewichte | null = null;
+  stellung: Bewertung | null = null;
   private stapel: number[] = [];
 
   constructor(pos: Chess) {
@@ -113,7 +120,7 @@ export class Brett {
   wertung(alpha = -Infinity, beta = Infinity): number {
     const m = this.mat * this.seite;
     if (!this.stellung || m + STELLUNG_HOECHSTENS <= alpha || m - STELLUNG_HOECHSTENS >= beta) return m;
-    return m + Math.round(stellungswert(this.b, this.k, this.seite, this.mat, this.stellung));
+    return m + Math.round(this.stellung.wert(this.b, this.k, this.seite, this.mat));
   }
 
   /** Greift die Seite `s` das Feld f an? */
@@ -276,7 +283,7 @@ export interface Variante {
   linie: string[];
   /** Material am Ende der Zugfolge und Beitrag jedes Merkmals dort, aus derselben Sicht; merkmale nur, wenn die Suche die Stellung zählt */
   material: number;
-  merkmale: Record<Merkmal, number> | null;
+  merkmale: Record<string, number> | null;
   /** Die Zugfolge endet in einer Stellung, die schon da war */
   wiederholt: boolean;
 }
@@ -301,7 +308,7 @@ export class Pruefsuche {
   knoten = 0;
 
   /** frueher: bisherige Stellungen der Partie (FEN ohne Zugzähler); kommt eine wieder vor, zählt die Suche das als Remis */
-  constructor(pos: Chess, tiefe: number, readonly stellung: readonly Merkmal[] | null = null, frueher: readonly string[] = []) {
+  constructor(pos: Chess, tiefe: number, readonly stellung: Bewertung | null = null, frueher: readonly string[] = []) {
     this.br = new Brett(pos);
     this.pfad = [this.br.h1, this.br.h2];
     const figuren = pos.board.occupied.size();
@@ -310,7 +317,7 @@ export class Pruefsuche {
       const alt = new Brett(Chess.fromSetup(parseFen(f).unwrap()).unwrap());
       this.dagewesen.set(alt.h1, alt.h2);
     }
-    this.br.stellung = stellung && gewichteFuer(stellung);
+    this.br.stellung = stellung;
     this.stand = this.br.wertung();
     tab ??= { h: new Int32Array(TAB), w: new Int16Array(TAB), t: new Int8Array(TAB), a: new Uint8Array(TAB), m: new Int32Array(TAB), g: new Int32Array(TAB) };
     generation++;
@@ -358,7 +365,7 @@ export class Pruefsuche {
       if (i < zuege.length - 1) { this.pfad[2 * i + 2] = br.h1; this.pfad[2 * i + 3] = br.h2; }
       return u;
     });
-    const ende = { wiederholt: this.wiederholt(zuege.length), material: br.mat * s, merkmale: this.stellung ? beitraege(br.b, br.k, s, br.mat) : null };
+    const ende = { wiederholt: this.wiederholt(zuege.length), material: br.mat * s, merkmale: this.stellung?.je(br.b, br.k, s, br.mat) ?? null };
     for (const _ of zuege) br.zurueck();
     return { wert, linie, ...ende };
   }

@@ -1,6 +1,7 @@
 // Texte des Regel-Gegners (Deutsch/Englisch): Regelnamen, Begründungen, Regelblatt, Level.
 // Schlüssel: fig.<rolle>, t.<taktik>, g.<merkmal>, n.<regel> (Name), r.<regel> (Begründung mit {Platzhaltern}), b.<zeile> (Regelblatt), l1–l6.
-import type { Aenderung, BereichId, BlattTeil, Einwand, Entscheidung, Level } from './engine';
+import type { Aenderung, BereichId, BlattTeil, Einwand, Entscheidung, Level, Posten } from './engine';
+import { PUNKTE, type Punkt } from './zaehlen';
 import { stufe } from './engine';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
@@ -66,6 +67,39 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "k.verpasstMatt": "Nicht {zug} (Regel „{regel}“): Dieser Zug setzt matt: {linie}",
     "k.stellung": "Nicht {zug} (Regel „{regel}“): {bauern} Bauern schlechter{gruende}.",
     "k.gruende": ", vor allem {liste}",
+    "e.gefahr": "Regel „{regel}“ wollte {zug}, aber danach gewinnt {linie} gegen jede Antwort mindestens {punkte}. Deshalb {neu}:",
+    "e.gefahrMatt": "Regel „{regel}“ wollte {zug}, aber danach erzwingt {linie} matt. Deshalb {neu}:",
+    "e.rechnung": " (gerechnet: {liste})",
+    "k.gefahr": "Nicht {zug} (Regel „{regel}“): Danach gewinnt {linie} mindestens {punkte}",
+    "k.gefahrMatt": "Nicht {zug} (Regel „{regel}“): Danach erzwingt {linie} matt",
+    "punktewahlRechnung": "Diese Regel erlaubte {aus} Züge; dieser zählt {bauern} Bauern mehr als {naechster} ({liste}).",
+    "n.gefahr": "Gefahr erkennen",
+    "r.gefahr": "Nach jedem anderen Zug gewinnt der Gegner sicher Material oder setzt matt.",
+    "b.gefahr": "Gefahr erkennen: Vor jedem Zug, auch beim Schlagen, alle Antworten des Gegners ansehen, auch ruhige. Gewinnt er danach sicher mindestens 2 Punkte oder setzt er matt, einen anderen Zug suchen.",
+    "b.pzFelder": "Freie Felder: {p} für jedes Feld, auf das eine Figur ziehen kann (ohne Bauern und König).",
+    "b.pzTurmlinie": "Turm auf freier Linie: {p}, wenn auf seiner Linie kein eigener Bauer steht.",
+    "b.pzMittelbauer": "Mittelbauer: {p} für den d- oder e-Bauern ab der 4. Reihe{d}.",
+    "b.pzAngreifbar": "Angreifbare Figur: {p}, wenn eine billigere sie angreift oder sie angegriffen und ungedeckt ist. Ungedeckter Bauer: die Hälfte.",
+    "b.pzAbseits": "Figur abseits: {p} für einen Springer am Rand oder einen Läufer auf der Grundreihe.",
+    "b.pzLaeuferpaar": "Läuferpaar: {p}.",
+    "b.pzVorposten": "Vorposten: {p} für Springer oder Läufer auf der 4. bis 6. Reihe, von einem Bauern gedeckt und von keinem mehr zu vertreiben.",
+    "b.pzKoenigslinien": "Offener König: {p} für jede Linie ohne eigenen Bauern, auf der er steht oder die daneben liegt, und noch einmal auf c bis f{d}.",
+    "b.pzKoenigsnaehe": "Nähe zum gegnerischen König: {p} für jede Figur, die höchstens 3 Felder entfernt ist{d}.",
+    "b.pzSicheresSchach": "Sicheres Schach: {p}, wenn man Schach geben könnte, ohne dass die Figur geschlagen werden kann.",
+    "b.pzFreibauer": "Freibauer: {p} für jede Reihe über der 4., dazu {p}, wenn er ab der 4. Reihe ein freies Feld vor sich hat, das nicht angegriffen ist.",
+    "b.pzAbtausch": "Abtausch: Wer mindestens einen Bauern vorn liegt, bekommt {p} für jedes getauschte Figurenpaar.",
+    "g.felder": "freie Felder",
+    "g.turmlinie": "Turm auf freier Linie",
+    "g.mittelbauer": "Mittelbauer",
+    "g.angreifbar": "angreifbare Figuren",
+    "g.abseits": "Figuren abseits",
+    "g.koenigslinien": "offener König",
+    "g.koenigsnaehe": "Nähe zum gegnerischen König",
+    "g.sicheresSchach": "sicheres Schach",
+    "g.freibauer": "Freibauer",
+    "g.abtausch": "Abtausch",
+    "g.material": "Figurenwerte",
+    "nurDamen": ", solange Damen da sind",
     "g.figuren": "Wert der Figuren",
     "g.freibauern": "Freibauern",
     "g.koenig": "Königssicherheit",
@@ -143,16 +177,11 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.mitteTie": "Zug, der eine Figur am weitesten vom Rand zur Mitte bringt. Ist auch das gleich, entscheidet der Zufall.",
     "b.pruefungPunkte": "Taugt der Regelzug? Nach jedem möglichen Zug Schlagfolgen bis zur Ruhe durchrechnen und zählen, wer danach besser steht: Figurenwerte und dazu die Punkte unten. Ist der Regelzug um mehr als {nachsicht} Bauern schlechter als der beste, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen.",
     "b.pruefungStellung": "Taugt der Regelzug? Alle Züge und Antworten bis zu {n} Halbzüge tief durchrechnen, danach Schlagfolgen bis zur Ruhe, und zählen, wer am Ende besser steht: Figurenwerte und dazu die Punkte unten. Ist der Regelzug um mehr als {nachsicht} Bauern schlechter als der beste, gehen die Regeln noch einmal von oben durch, nur mit Zügen, die bestehen. Wer besser steht, wiederholt keine Stellung.",
-    "b.punkteTie": "Der Zug, nach dem er am besten steht (Punkte unten).",
-    "b.pkFiguren": "Aktive Figuren: viele Felder für Springer, Türme und Dame, Türme auf offenen Linien, Springer weg vom Rand.",
-    "b.pkAngegriffen": "Angriff durch Bauern: Eine Figur, die ein Bauer angreift, steht schlecht.",
-    "b.pkMitte": "Bauern in der Mitte: d- und e-Bauer auf der 4. Reihe oder weiter vorn.",
+    "b.punkteTie": "Der Zug, nach dem er am besten steht (Punkte am Ende des Blatts).",
+    "b.pkFiguren": "Figuren: viele freie Felder, Türme auf offenen Linien, Läuferpaar, Vorposten. Schlecht: am Rand, von Bauern angegriffen, Läufer hinter eigenen Bauern.",
     "b.pkKoenig": "Sicherer König: rochiert, Bauern davor, keine offene Linie, kein sicheres Schach für den Gegner. Umgekehrt: eigene Figuren nah am gegnerischen König.",
-    "b.pkBauern": "Gesunde Bauern: verbunden und gedeckt, nicht doppelt, isoliert oder rückständig.",
-    "b.pkLaeuferpaar": "Läuferpaar behalten, Springer und Läufer auf Vorposten.",
-    "b.pkDrohungen": "Drohungen: wertvollere oder schlecht gedeckte Figuren angreifen, auch mit dem nächsten Bauernzug.",
-    "b.pkFreibauern": "Freibauern: weit vorn, der Weg frei, der eigene König nah, der gegnerische fern.",
-    "b.pkRaum": "Raum: sichere Felder hinter den eigenen Mittelbauern, den Gegner einengen. Läufer mit freien Diagonalen, eigene Bauern nicht auf ihrer Farbe.",
+    "b.pkBauern": "Bauern: d- und e-Bauer weit vorn, verbunden und gedeckt, nicht doppelt, isoliert oder rückständig. Freibauern mit freiem Weg und dem eigenen König in der Nähe.",
+    "b.pkDrohungen": "Drohungen und Raum: wertvollere oder schlecht gedeckte Figuren angreifen, auch mit dem nächsten Bauernzug. Sichere Felder hinter den eigenen Mittelbauern.",
     "b.pkEndspiel": "Endspiel: König in die Mitte. Wer vorn liegt, tauscht Figuren, aber keine Bauern; bei ungleichfarbigen Läufern zählt der Vorsprung weniger.",
     "b.zufall": "Sonst: irgendein Zug.",
     "n.einziger": "Einziger Zug",
@@ -336,6 +365,39 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "k.verpasstMatt": "Not {zug} (rule “{regel}”): this move forces mate: {linie}",
     "k.stellung": "Not {zug} (rule “{regel}”): {bauern} pawns worse{gruende}.",
     "k.gruende": ", mainly {liste}",
+    "e.gefahr": "Rule “{regel}” wanted {zug}, but then {linie} wins at least {punkte} against every reply. Therefore {neu}:",
+    "e.gefahrMatt": "Rule “{regel}” wanted {zug}, but then {linie} forces mate. Therefore {neu}:",
+    "e.rechnung": " (the count: {liste})",
+    "k.gefahr": "Not {zug} (rule “{regel}”): then {linie} wins at least {punkte}",
+    "k.gefahrMatt": "Not {zug} (rule “{regel}”): then {linie} forces mate",
+    "punktewahlRechnung": "This rule allowed {aus} moves; this one counts {bauern} pawns more than {naechster} ({liste}).",
+    "n.gefahr": "Spot the danger",
+    "r.gefahr": "After every other move the opponent wins material for sure or forces mate.",
+    "b.gefahr": "Spot the danger: before every move, captures included, look at all of the opponent’s replies, quiet ones too. If one surely wins at least 2 points or mates, look for another move.",
+    "b.pzFelder": "Free squares: {p} for every square a piece can move to (not counting pawns and king).",
+    "b.pzTurmlinie": "Rook on a free file: {p} if none of its own pawns stand on the file.",
+    "b.pzMittelbauer": "Center pawn: {p} for the d- or e-pawn from the 4th rank on{d}.",
+    "b.pzAngreifbar": "Vulnerable piece: {p} if a cheaper piece attacks it or it is attacked and undefended. Undefended pawn: half.",
+    "b.pzAbseits": "Misplaced piece: {p} for a knight on the edge or a bishop on the back rank.",
+    "b.pzLaeuferpaar": "Bishop pair: {p}.",
+    "b.pzVorposten": "Outpost: {p} for a knight or bishop on the 4th to 6th rank, defended by a pawn and never to be chased away by one.",
+    "b.pzKoenigslinien": "Open king: {p} for every file without an own pawn that it stands on or next to, and once more on c to f{d}.",
+    "b.pzKoenigsnaehe": "Close to the enemy king: {p} for every piece at most 3 squares away{d}.",
+    "b.pzSicheresSchach": "Safe check: {p} if a check is possible with a piece that cannot be captured.",
+    "b.pzFreibauer": "Passed pawn: {p} for every rank beyond the 4th, plus {p} if from the 4th rank on the square in front is free and not attacked.",
+    "b.pzAbtausch": "Trades: whoever is at least a pawn ahead gets {p} for every pair of pieces traded.",
+    "g.felder": "free squares",
+    "g.turmlinie": "rook on a free file",
+    "g.mittelbauer": "center pawn",
+    "g.angreifbar": "vulnerable pieces",
+    "g.abseits": "misplaced pieces",
+    "g.koenigslinien": "open king",
+    "g.koenigsnaehe": "closeness to the enemy king",
+    "g.sicheresSchach": "safe check",
+    "g.freibauer": "passed pawn",
+    "g.abtausch": "trades",
+    "g.material": "piece values",
+    "nurDamen": " while queens are on the board",
     "g.figuren": "value of the pieces",
     "g.freibauern": "passed pawns",
     "g.koenig": "king safety",
@@ -413,16 +475,11 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.mitteTie": "The move that brings a piece furthest from the edge toward the center. If that is equal too, chance decides.",
     "b.pruefungPunkte": "Is the rule’s move good enough? After every possible move, calculate capture sequences until quiet and count who stands better: piece values plus the points below. If the rule’s move is more than {nachsicht} pawns worse than the best one, go through the rules again from the top, only with moves that pass.",
     "b.pruefungStellung": "Is the rule’s move good enough? Calculate all moves and replies up to {n} plies deep, then capture sequences until quiet, and count who stands better at the end: piece values plus the points below. If the rule’s move is more than {nachsicht} pawns worse than the best one, go through the rules again from the top, only with moves that pass. Whoever stands better does not repeat a position.",
-    "b.punkteTie": "The move that leaves it with the best position (points below).",
-    "b.pkFiguren": "Active pieces: many squares for knights, rooks and queen, rooks on open files, knights away from the edge.",
-    "b.pkAngegriffen": "Attacked by a pawn: a piece that a pawn attacks is badly placed.",
-    "b.pkMitte": "Pawns in the center: d- and e-pawn on the 4th rank or further up.",
+    "b.punkteTie": "The move that leaves it with the best position (points at the end of the sheet).",
+    "b.pkFiguren": "Pieces: many free squares, rooks on open files, bishop pair, outposts. Bad: on the edge, attacked by pawns, bishops behind their own pawns.",
     "b.pkKoenig": "Safe king: castled, pawns in front, no open file, no safe check for the opponent. The other way round: own pieces close to the enemy king.",
-    "b.pkBauern": "Healthy pawns: connected and defended, not doubled, isolated or backward.",
-    "b.pkLaeuferpaar": "Keep the bishop pair, knights and bishops on outposts.",
-    "b.pkDrohungen": "Threats: attack more valuable or badly defended pieces, also with the next pawn move.",
-    "b.pkFreibauern": "Passed pawns: far advanced, the path clear, the own king close, the enemy king far away.",
-    "b.pkRaum": "Space: safe squares behind the own center pawns, cramping the opponent. Bishops with open diagonals, own pawns not on their color.",
+    "b.pkBauern": "Pawns: d- and e-pawn far advanced, connected and defended, not doubled, isolated or backward. Passed pawns with a clear path and their own king close.",
+    "b.pkDrohungen": "Threats and space: attack more valuable or badly defended pieces, also with the next pawn move. Safe squares behind the own center pawns.",
     "b.pkEndspiel": "Endgame: king to the center. Whoever is ahead trades pieces but not pawns; with opposite-colored bishops the lead counts less.",
     "b.zufall": "Otherwise: any move.",
     "n.einziger": "Only move",
@@ -575,8 +632,23 @@ export const bereichSatz = (id: BereichId, lang: Sprache = 'en') => text('bz.' +
 /** Überschrift eines Teils des Regelblatts (BLATT[i].teil) */
 export const blattTeil = (teil: BlattTeil, lang: Sprache = 'en') => text('bt.' + teil, lang);
 const komma = (n: number, lang: Sprache) => (lang === 'de' ? n.toFixed(1).replace('.', ',') : n.toFixed(1));
+/** Hundertstel Bauern als Zahl mit so vielen Stellen wie nötig, z. B. 0,3 oder +0,05 */
+const bauern = (n: number, lang: Sprache, vorzeichen = false) => {
+  const z = String(Math.abs(n) / 100);
+  return (n < 0 ? '−' : vorzeichen ? '+' : '') + (lang === 'de' ? z.replace('.', ',') : z);
+};
+/** Rechnung aus zählbaren Punkten, z. B. „freie Felder +0,35, Turm auf freier Linie +0,3“ */
+const rechnungText = (l: readonly Posten[], lang: Sprache) => l.map((x) => `${text('g.' + x.id, lang)} ${bauern(x.n, lang, true)}`).join(', ');
+const summeVon = (l: readonly Posten[]) => l.reduce((n, x) => n + x.n, 0);
+
 /** Text einer Zeile des Regelblatts (BLATT[i].id) auf Stufe nr */
-export const blattText = (id: string, nr: number, lang: Sprache = 'en') => text('b.' + id, lang, { n: stufe(nr).pruefTiefe ?? 0, nachsicht: komma((stufe(nr).nachsicht ?? 0) / 100, lang) });
+export const blattText = (id: string, nr: number, lang: Sprache = 'en') => {
+  const punkt = id.startsWith('pz') ? PUNKTE[(id.slice(2)[0].toLowerCase() + id.slice(3)) as Punkt] : null;
+  return text('b.' + id, lang, {
+    n: stufe(nr).pruefTiefe ?? 0, nachsicht: komma((stufe(nr).nachsicht ?? 0) / 100, lang),
+    ...(punkt ? { p: bauern(punkt[0], lang, true), d: punkt[1] ? '' : text('nurDamen', lang) } : {}),
+  });
+};
 
 const punkteText = (n: number, art: 'weg' | 'punkte', lang: Sprache) => (n === 1 ? text(art === 'weg' ? 'e.weg1' : 'e.punkt1', lang) : text('e.' + art, lang, { n }));
 
@@ -596,7 +668,10 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   const abzug = e.p.bedroht === '' && (e.regel === 'decken' || e.regel === 'angreiferSchlagen') ? 'Abzug' : '';
   let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel === 'plan' ? 'plan.' + e.p.plan + (e.p.plan === 'vorposten' && Number(e.p.zuege) > 1 ? 'Weg' : '') : e.regel === 'freibauerVor' && e.move.promotion ? 'umwandeln' : e.regel + abzug), lang, p);
   if (e.regel === 'schlagen' && e.p.tausch) s += ' ' + text('tausch', lang);
-  if (e.p.punkte !== undefined) s += ' ' + text('punktewahl', lang, { aus: e.p.aus, gruende: e.p.punkte ? text('e.gruende', lang, { liste: String(e.p.punkte).split(' ').map((g) => text('g.' + g, lang)).join(', ') }) : '' });
+  if (e.p.rechnung && e.fen) {
+    const l = String(e.p.rechnung).split(' ').map((x) => ({ id: x.split(':')[0] as Posten['id'], n: Number(x.split(':')[1]) }));
+    s += ' ' + text('punktewahlRechnung', lang, { aus: e.p.aus, bauern: bauern(summeVon(l), lang), naechster: sanLinie(e.fen, [String(e.p.naechster)], lang), liste: rechnungText(l, lang) });
+  } else if (e.p.punkte !== undefined) s += ' ' + text('punktewahl', lang, { aus: e.p.aus, gruende: e.p.punkte ? text('e.gruende', lang, { liste: String(e.p.punkte).split(' ').map((g) => text('g.' + g, lang)).join(', ') }) : '' });
   if (e.gleich > 1 && e.regel !== 'zufall') s += ' ' + text(e.zufall ? 'gleichZufall' : 'gleich', lang, { n: e.gleich });
   const andere = andereZuege(e, lang);
   if (andere) s += ' ' + text('auchMoeglich', lang, { zuege: andere });
@@ -618,8 +693,8 @@ function einwandText(e: Entscheidung, lang: Sprache): string {
     linie: sanLinie(e.fen, w.linie, lang, gewinn || w.linie.length < 2 ? 0 : 1),
     punkte: punkte(w.punkte, verlust ? 'weg' : 'punkte'),
     rest: punkte(w.rest, 'punkte'),
-    bauern: komma(w.punkte, lang),
-    gruende: w.merkmale?.length ? text('e.gruende', lang, { liste: w.merkmale.map((g) => text('g.' + g, lang)).join(', ') }) : '',
+    bauern: w.rechnung ? bauern(summeVon(w.rechnung), lang) : komma(w.punkte, lang),
+    gruende: w.rechnung ? text('e.rechnung', lang, { liste: rechnungText(w.rechnung, lang) }) : w.merkmale?.length ? text('e.gruende', lang, { liste: w.merkmale.map((g) => text('g.' + g, lang)).join(', ') }) : '',
     neu,
   });
 }

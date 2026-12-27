@@ -5,6 +5,7 @@ import { parseUci } from 'chessops/util';
 import { blattFuerStufe, material, PRUEF_STUFE, STUFEN, STUFEN_MIT_PRUEFUNG, stellungsSchluessel, waehle, blattZeile, type Entscheidung } from '../packages/regel-engine/src/engine';
 import { Brett, MATT_WERT, Pruefsuche, zaehleStellungen } from '../packages/regel-engine/src/suche';
 import { beitraege, gewichteFuer, MERKMALE, stellungswert } from '../packages/regel-engine/src/stellung';
+import { punkteJe, PUNKT_IDS } from '../packages/regel-engine/src/zaehlen';
 import { blattText, erklaere } from '../packages/regel-engine/src/texte';
 
 const stellung = (fen: string) => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
@@ -116,6 +117,40 @@ describe('Rule-Bot mit Prüfung', () => {
     expect(erklaere(e, 'en')).toMatch(/ its position is \d\.\d pawns worse than with Rd3, mainly in: rooks, bishops\. Therefore Rd3: /);
     // mit genug Nachsicht bleibt es beim Regelzug
     expect(mit(200).uci).toBe('d7f7');
+  });
+});
+
+describe('Stufen mit zählbaren Punkten', () => {
+  const zehn = STUFEN.find((s) => s.nr === 10)!;
+  const spiele = (fen: string) => waehle(stellung(fen), zehn.level, { zufall: false, aus: zehn.aus, pruefTiefe: zehn.pruefTiefe, nachsicht: zehn.nachsicht })!;
+  it('lässt weg, wonach der Gegner sicher gewinnt, und nennt seinen Zug', () => {
+    const e = spiele('3r4/p4p1p/1p3kp1/3P1n2/5K2/1P1B1P2/P5PP/3R4 w - - 3 33');
+    expect(e.pruefung).toMatchObject({ art: 'gefahrMatt', linie: ['g2g4', 'g6g5'] });
+    expect(erklaere(e, 'de')).toMatch(/^Regel „.+“ wollte g4, aber danach erzwingt …g5\+ matt\. Deshalb /);
+    expect(blattZeile(e, 10)).toBe('gefahr');
+  });
+  it('rechnet den Unterschied vollständig vor', () => {
+    let zahl = 0;
+    const p = Chess.default();
+    let x = 3;
+    for (let n = 0; n < 40 && !p.isEnd(); n++) {
+      const e = waehle(p, zehn.level, { rng: () => (x = (x * 7919 + 13) % 1009) / 1009, aus: [...zehn.aus, 'eroeffnungsbuch'], pruefTiefe: 1, nachsicht: 20 })!;
+      const w = e.pruefung;
+      if (w?.art === 'stellung') {
+        zahl++;
+        expect(Math.abs(w.rechnung!.reduce((s, y) => s + y.n, 0) / 100 - w.punkte)).toBeLessThan(0.051);
+        expect(erklaere(e, 'de')).toContain('(gerechnet: ');
+      }
+      p.play(e.move);
+    }
+    expect(zahl).toBeGreaterThan(0);
+  }, 60_000);
+  it('zählt beide Farben gleich', () => {
+    for (const fen of ['r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2QK2R', '8/5pk1/3P2p1/8/8/1r6/5PPP/3R2K1', '2kr1b1r/ppqn1p2/2p4p/5pp1/3PR3/5NP1/PPP2PBP/R2Q2K1']) {
+      const gedreht = fen.split('/').reverse().join('/').replace(/[a-z]/gi, (c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase()));
+      const je = (f: string) => { const b = new Brett(stellung(f)); return punkteJe(b.b, b.k, b.seite, b.mat, PUNKT_IDS); };
+      expect(je(`${gedreht} b - - 0 1`)).toEqual(je(`${fen} w - - 0 1`));
+    }
   });
 });
 

@@ -640,7 +640,7 @@
             {@const pt = pruefText(z)}
             <span class="z" class:ich={z.wer === 'ich'}>
               <span class="san">{zeigeSan(z.san)}{#if pt && pt.kl !== 'neutral'}<span class="ck {pt.kl}">{pt.kl === 'schlecht' ? '?' : '✓'}</span>{/if}</span>
-              {#if z.regel}<span class="r-tag lv{z.regel.level}">{regelName(z.regel)}</span>{#if z.regel.pruefung && z.regel.regel !== 'pruefung'}<span class="r-tag veto">Veto</span>{/if}{/if}
+              {#if z.regel}<span class="r-tag" style:border-left-color={BEREICH_FARBE[RG.bereich(RG.stufeVonLevel(z.regel.level)).id]}>{regelName(z.regel)}</span>{#if z.regel.pruefung && z.regel.regel !== 'pruefung'}<span class="r-tag veto">Veto</span>{/if}{/if}
               {#if z.ausRep}<span class="r-tag rep">{t('rg.repZug')}</span>{/if}
               {#if z.rep}<span class="r-tag rep" class:abw={!z.rep.ok}>{z.rep.ok ? t('rg.repZug') + ' ✓' : t('rg.repZug') + ' ✗'}</span>{/if}
             </span>

@@ -1,7 +1,7 @@
 // Vollständige Erklärung des Rule-Bots (Trainer › Spielen): Hilfe-Abschnitt „spielen“ und Fenster „Alle Stufen und Regeln“.
 // Muss zu packages/regel-engine/src/engine.ts passen – bei Regeländerungen hier mitziehen.
-import { BEREICHE, PRUEF_STUFE, STUFEN_MIT_PRUEFUNG, stufe, type BereichId } from '../../packages/regel-engine/src/engine';
-import { bereichName, bereichSatz, type Sprache } from '../../packages/regel-engine/src/texte';
+import { BEREICHE, blattFuerStufe, PRUEF_STUFE, STUFEN_MIT_PRUEFUNG, stufe, type BereichId } from '../../packages/regel-engine/src/engine';
+import { bereichName, bereichSatz, blattText, type Sprache } from '../../packages/regel-engine/src/texte';
 
 /** Farbe je Bereich der Stufen: Regelblatt, Auswahl, Hilfe und PDFs */
 export const BEREICH_FARBE: Record<BereichId, string> = { grund: '#1f6b49', taktik: '#2f62a0', stellung: '#7d4699', voraus: '#b0472b' };
@@ -13,7 +13,11 @@ const AB = STUFEN_MIT_PRUEFUNG[0].nr;
 /** ab hier rechnet er Züge voraus */
 const VORAUS = STUFEN_MIT_PRUEFUNG.find((s) => s.pruefTiefe! > 1)!.nr;
 const TIEFE = PRUEF_STUFE.pruefTiefe;
-const nachsicht = (PRUEF_STUFE.nachsicht / 100).toFixed(1);
+/** Erlaubter Rückstand des Regelzugs in Bauern: solange er nur zählt, und beim Vorausrechnen */
+const nachsicht = (STUFEN_MIT_PRUEFUNG[0].nachsicht! / 100).toFixed(1);
+const nachsichtVoraus = (PRUEF_STUFE.nachsicht / 100).toFixed(1);
+/** Die zählbaren Punkte mit ihren Zahlen, wörtlich wie auf dem Regelblatt */
+const punkteListe = (l: Sprache) => `<ul>${blattFuerStufe(VORAUS - 1).filter((z) => z.id.startsWith('pz')).map((z) => `<li>${blattText(z.id, VORAUS - 1, l).replace(/^[^:]+:/, '<b>$&</b>')} (${l === 'de' ? 'ab Stufe' : 'from level'} ${z.ab})</li>`).join('')}</ul>`;
 
 const punkt = (id: BereichId) => `<span style="display:inline-block;width:.75em;height:.75em;border-radius:50%;background:${BEREICH_FARBE[id]};margin-right:.4em"></span>`;
 const bereichListe = (l: Sprache) => `<ul style="list-style:none;padding-left:0">${BEREICHE.map((b) => `<li>${punkt(b.id)}<b>${l === 'de' ? 'Stufe' : 'Levels'} ${b.von}–${b.bis} · ${bereichName(b.id, l)}</b>: ${bereichSatz(b.id, l)}</li>`).join('')}</ul>`;
@@ -25,7 +29,7 @@ const nachBereich = (zeilen: string, l: Sprache) => {
 
 const de = `
 <p>Unter Trainer › <b>Spielen</b> spielst du gegen den <b>Rule-Bot</b> in ${OBEN} Stufen, gegen <b>Maia</b> (spielt wie Menschen der gewählten Wertung, 1100–1900; mit „weniger Ausrutscher“ kommen seltene Züge kaum noch vor, dann spielt Maia etwas stärker) oder gegen <b>Stockfish</b> in acht Stufen. Der Rule-Bot beruht auf einem Schachblatt mit Faustregeln: Er zieht nicht „stark“, sondern <b>nachvollziehbar</b>. Ziel ist, dass du seine Regeln übernimmst und damit selbst besser spielst.</p>
-<p><b>Regelblatt zum Ausdrucken (PDF)</b>, um die Stufen selbst nachzuspielen: <a href="rulesheets/Regelblatt-Einstieg.pdf" download>Einstieg, Stufe 1–4</a> (eine Seite) · <a href="rulesheets/Regelblatt-alle-Stufen.pdf" download>alle ${OBEN} Stufen</a> (zwei Seiten)</p>
+<p><b>Regelblatt zum Ausdrucken (PDF)</b>, um die Stufen selbst nachzuspielen: <a href="rulesheets/Regelblatt-Einstieg.pdf" download>Einstieg, Stufe 1–4</a> (eine Seite) · <a href="rulesheets/Regelblatt-alle-Stufen.pdf" download>alle ${OBEN} Stufen</a> (drei Seiten)</p>
 
 <h3>Vier Bereiche</h3>
 ${bereichListe('de')}
@@ -35,7 +39,7 @@ ${bereichListe('de')}
 <li>Er geht die Regeln seiner Stufe <b>von oben nach unten</b> durch und spielt den ersten Zug, den eine Regel vorgibt.</li>
 <li>Er rechnet <b>gezielt</b> voraus, aber ohne vollen Suchbaum: Ruhige Züge prüft er nur bis zu deiner nächsten Antwort. Bei Schlägen rechnet er Schlagfolgen bis zur Ruhe, bei Taktiken seinen Folgezug, ab Stufe 7 auch deine möglichen Kombinationen (Einzelheiten unten bei „Wie tief er rechnet“). Ab Stufe ${AB} muss der Regelzug dazu nach Punkten für die Stellung gut genug sein, und erst ab Stufe ${VORAUS} rechnet er alle Züge voraus.</li>
 <li>Finden mehrere Züge die Regel gleich gut, entscheidet <b>„Zur Mitte“</b> (der Zug, der eine Figur am weitesten vom Rand zur Mitte bringt) und danach der Zufall; auf Stufe 1 nur der Zufall. Mit „Zufall bei Gleichstand“ aus spielt er in derselben Stellung immer denselben Zug. Die anderen Züge, die die Regel ebenso zuließ, nennt er in der Begründung. Im Test spielt er mit „Zur Mitte“ stärker als mit reinem Zufall (Stufe 5 etwa +50, Stufe 6 +25 Elo).</li>
-<li>Höhere Stufen enthalten alle Regeln der niedrigeren – mit einer Ausnahme: „Wenn du schlagen kannst, tu es“ gilt nur auf Stufe 1 und 2. Ab Stufe 3 tritt die Schlagregel nach Figurenwerten an ihre Stelle (siehe unten).</li>
+<li>Höhere Stufen enthalten alle Regeln der niedrigeren – mit zwei Ausnahmen: „Gefahr erkennen“ übernimmt ab Stufe ${VORAUS + 1} die Vorausschau, und „Wenn du schlagen kannst, tu es“ gilt nur auf Stufe 1 und 2. Ab Stufe 3 tritt die Schlagregel nach Figurenwerten an ihre Stelle (siehe unten).</li>
 </ul>
 
 <h3>Figurenwerte – ab Stufe 3</h3>
@@ -56,6 +60,7 @@ ${bereichListe('de')}
 <li><b>Matt in einem Zug</b> (Stufe 1).</li>
 <li><b>Eröffnung kennen</b> (Stufe 10): Steht die Stellung in der Lichess-Liste benannter Eröffnungen, spielt er einen Zug daraus. Mit „Zufall bei Gleichstand“ lost er: Je mehr benannte Linien durch einen Zug gehen, desto öfter kommt er dran. Als ersten Zug spielt er meist e4, oft d4, manchmal c4 oder Sf3. Ohne Zufall nimmt er den Zug mit den meisten Linien.</li>
 <li><b>Matt mit König und Dame</b> (Stufe 2) bzw. <b>König und Turm</b> (Stufe 7), wenn der Gegner nur noch den König hat: den Kasten des Königs verkleinern, sonst den eigenen König heranführen, nie patt.</li>
+<li><b>Gefahr erkennen</b> (Stufe 10): Vor jedem Zug, auch beim Schlagen, sieht er alle deine Antworten an, auch ruhige. Gewinnst du danach gegen jede Verteidigung mindestens 2 Punkte oder setzt du matt, sucht er einen anderen Zug, solange es einen gibt. Ab Stufe ${VORAUS + 1} sieht das die Vorausschau selbst und nennt die ganze Zugfolge.</li>
 <li><b>Was droht der Gegner?</b> (Stufe 2): droht Matt oder ist eine Figur bedroht, wird der Zug gewählt, der am wenigsten verliert – wegziehen, decken oder den Angreifer schlagen. Unter gleich guten Zügen deckt er ab Stufe 3 mit der billigsten Figur, ab Stufe 6 bevorzugt mit einem Entwicklungszug. Ist ein Abwehrzug zugleich eine Taktik (Abwehr mit Gewinn), nimmt er ab Stufe 3 diesen. Ab Stufe 7 zählt als Drohung auch ein Abzugsschach, nach dem du eine Figur gewinnst.</li>
 <li><b>Schlagen</b> (Stufe 1–2 immer, ab Stufe 3 nur ohne Verlust nach Figurenwerten) und <b>Taktiken</b>: Schach oder Schlag mit Folgegewinn (Stufe 3), Gabel (Stufe 6), Spieß, Fesselung, Abzug (Stufe 6), Überlastung, Hinlenkung (Stufe 7). Eine Taktik muss gegen jede Antwort mindestens 2 Punkte gewinnen (ab Stufe 7 reicht 1 Punkt, also ein Bauer) und mehr bringen als der beste einfache Schlagzug. Gleiche Tausche lässt er manchmal aus: <b>Spannung halten</b> (Stufe 8).</li>
 <li><b>Umwandeln</b> (Stufe 3), sobald es ohne Verlust geht.</li>
@@ -82,19 +87,19 @@ ${bereichListe('de')}
 </ol>
 
 <h3>Punkte für die Stellung – ab Stufe ${AB}</h3>
-<p>Ab Stufe ${AB} ist der Regelzug nur ein Vorschlag. Er zählt nach jedem möglichen Zug, wer besser steht: die Figurenwerte und dazu Punkte für die Stellung, in Bruchteilen eines Bauern. Schlagfolgen spielt er dafür zu Ende. Ist der Regelzug um mehr als ${nachsicht.replace('.', ',')} Bauern schlechter als der beste Zug, fällt er durch. Dann gehen die Regeln noch einmal von oben durch, aber nur mit den Zügen, die bestehen. In der Zugliste steht dabei „Veto“.</p>
+<p>Ab Stufe ${AB} ist der Regelzug nur ein Vorschlag. Er zählt nach jedem möglichen Zug, wer besser steht: die Figurenwerte und dazu Punkte für die Stellung, in Bruchteilen eines Bauern, seine minus deine. Schlagfolgen spielt er dafür zu Ende. Ist der Regelzug um mehr als ${nachsicht.replace('.', ',')} Bauern schlechter als der beste Zug (ab Stufe ${VORAUS}: ${nachsichtVoraus.replace('.', ',')}), fällt er durch. Dann gehen die Regeln noch einmal von oben durch, aber nur mit den Zügen, die bestehen. In der Zugliste steht dabei „Veto“.</p>
+<p><b>Diese Punkte kannst du auf Stufe ${AB} bis ${VORAUS - 1} am Brett nachzählen:</b></p>
+${punkteListe('de')}
 <ul>
-<li><b>Ab Stufe 8, was man sofort sieht:</b> wie viele Felder Springer, Türme und Dame haben, Türme auf offenen Linien, Figuren, die ein Bauer angreift, und Bauern in der Mitte.</li>
-<li><b>Ab Stufe 9 König und Bauern:</b> Bauern vor dem König, offene Linien, Angreifer und sichere Schachs am König, eigene Figuren nah am gegnerischen König; verbundene, doppelte, isolierte und rückständige Bauern; Läuferpaar und Vorposten. Außerdem zählen Figuren im Verhältnis zu Bauern etwas mehr als im Regelblatt.</li>
-<li><b>Ab Stufe 10 Drohungen und Vorsprung:</b> angegriffene wertvollere oder schlecht gedeckte Figuren, auch durch den nächsten Bauernzug; Freibauern danach, ob ihr Weg frei ist und welcher König näher steht; Raum in der Mitte; Läufer mit freien Diagonalen, denen die eigenen Bauern nicht im Weg stehen; ein aktiver König im Endspiel. Wer vorn liegt, tauscht Figuren, aber keine Bauern; bei ungleichfarbigen Läufern zählt der Vorsprung weniger.</li>
-<li><b>Woher die Punkte kommen:</b> Die Ideen stammen zum Teil aus Stockfish 11, der letzten Fassung vor den neuronalen Netzen. Die Zahlen sind an 330.000 Stellungen aus Lichess-Partien angepasst, die Stockfish bewertet hat.</li>
+<li><b>Ab Stufe ${VORAUS} zählt er genauer:</b> dieselben Ideen, aber mit vielen kleinen, nach Lage abgestuften Zahlen. Dazu kommen verbundene, doppelte, isolierte und rückständige Bauern, Bauern vor dem König, Drohungen durch den nächsten Bauernzug, Raum in der Mitte, ein aktiver König im Endspiel und ungleichfarbige Läufer. Von Hand zählt das niemand nach. Im Test verlor er mit den einfachen Punkten dort aber die meisten Partien.</li>
+<li><b>Woher die Punkte kommen:</b> Die Ideen stammen zum Teil aus Stockfish 11, der letzten Fassung vor den neuronalen Netzen. Die Zahlen sind an Stellungen aus Lichess-Partien angepasst, die Stockfish bewertet hat; die zählbaren sind danach gerundet.</li>
 <li><b>Lässt eine Regel mehrere Züge zu</b>, entscheiden ab Stufe ${AB} auch diese Punkte statt „Zur Mitte“.</li>
-<li><b>Die Begründung nennt den Grund:</b> welche Regel welchen Zug wollte, um wie viel er schlechter ist und worin, zum Beispiel „Drohungen“ oder „Königssicherheit“. Verliert er Material, steht die Zugfolge dabei. Bleibt nur ein Zug übrig, haben die Punkte entschieden und nicht eine Regel; auch das steht da.</li>
+<li><b>Die Begründung rechnet vor:</b> welche Regel welchen Zug wollte, um wie viel er schlechter ist und woraus sich das ergibt, zum Beispiel „Turm auf freier Linie +0,3, freie Felder −0,05“. Lässt eine Regel mehrere Züge zu, steht der Abstand zum nächstbesten dabei. Ab Stufe ${VORAUS} nennt sie statt der Rechnung nur die wichtigsten Gründe, etwa „Drohungen“. Verliert ein Zug Material, steht die Zugfolge dabei. Bleibt nur ein Zug übrig, haben die Punkte entschieden und nicht eine Regel; auch das steht da.</li>
 <li><b>Ausnahmen:</b> Buchzüge dürfen einen Bauern kosten, sonst gäbe es keine Gambits. Matt in einem Zug und die Mattführung mit Dame oder Turm werden nicht noch einmal geprüft.</li>
 </ul>
 
 <h3>Züge voraus – die letzten drei Stufen</h3>
-<p>Alle Regeln und Punkte kennt er schon auf Stufe ${VORAUS - 1}. Danach kommt nur noch Vorausschau dazu: Auf Stufe ${VORAUS} rechnet er <b>einen Zug</b> voraus (seinen Zug und jede deiner Antworten), auf Stufe ${VORAUS + 1} <b>zwei</b> und auf Stufe ${OBEN} <b>drei</b>, also bis zu ${TIEFE} Halbzüge. Die Punkte zählt er dann am Ende jeder Zugfolge. Eine Stellung, die schon da war, zählt dabei als Remis: So sieht er ein nahes Dauerschach, meidet es, wenn er besser steht, und sucht es, wenn er schlechter steht.</p>
+<p>Alle Regeln kennt er schon auf Stufe ${VORAUS - 1}. Danach kommt Vorausschau dazu, und die Punkte zählt er genauer: Auf Stufe ${VORAUS} rechnet er <b>einen Zug</b> voraus (seinen Zug und jede deiner Antworten), auf Stufe ${VORAUS + 1} <b>zwei</b> und auf Stufe ${OBEN} <b>drei</b>, also bis zu ${TIEFE} Halbzüge. Die Punkte zählt er dann am Ende jeder Zugfolge. Eine Stellung, die schon da war, zählt dabei als Remis: So sieht er ein nahes Dauerschach, meidet es, wenn er besser steht, und sucht es, wenn er schlechter steht.</p>
 
 <h3>Wie tief er rechnet</h3>
 <ul>
@@ -102,7 +107,8 @@ ${bereichListe('de')}
 <li><b>Schlagfolgen</b> rechnet er ab Stufe 5 bis zur Ruhe durch (bis zu 6 Schläge), auf Stufe 3 und 4 nur auf dem Schlagfeld; Stufe 1 und 2 sehen nur, ob eine Figur ungedeckt ist.</li>
 <li><b>Taktiken</b> (ab Stufe 3): <b>3 Halbzüge</b> – sein Zug, jede deiner Antworten, sein bester Schlag danach.</li>
 <li><b>Deine Kombinationen</b> (ab Stufe 7): <b>4 Halbzüge</b> – sein Zug, dann dieselbe Taktikprüfung aus deiner Sicht.</li>
-<li><b>Matt</b>: Er sieht Matt in 1, für sich und (ab Stufe 2) als Drohung von dir; Matt in 2 sieht er erst durch die Vorausschau (ab Stufe ${VORAUS + 1}).</li>
+<li><b>Gefahr erkennen</b> (Stufe 10 und 11): sein Zug, jeder deiner Züge, jede seiner Antworten, danach Schlagfolgen.</li>
+<li><b>Matt</b>: Er sieht Matt in 1, für sich und (ab Stufe 2) als Drohung von dir; ab Stufe 10 auch dein Matt in 2. Sein eigenes Matt in 2 sieht er erst durch die Vorausschau (ab Stufe ${VORAUS + 1}).</li>
 <li><b>Matt mit K+D/K+T</b>: eine kleine Suche über <b>4 Halbzüge</b>.</li>
 <li><b>Vorausschau</b> (ab Stufe ${VORAUS}): alle Züge bis zu <b>${TIEFE} Halbzüge</b> tief, danach Schlagfolgen ohne feste Grenze. In sehr verwickelten Stellungen hört er einen Halbzug früher auf, damit du nicht lange wartest.</li>
 </ul>
@@ -116,13 +122,13 @@ ${nachBereich(`
 <li><b>Stufe 5 · Ausführliche Schlagregel</b> (≈ ${E(5)}): rechnet Schlagfolgen über das ganze Brett bis zur Ruhe und lässt keine Figur ungedeckt.</li>
 <li><b>Stufe 6 · Gute Orte und Bauern</b> (≈ ${E(6)}): Eröffnungsprinzipien, König sicher, Türme doppeln, König im Endspiel zur Mitte, schlechteste Figur verbessern, Gabel, Spieß, Fesselung, Abzug. Dazu Bauern: erst entwickeln, dann Bauern holen, Freibauern schützen und abwehren, Mittelbauern, Bauern im Endspiel angreifen.</li>
 <li><b>Stufe 7 · Ein paar letzte Kniffe</b> (≈ ${E(7)}): prüft vor jedem Zug deine möglichen Kombinationen, tauscht nach Materialstand und bietet vorn Tausch an, blockiert Freibauern mit dem Springer, Matt mit K+T, Überlastung, Hinlenkung.</li>
-<li><b>Stufe 8 · Aktive Figuren und Pläne</b> (≈ ${E(8)}): Pläne nach Silmans Ungleichgewichten und <b>Spannung halten</b>: Einen gleichen Tausch geht er nicht ein, wenn er dabei sein Läuferpaar hergibt oder du mit einer noch unentwickelten Figur zurückschlägst, außer er liegt vorn. Dazu die ersten Punkte für die Stellung: Beweglichkeit, von Bauern angegriffene Figuren, Mitte.</li>
-<li><b>Stufe 9 · Sicherer König und Endspiele</b> (≈ ${E(9)}): Quadratregel und Opposition in Bauernendspielen. Punkte auch für Königssicherheit, Bauernstruktur, Läuferpaar und Vorposten.</li>
-<li><b>Stufe 10 · Drohungen und Freibauern</b> (≈ ${E(10)}): Eröffnungsbuch und Prophylaxe. Punkte auch für Drohungen, Freibauern, Raum und das Verwerten eines Vorsprungs. Ab hier kennt er alle Regeln.</li>
+<li><b>Stufe 8 · Aktive Figuren und Pläne</b> (≈ ${E(8)}): Pläne nach Silmans Ungleichgewichten und <b>Spannung halten</b>: Einen gleichen Tausch geht er nicht ein, wenn er dabei sein Läuferpaar hergibt oder du mit einer noch unentwickelten Figur zurückschlägst, außer er liegt vorn. Dazu die ersten Punkte für die Stellung: freie Felder, Türme auf freien Linien, Figuren abseits, Mittelbauern.</li>
+<li><b>Stufe 9 · Sicherer König und Endspiele</b> (≈ ${E(9)}): Quadratregel und Opposition in Bauernendspielen. Punkte auch für angreifbare Figuren, offene Könige, Figuren nah am gegnerischen König, sichere Schachs, Läuferpaar und Vorposten.</li>
+<li><b>Stufe 10 · Drohungen und Freibauern</b> (≈ ${E(10)}): Eröffnungsbuch, Prophylaxe und <b>Gefahr erkennen</b>. Punkte auch für Freibauern und das Abtauschen, wenn er vorn liegt. Ab hier kennt er alle Regeln.</li>
 <li><b>Stufe 11, 12 und 13 · Einen, zwei und drei Züge voraus</b> (etwa ${E(11)}, ${E(12)} und ${E(13)}): dieselben Regeln, dazu die Vorausschau.</li>
 `, 'de')}
 <p><b>Auf Lichess gegen ihn spielen</b>: Der Rule-Bot hat dort ein eigenes Konto, <a href="https://lichess.org/@/Rule-Bot" target="_blank" rel="noopener">lichess.org/@/Rule-Bot</a>. In ungewerteten Partien wählst du die Stufe, indem du ihre Zahl in den Chat schreibst; gewertet spielt er immer auf seiner festen Stufe. „warum“ im Chat erklärt seinen letzten Zug. Er ist nur online, wenn das Bot-Programm gerade läuft.</p>
-<p>Die Zahlen sind geschätzte <b>Lichess-Ratings im Schnellschach</b>. Im Blitz liegen sie rund 230 Punkte niedriger, auf Chess.com und als DWZ gelten andere Zahlen. Gemessen ist in 1.840 Partien ohne Uhr gegen elf Bots und Bot-Fassungen von Lichess mit offenem Code; deren Ratings im Schnellschach lagen am 26.12.2026 zwischen 1087 und 1841. In diesem Bereich ist die Zahl auf etwa ± 75 genau. Für Stufe 1–3 und 13 ist sie grob hochgerechnet. Im direkten Vergleich mit der Stufe darunter holen Stufe 2 und 5 bis 10 jeweils 63 bis 69 % der Punkte, Stufe 3, 4 und 11 bis 13 83 bis 94 %. Maia 1100–1900 in der Auswahl „Gegner“ ist ein neueres Netz; die Zahl dort nennt die Wertung der Menschen, die es nachahmt, nicht seine eigene Stärke.</p>
+<p>Die Zahlen sind geschätzte <b>Lichess-Ratings im Schnellschach</b>. Im Blitz liegen sie rund 230 Punkte niedriger, auf Chess.com und als DWZ gelten andere Zahlen. Gemessen ist in 1.840 Partien ohne Uhr gegen elf Bots und Bot-Fassungen von Lichess mit offenem Code; deren Ratings im Schnellschach lagen am 26.12.2026 zwischen 1087 und 1841. In diesem Bereich ist die Zahl auf etwa ± 75 genau. Stufe 8 bis 10 sind seit dem 27.12. aus Partien gegen ihre alten Fassungen umgerechnet. Für Stufe 1–3 und 13 ist sie grob hochgerechnet. Im direkten Vergleich mit der Stufe darunter holen Stufe 2 und 5 bis 10 jeweils 60 bis 72 % der Punkte, Stufe 3, 4 und 11 bis 13 83 bis 94 %. Maia 1100–1900 in der Auswahl „Gegner“ ist ein neueres Netz; die Zahl dort nennt die Wertung der Menschen, die es nachahmt, nicht seine eigene Stärke.</p>
 
 <h3>Lernhilfen</h3>
 <ul>
@@ -138,7 +144,7 @@ ${nachBereich(`
 
 const en = `
 <p>Under Trainer › <b>Play</b> you play against the <b>Rule-Bot</b> in ${OBEN} levels, against <b>Maia</b> (plays like humans of the chosen rating, 1100–1900; with “fewer slips” rare moves hardly ever appear, which makes Maia a little stronger) or against <b>Stockfish</b> in eight levels. The Rule-Bot is based on a chess sheet of rules of thumb: it does not play “strong” moves but <b>understandable</b> ones. The aim is that you adopt its rules and play better yourself.</p>
-<p><b>Printable rule sheet (PDF)</b> for playing the levels yourself: <a href="rulesheets/Rule-sheet-beginners.pdf" download>beginners, levels 1–4</a> (one page) · <a href="rulesheets/Rule-sheet-all-levels.pdf" download>all ${OBEN} levels</a> (two pages)</p>
+<p><b>Printable rule sheet (PDF)</b> for playing the levels yourself: <a href="rulesheets/Rule-sheet-beginners.pdf" download>beginners, levels 1–4</a> (one page) · <a href="rulesheets/Rule-sheet-all-levels.pdf" download>all ${OBEN} levels</a> (three pages)</p>
 
 <h3>Four sections</h3>
 ${bereichListe('en')}
@@ -148,7 +154,7 @@ ${bereichListe('en')}
 <li>It goes through the rules of its level <b>from top to bottom</b> and plays the first move a rule gives.</li>
 <li>It calculates ahead <b>selectively</b>, without a full search tree: quiet moves it only checks up to your next reply. For captures it calculates capture sequences until things are quiet, for tactics its own follow-up move, and from level 7 also your possible combinations (details below under “How deep it calculates”). From level ${AB} the rule’s move must also be good enough by points for the position, and only from level ${VORAUS} does it calculate all moves ahead.</li>
 <li>If several moves are equally good under a rule, <b>“toward the center”</b> decides (the move that brings a piece furthest from the edge toward the center), and then chance; on level 1 only chance. With “Chance breaks ties” off, it always plays the same move in the same position. The reason lists the other moves the rule allowed as well. In testing, “toward the center” plays stronger than pure chance (level 5 about +50, level 6 +25 Elo).</li>
-<li>Higher levels include all the rules of the lower ones – with one exception: “If you can capture, do it” only applies on levels 1 and 2. From level 3 the capture rule by piece values takes its place (see below).</li>
+<li>Higher levels include all the rules of the lower ones – with two exceptions: from level ${VORAUS + 1} looking ahead takes over “Spot the danger”, and “If you can capture, do it” only applies on levels 1 and 2. From level 3 the capture rule by piece values takes its place (see below).</li>
 </ul>
 
 <h3>Piece values – from level 3</h3>
@@ -169,6 +175,7 @@ ${bereichListe('en')}
 <li><b>Mate in one</b> (level 1).</li>
 <li><b>Know your opening</b> (level 10): if the position is in Lichess’s list of named openings, it plays a move from it. With “Chance breaks ties” it draws lots: the more named lines go through a move, the more often it is played. Its first move is mostly e4, often d4, sometimes c4 or Nf3. Without chance it takes the move with the most lines.</li>
 <li><b>Mate with king and queen</b> (level 2) or <b>king and rook</b> (level 7) when the opponent has only the king left: shrink the king’s box, otherwise bring the own king closer, never stalemate.</li>
+<li><b>Spot the danger</b> (level 10): before every move, captures included, it looks at all of your replies, quiet ones too. If one of them then wins at least 2 points against every defense or forces mate, it looks for another move as long as there is one. From level ${VORAUS + 1} looking ahead sees this by itself and shows the whole line.</li>
 <li><b>What is the opponent threatening?</b> (level 2): if mate is threatened or a piece is attacked, it picks the move that loses the least – move away, defend or take the attacker. Among equally good moves it defends with the cheapest piece from level 3, from level 6 preferably with a developing move. If a defending move is also a tactic (defend and win), it plays that one from level 3. From level 7 a discovered check after which you win a piece also counts as a threat.</li>
 <li><b>Capture</b> (levels 1–2 always, from level 3 only without loss by piece values) and <b>tactics</b>: check or capture that wins material (level 3), fork (level 6), skewer, pin, discovered attack (level 6), overloading, deflection (level 7). A tactic must win at least 2 points against every reply (from level 7, 1 point, i.e. a pawn, is enough) and gain more than the best plain capture. It sometimes skips even trades: <b>keep the tension</b> (level 8).</li>
 <li><b>Promote</b> (level 3) as soon as it costs nothing.</li>
@@ -195,19 +202,19 @@ ${bereichListe('en')}
 </ol>
 
 <h3>Points for the position – from level ${AB}</h3>
-<p>From level ${AB} the rule’s move is only a suggestion. After every possible move it counts who stands better: the piece values plus points for the position, in fractions of a pawn. Capture sequences are played to the end first. If the rule’s move is more than ${nachsicht} pawns worse than the best move, it fails. Then the rules are gone through again from the top, but only with the moves that pass. The move list shows “Veto” for these.</p>
+<p>From level ${AB} the rule’s move is only a suggestion. After every possible move it counts who stands better: the piece values plus points for the position, in fractions of a pawn, its own minus yours. Capture sequences are played to the end first. If the rule’s move is more than ${nachsicht} pawns worse than the best move (from level ${VORAUS}: ${nachsichtVoraus}), it fails. Then the rules are gone through again from the top, but only with the moves that pass. The move list shows “Veto” for these.</p>
+<p><b>On levels ${AB} to ${VORAUS - 1} you can count these points on the board yourself:</b></p>
+${punkteListe('en')}
 <ul>
-<li><b>From level 8, what you see at once:</b> how many squares knights, rooks and queen have, rooks on open files, pieces attacked by a pawn, and pawns in the center.</li>
-<li><b>From level 9, king and pawns:</b> pawns in front of the king, open files, attackers and safe checks near the king, own pieces close to the enemy king; connected, doubled, isolated and backward pawns; bishop pair and outposts. Compared with pawns, pieces also count a little more than on the rule sheet.</li>
-<li><b>From level 10, threats and leads:</b> attacked pieces that are more valuable or badly defended, also by the next pawn move; passed pawns by whether their path is clear and which king is closer; space in the center; bishops with open diagonals that their own pawns do not block; an active king in the endgame. Whoever is ahead trades pieces but not pawns; with opposite-colored bishops the lead counts less.</li>
-<li><b>Where the points come from:</b> some of the ideas are taken from Stockfish 11, the last version before neural networks. The numbers are fitted to 330,000 positions from Lichess games that Stockfish evaluated.</li>
+<li><b>From level ${VORAUS} it counts more precisely:</b> the same ideas, but with many small numbers that depend on the situation. Added to them are connected, doubled, isolated and backward pawns, pawns in front of the king, threats by the next pawn move, space in the center, an active king in the endgame and opposite-colored bishops. Nobody counts that by hand. In tests, though, it lost most games there with the simple points.</li>
+<li><b>Where the points come from:</b> some of the ideas are taken from Stockfish 11, the last version before neural networks. The numbers are fitted to positions from Lichess games that Stockfish evaluated; the countable ones were then rounded.</li>
 <li><b>If a rule allows several moves</b>, from level ${AB} these points decide as well, instead of “toward the center”.</li>
-<li><b>The reason says why:</b> which rule wanted which move, how much worse it is and in what way, for example “threats” or “king safety”. If it loses material, the line is shown. If only one move is left, the points decided and not a rule; the reason says so.</li>
+<li><b>The reason shows the count:</b> which rule wanted which move, how much worse it is and how that adds up, for example “rook on a free file +0.3, free squares −0.05”. If a rule allows several moves, it shows the gap to the next best one. From level ${VORAUS} it names only the main reasons instead of the count, such as “threats”. If a move loses material, the line is shown. If only one move is left, the points decided and not a rule; the reason says so.</li>
 <li><b>Exceptions:</b> book moves may cost a pawn, otherwise there would be no gambits. Mate in one and the technique for mating with queen or rook are not checked again.</li>
 </ul>
 
 <h3>Moves ahead – the last three levels</h3>
-<p>On level ${VORAUS - 1} it already knows all rules and points. After that only looking ahead is added: on level ${VORAUS} it calculates <b>one move</b> ahead (its move and each of your replies), on level ${VORAUS + 1} <b>two</b> and on level ${OBEN} <b>three</b>, up to ${TIEFE} plies. It then counts the points at the end of every line. A position that already occurred counts as a draw there: so it notices a perpetual check nearby, avoids it when better and looks for it when worse.</p>
+<p>On level ${VORAUS - 1} it already knows all rules. After that looking ahead is added, and it counts the points more precisely: on level ${VORAUS} it calculates <b>one move</b> ahead (its move and each of your replies), on level ${VORAUS + 1} <b>two</b> and on level ${OBEN} <b>three</b>, up to ${TIEFE} plies. It then counts the points at the end of every line. A position that already occurred counts as a draw there: so it notices a perpetual check nearby, avoids it when better and looks for it when worse.</p>
 
 <h3>How deep it calculates</h3>
 <ul>
@@ -215,7 +222,8 @@ ${bereichListe('en')}
 <li>From level 5 it calculates <b>capture sequences</b> until things are quiet (up to 6 captures), on levels 3 and 4 only on the capture square; levels 1 and 2 only see whether a piece is undefended.</li>
 <li><b>Tactics</b> (from level 3): <b>3 plies</b> – its move, each of your replies, its best capture after that.</li>
 <li><b>Your combinations</b> (from level 7): <b>4 plies</b> – its move, then the same tactics check from your side.</li>
-<li><b>Mate</b>: it sees mate in 1, for itself and (from level 2) as your threat; it only sees mate in 2 by looking ahead (from level ${VORAUS + 1}).</li>
+<li><b>Spot the danger</b> (levels 10 and 11): its move, each of your moves, each of its replies, then capture sequences.</li>
+<li><b>Mate</b>: it sees mate in 1, for itself and (from level 2) as your threat, and from level 10 also your mate in 2; its own mate in 2 it only sees by looking ahead (from level ${VORAUS + 1}).</li>
 <li><b>Mate with K+Q/K+R</b>: a small search over <b>4 plies</b>.</li>
 <li><b>Looking ahead</b> (from level ${VORAUS}): all moves up to <b>${TIEFE} plies</b> deep, then capture sequences without a fixed limit. In very complicated positions it stops a ply earlier so that you don’t wait long.</li>
 </ul>
@@ -229,13 +237,13 @@ ${nachBereich(`
 <li><b>Level 5 · The full capture rule</b> (≈ ${E(5)}): calculates capture sequences across the board until quiet and leaves no piece undefended.</li>
 <li><b>Level 6 · Good squares and pawns</b> (≈ ${E(6)}): opening principles, safe king, doubling rooks, king to the center in the endgame, improving the worst piece, forks, skewers, pins, discovered attacks. Plus pawns: develop first and then grab pawns, protect and stop passed pawns, central pawns, attack pawns in the endgame.</li>
 <li><b>Level 7 · A few last tricks</b> (≈ ${E(7)}): checks your possible combinations before every move, trades by material balance and offers trades when ahead, blockades passed pawns with a knight, mate with K+R, overloading, deflection.</li>
-<li><b>Level 8 · Active pieces and plans</b> (≈ ${E(8)}): plans from Silman’s imbalances and <b>keep the tension</b>: it avoids an even trade that gives up its bishop pair or lets you recapture with a piece that is still undeveloped, unless it is ahead. Plus the first points for the position: mobility, pieces attacked by pawns, center.</li>
-<li><b>Level 9 · Safe king and endgames</b> (≈ ${E(9)}): rule of the square and opposition in pawn endgames. Points also for king safety, pawn structure, bishop pair and outposts.</li>
-<li><b>Level 10 · Threats and passed pawns</b> (≈ ${E(10)}): opening book and prophylaxis. Points also for threats, passed pawns, space and using a lead. From here on it knows all rules.</li>
+<li><b>Level 8 · Active pieces and plans</b> (≈ ${E(8)}): plans from Silman’s imbalances and <b>keep the tension</b>: it avoids an even trade that gives up its bishop pair or lets you recapture with a piece that is still undeveloped, unless it is ahead. Plus the first points for the position: free squares, rooks on free files, misplaced pieces, center pawns.</li>
+<li><b>Level 9 · Safe king and endgames</b> (≈ ${E(9)}): rule of the square and opposition in pawn endgames. Points also for vulnerable pieces, open kings, pieces close to the enemy king, safe checks, bishop pair and outposts.</li>
+<li><b>Level 10 · Threats and passed pawns</b> (≈ ${E(10)}): opening book, prophylaxis and <b>spot the danger</b>. Points also for passed pawns and for trading when ahead. From here on it knows all rules.</li>
 <li><b>Levels 11, 12 and 13 · One, two and three moves ahead</b> (about ${E(11)}, ${E(12)} and ${E(13)}): the same rules plus looking ahead.</li>
 `, 'en')}
 <p><b>Play it on Lichess</b>: Rule-Bot has its own account there, <a href="https://lichess.org/@/Rule-Bot" target="_blank" rel="noopener">lichess.org/@/Rule-Bot</a>. In casual games you choose the level by typing its number in the chat; in rated games it always plays its fixed level. “why” in the chat explains its last move. It is only online while the bot program is running.</p>
-<p>The numbers are estimated <b>Lichess rapid ratings</b>. In blitz they are about 230 points lower, and Chess.com or over-the-board ratings differ. They come from 1,840 games without a clock against eleven open-source Lichess bots and bot versions; their rapid ratings on December 26, 2026 were between 1087 and 1841. Within this range the number is accurate to about ± 75. For levels 1–3 and 13 it is a rough extrapolation. Against the level below, level 2 and levels 5 to 10 each score 63 to 69% of the points, levels 3, 4 and 11 to 13 score 83 to 94%. Maia 1100–1900 in the opponent list is a newer network; its number is the rating of the humans it imitates, not its own strength.</p>
+<p>The numbers are estimated <b>Lichess rapid ratings</b>. In blitz they are about 230 points lower, and Chess.com or over-the-board ratings differ. They come from 1,840 games without a clock against eleven open-source Lichess bots and bot versions; their rapid ratings on December 26, 2026 were between 1087 and 1841. Within this range the number is accurate to about ± 75. Levels 8 to 10 were converted on December 27 from games against their old versions. For levels 1–3 and 13 it is a rough extrapolation. Against the level below, level 2 and levels 5 to 10 each score 60 to 72% of the points, levels 3, 4 and 11 to 13 score 83 to 94%. Maia 1100–1900 in the opponent list is a newer network; its number is the rating of the humans it imitates, not its own strength.</p>
 
 <h3>Learning aids</h3>
 <ul>

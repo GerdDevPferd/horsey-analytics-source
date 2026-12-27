@@ -2,7 +2,7 @@
 // den eine Regel vorgibt. Er denkt höchstens bis zur nächsten Antwort voraus (Ausnahme: Taktiken, die brauchen den
 // eigenen Folgezug). Zufall nur bei echtem Gleichstand; ohne Zufall entscheidet die feste Reihenfolge (UCI-Sortierung).
 // Levels bauen aufeinander auf: 1 Grundlagen · 2 Ausführliche Schlagregel · 3 Gute Orte · 4 Bauern · 5 Letzte Kniffe ·
-// 6 Spannung halten · 7 Pläne · 8 Endspielwissen · 9 Eröffnungsbuch und Vorbeugen. Ab Level 7 zählt dazu die Stellung nach Punkten (MERKMAL_AB).
+// 6 Spannung halten · 7 Pläne · 8 Endspielwissen · 9 Eröffnungsbuch und Vorbeugen. Ab Level 7 zählt dazu die Stellung nach Punkten (PUNKT_AB, unten).
 import { Chess } from 'chessops/chess';
 import { SquareSet } from 'chessops/squareSet';
 import { attacks, ray } from 'chessops/attacks';
@@ -11,8 +11,10 @@ import type { Color, NormalMove, Role, Square } from 'chessops/types';
 import { makeFen } from 'chessops/fen';
 import { BUCH } from './buch';
 import { BUCH_BAUERN } from './buchBauern';
-import { Brett, MATT_GRENZE, MATT_WERT, Pruefsuche } from './suche';
-import { beitraege, MERKMALE, type Merkmal } from './stellung';
+import { Brett, MATT_GRENZE, MATT_WERT, Pruefsuche, type Bewertung } from './suche';
+import { beitraege, MERKMALE, stellungswertGenau, type Merkmal } from './stellung';
+import { punkteJe, punkteWert, PUNKT_IDS, type Punkt } from './zaehlen';
+import { droht } from './gefahr';
 
 export type Level = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export const LEVELS: Level[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -29,6 +31,7 @@ export type RegelId =
   | 'einziger'
   | 'zufall'
   | 'matt'
+  | 'gefahr'
   | 'mattAbwehr'
   | 'angreiferSchlagen'
   | 'abtausch'
@@ -94,8 +97,9 @@ export interface Einwand {
    *  dauerschach: nach ihm kann der Gegner eine Stellung wiederholen, obwohl er selbst besser steht ·
    *  rettet: der gespielte Zug hält in schlechterer Stellung durch Wiederholung remis ·
    *  verpasst: der gespielte Zug gewinnt mehr · verpasstMatt: der gespielte Zug setzt matt ·
-   *  stellung: gleich viel Material, aber der gespielte Zug führt zur besseren Stellung */
-  art: 'verliert' | 'matt' | 'patt' | 'wiederholung' | 'dauerschach' | 'rettet' | 'verpasst' | 'verpasstMatt' | 'stellung';
+   *  stellung: gleich viel Material, aber der gespielte Zug führt zur besseren Stellung ·
+   *  gefahr: nach ihm hat der Gegner einen Zug, der gegen jede Antwort Material gewinnt · gefahrMatt: … matt setzt */
+  art: 'verliert' | 'matt' | 'patt' | 'wiederholung' | 'dauerschach' | 'rettet' | 'verpasst' | 'verpasstMatt' | 'stellung' | 'gefahr' | 'gefahrMatt';
   /** verlorene bzw. gewonnene Punkte (bei Matt: Züge bis zum Matt; bei stellung: Bauern, auf Zehntel) */
   punkte: number;
   /** was der gespielte Zug trotzdem verliert (nur bei „verliert“) */
@@ -105,8 +109,12 @@ export interface Einwand {
   /** geprüfte Tiefe in Halbzügen */
   tiefe: number;
   /** nur bei „stellung“: worin der gespielte Zug am Ende der Zugfolgen besser steht, das Wichtigste zuerst */
-  merkmale?: Merkmal[];
+  merkmale?: (Merkmal | Punkt)[];
+  /** nur bei „stellung“ auf den Stufen mit zählbaren Punkten: alle Unterschiede in Hundertstel Bauern (gespielter minus verworfener Zug) */
+  rechnung?: Posten[];
 }
+/** Ein Posten der Rechnung; „material“ sind die Figurenwerte */
+export interface Posten { id: Punkt | 'material'; n: number }
 
 export const WERT: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
 const SEEWERT: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 100 };
@@ -712,7 +720,14 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
   const vorher = AUS_JETZT;
   AUS_JETZT = new Set(opt.aus ?? []);
   try {
-    let e = waehleKern(pos, level, opt);
+    const weg = new Map<string, Gefahr>();
+    let e = waehleKern(pos, level, opt, undefined, weg);
+    // Welchen Zug hätten die Regeln ohne die Gefahren-Regel gespielt? Fiel er weg, gehört das zur Begründung
+    if (e && weg.size) {
+      const statt = waehleKern(pos, level, { ...opt, zufall: false }, undefined, null)!;
+      const g = weg.get(statt.uci);
+      if (g) e.pruefung = { statt, art: g.matt ? 'gefahrMatt' : 'gefahr', punkte: g.matt ? 0 : GEFAHR_PUNKTE, rest: 0, linie: [statt.uci, g.uci], tiefe: 3 };
+    }
     if (e && opt.pruefTiefe) e = geprueft(pos, level, opt, e, opt.pruefTiefe);
     if (e) e.fen = makeFen(pos.toSetup());
     // Stufe 1 schlägt ohne Figurenwerte; welche Figur es am Ende trifft, steht erst nach dem Gleichstand fest
@@ -724,17 +739,29 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
 }
 
 /** Regeln, deren Zug die Prüfsuche nicht anfasst: Er steht schon fest oder ist selbst zu Ende gerechnet */
-const OHNE_PRUEFUNG: ReadonlySet<RegelId> = new Set(['einziger', 'matt', 'mattDame', 'mattTurm', 'koenigHeran']);
+const OHNE_PRUEFUNG: ReadonlySet<RegelId> = new Set(['einziger', 'gefahr', 'matt', 'mattDame', 'mattTurm', 'koenigHeran']);
 /** So viel darf ein Buchzug kosten: Gambits geben einen Bauern */
 const BUCH_NACHSICHT = 100;
 
-/** Ab diesem Level zählt ein Merkmal der Stellung (stellung.ts): erst was man auf dem Brett sofort sieht */
-export const MERKMAL_AB: Record<Merkmal, Level> = {
-  springer: 7, laeufer: 9, turm: 7, dame: 7, angegriffen: 7, zentrum: 7,
-  koenig: 8, bauern: 8, laeuferpaar: 8, vorposten: 8, figuren: 8,
-  drohungen: 9, freibauern: 9, koenigAktiv: 9, raum: 9, vorsprung: 9,
+/** Ab diesem Level zählt ein Punkt der Stellung (zaehlen.ts): erst was man auf dem Brett sofort sieht */
+export const PUNKT_AB: Record<Punkt, Level> = {
+  felder: 7, turmlinie: 7, mittelbauer: 7, abseits: 7,
+  angreifbar: 8, laeuferpaar: 8, vorposten: 8, koenigslinien: 8, koenigsnaehe: 8, sicheresSchach: 8,
+  freibauer: 9, abtausch: 9,
 };
-const merkmaleFuer = (level: Level) => MERKMALE.filter((g) => MERKMAL_AB[g] <= level);
+const GENAU: Bewertung = { merkmale: MERKMALE, wert: stellungswertGenau, je: beitraege };
+const zaehlbar = new Map<Level, Bewertung>();
+/** Wer nur die Stellung nach dem eigenen Zug ansieht, zählt die Punkte des Regelblatts; wer vorausrechnet, bewertet genauer (stellung.ts) */
+function bewertung(level: Level, opt: Optionen): Bewertung | null {
+  if (opt.nachsicht === undefined) return null;
+  if ((opt.pruefTiefe ?? 0) > 1) return GENAU;
+  let b = zaehlbar.get(level);
+  if (!b) {
+    const ids = PUNKT_IDS.filter((id) => PUNKT_AB[id] <= level);
+    zaehlbar.set(level, (b = { merkmale: ids, wert: (...x) => punkteWert(...x, ids), je: (...x) => punkteJe(...x, ids) }));
+  }
+  return b;
+}
 
 /**
  * Oberste Stufe: Die Regeln schlagen vor, eine Suche prüft. Besteht der Regelzug, bleibt es bei ihm. Fällt er durch, gehen die
@@ -743,7 +770,7 @@ const merkmaleFuer = (level: Level) => MERKMALE.filter((g) => MERKMAL_AB[g] <= l
  */
 function geprueft(pos: Chess, level: Level, opt: Optionen, e: Entscheidung, tiefe: number): Entscheidung {
   if (OHNE_PRUEFUNG.has(e.regel)) return e;
-  const s = new Pruefsuche(pos, tiefe, opt.nachsicht !== undefined ? merkmaleFuer(level) : null, opt.verlauf);
+  const s = new Pruefsuche(pos, tiefe, bewertung(level, opt), opt.verlauf);
   // Beim Matt gibt es nichts nachzusehen
   const mindestens = Math.abs(s.best) < MATT_GRENZE ? s.best - (opt.nachsicht ?? 0) : s.best;
   const alle = zuege(pos);
@@ -787,13 +814,18 @@ function einwand(pos: Chess, s: Pruefsuche, statt: Entscheidung, neu: Entscheidu
   const hier = v.material / 100, dort = n.material / 100;
   const patt = spiele(pos, v.linie).isStalemate();
   if (!patt && n.merkmale && v.merkmale && dort <= hier) {
-    const mehr = (g: Merkmal) => n.merkmale![g] - v.merkmale![g];
-    const merkmale = s.stellung!.filter((g) => mehr(g) >= 10).sort((a, b) => mehr(b) - mehr(a)).slice(0, 2);
-    return { statt, art: 'stellung', punkte: Math.max(1, Math.round((n.wert - v.wert) / 10)) / 10, rest: 0, linie: v.linie, tiefe, merkmale };
+    const mehr = (g: string) => n.merkmale![g] - v.merkmale![g];
+    const ids = s.stellung!.merkmale;
+    const merkmale = ids.filter((g) => mehr(g) >= 10).sort((a, b) => mehr(b) - mehr(a)).slice(0, 2);
+    return { statt, art: 'stellung', punkte: Math.max(1, Math.round((n.wert - v.wert) / 10)) / 10, rest: 0, linie: v.linie, tiefe, merkmale: merkmale as (Merkmal | Punkt)[], ...(s.stellung === GENAU ? {} : { rechnung: posten(ids as Punkt[], mehr, n.material - v.material) }) };
   }
   if (!patt && hier >= stand) return { statt, art: 'verpasst', punkte: dort - stand, rest: 0, linie: bisZumErgebnis(pos, n.linie, ich, dort), tiefe };
   return { statt, art: patt ? 'patt' : 'verliert', punkte: stand - hier, rest: Math.max(0, stand - dort), linie: bisZumErgebnis(pos, v.linie, ich, hier), tiefe };
 }
+
+/** Die Unterschiede zweier Stellungen als Rechnung, das Größte zuerst */
+const posten = (ids: readonly Punkt[], mehr: (id: Punkt) => number, material: number): Posten[] =>
+  [{ id: 'material' as const, n: material }, ...ids.map((id) => ({ id, n: Math.round(mehr(id)) }))].filter((x) => x.n).sort((a, b) => Math.abs(b.n) - Math.abs(a.n));
 
 const spiele = (pos: Chess, linie: string[]) => {
   const p = pos.clone();
@@ -827,11 +859,11 @@ const REGEL_STUFEN: Stufe[] = [
   { nr: 6, level: 4, aus: [], elo: 1400 },
   { nr: 7, level: 5, aus: [], elo: 1425 },
   // Ab hier muss der Regelzug auch nach Punkten taugen: Nach dem Zug werden Schlagfolgen zu Ende gespielt und die Stellung gezählt,
-  // je Stufe mit mehr Merkmalen (MERKMAL_AB). Alle zusammen holen so 78 ± 5 % gegen dieselben Regeln ohne Punkte (200 Partien, 26.12.).
+  // je Stufe mit mehr Merkmalen (PUNKT_AB). Mit der genauen Bewertung holte das 78 ± 5 % gegen dieselben Regeln ohne Punkte (200 Partien, 26.12.), die zählbare ist etwa gleich stark (47,5 ± 5,6 %).
   // Ein halber Bauer Nachsicht, damit fast immer eine Regel den Zug erklärt (93 % statt 64 % bei 0,1; dabei nur wenig schwächer)
-  { nr: 8, level: 7, aus: [], elo: 1450, pruefTiefe: 1, nachsicht: 50 },
-  { nr: 9, level: 8, aus: [], elo: 1500, pruefTiefe: 1, nachsicht: 50 },
-  { nr: 10, level: 9, aus: [], elo: 1550, pruefTiefe: 1, nachsicht: 50 },
+  { nr: 8, level: 7, aus: [], elo: 1500, pruefTiefe: 1, nachsicht: 50 },
+  { nr: 9, level: 8, aus: [], elo: 1550, pruefTiefe: 1, nachsicht: 50 },
+  { nr: 10, level: 9, aus: [], elo: 1575, pruefTiefe: 1, nachsicht: 50 },
   // Leon 26.12.: Bis hier unterscheiden sich die Stufen durch Regeln, die letzten drei nur durch 1, 2 und 3 Züge Vorausschau.
   // Wer rechnet, darf strenger sein: Mit 0,3 statt 0,1 Bauern Nachsicht war die oberste Stufe klar schwächer
   { nr: 11, level: 9, aus: [], elo: 1650, name: 'voraus1', pruefTiefe: 2, nachsicht: 10 },
@@ -858,8 +890,30 @@ export const stufeVonLevel = (l: number): number => STUFEN.find((s) => s.level >
 /** Stufe, die einer Spielstärke (Elo) am nächsten liegt */
 export const stufeFuerElo = (elo: number): number => STUFEN.reduce((a, b) => (Math.abs(b.elo - elo) < Math.abs(a.elo - elo) ? b : a)).nr;
 
-/** nur: höchstens diese Züge (UCI) kommen in Frage – auf der obersten Stufe die, die die Prüfsuche bestanden haben */
-function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<string>): Entscheidung | null {
+/** Ab zwei Zügen Vorausschau findet die Prüfung solche Gefahren selbst und zeigt die ganze Zugfolge; die Regel ändert dort nichts am Ergebnis */
+const siehtGefahr = (o: { pruefTiefe?: number }) => (o.pruefTiefe ?? 0) >= 4;
+/** Womit der Gegner nach einem Zug droht: sein Zug (UCI) und ob er damit matt setzt */
+interface Gefahr { uci: string; matt: boolean }
+/** Ab so viel sicherem Gewinn des Gegners fällt ein Zug weg */
+const GEFAHR_PUNKTE = 2;
+/** Züge, nach denen der Gegner mit irgendeinem Zug gegen jede Antwort Material gewinnt (oder, wenn matt, matt setzt) */
+function gefahren(pos: Chess, matt: boolean): Map<string, Gefahr> {
+  const br = new Brett(pos);
+  const ziel = matt ? null : -br.mat * br.seite + 100 * GEFAHR_PUNKTE;
+  const out = new Map<string, Gefahr>();
+  for (const m of br.legale()) {
+    const u = br.uci(m);
+    br.ziehe(m);
+    const g = droht(br, ziel);
+    br.zurueck();
+    if (g) out.set(u, { uci: g, matt });
+  }
+  return out;
+}
+
+/** nur: höchstens diese Züge (UCI) kommen in Frage – auf der obersten Stufe die, die die Prüfsuche bestanden haben.
+ *  weg: nimmt die Züge auf, die der Gefahren-Regel zum Opfer fallen; null = ohne diese Regel */
+function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<string>, weg?: Map<string, Gefahr> | null): Entscheidung | null {
   const rng: Rng | null = opt.zufall ? (opt.rng ?? Math.random) : null;
   const ich = pos.turn;
   const du = opposite(ich);
@@ -876,10 +930,10 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
     // Zählt die Stellung, entscheidet sie auch, wenn die Regel mehrere Züge zulässt
     if (opt.nachsicht !== undefined && l.length > 1) {
       const n = l.length;
-      const pw = punkteWahl(pos, l, merkmaleFuer(level));
+      const pw = punkteWahl(pos, l, bewertung(level, opt)!);
       if (pw.l.length < n) {
         l = pw.l;
-        p = { ...p, punkte: pw.haupt, aus: n };
+        p = { ...p, punkte: pw.haupt, aus: n, ...(pw.rechnung ? { rechnung: pw.rechnung, naechster: pw.naechster! } : {}) };
       }
     }
     const w = mitte(pos, l, rng);
@@ -910,6 +964,18 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
   // Matt mit König und Dame (L1) / Turm (L5)
   const mt = an('mattTechnik') ? mattTechnik(pos, level, alle, rng) : null;
   if (mt) return mt;
+
+  // Gefahr erkennen (L9, solange die Vorausschau es nicht selbst sieht): Vor jedem Zug, auch beim Schlagen und Abwehren, alle Gegnerzüge ansehen; erst Matt, dann Material
+  if (level >= 9 && an('gefahr') && weg !== null && !siehtGefahr(opt)) {
+    for (const mattGefahr of [true, false]) {
+      const g = gefahren(pos, mattGefahr);
+      const gut = alle.filter((m) => !g.has(makeUci(m)));
+      if (!gut.length || gut.length === alle.length) continue;
+      alle = gut;
+      if (weg) for (const [u, x] of g) if (!weg.has(u)) weg.set(u, x);
+    }
+    if (alle.length === 1) return ent(pos, alle[0], 'gefahr', 9, {});
+  }
 
   // Verlust nach jedem Zug, zwischengespeichert (L1 sieht nur ungedeckte Figuren, ab L2 wird gezählt)
   const vCache = new Map<string, Verlust>();
@@ -1213,14 +1279,20 @@ function gibtNach(pos: Chess, m: NormalMove): boolean {
 }
 
 /** Die Züge mit den meisten Punkten und die Merkmale, die sie am deutlichsten über den Schnitt der übrigen heben */
-function punkteWahl(pos: Chess, zz: NormalMove[], merkmale: readonly Merkmal[]): { l: NormalMove[]; haupt: string } {
+function punkteWahl(pos: Chess, zz: NormalMove[], w: Bewertung): { l: NormalMove[]; haupt: string; rechnung?: string; naechster?: string } {
   const seite = pos.turn === 'white' ? 1 : -1;
-  const bew = zz.map((m) => { const b = new Brett(nach(pos, m)); return { m, r: beitraege(b.b, b.k, seite, b.mat), mat: b.mat * seite }; });
-  const summe = (x: (typeof bew)[number]) => Math.round(merkmale.reduce((n, g) => n + x.r[g], x.mat));
+  const bew = zz.map((m) => { const b = new Brett(nach(pos, m)); return { m, r: w.je(b.b, b.k, seite, b.mat), mat: b.mat * seite }; });
+  const summe = (x: (typeof bew)[number]) => Math.round(w.merkmale.reduce((n, g) => n + x.r[g], x.mat));
   const beste = besteNach(bew, summe);
-  const schnitt = (g: Merkmal) => bew.reduce((n, x) => n + x.r[g], 0) / bew.length;
-  const haupt = merkmale.map((g) => ({ g, d: beste[0].r[g] - schnitt(g) })).filter((x) => x.d >= 3).sort((a, b) => b.d - a.d).slice(0, 2).map((x) => x.g);
-  return { l: beste.map((x) => x.m), haupt: haupt.join(' ') };
+  const schnitt = (g: string) => bew.reduce((n, x) => n + x.r[g], 0) / bew.length;
+  const haupt = w.merkmale.map((g) => ({ g, d: beste[0].r[g] - schnitt(g) })).filter((x) => x.d >= 3).sort((a, b) => b.d - a.d).slice(0, 2).map((x) => x.g).join(' ');
+  const l = beste.map((x) => x.m);
+  const rest = bew.filter((x) => !beste.includes(x));
+  // Zählbar und eindeutig: den Abstand zum nächstbesten Zug vorrechnen
+  if (w === GENAU || beste.length > 1 || !rest.length) return { l, haupt };
+  const [a, b] = [beste[0], besteNach(rest, summe)[0]];
+  const p = posten(w.merkmale as Punkt[], (id) => a.r[id] - b.r[id], a.mat - b.mat);
+  return { l, haupt, rechnung: p.map((x) => `${x.id}:${x.n}`).join(' '), naechster: makeUci(b.m) };
 }
 
 // ---------- Level 7: Pläne nach Silmans Ungleichgewichten ----------
@@ -1544,6 +1616,7 @@ export const BLATT: BlattZeile[] = [
   { id: 'l6eroeffnung', level: 9, teil: 'zuerst' },
   { id: 'mattDame', level: 1, teil: 'zuerst' },
   { id: 'mattTurm', level: 5, teil: 'zuerst' },
+  { id: 'gefahr', level: 9, teil: 'zuerst' },
   { id: 'drohtUngedeckt', level: 1, teil: 'zuerst', bis: 1 },
   { id: 'droht', level: 2, teil: 'zuerst' },
   { id: 'drohtAbzug', level: 5, teil: 'zuerst' },
@@ -1589,19 +1662,17 @@ export const BLATT: BlattZeile[] = [
   { id: 'punkteTie', level: 7, teil: 'gleichstand' },
   { id: 'mitteTie', level: 1, teil: 'gleichstand' },
   { id: 'pruefungPunkte', level: 7, teil: 'pruefung' },
-  { id: 'pkFiguren', level: 7, teil: 'punkte' },
-  { id: 'pkAngegriffen', level: 7, teil: 'punkte' },
-  { id: 'pkMitte', level: 7, teil: 'punkte' },
-  { id: 'pkKoenig', level: 8, teil: 'punkte' },
-  { id: 'pkBauern', level: 8, teil: 'punkte' },
-  { id: 'pkLaeuferpaar', level: 8, teil: 'punkte' },
+  ...PUNKT_IDS.map((id): BlattZeile => ({ id: 'pz' + id[0].toUpperCase() + id.slice(1), level: PUNKT_AB[id], teil: 'punkte' })),
+  { id: 'pkFiguren', level: 9, teil: 'punkte' },
+  { id: 'pkKoenig', level: 9, teil: 'punkte' },
+  { id: 'pkBauern', level: 9, teil: 'punkte' },
   { id: 'pkDrohungen', level: 9, teil: 'punkte' },
-  { id: 'pkFreibauern', level: 9, teil: 'punkte' },
-  { id: 'pkRaum', level: 9, teil: 'punkte' },
   { id: 'pkEndspiel', level: 9, teil: 'punkte' },
 ];
 /** So lautet eine Zeile auf einer Stufe: andere id = andere Fassung, null = sie fehlt */
 export const blattFassung = (id: string, st: Stufe): string | null =>
+  // zählbare Punkte nur, solange er nicht vorausrechnet, die genauen erst dann
+  (id.startsWith('pz') && (st.pruefTiefe ?? 0) > 1) || (id.startsWith('pk') && (st.pruefTiefe ?? 0) <= 1) || (id === 'gefahr' && siehtGefahr(st)) ? null :
   id === 'allgemein' && st.pruefTiefe ? 'allgemeinPruefung' : id === 'pruefungPunkte' && (st.pruefTiefe ?? 0) > 1 ? 'pruefungStellung' : st.blatt?.[id] === undefined ? id : st.blatt[id];
 /** Regelblatt einer Stufe: Zeilen bis zu ihrem Level, ohne abgeschaltete, mit abweichenden Fassungen */
 function blattRoh(nr: number): BlattZeile[] {
@@ -1628,10 +1699,11 @@ export function blattZeile(e: Entscheidung, nr: number = PRUEF_STUFE.nr): string
   return fassung.find((f) => f !== null && da.some((z) => z.id === f)) ?? '';
 }
 function zeileZu(e: Entscheidung): string {
+  if (e.pruefung?.art.startsWith('gefahr')) return 'gefahr';
   if (e.pruefung) return 'pruefungPunkte';
   switch (e.regel) {
     case 'einziger': return '';
-    case 'matt': case 'mattDame': return e.regel;
+    case 'matt': case 'mattDame': case 'gefahr': return e.regel;
     case 'koenigHeran': return e.level === 5 ? 'mattTurm' : 'mattDame';
     case 'mattTurm': return 'mattTurm';
     case 'mattAbwehr': case 'wegziehen': case 'decken': case 'angreiferSchlagen': return 'droht';
