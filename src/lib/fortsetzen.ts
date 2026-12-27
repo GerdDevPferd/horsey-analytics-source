@@ -16,7 +16,7 @@ export async function fortsetzen(m: Merk): Promise<void> {
       await B.rateGames();
       return;
     case 'prog':
-      await B.runPrognosis(a[0] as ProgFilter, (a[1] as 'db' | 'sf') ?? 'db', !!a[2]);
+      await B.runPrognosis(a[0] as ProgFilter, (a[1] as 'db' | 'sf') ?? 'db');
       return;
     case 'weak':
       await B.runWeak(await alle(), () => {});

@@ -947,7 +947,7 @@
   }
   .seite {
     position: sticky;
-    top: 0;
+    top: var(--tb-h);
     display: flex;
     flex-direction: column;
     gap: 2px;

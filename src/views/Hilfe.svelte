@@ -148,7 +148,7 @@
     width: 260px;
     flex: none;
     position: sticky;
-    top: 0;
+    top: var(--tb-h);
     align-self: flex-start;
     max-height: calc(var(--vh) - 48px);
     overflow-y: auto;

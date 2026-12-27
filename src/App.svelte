@@ -379,6 +379,8 @@
     left: calc(var(--tb-x) + var(--nav-w));
     width: max(0px, calc(var(--tb-w) - var(--nav-w)));
     height: var(--tb-h);
+    /* deckt den Inhalt ab, der beim Scrollen unter die Leiste läuft (Leon 27.12.: Haken über der Überschrift) */
+    background: var(--bg);
     -webkit-app-region: drag;
     z-index: 50;
   }

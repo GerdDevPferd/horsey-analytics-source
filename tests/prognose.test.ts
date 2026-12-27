@@ -146,3 +146,12 @@ describe('Prognose rechnen', async () => {
     expect(b.z.sf.length).toBe(n);
   });
 });
+
+describe('Grundlage eines Laufs', async () => {
+  const { keyText } = await import('../src/lib/batch.svelte');
+  it('folgt der Sprache der Ansicht, nicht der beim Rechnen', () => {
+    expect(keyText('blitz,rapid|1600,1800')).toBe('Lichess, Blitz, Schnellschach; Elo 1600, 1800');
+    expect(keyText('blitz,rapid|1600,1800', true)).toBe('Lichess, Blitz, Rapid; Elo 1600, 1800');
+    expect(keyText('blitz|1600|2024-01|', true)).toBe('Lichess, Blitz; Elo 1600; 2024-01 to today');
+  });
+});

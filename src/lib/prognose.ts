@@ -313,8 +313,6 @@ export interface ProgData {
   start?: number | null;
   /** lief mit „Gewinnchance aus: Datenbank-Partien“? */
   mit_db?: boolean;
-  /** Statistik-Grundlage als Text (für „Stand … · Statistik: …“) */
-  filterText?: string;
   /** Repertoires, mit denen gerechnet wurde (Auswahl im Zahnrad der Auswertung) */
   reps?: string[];
 }

@@ -18,6 +18,7 @@
   let quelle = $state<'db' | 'sf'>('db');
   let dbOpen = $state(false);
   const en = $derived(i18n.lang === 'en');
+  const grundlage = $derived(data?.filterKey ? B.keyText(data.filterKey, en) : '');
 
   const games = $derived.by(() => {
     void run.version;
@@ -41,7 +42,7 @@
   });
 
   async function start() {
-    const d = await B.runPrognosis($state.snapshot(filter), quelle, en);
+    const d = await B.runPrognosis($state.snapshot(filter), quelle);
     if (d) data = { ...d };
   }
   async function applyFilter(std: boolean) {
@@ -118,7 +119,7 @@
     <div class="neben">{#if g.spanne}<span title={t('pq.spanne')}>{t('pq.von', { a: s0(g.spanne[0]), b: s0(g.spanne[1]) })}</span>{/if}<span><b>{g.n}</b> {t('gz.partien')}</span></div>
   {/if}
   <h3>{t('pq.nbT')}<Help text={t('pq.nbH', { cp: LC.fx(P.START_CP / 100, 1) })} /></h3>
-  <p class="klein">{nb.mitDb ? t('pq.nbQDb', { f: data?.filterText ?? '' }) : t('pq.nbQ')}</p>
+  <p class="klein">{nb.mitDb ? t('pq.nbQDb', { f: grundlage }) : t('pq.nbQ')}</p>
   {#if !nb.rows.length}
     <p class="klein">{t('pq.noEval')}</p>
   {:else}
@@ -300,7 +301,7 @@
         <option value="sf">Stockfish</option>
       </select>
     </label>
-    {#if data?.zeit && !B.job.busy}<span class="klein">{t('pq.stand', { z: standZeit(data.zeit), f: data.filterText ?? '' })}</span>{/if}
+    {#if data?.zeit && !B.job.busy}<span class="klein">{t('pq.stand', { z: standZeit(data.zeit), f: grundlage })}</span>{/if}
     {#if repNamen}
       <!-- Leon 22.12.: sichtbar machen, welche Repertoires zählen -->
       <span class="klein" title={t('pq.repsT')}>{t('pq.reps', { r: data?.reps?.join(', ') ?? repNamen })}</span>

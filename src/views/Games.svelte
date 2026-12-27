@@ -724,7 +724,7 @@
   }
   .leiste {
     position: sticky;
-    top: var(--ios-kopf, 0px);
+    top: max(var(--ios-kopf, 0px), var(--tb-h));
     z-index: 20;
     display: flex;
     gap: 8px;

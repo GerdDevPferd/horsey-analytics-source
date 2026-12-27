@@ -162,6 +162,11 @@ export async function saveFilter(f: ProgFilter) {
   await set('prog-filter', f);
 }
 const filterKey = (f: ProgFilter) => f.speeds.join(',') + '|' + f.ratings.join(',') + (f.von || f.bis ? `|${f.von ?? ''}|${f.bis ?? ''}` : '');
+/** Statistik-Grundlage eines Laufs in der jetzigen Sprache, gelesen aus seinem filterKey */
+export function keyText(key: string, en = false): string {
+  const [speeds, ratings, von, bis] = key.split('|');
+  return filterText({ speeds: speeds.split(','), ratings: ratings.split(',').map(Number), von, bis }, en);
+}
 
 export async function loadProg(): Promise<P.ProgData | null> {
   return (await get<P.ProgData>('prognose')) ?? null;
@@ -181,7 +186,7 @@ async function fetchStat(fen: string, f: ProgFilter, abbruch: () => boolean): Pr
   }
 }
 
-async function runPrognosis_(filter: ProgFilter, quelle: 'db' | 'sf' = 'db', en = false): Promise<P.ProgData | null> {
+async function runPrognosis_(filter: ProgFilter, quelle: 'db' | 'sf' = 'db'): Promise<P.ProgData | null> {
   if (job.busy || !run.data || !run.index) return null;
   if (!lichess.token) {
     job.error = t('pg.needLogin');
@@ -199,7 +204,6 @@ async function runPrognosis_(filter: ProgFilter, quelle: 'db' | 'sf' = 'db', en 
     // nur der Zeitraum aus der Kopfleiste (wie im alten Programm)
     const games = Object.values(run.data.partien).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis));
     data.mit_db = quelle === 'db';
-    data.filterText = filterText(filter, en);
     data.reps = selectedReps().map((r) => r.name);
     await P.compute(games, run.index, data, {
       mitDb: quelle === 'db',
@@ -532,7 +536,7 @@ export async function nachPartienCheck(neu: number) {
 // Leon 20.12.: alle Läufe reihen sich in die gemeinsame Warteschlange ein (lib/prozesse.svelte.ts)
 // Merk-Schlüssel (Leon 21.12.): so lassen sich nicht fertig gewordene Läufe beim nächsten Start wieder aufnehmen (fortsetzen.ts)
 export const rateGames = gereiht(() => t('pr.rate'), rateGames_, () => ({ key: 'rate' }));
-export const runPrognosis = gereiht(() => t('pr.prog'), runPrognosis_, (...a) => ({ key: 'prog', args: [a[0], a[1], a[2]] }));
+export const runPrognosis = gereiht(() => t('pr.prog'), runPrognosis_, (...a) => ({ key: 'prog', args: [a[0], a[1]] }));
 export const runWeak = gereiht(() => t('pr.weak'), runWeak_, () => ({ key: 'weak' }));
 export const runTraps = gereiht(() => t('pr.traps'), runTraps_, (...a) => ({ key: 'traps', args: [a[1]] }));
 export const runCritical = gereiht(() => t('pr.critical'), runCritical_, () => ({ key: 'critical' }));

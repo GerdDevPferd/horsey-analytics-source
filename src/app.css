@@ -265,6 +265,10 @@
 * {
   box-sizing: border-box;
 }
+/* installierte App: Sprungziele landen unter der Titelleiste, nicht dahinter */
+html {
+  scroll-padding-top: var(--tb-h);
+}
 body {
   margin: 0;
   background: var(--bg);

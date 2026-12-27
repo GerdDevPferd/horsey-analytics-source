@@ -2211,6 +2211,34 @@ ABLAEUFE['Installierte App: Menü ⋯ verdeckt nichts'] = async () => {
   return p;
 };
 
+// Leon 27.12.: Der Haken lag beim Scrollen über der Überschrift, und in der englischen Ansicht stand „Schnellschach“
+ABLAEUFE['Prognose: Titelleiste deckt den Inhalt ab, Grundlage in der Sprache der Ansicht'] = async () => {
+  const partien = Object.fromEntries(Array.from({ length: 40 }, (_, i) => ['p' + i, { id: 'p' + i, link: 'https://lichess.org/p' + i, zeit_ms: Date.now() - i * 1000, farbe: 'white', gegner: 'G' + i, gegnerElo: 1500, eigeneElo: 1500, ergebnis: i % 2 ? '1-0' : '0-1', tempo: i % 4 ? 'Blitz' : 'Rapid', plattform: 'lichess', moves: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4', evals: [30, 30, 30, 30, 30, 30, 30], check: { status: 'ende', halbzuege: 5 } }]));
+  const prognose = { version: 2, filterKey: 'blitz,rapid|1600,1800,2000', filterText: 'Lichess, Blitz, Schnellschach; Elo 1600, 1800, 2000', evals: {}, beste: {}, wurzel: {}, stats: {}, start: 52, ende: Object.fromEntries(Object.keys(partien).map((k) => [k, 55])) };
+  const p = await seite({ kv: { lang: 'en', 'lc-autostart': false, games: { partien }, prognose } });
+  await gehe(p, 'games/tab-forecast');
+  await p.getByText('(Lichess, Blitz, Rapid; Elo 1600, 1800, 2000)').waitFor();
+  soll(!/Schnellschach/.test(await p.locator('main').innerText()), 'deutscher Text in der englischen Ansicht');
+  await p.evaluate(() => {
+    const h = document.documentElement;
+    h.classList.add('wco');
+    for (const [k, v] of Object.entries({ '--tb-w': '1140px', '--tb-h': '33px' })) h.style.setProperty(k, v);
+    const u = [...document.querySelectorAll('main h2, main h3')].find((e) => /win chance after/.test(e.textContent));
+    scrollBy(0, u.getBoundingClientRect().top - 6);
+  });
+  const oben = await p.evaluate(() => {
+    const u = [...document.querySelectorAll('main h2, main h3')].find((e) => /win chance after/.test(e.textContent)).getBoundingClientRect();
+    const y = u.top + 10;
+    const streifen = document.querySelector('.shell > .kopf');
+    // von oben nach unten: Der deckende Streifen muss vor der Überschrift kommen
+    const lage = document.elementsFromPoint(u.left + 150, y);
+    return { y, grund: getComputedStyle(streifen).backgroundColor, davor: lage.indexOf(streifen) >= 0 && !lage.slice(0, lage.indexOf(streifen)).some((e) => /^H[23]$/.test(e.tagName)) };
+  });
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/prognose-titelleiste.png` });
+  soll(oben.y < 33 && oben.davor && oben.grund !== 'rgba(0, 0, 0, 0)', 'Überschrift scheint durch die Titelleiste: ' + JSON.stringify(oben));
+  return p;
+};
+
 // Leon 27.12. (iPhone): Prozess-Fenster verdeckte die Leiste, die Drive-Meldung ließ sich nicht verkleinern, Export war nicht zu finden
 for (const [name, geraet] of [['iPhone', IPHONE], ['Android', ANDROID]])
   ABLAEUFE[`Handy (${name}): Meldungen über der Leiste, verkleinern, Export nach der Partie`] = async () => {
