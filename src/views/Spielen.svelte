@@ -627,10 +627,13 @@
     </div>
     {#if laeuft}<div class="kasten sp-knoepfe">
       <button class="ikon" title={t('rg.zurueck')} aria-label={t('rg.zurueck')} disabled={!laeuft || !zuege.some((z) => z.wer === 'ich')} onclick={zurueck}><Icon name="undo" /></button>
-      <button title={t('rg.hinweisT')} disabled={!laeuft || !dranIch || denkt || !!ergebnis || hinweisRechnet} onclick={blattHinweis}>{t('rg.hinweis')}</button>
-      <button disabled={!laeuft || !!ergebnis} onclick={aufgeben}>{t('rg.aufgeben')}</button>
-      <button class="ikon" title={t('rg.analyse')} aria-label={t('rg.analyse')} disabled={!zuege.length} onclick={zurAnalyse}><Icon name="brett" /></button>
-      {#if partieArt === 'regeln'}<button class="ikon" title={t('rr.export')} aria-label={t('rr.export')} disabled={!zuege.length || denkt} onclick={() => (exportOffen = true)}><Icon name="export" /></button>{/if}
+      {#if !ergebnis}
+      <button title={t('rg.hinweisT')} disabled={!dranIch || denkt || hinweisRechnet} onclick={blattHinweis}>{t('rg.hinweis')}</button>
+      <button onclick={aufgeben}>{t('rg.aufgeben')}</button>
+      {/if}
+      <!-- Leon 27.12.: nach der Partie sind Analyse und Export die nächsten Schritte und stehen darum mit Namen da -->
+      <button class:ikon={!ergebnis} class="mit" title={t('rg.analyse')} aria-label={t('rg.analyse')} disabled={!zuege.length} onclick={zurAnalyse}><Icon name="brett" size={16} />{#if ergebnis}{t('rg.analyseKurz')}{/if}</button>
+      {#if partieArt === 'regeln'}<button class:ikon={!ergebnis} class="mit" title={t('rr.export')} aria-label={t('rr.export')} disabled={!zuege.length || denkt} onclick={() => (exportOffen = true)}><Icon name="export" size={16} />{#if ergebnis}{t('rr.exportKurz')}{/if}</button>{/if}
     </div>{/if}
     <div class="kasten sp-zuege" class:leer={!zuege.length} bind:this={zuegeEl}>
       {#each zugZeilen as zl}
@@ -738,6 +741,7 @@
   .ck { margin-left: 4px; }
   .ck.gut { color: #2e7d32; }
   .ck.schlecht { color: #c62828; font-weight: 700; }
+  .mit { display: inline-flex; gap: 8px; align-items: center; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   @media (max-width: 900px) { .ed { flex-direction: column; } .ed-l, .ed-r { height: auto; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
   /* Handy (Leon 15.12.): Brett zuerst, dann Partie, Einstellungen und Regelblatt darunter */

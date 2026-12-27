@@ -25,7 +25,7 @@ import { get } from './lib/db';
 import { pruefen, names } from './lib/gamesRun.svelte';
 import { nachPartienCheck } from './lib/batch.svelte';
 import { initLog } from './lib/log.svelte';
-import { fassungenBeobachten } from './lib/neuladen.svelte';
+import { fassungenBeobachten, nachNeuladenFortsetzen } from './lib/neuladen.svelte';
 import { bildschirmWache } from './lib/takt.svelte';
 import { zeitMessen } from './lib/plan.svelte';
 import { rueckkehrAuswerten, beimStart as driveStart, imHintergrund, imVordergrund, ablaufPruefen } from './lib/drive.svelte';
@@ -60,6 +60,7 @@ async function start() {
   // „Beim Programmstart prüfen“ (lc_autostart, Standard an): einmal den vollen Partien-Check laufen lassen
   await Promise.allSettled([ordner, li]);
   if (location.hash.startsWith('#report')) return;
+  nachNeuladenFortsetzen();
   // Abgleich PC ↔ Handy über Google Drive: beim Start und wenn die App in den Hintergrund geht
   driveStart();
   // Trainingsplan: Übungszeit in Trainer, Taktik, Endspielen, Spielen und Analyse messen

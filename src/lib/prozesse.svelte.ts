@@ -24,6 +24,7 @@ export interface Wartend {
   id: number;
   name: string;
   seit: number;
+  merk?: Merk;
   abbrechen: () => void;
 }
 export const prozesse = $state({ liste: [] as Prozess[], wartend: [] as Wartend[] });
@@ -145,6 +146,8 @@ export const unfertig = $state({ liste: (() => {
   const s = new Set<string>();
   return offenLesen().filter((m) => !s.has(merkSig(m)) && !!s.add(merkSig(m)));
 })() });
+/** alles, was läuft oder wartet, kann nach dem Neuladen weitermachen */
+export const fortsetzbar = () => prozesse.liste.every((p) => !p.laeuft || !!p.merk) && prozesse.wartend.every((w) => !!w.merk);
 const aktiv = new Map<number, Merk>();
 function offenSchreiben() {
   try {
@@ -189,6 +192,7 @@ export function einreihen<T>(name: string, f: () => Promise<T>, merk?: Merk | nu
         id,
         name,
         seit: Date.now(),
+        merk: merk ?? undefined,
         abbrechen: () => {
           abgebrochen = true;
           vergessen();

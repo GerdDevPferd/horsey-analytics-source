@@ -2,6 +2,7 @@
   // Analyse › Exportieren (PGN-Datei, in die Zwischenablage) und PDF (Leon 14.12.).
   import * as D from './analyseDruck';
   import type { Snippet } from 'svelte';
+  import { weitergeben } from './abgleich';
   import { t } from './i18n.svelte';
 
   interface Props {
@@ -46,14 +47,8 @@
     if (heft) localStorage.setItem('an-heft-titel', heftTitel);
     onpdf({ ...$state.snapshot(o), regel: mitRegel }, heftTitel.trim() || t('ax.heftStandard'));
   }
-  function herunterladen() {
-    const blob = new Blob([pgn(mitKom, mitRegel)], { type: 'application/x-chess-pgn' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = dateiname;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  }
+  // am Handy das Teilen-Menü (Leon 27.12.: iOS), sonst herunterladen
+  const herunterladen = () => weitergeben(new File([pgn(mitKom, mitRegel)], dateiname, { type: 'application/x-chess-pgn' }));
   async function kopieren() {
     await navigator.clipboard.writeText(pgn(mitKom, mitRegel));
     kopiert = true;

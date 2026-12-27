@@ -27,10 +27,11 @@
   import { istBeispiel } from './lib/beispiel';
   import DriveHinweis from './lib/DriveHinweis.svelte';
   import Feedback from './views/Feedback.svelte';
-  import { neuladen, neuLadenWennFrei } from './lib/neuladen.svelte';
+  import { neuladen, neuLadenWennFrei, sofortNeuLaden, beschaeftigt } from './lib/neuladen.svelte';
   import { berichtText } from './lib/abgleich';
   import { drive } from './lib/drive.svelte';
   import * as GDJ from './lib/drive.svelte';
+  import { fortsetzbar } from './lib/prozesse.svelte';
   import DriveWahl from './lib/DriveWahl.svelte';
   import { t, i18n } from './lib/i18n.svelte';
   import { theme, setTheme, type Theme } from './lib/theme.svelte';
@@ -68,6 +69,12 @@
   }
 
   let view = $state<View>(fromHash());
+
+  // Leon 27.12.: Meldungen, die noch warten müssen, lassen sich zu einem kleinen Knopf verkleinern.
+  // Neue Fassung: Hinweis nur, solange ein Lauf sie aufhält; sonst startet sie von selbst
+  const meldung = $derived(druck ? null : drive.neuLaden ? 'daten' : neuladen.fassung && beschaeftigt() ? 'fassung' : null);
+  let klein = $state(false);
+  let eckeHoehe = $state(0);
 
   // Leon 13.12.: Reiter merken ihren Unterreiter und ihre Inhalte bis zum Neustart.
   // Die Kern-Reiter bleiben nach dem ersten Besuch im Speicher (versteckt), die übrigen bauen sich neu auf;
@@ -181,7 +188,7 @@
       <Icon name={T_ICON[theme.value]} size={18} stroke={1.75} />
     </button>
   </nav>
-  <main>
+  <main style:--ecke-h={eckeHoehe ? eckeHoehe + 8 + 'px' : '0px'}>
     <AnsichtMenue onhilfe={() => goTo('hilfe')} />
     {#if besucht.trainer || view === 'trainer'}<Ansicht aktiv={view === 'trainer'}><Trainer /></Ansicht>{/if}
     {#if besucht.editor || view === 'editor'}<Ansicht aktiv={view === 'editor'}><Repertoire /></Ansicht>{/if}
@@ -209,7 +216,7 @@
 {#if !druck}<Suche />{/if}
 {#if !druck}<Willkommen /><Rundgang /><HandyHinweis /><DriveHinweis />{/if}
 <!-- Leon 25.12.: Meldungen stapeln sich über dem Prozess-Fenster, statt es zu verdecken -->
-<div class="ecke">
+<div class="ecke" bind:clientHeight={eckeHoehe}>
   <PlanMeldung />
   {#if drive.abgelaufen && !drive.neuLaden && !druck}
     <!-- Leon 21.12.: nach einer Stunde läuft die Google-Anmeldung ab; dann pausiert der automatische Abgleich bis zum Klick -->
@@ -231,10 +238,22 @@
       <button class="primary" onclick={() => GDJ.gemischtGelesen()}>OK</button>
     </div>
   {/if}
-  {#if drive.neuLaden && !druck}
+  {#if meldung && klein}
+    <button class="sync-klein" onclick={() => (klein = false)} title={t('gd.gross')}><Icon name="refresh" size={14} stroke={2} /> {t(meldung === 'daten' ? 'gd.kurz' : 'nf.kurz')}</button>
+  {:else if meldung}
+    {@const wartet = meldung === 'fassung' || neuladen.wartet}
     <div class="sync-meldung panel" role="status">
-      <span>{t('gd.meldung')}{#if drive.letzterBericht}<br /><small>{berichtText(drive.letzterBericht)}</small>{/if}</span>
-      <button class="primary" disabled={neuladen.wartet} title={neuladen.wartet ? t('gd.meldungWartet') : undefined} onclick={() => neuLadenWennFrei()}>{t(neuladen.wartet ? 'gd.meldungWartet' : 'gd.meldungKnopf')}</button>
+      <span>
+        {t(meldung === 'daten' ? 'gd.meldung' : 'nf.meldung')}
+        {#if meldung === 'daten' && drive.letzterBericht}<br /><small>{berichtText(drive.letzterBericht)}</small>{/if}
+        {#if wartet}<br /><small>{t('gd.meldungWartet')}</small>{/if}
+      </span>
+      {#if !wartet}
+        <button class="primary" onclick={() => neuLadenWennFrei()}>{t('gd.meldungKnopf')}</button>
+      {:else if fortsetzbar()}
+        <button title={t('gd.sofortT')} onclick={() => sofortNeuLaden()}>{t('gd.sofort')}</button>
+      {/if}
+      <button class="minimieren" onclick={() => (klein = true)} title={t('gd.mini')} aria-label={t('gd.mini')}>–</button>
     </div>
   {/if}
   <Prozesse />
@@ -262,6 +281,17 @@
     align-items: center;
     gap: 16px;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+  }
+  .sync-meldung > button {
+    flex: none;
+  }
+  .sync-klein {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 16px;
+    background: var(--panel);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
   }
   .sync-meldung.wahl {
     flex-direction: column;
@@ -530,7 +560,7 @@
       height: 3px;
     }
     main {
-      padding: calc(12px + env(safe-area-inset-top, 0px)) 10px calc(70px + env(safe-area-inset-bottom, 0px));
+      padding: calc(12px + env(safe-area-inset-top, 0px)) 10px calc(70px + var(--ecke-h, 0px) + env(safe-area-inset-bottom, 0px)); /* --ecke-h: Meldungen unten verdecken das Ende der Seite nicht */
       overflow-x: clip;
     }
     .profil-pop {

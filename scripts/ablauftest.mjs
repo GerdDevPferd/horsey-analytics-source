@@ -15,6 +15,7 @@ const { chromium, devices } = require('playwright');
 const PORT = 4178;
 const url = `http://localhost:${PORT}/`;
 const { defaultBrowserType: _, ...IPHONE } = devices['iPhone 13'];
+const { defaultBrowserType: _a, ...ANDROID } = devices['Pixel 7'];
 const PC = { viewport: { width: 1280, height: 690 } };
 const PGN = '[Event "Weiß"]\n[Orientation "white"]\n\n1. e4 { mein Text } 1... e5 (1... c5 2. Nf3 (2. c3 d5 3. exd5) 2... d6 3. d4) 2. Nf3 (2. Bc4 Nf6) 2... Nc6 3. Bb5 *\n';
 
@@ -50,6 +51,7 @@ async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, datei
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
     if (drive && u.hostname === 'www.googleapis.com') return drive.antworten(r);
     const eigen = netz?.(u, r);
+    if (eigen?.haengt) return; // Antwort kommt nie
     if (eigen) return eigen.text === undefined ? json(eigen) : r.fulfill({ body: eigen.text, headers: { 'access-control-allow-origin': '*' } });
     if (u.hostname === 'explorer.lichess.ovh') return json(datenbank(u.searchParams.get('fen')));
     if (u.pathname === '/api/account') return json({ id: 'test', username: 'Test' });
@@ -2129,6 +2131,45 @@ ABLAEUFE['Spielen: Rule-Bot-Partie exportieren'] = async () => {
   return p;
 };
 
+ABLAEUFE['Neue Fassung: Hinweis während eines Laufs, sofort neu laden, Lauf macht weiter'] = async () => {
+  let fassung = '';
+  const vor = createServer(async (q, a) => {
+    const r = await fetch(new URL(q.url, url));
+    const kopf = Object.fromEntries([...r.headers].filter(([k]) => !/^(content-encoding|content-length|transfer-encoding|connection)$/.test(k)));
+    let b = Buffer.from(await r.arrayBuffer());
+    if (q.url.startsWith('/sw.js')) b = Buffer.concat([b, Buffer.from(fassung)]);
+    a.writeHead(r.status, kopf).end(b);
+  });
+  await new Promise((ok) => vor.listen(0, ok));
+  // die Partien-Abfrage antwortet nie: ein Lauf ohne Ende
+  const p = await seite({ geraet: IPHONE, sw: true, basis: `http://localhost:${vor.address().port}/`, kv: { 'lichess-name': 'Test', 'lc-autostart': false }, netz: (u) => (u.pathname.startsWith('/api/games/user/') ? { haengt: true } : null) });
+  await p.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
+  await p.reload();
+  await bis(() => p.evaluate(() => !!navigator.serviceWorker.controller), 'Service Worker übernimmt nicht');
+  await gehe(p, 'games');
+  await p.getByRole('button', { name: 'Prüfen', exact: true }).first().click();
+  await p.locator('.schwebend').waitFor();
+  await p.evaluate(() => (window.marke = 1));
+  // Rückkehr zur App nach längerer Zeit: sucht selbst nach einer neuen Fassung
+  fassung = '\n// neu';
+  await p.evaluate(() => {
+    const jetzt = Date.now;
+    Date.now = () => jetzt() + 11 * 60_000;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const m = p.locator('.sync-meldung', { hasText: 'Neue Version' });
+  await m.waitFor();
+  soll(await p.evaluate(() => window.marke === 1), 'lädt mitten im Lauf neu');
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/fassung.png` });
+  await m.getByRole('button', { name: 'Sofort neu laden' }).click();
+  await bis(() => p.evaluate(() => window.marke === undefined).catch(() => false), 'lädt nicht neu', 20000);
+  await p.locator('.schwebend', { hasText: 'Partien prüfen' }).waitFor();
+  soll(!(await p.evaluate(() => navigator.serviceWorker.ready.then((r) => !!r.waiting))), 'neue Fassung wartet immer noch');
+  soll((await p.locator('.sync-meldung').count()) === 0, 'Hinweis bleibt stehen');
+  vor.close();
+  return p;
+};
+
 ABLAEUFE['Installierte App: Menü ⋯ verdeckt nichts'] = async () => {
   const p = await seite();
   // So meldet sich die Titelleiste der installierten App (Window Controls Overlay), rechts 140 px Fensterknöpfe
@@ -2169,6 +2210,65 @@ ABLAEUFE['Installierte App: Menü ⋯ verdeckt nichts'] = async () => {
   await p.getByRole('dialog').waitFor();
   return p;
 };
+
+// Leon 27.12. (iPhone): Prozess-Fenster verdeckte die Leiste, die Drive-Meldung ließ sich nicht verkleinern, Export war nicht zu finden
+for (const [name, geraet] of [['iPhone', IPHONE], ['Android', ANDROID]])
+  ABLAEUFE[`Handy (${name}): Meldungen über der Leiste, verkleinern, Export nach der Partie`] = async () => {
+    const drive = new DriveAttrappe();
+    const p = await seite({ geraet, drive, ls: { ...DRIVE_LS, 'sp-stufe': '9', 'sp-zufall': '0' }, kv: generator({ anzahl: 500 }) });
+    const bild = (n) => process.env.BILDER && p.screenshot({ path: `${process.env.BILDER}/${name}-${n}.png` });
+    // Stand vom anderen Gerät holen
+    const pc = await seite({ drive, ls: DRIVE_LS, kv: lernDaten('pc') });
+    await gleicheAb(pc, drive);
+    await pc.context().close();
+    await gleicheAb(p, drive);
+    const meldung = p.locator('.sync-meldung');
+    await meldung.waitFor();
+    // ein langer Lauf hält das Neuladen auf
+    await gehe(p, 'generator');
+    await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
+    await p.locator('.schwebend').waitFor();
+    await meldung.getByRole('button', { name: 'Neu laden' }).click();
+    await p.getByText('Lädt neu, sobald nichts mehr läuft').waitFor();
+    await gehe(p, 'trainer/play');
+    const kasten = (s) => p.locator(s).boundingBox();
+    const frei = async () => {
+      const [e, n] = [await kasten('.ecke'), await kasten('nav')];
+      soll(e.y + e.height <= n.y, 'Meldungen verdecken die Leiste: ' + JSON.stringify([e, n]));
+    };
+    await frei();
+    await bild('meldung');
+    await meldung.getByRole('button', { name: 'Verkleinern' }).click();
+    soll((await meldung.count()) === 0, 'Meldung lässt sich nicht verkleinern');
+    await frei();
+    // das Ende der Seite lässt sich über die Meldungen hinaus schieben
+    await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    const start = p.getByRole('button', { name: 'Neue Partie' });
+    const [s, e] = [await start.boundingBox(), await kasten('.ecke')];
+    soll(s.y + s.height <= e.y, 'Meldungen verdecken „Neue Partie“');
+    await bild('klein');
+    await start.click();
+    await p.locator('.ed-m cg-board').scrollIntoViewIfNeeded();
+    const feld = async (f) => {
+      const b = await p.locator('.ed-m cg-board').boundingBox();
+      await p.touchscreen.tap(b.x + ((f.charCodeAt(0) - 97 + 0.5) * b.width) / 8, b.y + ((8.5 - +f[1]) * b.height) / 8);
+    };
+    await feld('a2');
+    await feld('a3');
+    await bis(async () => (await p.locator('.sp-zuege .z').count()) === 2, 'kein Gegnerzug');
+    await p.getByRole('button', { name: 'Aufgeben' }).click();
+    const exp = p.getByRole('button', { name: 'Partie exportieren' });
+    soll((await exp.innerText()).trim() === 'Exportieren', 'Export ohne Namen');
+    await exp.scrollIntoViewIfNeeded();
+    await bild('export');
+    await exp.click();
+    await p.getByRole('dialog').getByRole('button', { name: 'PDF', exact: true }).waitFor();
+    await bild('dialog');
+    await p.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
+    await p.locator('.sync-klein').click();
+    await meldung.waitFor();
+    return p;
+  };
 
 const nur = process.argv.slice(2).join(' ').toLowerCase();
 const fehler = [];
