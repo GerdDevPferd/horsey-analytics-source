@@ -43,7 +43,7 @@ async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, datei
   const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: sw ? 'allow' : 'block' });
   await ctx.addInitScript(([p, x]) => {
     if (localStorage.getItem('init')) return;
-    const alle = { init: '1', 'ansicht-profile': JSON.stringify(p), willkommen: '1', 'handy-hinweis': '1', 'drive-hinweis': '1', 'lichess-takt': JSON.stringify({ grenze: 1e6, zeiten: [], pauseBis: 0, geaendert: 0 }), ...x };
+    const alle = { init: '1', 'ansicht-profile': JSON.stringify(p), willkommen: '1', 'handy-hinweis': '1', 'drive-hinweis': '1', nachrechnen: '0', 'lichess-takt': JSON.stringify({ grenze: 1e6, zeiten: [], pauseBis: 0, geaendert: 0 }), ...x };
     for (const k in alle) localStorage.setItem(k, alle[k]);
   }, [profile, ls]);
   if (vorher) await ctx.addInitScript(vorher);
@@ -1849,6 +1849,28 @@ const ABLAEUFE = {
       soll(!p.fehler.length, p.fehler.join());
       await p.context().close();
     }
+  },
+  async 'Nachrechnen: prüft Partien ohne Analyse still im Hintergrund, anhalten und weitermachen'() {
+    const partien = Object.fromEntries(Array.from({ length: 4 }, (_, i) => ['g' + i, { id: 'g' + i, link: 'x', zeit_ms: Date.UTC(2026, 10, 5) + i, farbe: 'white', gegner: 'x', ergebnis: '0-1', tempo: 'Blitz', plattform: i % 2 ? 'chesscom' : 'lichess', moves: 'e4 e5 Qh5 Nc6 Qxe5+ Nxe5', mittel: 2, evals: null, uhr: null }]));
+    const kv = { 'lichess-name': 'Test', 'lc-autostart': false, games: { partien, letzte_partie_ms: Date.now() } };
+    const p = await seite({ kv, ls: { nachrechnen: '0' } });
+    await gehe(p, 'games/tab-phases');
+    const z = p.locator('.ph');
+    await bis(async () => /4 Partien sind noch nicht bewertet/.test(await z.innerText()), 'Stand fehlt');
+    await z.getByRole('button', { name: 'Nach und nach prüfen' }).click();
+    soll(/Stockfish prüft nebenbei die übrigen 4 Partien/.test(await z.innerText()), 'läuft nicht an: ' + (await z.innerText()));
+    let fenster = 0;
+    await bis(async () => {
+      fenster += await p.locator('.schwebend').count();
+      return /4 von 4 Partien bewertet/.test(flach(await z.innerText()));
+    }, 'nicht fertig geworden', 60000);
+    soll(!fenster, 'Prozess-Fenster war zu sehen');
+    soll(!/nebenbei|noch nicht bewertet/.test(await z.innerText()), 'Stand steht noch da');
+    soll(/100 % deiner Fehler/.test(flach(await z.innerText())), 'Damenverlust nicht als Fehler erkannt: ' + flach(await z.innerText()).slice(0, 200));
+    await p.waitForTimeout(500);
+    await p.reload();
+    await bis(async () => /4 von 4 Partien bewertet/.test(flach(await z.innerText())), 'nach dem Neuladen weg');
+    return p;
   },
   async 'Partien-Check: alter Bestand bekommt die fehlenden Partien seit dem Zeitraum'() {
     // wie bei Leon am 25.12.: von Chess.com nur die neuesten Partien da, die Monate davor nie geladen

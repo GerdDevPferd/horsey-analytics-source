@@ -35,44 +35,57 @@ export function cpNach(g: GameEntry, ply: number): number | null {
 }
 
 /** alle bewerteten Züge aller Partien (einmal je Partienstand berechnen, die Filter danach sind billig) */
-export function zuegeSammeln(partien: GameEntry[]): ZugInfo[] {
+export const zuegeSammeln = (partien: GameEntry[]): ZugInfo[] => partien.flatMap(zuegeDerPartie);
+
+/** Ergebnis je Partie merken, bis sich ihre Bewertungen ändern: Beim Nachrechnen im Hintergrund kommen laufend welche dazu */
+export function jePartieMerken<T>(f: (g: GameEntry) => T): (g: GameEntry) => T {
+  const da = new WeakMap<GameEntry, { aus: unknown[]; w: T }>();
+  return (g) => {
+    const aus = [g.evals, g.evals_lokal, g.mittel, g.tc];
+    const alt = da.get(g);
+    if (alt?.aus.every((x, i) => x === aus[i])) return alt.w;
+    const w = f(g);
+    da.set(g, { aus, w });
+    return w;
+  };
+}
+
+const zuegeDerPartie = jePartieMerken((g): ZugInfo[] => {
   const out: ZugInfo[] = [];
-  for (const g of partien) {
-    if (!g.evals?.length && !g.evals_lokal) continue;
-    const pos = Chess.default();
-    const sans = g.moves.split(' ').filter(Boolean);
-    const mittel = g.mittel ?? 20;
-    for (let ply = 0; ply < sans.length; ply++) {
-      const m = parseSan(pos, sans[ply]);
-      if (!m || !('from' in m)) break;
-      const a = cpNach(g, ply);
-      const b = cpNach(g, ply + 1);
-      const weiss = pos.turn === 'white';
-      if (a !== null && b !== null) {
-        const vz = weiss ? 1 : -1;
-        let material = 0;
-        for (const sq of pos.board.occupied) {
-          const p = pos.board.get(sq);
-          if (p) material += WERT[p.role] ?? 0;
-        }
-        const phase: Phase = ply < mittel ? 'eroeffnung' : material <= 26 ? 'endspiel' : 'mittelspiel';
-        const figur = pos.board.get(m.from)?.role ?? 'pawn';
-        out.push({
-          eigen: (g.farbe === 'white') === weiss,
-          weiss,
-          figur,
-          von: makeSquare(m.from),
-          nach: makeSquare(m.to),
-          san: sans[ply].replace(/[+#!?]/g, ''),
-          phase,
-          verlust: Math.max(0, wp(vz * a) - wp(vz * b)),
-        });
+  if (!g.evals?.length && !g.evals_lokal) return out;
+  const pos = Chess.default();
+  const sans = g.moves.split(' ').filter(Boolean);
+  const mittel = g.mittel ?? 20;
+  for (let ply = 0; ply < sans.length; ply++) {
+    const m = parseSan(pos, sans[ply]);
+    if (!m || !('from' in m)) break;
+    const a = cpNach(g, ply);
+    const b = cpNach(g, ply + 1);
+    const weiss = pos.turn === 'white';
+    if (a !== null && b !== null) {
+      const vz = weiss ? 1 : -1;
+      let material = 0;
+      for (const sq of pos.board.occupied) {
+        const p = pos.board.get(sq);
+        if (p) material += WERT[p.role] ?? 0;
       }
-      pos.play(m);
+      const phase: Phase = ply < mittel ? 'eroeffnung' : material <= 26 ? 'endspiel' : 'mittelspiel';
+      const figur = pos.board.get(m.from)?.role ?? 'pawn';
+      out.push({
+        eigen: (g.farbe === 'white') === weiss,
+        weiss,
+        figur,
+        von: makeSquare(m.from),
+        nach: makeSquare(m.to),
+        san: sans[ply].replace(/[+#!?]/g, ''),
+        phase,
+        verlust: Math.max(0, wp(vz * a) - wp(vz * b)),
+      });
     }
+    pos.play(m);
   }
   return out;
-}
+});
 
 export interface Filter {
   seite: 'eigen' | 'gegner';

@@ -5,6 +5,7 @@
   import Help from '../lib/Help.svelte';
   import GrafikTabelle from '../lib/GrafikTabelle.svelte';
   import { run, ensureLoaded } from '../lib/gamesRun.svelte';
+  import NachrechnenStand from '../lib/NachrechnenStand.svelte';
   import * as PH from '../lib/phasen';
   import type { Phase, Stufe } from '../lib/fehlerKarte';
   import * as LC from '../lib/lc';
@@ -108,6 +109,7 @@
   {:else if !alleWerte.length}
     <h3>{t('ph.leer')}</h3>
     <p class="muted">{t('ph.leerWie')}</p>
+    <NachrechnenStand />
   {:else}
     {#if schlimmste && jePartie > 0}
       <div class="leit"><b>{pz(schlimmste.anteil)}</b><span>{t(LEIT[schlimmste.phase])}</span></div>
@@ -118,6 +120,7 @@
       <span><b>{zahl(jePartie)}</b> {t('ph.jePartieN')}</span>
       <span><b>{werte.length}</b> {t('ph.bewertet', { n: alle.length })}</span>
     </div>
+    <NachrechnenStand />
     <div class="filter">
       {#if tempi.length > 1}
         <span class="seg-ik txt" role="group" aria-label={t('zn.tempo')}>

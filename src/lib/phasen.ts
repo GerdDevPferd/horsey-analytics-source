@@ -3,7 +3,7 @@
 // Niederlagen; deshalb zählen Siege, Remis und Niederlagen hier so stark, wie sie unter allen Partien vorkommen.
 // Probe an 2.146 ganz durchgerechneten Partien, davon 425 von Lichess analysiert: Der Verlauf aus den 425 lag ohne
 // Ausgleich bis 3, mit Ausgleich höchstens 1 Prozentpunkt neben dem aller Partien, je Phase blieb die Fehlerquote auf 1 je 100 Züge genau.
-import { cpNach, STUFEN, zuegeSammeln, type Phase, type Stufe } from './fehlerKarte';
+import { cpNach, jePartieMerken, STUFEN, zuegeSammeln, type Phase, type Stufe } from './fehlerKarte';
 import { ownResult, type GameEntry } from './games';
 import { gewinnchance, plyCount, tempoVon } from './lc';
 
@@ -26,7 +26,7 @@ export interface Werte {
   chancen: number[];
 }
 
-/** Ist jede Stellung bewertet? (Lichess-Analyse oder in der Review durchgerechnet; die Schlussstellung darf fehlen) */
+/** Ist jede Stellung bewertet? (Lichess-Analyse, Review oder im Hintergrund nachgerechnet; die Schlussstellung darf fehlen) */
 export function ganzBewertet(g: GameEntry): boolean {
   if (!g.evals?.length && !g.evals_lokal) return false;
   const n = plyCount(g);
@@ -39,29 +39,26 @@ const leer = (): Seite => ({ zuege: 0, fehler: { ungenau: 0, fehler: 0, blunder:
 const STUFENLISTE = Object.keys(STUFEN) as Stufe[];
 
 /** Rechnet die ganz bewerteten Partien einmal durch; Filter und Gewichte danach sind billig */
-export function auswerten(partien: GameEntry[]): Werte[] {
-  const out: Werte[] = [];
-  for (const g of partien) {
-    const erg = ownResult(g);
-    if (!erg || !ganzBewertet(g)) continue;
-    const vz = g.farbe === 'white' ? 1 : -1;
-    const chancen: number[] = [];
-    for (let ply = 0; ply <= plyCount(g); ply++) {
-      const cp = cpNach(g, ply);
-      if (cp !== null) chancen.push(gewinnchance(vz * cp));
-    }
-    const phasen: Werte['phasen'] = {};
-    zuegeSammeln([g]).forEach((z, ply) => {
-      const p = (phasen[z.phase] ??= { ab: ply, ich: leer(), er: leer(), delta: 0 });
-      const s = z.eigen ? p.ich : p.er;
-      s.zuege++;
-      for (const st of STUFENLISTE) if (z.verlust >= STUFEN[st]) s.fehler[st]++;
-      p.delta += chancen[ply + 1] - chancen[ply];
-    });
-    out.push({ g, erg, tempo: tempoVon(g), phasen, chancen });
+export const auswerten = (partien: GameEntry[]): Werte[] => partien.flatMap((g) => werteDerPartie(g) ?? []);
+const werteDerPartie = jePartieMerken((g): Werte | null => {
+  const erg = ownResult(g);
+  if (!erg || !ganzBewertet(g)) return null;
+  const vz = g.farbe === 'white' ? 1 : -1;
+  const chancen: number[] = [];
+  for (let ply = 0; ply <= plyCount(g); ply++) {
+    const cp = cpNach(g, ply);
+    if (cp !== null) chancen.push(gewinnchance(vz * cp));
   }
-  return out;
-}
+  const phasen: Werte['phasen'] = {};
+  zuegeSammeln([g]).forEach((z, ply) => {
+    const p = (phasen[z.phase] ??= { ab: ply, ich: leer(), er: leer(), delta: 0 });
+    const s = z.eigen ? p.ich : p.er;
+    s.zuege++;
+    for (const st of STUFENLISTE) if (z.verlust >= STUFEN[st]) s.fehler[st]++;
+    p.delta += chancen[ply + 1] - chancen[ply];
+  });
+  return { g, erg, tempo: tempoVon(g), phasen, chancen };
+});
 
 export const MIN_ZELLE = 5;
 /** Gewicht je bewerteter Partie, sodass Ergebnis (und wo möglich Tempo) so verteilt sind wie unter `alle`; Schnitt 1 */

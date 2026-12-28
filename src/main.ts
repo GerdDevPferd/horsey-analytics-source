@@ -27,6 +27,7 @@ import { nachPartienCheck } from './lib/batch.svelte';
 import { initLog } from './lib/log.svelte';
 import { fassungenBeobachten, nachNeuladenFortsetzen } from './lib/neuladen.svelte';
 import { bildschirmWache } from './lib/takt.svelte';
+import { nachrechnenStarten } from './lib/nachrechnen.svelte';
 import { zeitMessen } from './lib/plan.svelte';
 import { rueckkehrAuswerten, beimStart as driveStart, imHintergrund, imVordergrund, ablaufPruefen } from './lib/drive.svelte';
 
@@ -66,6 +67,7 @@ async function start() {
   // Trainingsplan: Übungszeit in Trainer, Taktik, Endspielen, Spielen und Analyse messen
   zeitMessen();
   bildschirmWache();
+  nachrechnenStarten();
   setInterval(ablaufPruefen, 60_000);
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? imHintergrund() : imVordergrund()));
   // Sicherungskopien: beim Start und danach stündlich (Optionen › Automatisch sichern)

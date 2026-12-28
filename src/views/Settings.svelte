@@ -30,6 +30,7 @@
   import { inst, installieren, installiert, browser } from '../lib/installieren.svelte';
   import { STAERKEN, staerkeLesen, staerkeMerken } from '../lib/staerke';
   import { loadGames, saveGames, importOld } from '../lib/games';
+  import { nach, nachrechnenSetzen } from '../lib/nachrechnen.svelte';
 
 
   let lichessName = $state('');
@@ -602,6 +603,10 @@
     <div class="zeile">
       <span class="lab">{t('op.lokal')}</span>
       <span class="feld"><label><input type="checkbox" bind:checked={f.lc_lokale_analyse} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
+      <span class="lab">{t('op.nach')}<Help text={t('op.nachH')} /></span>
+      <span class="feld"><label><input type="checkbox" checked={nach.an} disabled={!f.lc_lokale_analyse} onchange={(e) => nachrechnenSetzen(e.currentTarget.checked)} /> {t('op.ja')}</label></span>
     </div>
   </section>
 

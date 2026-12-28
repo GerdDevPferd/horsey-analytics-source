@@ -62,6 +62,20 @@ export async function ensureLoaded() {
   return run.data;
 }
 
+/** nach dem Drive-Abgleich: Stockfish-Werte vom anderen Gerät übernehmen, ohne neu zu laden */
+export async function bewertungenAuffrischen() {
+  const d = run.data;
+  if (!d) return;
+  const neu: Record<string, Record<number, number>> = {};
+  for (const [id, g] of Object.entries((await G.loadGames()).partien)) {
+    const hier = d.partien[id];
+    if (hier && g.evals_lokal && Object.keys(g.evals_lokal).some((ply) => hier.evals_lokal?.[+ply] === undefined)) neu[id] = g.evals_lokal;
+  }
+  if (!Object.keys(neu).length) return;
+  G.bewertungenEintragen(d, neu);
+  run.version++;
+}
+
 /** gewählte Repertoire-Dateien (leer = alle) */
 export function selectedReps(reps = run.reps): LoadedRep[] {
   const sel = run.lc.repertoires;

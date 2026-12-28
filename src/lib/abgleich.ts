@@ -228,9 +228,10 @@ function mapZusammen(a: Obj | undefined, b: Obj | undefined, zeit: (v: unknown) 
  * sondern was schon berechnet ist: fehlende Lichess-Bewertungen, Mittelspiel-Grenze und eigene Stockfish-Werte werden
  * ergänzt (Leon 19.12.: das Handy rechnete nach dem Abgleich alles nach, was der PC schon bewertet hatte).
  */
-function partienZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number] {
+function partienZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number, number] {
   const out: Obj = { ...(a ?? {}) };
   let n = 0;
+  let nurBew = 0;
   for (const [id, v] of Object.entries(b ?? {})) {
     const hier = out[id] as Obj | undefined;
     if (!hier) {
@@ -241,6 +242,7 @@ function partienZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number] 
     const fremd = v as Obj;
     const neu: Obj = { ...hier };
     let anders = false;
+    let bew = false;
     for (const f of ['evals', 'mittel', 'tc', 'dauer', 'uhr', 'aufZeit', 'opening']) {
       if (neu[f] == null && fremd[f] != null) {
         neu[f] = fremd[f];
@@ -253,21 +255,21 @@ function partienZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number] 
       for (const [ply, cp] of Object.entries(fl)) {
         if (!(ply in hl)) {
           hl[ply] = cp;
-          anders = true;
+          bew = true;
         }
       }
       neu.evals_lokal = hl;
     }
-    if (anders) {
-      out[id] = neu;
-      n++;
-    }
+    if (anders || bew) out[id] = neu;
+    if (anders) n++;
+    else if (bew) nurBew++;
   }
-  return [out, n];
+  return [out, n, nurBew];
 }
 
-/** einen Eintrag zusammenführen; gibt den neuen Wert und die Zahl der Änderungen zurück (0 = nichts zu tun) */
-export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unknown, number] {
+/** einen Eintrag zusammenführen; gibt den neuen Wert und die Zahl der Änderungen zurück (0 = nichts zu tun). Dritter Wert:
+ *  Partien, zu denen nur eigene Stockfish-Werte kamen. Die rechnet das andere Gerät laufend nach, das ist keine Meldung wert. */
+export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unknown, number, number?] {
   if (lokal === undefined) return [fremd, 1];
   if (k === 'es-schule' && istObj(lokal) && istObj(fremd)) return mapZusammen(lokal, fremd);
   if ((k === 'tactics' || k === 'endgames' || k === 'vorteil') && istObj(lokal) && istObj(fremd)) {
@@ -296,11 +298,11 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
     return [{ saetze, labels }, n + m];
   }
   if (k === 'games' && istObj(lokal) && istObj(fremd)) {
-    const [partien, n] = partienZusammen(lokal.partien as Obj, fremd.partien as Obj);
+    const [partien, n, nurBew] = partienZusammen(lokal.partien as Obj, fremd.partien as Obj);
     const out: Obj = { ...fremd, ...lokal, partien };
     for (const f of ['letzte_partie_ms', 'letzte_cc_ms', 'zuletzt_geladen']) out[f] = Math.max(+(lokal[f] as number) || 0, +(fremd[f] as number) || 0);
     if (lokal.staende || fremd.staende) out.staende = staendeZusammen(lokal.staende as Record<string, Ladestand>, fremd.staende as Record<string, Ladestand>);
-    return [out, n];
+    return [out, n, nurBew];
   }
   if (k === 'stellungs-labels' && istObj(lokal) && istObj(fremd)) return labelsZusammen(lokal as unknown as LabelDaten, fremd as unknown as LabelDaten);
   if (k === 'plan-log' && istObj(lokal) && istObj(fremd)) return logZusammen(lokal as Log, fremd as Log);
@@ -333,9 +335,9 @@ export async function paketAnwenden(p: Paket): Promise<Bericht> {
       bericht.karten += n;
       continue;
     }
-    const [neu, n] = eintragZusammen(k, lokal, fremd);
+    const [neu, n, nurBew] = eintragZusammen(k, lokal, fremd);
+    if (n || nurBew) await set(k, neu);
     if (n) {
-      await set(k, neu);
       bericht.eintraege++;
       bericht.schluessel.push(k);
       if (k === 'games') bericht.partien = lokal === undefined ? Object.keys((fremd as { partien?: object })?.partien ?? {}).length : n;

@@ -34,6 +34,14 @@ export async function set<T>(key: string, value: T): Promise<void> {
   await (await db(key)).put('kv', value, key);
 }
 
+/** lesen, ändern und schreiben in einem Zug: Was ein anderes Fenster inzwischen gespeichert hat, geht nicht verloren */
+export async function aendern<T>(key: string, f: (alt: T | undefined) => T | undefined): Promise<void> {
+  const tx = (await db(key)).transaction('kv', 'readwrite');
+  const neu = f((await tx.store.get(key)) as T | undefined);
+  if (neu !== undefined) await tx.store.put(neu, key);
+  await tx.done;
+}
+
 export async function del(key: string): Promise<void> {
   await (await db(key)).delete('kv', key);
 }

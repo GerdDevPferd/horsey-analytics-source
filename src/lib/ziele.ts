@@ -66,7 +66,7 @@ export const OPTIONEN: Record<string, [string, string?][]> = {
   allg: [['pf.titel', 'profil profile funktionen'], ['op.lichessName', 'benutzername username'], ['op.ccName', 'benutzername username'], ['op.token', 'anmelden login'], ['op.haupt'], ['op.repOrdner', 'pgn'], ['op.daten']],
   tr: [['op.staerke', 'elo rating'], ['op.neuProTag', 'limit'], ['op.fehlerWieder'], ['op.trTempo', 'intervalle spaced repetition'], ['op.vorspielen'], ['op.trReset', 'löschen reset']],
   rb: [['op.rbTempo', 'blitz rapid']],
-  lc: [['op.lcTempo', 'blitz rapid'], ['op.gewertet', 'rated'], ['op.autostart'], ['op.wochenStart', 'montag sonntag monday'], ['op.startWochen'], ['op.lokal']],
+  lc: [['op.lcTempo', 'blitz rapid'], ['op.gewertet', 'rated'], ['op.autostart'], ['op.wochenStart', 'montag sonntag monday'], ['op.startWochen'], ['op.lokal'], ['op.nach', 'stockfish computer analysis phasen fehler']],
   sf: [['op.sf', 'engine'], ['op.threads', 'kerne cores'], ['op.modus'], ['op.sek'], ['op.tief', 'depth'], ['op.pfeile', 'arrows'], ['op.lcZeit']],
   dar: [['op.sprache', 'deutsch englisch english german'], ['op.notation', 'springer knight'], ['op.design', 'dunkel hell dark light theme'], ['op.schema', 'farbe fuchs koppel colour color'], ['op.pferd', 'animation bewegung horse motion'], ['op.toene', 'ton sound lautlos'], ['op.brett', 'farbe holz colour'], ['op.figuren', 'pieces figurensatz'], ['op.balken', 'evaluation'], ['op.hinweise', 'punkte dots'], ['op.ziehen', 'klick click drag'], ['op.unsicher']],
   tasten: [['op.g.tasten', 'tastatur shortcuts kürzel']],

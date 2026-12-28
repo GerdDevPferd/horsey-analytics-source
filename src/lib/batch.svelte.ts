@@ -85,7 +85,7 @@ async function rateGames_() {
       job.text = t('pg.rating', { i: i + 1, n: todo.length, min: Math.max(0, Math.round((rest * rateMs()) / 60000)) });
       const pos = Chess.default();
       const sans = g.moves.split(' ').filter(Boolean);
-      const lokal = (g.evals_lokal ??= {});
+      const lokal = { ...g.evals_lokal };
       for (let ply = 1; ply <= plies[plies.length - 1] && !job.abort; ply++) {
         const m = parseSan(pos, sans[ply - 1]);
         if (!m) break;
@@ -98,6 +98,7 @@ async function rateGames_() {
         lokal[ply] = cp;
         rest--;
       }
+      g.evals_lokal = { ...g.evals_lokal, ...lokal }; // neues Objekt, siehe bewertungenEintragen
       if (i % 5 === 4) run.version++;
       if (i % 20 === 19) await G.saveGames(run.data);
     }

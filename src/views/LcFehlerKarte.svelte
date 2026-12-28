@@ -5,6 +5,7 @@
   import Help from '../lib/Help.svelte';
   import Mehr from '../lib/Mehr.svelte';
   import { run, ensureLoaded } from '../lib/gamesRun.svelte';
+  import NachrechnenStand from '../lib/NachrechnenStand.svelte';
   import LcFehlerListe from './LcFehlerListe.svelte';
   import * as FK from '../lib/fehlerKarte';
   import * as LC from '../lib/lc';
@@ -100,6 +101,7 @@
 </script>
 
 {#if eigene.length}<div class="leit"><b>{pz(quoteGesamt)}</b><span>{t('gz.fehler')}</span></div>{/if}
+<NachrechnenStand />
 <!-- Leon 22.12.: die Liste steht vor der Karte -->
 <LcFehlerListe {partien} stufe={f.stufe} />
 

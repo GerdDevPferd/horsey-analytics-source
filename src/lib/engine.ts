@@ -31,10 +31,22 @@ export interface EngineInfo {
 
 type Listener = (lines: EngineLine[], fen: string) => void;
 
+/** Instanzen, die gerade rechnen (ohne die leise im Hintergrund): Solange eine davon läuft, pausiert das Nachrechnen */
+const rechnend = new Set<Engine>();
+export const engineBeschaeftigt = () => rechnend.size > 0;
+
 export class Engine {
   private worker: Worker;
   private ready: Promise<void>;
-  private searching = false;
+  private sucht = false;
+  private get searching() {
+    return this.sucht;
+  }
+  private set searching(an: boolean) {
+    this.sucht = an;
+    if (an && !this.leise) rechnend.add(this);
+    else rechnend.delete(this);
+  }
   private pending: { fen: string; go: string } | null = null;
   private currentFen = '';
   private lines: EngineLine[] = [];
@@ -47,10 +59,11 @@ export class Engine {
   readonly info: EngineInfo;
   multiPv = 3;
 
-  constructor() {
+  /** leise: für das Nachrechnen im Hintergrund, nur ein Kern und wenig Speicher */
+  constructor(private readonly leise = false) {
     const multi = globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer !== 'undefined';
     const file = multi ? 'stockfish-19-lite.js' : 'stockfish-19-lite-single.js';
-    const threads = multi ? kerne() : 1;
+    const threads = multi && !leise ? kerne() : 1;
     this.info = { multiThreaded: multi, threads };
     this.worker = new Worker(`${import.meta.env.BASE_URL}engine/${file}`);
     this.worker.onmessage = (e: MessageEvent) => this.onLine(String(e.data));
@@ -65,7 +78,7 @@ export class Engine {
     });
     this.send('uci');
     if (multi) this.send(`setoption name Threads value ${threads}`);
-    this.send('setoption name Hash value 64');
+    this.send(`setoption name Hash value ${leise ? 16 : 64}`);
     this.send('setoption name UCI_ShowWDL value true');
     this.send(`setoption name MultiPV value ${this.multiPv}`);
     this.send('isready');
@@ -99,6 +112,15 @@ export class Engine {
    * moves: nur diese Züge betrachten (alle in einer Rechnung, also gleich tief).
    */
   evalOnce(fen: string, movetime: number, moves?: string[], multipv = 1, depth?: number, auchZeit = false): Promise<EvalResult> {
+    return this.einmal(fen, depth ? 'depth ' + depth + (auchZeit ? ' movetime ' + movetime : '') : 'movetime ' + movetime, moves, multipv);
+  }
+
+  /** Bewertet eine Stellung mit fester Zahl an Knoten: auf jedem Gerät gleich genau, nur verschieden schnell */
+  evalKnoten(fen: string, knoten: number): Promise<EvalResult> {
+    return this.einmal(fen, 'nodes ' + knoten);
+  }
+
+  private einmal(fen: string, ziel: string, moves?: string[], multipv = 1): Promise<EvalResult> {
     const job = this.onceChain.then(
       () =>
         new Promise<EvalResult>((resolve) => {
@@ -108,7 +130,7 @@ export class Engine {
           const mpv = moves?.length ? moves.length : multipv;
           this.send(`setoption name MultiPV value ${mpv}`);
           this.send(`position fen ${fen}`);
-          this.send(`go ${depth ? 'depth ' + depth + (auchZeit ? ' movetime ' + movetime : '') : 'movetime ' + movetime}${moves?.length ? ' searchmoves ' + moves.map((u) => toEngineUci(fen, u)).join(' ') : ''}`);
+          this.send(`go ${ziel}${moves?.length ? ' searchmoves ' + moves.map((u) => toEngineUci(fen, u)).join(' ') : ''}`);
         }),
     ).then((r) => {
       // Rochade zurück in chessops-Schreibweise (König schlägt Turm), wie in den Repertoire-Zügen
@@ -135,6 +157,7 @@ export class Engine {
   }
 
   destroy() {
+    this.searching = false;
     this.worker.terminate();
   }
 

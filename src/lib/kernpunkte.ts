@@ -9,7 +9,8 @@
 //  - Was gesichert, aber winzig ist, bleibt weg (Mindestgröße je Kennzahl).
 // Gegner ändern sich mit dem Rating: Punkte zählen gegenüber der Erwartung aus beiden Ratings, alles andere gegenüber dem
 // Gegner derselben Partie.
-import { cpNach, STUFEN, zuegeSammeln, type Phase } from './fehlerKarte';
+import { cpNach, jePartieMerken, STUFEN, zuegeSammeln, type Phase } from './fehlerKarte';
+import { ganzBewertet } from './phasen';
 import { ownResult, type Color, type GameEntry } from './games';
 import * as LC from './lc';
 import { bedenkzeit, uhrNach } from './zeitnutzung';
@@ -228,18 +229,12 @@ const uhrVorsprung = (g: GameEntry): number | null => {
   return u && b ? (100 * (u.ich - u.er)) / b.basis : null;
 };
 const mitRep = (g: GameEntry) => !!g.check && g.check.status !== 'nicht_im_rep';
-/** ganz bewertet (nicht nur an den Messpunkten) */
-const ganz = (g: GameEntry) => !!g.evals && g.evals.length > 0;
-
 interface Quote {
   ich: number;
   er: number;
 }
 /** Fehlerquote beider Seiten in Prozent der Züge je Phase */
-const quotenVon = new WeakMap<NonNullable<GameEntry['evals']>, Partial<Record<Phase, Quote>>>();
-function quoten(g: GameEntry): Partial<Record<Phase, Quote>> {
-  const da = quotenVon.get(g.evals!);
-  if (da) return da;
+const quoten = jePartieMerken((g): Partial<Record<Phase, Quote>> => {
   const n: Record<string, [number, number, number, number]> = {};
   for (const z of zuegeSammeln([g])) {
     const x = (n[z.phase] ??= [0, 0, 0, 0]);
@@ -247,10 +242,8 @@ function quoten(g: GameEntry): Partial<Record<Phase, Quote>> {
     x[i]++;
     if (z.verlust >= STUFEN.fehler) x[i + 1]++;
   }
-  const q = Object.fromEntries(Object.entries(n).flatMap(([k, [a, b, c, d]]) => (a >= 5 && c >= 5 ? [[k, { ich: (100 * b) / a, er: (100 * d) / c }]] : [])));
-  quotenVon.set(g.evals!, q);
-  return q;
-}
+  return Object.fromEntries(Object.entries(n).flatMap(([k, [a, b, c, d]]) => (a >= 5 && c >= 5 ? [[k, { ich: (100 * b) / a, er: (100 * d) / c }]] : [])));
+});
 
 const werte = (l: GameEntry[], f: (g: GameEntry) => number | null): Wert[] =>
   l.flatMap((g) => {
@@ -324,7 +317,7 @@ function insights(partien: GameEntry[]): Insight[] {
   // Fehler: Wer Partien zum Analysieren aussucht, nimmt oft Niederlagen. Deshalb zählt nicht der Abstand zum Gegner selbst,
   // sondern ob er in einer Phase anders ist als in den übrigen Phasen derselben Partien.
   const PHASEN = ['eroeffnung', 'mittelspiel', 'endspiel'] as const;
-  const bewertet = partien.filter(ganz).map((g) => ({ g, q: quoten(g) }));
+  const bewertet = partien.filter(ganzBewertet).map((g) => ({ g, q: quoten(g) }));
   for (const ph of PHASEN) {
     const a = bewertet.flatMap(({ g, q }): Wert[] => {
       const andere = PHASEN.filter((x) => x !== ph && q[x]).map((x) => q[x]!.ich - q[x]!.er);

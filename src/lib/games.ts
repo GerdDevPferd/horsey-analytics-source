@@ -11,7 +11,7 @@ import { Chess, normalizeMove, type Position } from 'chessops/chess';
 import { parsePgn, parseComment, emptyHeaders, type ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
-import { get, set } from './db';
+import { aendern, get, set } from './db';
 import { epd } from './trainer';
 import type { LoadedRep } from './repertoires';
 
@@ -108,6 +108,18 @@ export async function loadGames(): Promise<GamesData> {
 export async function saveGames(d: GamesData) {
   await set('games', d);
 }
+
+/** Bewertungen je Partie und Halbzug eintragen; vorhandene bleiben. Das Objekt wird ersetzt, nicht verändert: Daran
+ *  erkennen die Auswertungen, dass eine Partie neu zu rechnen ist. */
+export function bewertungenEintragen(d: GamesData, neu: Record<string, Record<number, number>>): GamesData {
+  for (const [id, w] of Object.entries(neu)) {
+    const g = d.partien[id];
+    if (g) g.evals_lokal = { ...w, ...g.evals_lokal };
+  }
+  return d;
+}
+/** nur die Bewertungen in den gespeicherten Bestand schreiben, alles andere bleibt, wie es dort steht */
+export const bewertungenSpeichern = (neu: Record<string, Record<number, number>>) => aendern<GamesData>('games', (d) => d && bewertungenEintragen(d, neu));
 
 /** Eigenes Ergebnis: S (Sieg), R (Remis), N (Niederlage) oder '' */
 export function ownResult(g: GameEntry): 'S' | 'R' | 'N' | '' {

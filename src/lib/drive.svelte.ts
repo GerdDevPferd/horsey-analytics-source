@@ -12,6 +12,7 @@ import { istBeispiel, BEISPIEL_ID } from './beispiel';
 import { GOOGLE_CLIENT_ID } from './googleConfig';
 import { istEigenesPaket, eigenesPaketMerken, paketBauen, berichtLeer, paketAlsDatei, paketLesen, paketAnwenden, nurPlan, berichtText, abgleichVergessen, warAbgeglichen, type Bericht } from './abgleich';
 import { planAuffrischen } from './plan.svelte';
+import { bewertungenAuffrischen } from './gamesRun.svelte';
 import { aktivesProfil, profile, STANDARD_ID } from './profile';
 import { ordnerFuellen, pgnKennung, type Kopie } from './driveOrdner';
 import { alleDateien, folder } from './files.svelte';
@@ -373,6 +374,7 @@ async function abgleichenInnen(): Promise<Bericht | null> {
         const was = berichtText(bericht);
         if (was) console.info(`Drive-Abgleich: vom Gerät „${paket.geraet}“, Stand ${new Date(paket.zeit).toLocaleString()}: ${was}`);
         await planAuffrischen();
+        await bewertungenAuffrischen();
       }
     }
     if (bericht) {

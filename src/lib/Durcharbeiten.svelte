@@ -88,7 +88,8 @@
         r = d;
         if (gleich && n) onreview(d);
       });
-      if (r) await bewertungenSichern(g.id, N, r);
+      // schon im Hintergrund bewertet: Die Aufgaben sollen nicht mitten im Durcharbeiten wechseln
+      if (r && !DW.bewertet(gl, v.uci.length)) await bewertungenSichern(g.id, N, r);
       if (!ganz) return;
       if (gleich) onbewertet();
       rechnet = { ...rechnet, fertig: true };
