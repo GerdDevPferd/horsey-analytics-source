@@ -739,6 +739,21 @@ const ABLAEUFE = {
     soll((await drin.locator('select').count()) === 3 && (await drin.locator('input[type=file]').count()) === 1, 'Endspiele: Filter oder Import fehlen');
     return p;
   },
+  async 'Endspiele: Für dich zuerst nennt die Lektion aus deinen Partien'() {
+    // Damenendspiel gegen Bauern: Schwarz steht auf Gewinn und verschenkt ihn mit dem letzten Zug
+    const moves = 'e4 e5 d4 exd4 Qxd4 Nc6 Qe3 Nf6 Nc3 Bb4 Bd2 O-O O-O-O Re8 Bc4 Bxc3 Bxc3 Nxe4 Nf3 Nxc3 Qxe8+ Qxe8 bxc3 d6 Rhe1 Be6 Bxe6 fxe6 Nd4 Nxd4 Rxd4 Qf7 Rf4 Qxf4+ Kb2 Qxf2 Rxe6 Qxg2 Re7 Qxh2 Rxc7 Qh6 Rxb7 g6 Rxa7 Qf8 Rxa8 Qxa8 Kb3 Qd5+ Kb2 Kf7';
+    const evals = moves.split(' ').map((_, i, l) => (i === l.length - 1 ? 0 : -900));
+    const g = { id: 'e', link: '', zeit_ms: Date.now() - 86400000, farbe: 'black', gegner: 'Endspielfreund', ergebnis: '1/2-1/2', tempo: 'Blitz', plattform: 'lichess', moves, evals };
+    const p = await seite({ kv: { games: { partien: { e: g } }, 'lc-autostart': false } });
+    await gehe(p, 'trainer/endgames');
+    const z = p.locator('.zuerst .grund');
+    await z.waitFor();
+    soll(/Dame gegen Bauer.*Verpasst: 1 Gewinn$/.test(flach(await z.innerText())), `falsche Zeile: ${await z.innerText()}`);
+    await z.click();
+    await p.locator('.eigene .link', { hasText: 'Endspielfreund' }).click();
+    await bis(async () => /#analysis/.test(p.url()) && /Endspielfreund/.test(await p.locator('main').innerText()), 'Partie öffnet nicht in der Analyse');
+    return p;
+  },
   async 'Endspiele: Gewonnen oder remis, neue Stellung, Wiederholung'() {
     // nachgebaute Tablebase: Jeder Zug hält das Ergebnis
     const netz = (u) => {
