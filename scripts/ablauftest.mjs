@@ -279,6 +279,32 @@ const ABLAEUFE = {
     await bis(() => p.evaluate(async () => !(await indexedDB.databases()).some((d) => d.name.endsWith('x1'))), 'Datenbank noch da');
     return p;
   },
+  async 'Auswertung › Bewertung: Messpunkt oben und unten wählbar'() {
+    for (const geraet of [IPHONE, PC]) {
+      const p = await seite({ geraet });
+      await gehe(p, 'help/start');
+      await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: 'Mit Beispiel ausprobieren' }).click()]);
+      await p.locator('.bsp').waitFor();
+      await gehe(p, 'games/tab-evaluation');
+      const [oben, unten] = ['oben', 'unten'].map((o) => p.locator(`input[name="mpwahl-${o}"]`));
+      await oben.first().waitFor();
+      const statistik = p.locator('.bericht-tab .gt').first();
+      soll((await oben.first().boundingBox()).y < (await statistik.boundingBox()).y, 'Auswahl steht nicht über der ersten Statistik');
+      const balken = () => statistik.locator('.auto .wert').allInnerTexts();
+      for (const [i, wahl] of [[0, null], [1, oben], [2, unten], [0, oben]]) {
+        if (wahl) await wahl.nth(i).check();
+        soll((await oben.nth(i).isChecked()) && (await unten.nth(i).isChecked()), `Auswahl ${i} oben und unten verschieden`);
+        const soll1 = await statistik.locator('tbody tr').evaluateAll((z, sp) => z.map((r) => (r.children[sp].querySelector('b') ?? r.children[sp]).textContent.trim()), i + 1);
+        soll(soll1.length > 1, 'erste Statistik leer');
+        await bis(async () => (await balken()).join() === soll1.join(), `Balken zeigen nicht Messpunkt ${i}`);
+        soll((await p.locator('.bericht-tab .leit b').innerText()) === soll1[0], `große Zahl passt nicht zu Messpunkt ${i}`);
+        if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/bew-${geraet === PC ? 'pc' : 'handy'}-${i}.png` });
+      }
+      if (geraet === PC) return p;
+      if (p.fehler.length) throw new Error('Seitenfehler: ' + p.fehler.join(' | '));
+      await p.context().close();
+    }
+  },
   async 'Beispiel lässt vorhandene Daten in Ruhe'() {
     const p = await seite();
     const vorher = await datei(p, 'Weiß.pgn');

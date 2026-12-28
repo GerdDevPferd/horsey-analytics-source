@@ -74,6 +74,7 @@
   $effect(() => {
     if (grafik || !tabEl) return;
     void art;
+    void spalte;
     tick().then(lesen);
     const mo = new MutationObserver(() => lesen());
     mo.observe(tabEl, { subtree: true, childList: true, characterData: true });

@@ -41,7 +41,10 @@
   ];
   const FORMATE = ['Classical', 'Rapid', 'Blitz', 'Bullet'];
   const FARBEN: Record<string, string> = { Alle: '#455a64', Classical: '#6a1b9a', Rapid: '#1565c0', Blitz: '#ef6c00', Bullet: '#c62828' };
-  const gesamt = $derived(schnitt(games, 'rep'));
+  // Gewählter Messpunkt: gilt für die große Zahl und alle Balken; die Auswahl steht oben und unten
+  let mpWahl = $state<LC.Messpunkt>('rep');
+  const LEIT = { rep: ['gz.bew', 'gz.bewMed'], z10: ['gz.bewZ10', 'gz.bewMedZ10'], li: ['gz.bewLi', 'gz.bewMedLi'] } as const;
+  const gesamt = $derived(schnitt(games, mpWahl));
   const tabellen = $derived.by(() => {
     const out: { titel: string; rows: { name: string; cells: [number, number][] }[] }[] = [];
     const add = (titel: string, l: GameEntry[]) =>
@@ -91,8 +94,7 @@
   });
   const dText = (d: number) => (ein === 'cp' ? (d >= 0 ? '+' : '') + LC.fx(d, 2) : (d >= 0 ? '+' : '') + LC.fx(d, 1) + ' %');
 
-  // Diagramme für einen Messpunkt
-  let mpWahl = $state<LC.Messpunkt>('rep');
+  // Balken je Gruppe/Monat für den gewählten Messpunkt
   const mz = $derived(mass === 'median' ? 'Median' : 'Ø');
   const balken = $derived.by(() => {
     const zeilen: { name: string; v: number; tip: string }[] = [];
@@ -117,20 +119,30 @@
   );
 </script>
 
+{#snippet messpunktWahl(ort: string)}
+  <div class="filter">
+    {t('lb.chartsFor')}
+    {#each LC.MESSPUNKTE as mp}
+      <label><input type="radio" name="mpwahl-{ort}" value={mp} bind:group={mpWahl} /> {MP_NAME[mp]}</label>
+    {/each}
+  </div>
+{/snippet}
+
 <div class="bericht-tab">
-  {#if gesamt[1]}<div class="leit"><b>{txt(gesamt[0])}</b><span>{t(mass === 'median' ? 'gz.bewMed' : 'gz.bew')}</span></div>{/if}
+  {#if gesamt[1]}<div class="leit"><b>{txt(gesamt[0])}</b><span>{t(LEIT[mpWahl][mass === 'median' ? 1 : 0])}</span></div>{/if}
   <h3>{t('lb.title')}<Help text={hint} /></h3>
   <p class="klein">{@html t('lb.count', { a: analysiert.length, n: games.length, li: vonLichess, sf: analysiert.length - vonLichess })}</p>
   {#if !analysiert.length}
     <p class="hinweis"><i>{t('lb.none')}</i></p>
   {:else}
+    {@render messpunktWahl('oben')}
     {#key [ein, mass, run.version, run.lc.von, run.lc.bis].join('|')}
       {#each tabellen as tab, ti}
         {#if ti === 1 && serien.length}
           <h4 class="tab-titel">{t('lb.linesTitle')}<Help text={t('lb.linesHint')} /></h4>
           <Lines {serien} labels={LC.MESSPUNKTE.map((m) => MP_NAME[m])} max={linienMax} fmtAxis={fmtLineAxis} fmtVal={txt} gamesWord={t('gm.games')} />
         {/if}
-        <GrafikTabelle id={'lb-' + ti}>
+        <GrafikTabelle id={'lb-' + ti} spalte={LC.MESSPUNKTE.indexOf(mpWahl) + 1}>
         {#snippet kopf()}{tab.titel}{/snippet}
         {#snippet tabelle()}
         <table use:sortable={t('lb.sortTip')}>
@@ -173,12 +185,7 @@
       {/if}
     {/key}
 
-    <div class="filter">
-      {t('lb.chartsFor')}
-      {#each LC.MESSPUNKTE as mp}
-        <label><input type="radio" name="mpwahl" value={mp} bind:group={mpWahl} /> {MP_NAME[mp]}</label>
-      {/each}
-    </div>
+    {@render messpunktWahl('unten')}
     {#if balken.zeilen.length}<DivBars rows={balken.zeilen} max={balken.max} fmtAxis={fmtDivAxis} fmtVal={txt} />{/if}
     {#if balken.mzeilen.length}
       <h4 class="tab-titel">{t('lb.perMonth')} <span class="n">{t('lb.newestTop')}</span></h4>
