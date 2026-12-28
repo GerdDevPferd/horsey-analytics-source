@@ -2,7 +2,8 @@
   import { istAktiv } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
-  import { escHtml, sichereUrl } from '../lib/sicher';
+  import { escHtml } from '../lib/sicher';
+  import { partieLinkHtml } from '../lib/partieLink';
   import * as TB from '../lib/tasten.svelte';
   // Trainer › Taktik wie im alten Programm (taktik_kopf, TAKTIK_HTML, TAKTIK_JS, tk_naechste/tk_zug/tk_loeschen):
   // Aufgaben aus deinen Partien, fällige zuerst; Hinweis in drei Stufen, Lösung zeigen, Bewertung 1–4, Löschen mit
@@ -105,7 +106,7 @@
     const i = TK.info(a, ichName);
     const dt = a.zeit ? new Date(a.zeit).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
     let h =
-      `<a href="${esc(sichereUrl(a.link))}${sichereUrl(a.link) && a.halbzug ? '#' + a.halbzug : ''}" target="_blank" rel="noopener" title="${esc(t('tk.partie'))} · ${esc(t('ed.white'))} – ${esc(t('ed.black'))}">♔ ${esc(i.weiss)} – ♚ ${esc(i.schwarz)}</a>` +
+      partieLinkHtml({ id: a.partie, link: a.link, eigen: a.art !== 'fremd' && a.partie !== 'import' }, a.halbzug, `♔ ${esc(i.weiss)} – ♚ ${esc(i.schwarz)}`, `${t('tk.partie')} · ${t('ed.white')} – ${t('ed.black')}`) +
       (dt ? ' · ' + dt : '') +
       (a.tempo ? ' · ' + esc(a.tempo) : '');
     if (mitLoesung) {

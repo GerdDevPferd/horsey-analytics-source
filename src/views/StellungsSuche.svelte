@@ -12,6 +12,7 @@
   import Help from '../lib/Help.svelte';
   import Mehr from '../lib/Mehr.svelte';
   import { openInAnalysis } from '../lib/analysis';
+  import { partieOeffnen } from '../lib/partieLink';
   import * as S from '../lib/stellungsSuche';
   import * as E from '../lib/eigeneDbs.svelte';
   import MiniBrett from '../lib/MiniBrett.svelte';
@@ -104,6 +105,7 @@
   const zahl = (q: S.Treffer['quelle']) => erg?.treffer.filter((x) => x.quelle === q).length ?? 0;
   const gezeigt = $derived(erg ? erg.treffer.filter((x) => filter === 'alle' || x.quelle === filter) : []);
   function oeffnen(x: S.Treffer) {
+    if (x.partie) return partieOeffnen(x.partie, x.ply);
     openInAnalysis(START, x.ucis, x.ply, x.titel, x.dreh);
   }
   // Vorschau beim Überfahren der Liste (Leon 20.12.)

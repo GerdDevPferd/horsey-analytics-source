@@ -246,6 +246,8 @@ export interface SearchDeps {
   aborted: () => boolean;
   progress: (text: { i: number; n: number; neu: number }) => void;
   save: (d: TacticsData) => Promise<void>;
+  /** Partie mit fertigen Bewertungen, sonst jetzt gerechnet und für alle anderen Auswertungen gemerkt */
+  bewerten?: (g: GameEntry) => Promise<GameEntry>;
 }
 
 /** Aufgaben aus allen noch nicht geprüften Partien suchen (neueste zuerst). */
@@ -270,8 +272,10 @@ export async function search(games: GameEntry[], d: TacticsData, deps: SearchDep
     const ich: Color = g.farbe;
     // Bewertung vor jedem Halbzug (Sicht Weiß)
     let werte: (number | null)[];
-    if (g.evals && g.evals.length >= zuege.length - 1) {
-      werte = zuege.map((_, p) => (p === 0 ? 20 : (g.evals![p - 1] ?? null)));
+    const evals = (g.evals?.length ? g : ((await deps.bewerten?.(g)) ?? g)).evals;
+    if (deps.aborted()) break;
+    if (evals && evals.length >= zuege.length - 1) {
+      werte = zuege.map((_, p) => (p === 0 ? 20 : (evals[p - 1] ?? null)));
     } else {
       werte = [];
       const b = Chess.default();

@@ -82,7 +82,7 @@
       await hinten.whenReady();
       const e = hinten;
       const hev = (...a: Parameters<Engine['evalOnce']>) => e.evalOnce(...a);
-      const ganz = await RV.bewerten(N, r, r?.sek ?? 0.5, hev, () => abbruch, (d, n, von) => {
+      const ganz = await RV.bewerten(N, r, r?.sek || 0.5, hev, () => abbruch, (d, n, von) => {
         rechnet = { ...rechnet, n, von };
         pr?.status(`${n}/${von}`);
         r = d;
@@ -103,7 +103,7 @@
       // bis zu zwei Stellungen, in denen du richtig lagst: Dein Zug ist sonst immer der falsche
       gute = await BL.guteSuchen(gl, hev, menschlich, 2, 6, vorbei);
       if (abbruch) return;
-      mehr = await aufgabenHolen(gl, v.uci.length, new Set([...blunder, ...besser].map((f) => f.ply)), hev, () => abbruch);
+      mehr = await aufgabenHolen(gl, new Set([...blunder, ...besser].map((f) => f.ply)), hev, () => abbruch);
       if (mehr?.neu) lernstandGeaendert();
     } catch (e) {
       rechnet = { ...rechnet, fehler: String((e as Error).message ?? e) };

@@ -87,6 +87,13 @@ export async function bewerten(N: (Knoten | null)[], alt: ReviewDaten | undefine
   return true;
 }
 
+/** Stellungen rund um die Fehler (davor und danach), deren bester Zug noch fehlt: mehr brauchen Pfeile und Erklärung nicht */
+export function ohneBesten(N: (Knoten | null)[], r: ReviewDaten): number[] {
+  const e = auswerten(N, r);
+  const ids = e.zuege.flatMap((z) => (z.urteil ? [e.ids[e.ids.indexOf(z.id) - 1], z.id] : []));
+  return [...new Set(ids)].filter((id) => r.best?.[id] === undefined && !endstellung(N[id]?.f));
+}
+
 export type Urteil = 'ungenau' | 'fehler' | 'patzer' | null;
 export interface ZugReview {
   id: number;

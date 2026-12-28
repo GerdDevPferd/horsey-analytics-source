@@ -9,8 +9,7 @@
   import * as ZN from '../lib/zeitnutzung';
   import * as LC from '../lib/lc';
   import { ownResult, type GameEntry } from '../lib/games';
-  import { nachspielen } from '../lib/durcharbeiten';
-  import { openInAnalysis, START } from '../lib/analysis';
+  import { partieOeffnen } from '../lib/partieLink';
 
   ensureLoaded().catch(() => {});
   const gefiltert = $derived.by(() => {
@@ -61,7 +60,7 @@
   const zugNr = (ply: number) => `${(ply >> 1) + 1}${ply % 2 ? '…' : '.'}`;
   const erg = (g: GameEntry) => (ownResult(g) ? t(`fz.${ownResult(g) as 'S' | 'R' | 'N'}`) : '');
   const urteil = (v: number | null) => (v === null ? '' : v >= 15 ? t('zn.patzer') : v >= 10 ? t('zn.fehler') : v >= 5 ? t('zn.ungenau') : t('zn.gut'));
-  const oeffnen = (g: GameEntry, ply: number) => openInAnalysis(START, nachspielen(g.moves).uci, ply, `${g.gegner}, ${datum(g.zeit_ms)}`, g.farbe === 'black', {}, g.id);
+  const oeffnen = (g: GameEntry, ply: number) => partieOeffnen(g.id, ply);
 
   // Liniengrafik in echter Breite, damit die Schrift auch auf dem Handy lesbar bleibt
   let breite = $state(700);

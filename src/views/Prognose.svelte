@@ -1,6 +1,6 @@
 <script lang="ts">
   import { grafikBreite } from '../lib/handy.svelte';
-  import { sichereUrl } from '../lib/sicher';
+  import { partieLink } from '../lib/partieLink';
   // Reiter „Prognose“ wie im alten Bericht (prognose_abschnitt): Teil 1 Gewinnchance am Repertoire-Ende und Punkte
   // mit Kalibrierung, Teil 2 „fehlerfreies Repertoire“ mit Menü „Datenbank ▾“.
   import { onMount } from 'svelte';
@@ -372,7 +372,7 @@
               <td>{c.rep}</td>
               <td>
                 {c.played.map(([m, n]) => m + (n > 1 ? ` (${n}×)` : '')).join(', ')}<br />
-                <span class="klein">{#each c.games as g, i}{i ? ' ' : ''}<a href={sichereUrl(g.link) || undefined} target="_blank" rel="noreferrer">{zz(g.san)}</a>{/each}</span>
+                <span class="klein">{#each c.games as g, i}{i ? ' ' : ''}<a {...partieLink(g, g.ply)}>{zz(g.san)}</a>{/each}</span>
               </td>
               <td>{c.n}</td>
               <td>{s1(c.d)}</td>

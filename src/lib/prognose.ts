@@ -820,7 +820,7 @@ export function part2(p1: ReturnType<typeof part1>, data: ProgData, quelle: 'db'
         stellung: v.stellung,
         rep: v.list[0][1].rep,
         played: [...played.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3),
-        games: v.list.slice(0, 6).map(([g, x]) => ({ link: g.link, san: x.gespielt })),
+        games: v.list.slice(0, 6).map(([g, x]) => ({ id: g.id, link: g.link, ply: g.check?.halbzuege, eigen: true, san: x.gespielt })),
         n: v.list.length,
         d: v.list.reduce((a, [, x]) => a + delta(x), 0) / v.list.length,
         dSf: v.list.reduce((a, [, x]) => a + x.fikt_sf - x.nach_sf, 0) / v.list.length,

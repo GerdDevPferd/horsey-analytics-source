@@ -42,7 +42,7 @@ export function passt(a: Saved, f: AnalyseFilter, labels: string[] | null, jetzt
   );
 }
 /** vorkommende Werte mit Anzahl, häufigste zuerst */
-export function werte(l: Saved[], f: (a: Saved) => string[]): [string, number][] {
+export function werte<T>(l: T[], f: (a: T) => string[]): [string, number][] {
   const m = new Map<string, number>();
   for (const a of l) for (const x of f(a)) if (x) m.set(x, (m.get(x) ?? 0) + 1);
   return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));

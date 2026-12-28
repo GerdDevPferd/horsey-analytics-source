@@ -6,7 +6,8 @@
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
   import KeinOrdner from '../lib/KeinOrdner.svelte';
-  import { escHtml, sichereUrl } from '../lib/sicher';
+  import { escHtml } from '../lib/sicher';
+  import { partieLinkHtml } from '../lib/partieLink';
   import TabLeiste from '../lib/TabLeiste.svelte';
   import TrainingsPlan from './TrainingsPlan.svelte';
   import LabelWahl from '../lib/LabelWahl.svelte';
@@ -385,7 +386,7 @@
       const dt = new Date(p.t * 1000).toLocaleDateString(en ? 'en-GB' : 'de-DE');
       inf =
         esc(t('tr.partieP')) +
-        (sichereUrl(p.link) ? `<a href="${esc(sichereUrl(p.link))}${p.halbzug ? '#' + p.halbzug : ''}" target="_blank" rel="noopener">${dt}</a>` : dt) +
+        partieLinkHtml({ link: p.link, eigen: true }, p.halbzug, dt) +
         ': ' +
         (p.ok ? esc(t('tr.partieOk')) : esc(t('tr.partieAb')) + (p.zug ? ` (${esc(zz(p.zug))})` : ''));
     }

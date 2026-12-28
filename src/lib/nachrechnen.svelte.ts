@@ -98,6 +98,8 @@ export async function durchrechnen(g: G.GameEntry, werten: (fen: string) => Prom
   return out;
 }
 
+/** Rechnet der Hintergrund gerade alle Partien durch? Dann muss das kein Prozess tun. */
+export const nachrechnenAktiv = () => laeuft && erlaubt();
 const erlaubt = () => nach.an && opt.lc_lokale_analyse && !nach.akku;
 const beschaeftigt = () => run.busy || engineBeschaeftigt() || prozesse.wartend.length > 0 || prozesse.liste.some((p) => p.laeuft);
 /** wartet, bis gerechnet werden darf und eine Weile nichts anderes gerechnet hat */
@@ -114,7 +116,7 @@ async function warten() {
 /** fertig gerechnet, aber noch nicht gespeichert */
 let neu: Record<string, Record<number, number>> = {};
 let zuletzt = 0;
-async function sichern() {
+export async function sichern() {
   const w = neu;
   if (!Object.keys(w).length) return;
   neu = {};

@@ -25,7 +25,7 @@
   import Icon from '../lib/Icon.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
   import ChesscomLogo from '../lib/ChesscomLogo.svelte';
-  import { openInAnalysis } from '../lib/analysis';
+  import { partieOeffnen } from '../lib/partieLink';
   import { linkAt } from '../lib/games';
   import { einKlickZug } from '../lib/einKlick';
   import { trSettings } from '../lib/trainerSettings.svelte';
@@ -292,12 +292,7 @@
     const u = einKlickZug(posVor(fall, fall.ply), sq);
     if (u) pruefen(u);
   }
-  async function imAnalysebrett() {
-    if (!fall) return;
-    const g = fall.partie;
-    const name = `${g.farbe === 'white' ? t('gm.you') : g.gegner} – ${g.farbe === 'white' ? g.gegner : t('gm.you')}, ${new Date(g.zeit_ms).toLocaleDateString()}`;
-    await openInAnalysis('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', fall.uci, fall.ply, name, g.farbe === 'black', {}, g.id);
-  }
+  const imAnalysebrett = () => fall && partieOeffnen(fall.partie.id, fall.ply);
   function partieZugZeigen() {
     if (!fall) return;
     zeigePly = zeigePly === fall.ply ? fall.ply + 1 : fall.ply;

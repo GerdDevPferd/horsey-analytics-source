@@ -12,8 +12,8 @@
   import * as FS from '../lib/fazitStat';
   import * as LC from '../lib/lc';
   import { ownResult } from '../lib/games';
-  import { nachspielen } from '../lib/durcharbeiten';
-  import { loadSaved, openSaved, openInAnalysis, START } from '../lib/analysis';
+  import { loadSaved, openSaved } from '../lib/analysis';
+  import { partieOeffnen } from '../lib/partieLink';
   import { ask, message, promptText } from '../lib/dialog.svelte';
 
   ensureLoaded().catch(() => {});
@@ -92,7 +92,7 @@
     const a = (await loadSaved()).find((x) => x.id === z.satz.analyse);
     if (a) return openSaved(a);
     if (!z.g) return message(t('fz.fehlt'));
-    await openInAnalysis(START, nachspielen(z.g.moves).uci, 0, `${z.g.gegner}, ${datum(z.zeit)}`, z.g.farbe === 'black', {}, z.id);
+    partieOeffnen(z.id, 0);
   }
 </script>
 

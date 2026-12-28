@@ -2,7 +2,7 @@
 // Trainer-Tabs und gespeichert in deren Datenbank; schon durchsuchte Partien werden nur nachgeschlagen.
 import * as ES from './endgames';
 import * as TK from './tactics';
-import type { GameEntry } from './games';
+import { mitWerten, type GameEntry } from './games';
 
 export interface PartieAufgaben {
   taktik: TK.Aufgabe[];
@@ -10,13 +10,6 @@ export interface PartieAufgaben {
   /** Es wurde gesucht, die Trainer-Tabs müssen neu laden */
   neu: boolean;
 }
-/** Die beim Review gerechneten Werte wie eine Lichess-Analyse mitgeben, sonst bewertet die Suche alles noch einmal */
-export function mitWerten(g: GameEntry, n: number): GameEntry {
-  if (g.evals?.length) return g;
-  const evals = Array.from({ length: n }, (_, i) => g.evals_lokal?.[i + 1]);
-  return evals.every((x) => x !== undefined) ? { ...g, evals: evals as number[] } : g;
-}
-
 /** Taktiken der Partie nach den Einstellungen des Taktik-Tabs. „Streng“ ließe höchstens eine je Partie übrig, hier gilt
  *  dann „Mittel“. Einzügige Taktiken an Stellen, die schon Blunder oder besserer Zug waren, wären doppelt. */
 export function taktikenWaehlen(d: TK.TacticsData, s: TK.TkSettings, id: string, schonDran: ReadonlySet<number>): TK.Aufgabe[] {
@@ -27,8 +20,8 @@ export function taktikenWaehlen(d: TK.TacticsData, s: TK.TkSettings, id: string,
 }
 
 /** null = abgebrochen */
-export async function aufgabenHolen(g: GameEntry, n: number, schonDran: ReadonlySet<number>, ev: ES.Ev, abbruch: () => boolean): Promise<PartieAufgaben | null> {
-  const p = mitWerten(g, n);
+export async function aufgabenHolen(g: GameEntry, schonDran: ReadonlySet<number>, ev: ES.Ev, abbruch: () => boolean): Promise<PartieAufgaben | null> {
+  const p = mitWerten(g);
   const deps = { ev, aborted: abbruch, progress: () => {}, save: async () => {} };
   let neu = false;
   let tk = await TK.loadTactics();

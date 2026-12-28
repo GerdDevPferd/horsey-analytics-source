@@ -55,6 +55,7 @@ export const REITER: Ziel[] = [
   { k: 'gm.tabVolFortT', in: 'nav.games', icon: 'games', hash: '#games/tab-volume', profil: ['eroeffnungen'], auch: 'stunden hours lernstand' },
   { k: 'gm.tabProg', in: 'nav.games', icon: 'games', hash: '#games/tab-forecast', profil: ['eroeffnungen'], auch: 'elo' },
   { k: 'nav.analysis', icon: 'brett', hash: '#analysis', auch: 'analysebrett brett board stockfish' },
+  { k: 'ao.eigene', in: 'nav.analysis', icon: 'brett', hash: '#analysis/games', auch: 'datenbank alle partien spiele database my games' },
   { k: 'nav.export', icon: 'export', hash: '#export', profil: ['eroeffnungen'], auch: 'pdf pgn lichess-studie study' },
   { k: 'nav.settings', icon: 'settings', hash: '#settings', auch: 'einstellungen options' },
   { k: 'nav.log', icon: 'log', hash: '#log' },

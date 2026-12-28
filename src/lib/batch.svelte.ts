@@ -22,6 +22,7 @@ import { parseUci } from 'chessops/util';
 import { gereiht } from './prozesse.svelte';
 import { parallel } from './parallel';
 import { hat } from './modus.svelte';
+import { durchrechnen, KNOTEN, nachrechnenAktiv, sichern } from './nachrechnen.svelte';
 
 export const RATE_MS = 1000; // wie lc_analyse_zeit im alten Programm (1 s je Stellung)
 const rateMs = () => Math.max(100, (opt.lc_analyse_zeit || RATE_MS / 1000) * 1000); // Optionen: Partien-Check: Sekunden pro Stellung
@@ -391,6 +392,35 @@ async function runCritical_(cards: Card[], onSaved: (d: KR.CriticalData) => void
   }
 }
 
+// ------------------------------------------------------------------ Fertige Bewertungen nutzen (Leon 28.12.)
+
+/** Eigene Partien, wo möglich mit den schon gerechneten Werten */
+async function eigenePartien(nur?: G.GameEntry[]): Promise<G.GameEntry[]> {
+  await sichern(); // was der Hintergrund gerechnet, aber noch nicht gespeichert hat
+  const alle = (await G.loadGames()).partien;
+  return (nur ?? Object.values(alle)).map((g) => G.mitWerten(alle[g.id] ?? g));
+}
+/** Partie ohne Werte jetzt ganz durchrechnen, wie es sonst der Hintergrund täte. merken() schreibt sie für alle Auswertungen fest. */
+function bewerter(e: Engine) {
+  let neu: Record<string, Record<number, number>> = {};
+  return {
+    async bewerten(g: G.GameEntry): Promise<G.GameEntry> {
+      const w = await durchrechnen(g, async (fen) => (job.abort ? null : (await e.evalKnoten(fen, KNOTEN)).cp));
+      if (!w) return g;
+      neu[g.id] = w;
+      return G.mitWerten({ ...g, evals_lokal: { ...w, ...g.evals_lokal } });
+    },
+    async merken() {
+      const w = neu;
+      if (!Object.keys(w).length) return;
+      neu = {};
+      if (run.data) G.bewertungenEintragen(run.data, w);
+      run.version++;
+      await G.bewertungenSpeichern(w);
+    },
+  };
+}
+
 // ------------------------------------------------------------------ Taktik (taktik_suchen)
 
 /** Taktik-Aufgaben aus deinen Partien (neueste zuerst; Geprüftes wird übersprungen). */
@@ -400,16 +430,19 @@ async function runTactics_(onSaved: (d: TK.TacticsData) => void, fremde?: G.Game
   Object.assign(job, { busy: true, kind: 'tactics', text: t('tk.vorb'), error: '', abort: false });
   const d = await TK.loadTactics();
   const e = eng();
+  const b = bewerter(e);
   try {
-    const partien = fremde ?? nur ?? Object.values((await G.loadGames()).partien);
+    const partien = fremde ?? (await eigenePartien(nur));
     if (!partien.length) throw new Error(t('tk.keinePartien'));
     await e.whenReady();
     await TK.search(partien, d, {
       ev: (...a) => e.evalOnce(...a),
+      bewerten: fremde ? undefined : b.bewerten,
       aborted: () => job.abort,
       progress: ({ i, n, neu }) => (job.text = t('tk.fortschritt', { i, n, neu })),
       save: async (x) => {
         x.zeit = Date.now();
+        await b.merken();
         await TK.saveTactics(x);
         onSaved({ ...x });
       },
@@ -418,6 +451,7 @@ async function runTactics_(onSaved: (d: TK.TacticsData) => void, fremde?: G.Game
     job.error = String((err as Error).message ?? err);
   } finally {
     d.zeit = Date.now();
+    await b.merken();
     await TK.saveTactics(d);
     onSaved({ ...d });
     Object.assign(job, { busy: false, kind: '', text: '' });
@@ -442,7 +476,7 @@ async function runEndgames_(onSaved: (d: ES.EsData) => void, fremde?: G.GameEntr
     onSaved({ ...x });
   };
   try {
-    const partien = fremde ?? Object.values((await G.loadGames()).partien);
+    const partien = fremde ?? (await eigenePartien());
     if (!partien.length) throw new Error(t('tk.keinePartien'));
     // fremde Partien: Name der Seite, aus deren Sicht das Endspiel verschenkt wurde
     const namen = new Map((fremde ?? []).map((p) => [p.id, (p as G.GameEntry & { ichName?: string }).ichName ?? '']));
@@ -479,7 +513,7 @@ async function runVorteil_(onSaved: (d: VT.VorteilDaten) => void) {
     onSaved({ ...x });
   };
   try {
-    const partien = Object.values((await G.loadGames()).partien);
+    const partien = await eigenePartien();
     if (!partien.length) throw new Error(t('tk.keinePartien'));
     await e.whenReady();
     await VT.suchen(partien, d, {
@@ -527,7 +561,8 @@ async function runBlunderVor_(max = 30) {
 /** Nach dem Partien-Check, auch dem beim Start: Bewertungen, Taktik-Aufgaben aus neuen Partien, Blunder vorrechnen (Leon 20.12.).
  *  Leon 25.12.: ohne neue Partien rechnet danach nichts. Was ein Abbruch übrig ließ, kommt mit den nächsten neuen Partien dran. */
 export async function nachPartienCheck(neu: number) {
-  await rateGames();
+  // Leon 28.12.: Rechnet der Hintergrund ohnehin jede Stellung, sind die einzelnen Messpunkte doppelte Arbeit
+  if (!nachrechnenAktiv()) await rateGames();
   if (!neu || !hat('lernen', 'vorbereiten')) return;
   const neue = await letztePartien();
   if (neue.length) await runTactics(() => {}, undefined, neue);

@@ -11,12 +11,20 @@
   import { tagListe } from './analysis';
   import { t } from './i18n.svelte';
   import Icon from './Icon.svelte';
+  import Reiter from './Reiter.svelte';
   import * as AF from './analyseFilter';
   import * as FZ from './fazit.svelte';
+  import EigenePartien from './EigenePartien.svelte';
+  import type { GameEntry } from './games';
 
   interface Props {
     saved: Saved[];
     aktiv: string;
+    /** eigene Partie im offenen Tab */
+    aktivPartie?: string;
+    teil: 'partien' | 'gespeichert';
+    onteil: (t: 'partien' | 'gespeichert') => void;
+    onpartie: (g: GameEntry) => void;
     onoeffne: (a: Saved) => void;
     onaendern: (a: Saved) => void;
     onloeschen: (a: Saved) => void;
@@ -24,7 +32,7 @@
     /** Turnierheft aus den angehakten Analysen (in der Reihenfolge der Tabelle) */
     onheft?: (liste: Saved[]) => void;
   }
-  let { saved, aktiv, onoeffne, onaendern, onloeschen, onzu, onheft }: Props = $props();
+  let { saved, aktiv, aktivPartie, teil, onteil, onpartie, onoeffne, onaendern, onloeschen, onzu, onheft }: Props = $props();
   let gewaehlt = $state<Set<string>>(new Set());
   const umschalten = (id: string) => {
     const n = new Set(gewaehlt);
@@ -54,7 +62,7 @@
   const nFilter = $derived(Object.values(f).filter(Boolean).length);
   let sucheEl = $state<HTMLInputElement>();
   $effect(() => {
-    setTimeout(() => sucheEl?.focus(), 60);
+    if (teil === 'gespeichert') setTimeout(() => sucheEl?.focus(), 60);
   });
 
   const wert = (a: Saved, s: Spalte): string | number => {
@@ -113,22 +121,27 @@
   function taste(e: KeyboardEvent) {
     e.stopPropagation();
     if (e.key === 'Escape') onzu();
-    else if (e.key === 'Enter' && liste.length === 1) onoeffne(liste[0]);
+    else if (teil === 'gespeichert' && e.key === 'Enter' && liste.length === 1) onoeffne(liste[0]);
   }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <div class="bg" onmousedown={(e) => { if (e.target === e.currentTarget) onzu(); }} onkeydown={taste}>
-  <div class="dlg panel" role="dialog" aria-label={t('ao.titel')}>
+  <div class="dlg panel" role="dialog" aria-label={t('ao.oeffnen')}>
+    <div class="teile">
+      <Reiter tabs={[['partien', t('ao.eigene'), t('ep.titelT')], ['gespeichert', t('ao.titel'), t('ao.titelT')]]} aktiv={teil} onwahl={(k) => onteil(k as 'partien')} />
+      <button class="x" onclick={onzu} aria-label={t('dlg.cancel')}>×</button>
+    </div>
+    {#if teil === 'partien'}
+      <EigenePartien {saved} aktiv={aktivPartie} onoeffne={onpartie} />
+    {:else}
     <div class="kopf">
-      <h3>{t('ao.titel')}</h3>
       <input bind:this={sucheEl} class="suche" type="search" bind:value={suche} placeholder={t('ao.suche')} />
       <span class="muted small">{liste.length} / {saved.length}</span>
       <button class:an={nFilter > 0} aria-expanded={merk.offen} disabled={!saved.length} onclick={() => (merk.offen = !merk.offen)}>{t('ao.filter')}{nFilter ? ` (${nFilter})` : ''} {merk.offen ? '▴' : '▾'}</button>
       {#if onheft}
         <button disabled={!gewaehlt.size} title={t('ao.heftT')} onclick={() => onheft(liste.filter((a) => gewaehlt.has(a.id)))}><Icon name="printer" size={14} /> {t('ao.heft')}{gewaehlt.size ? ` (${gewaehlt.size})` : ''}</button>
       {/if}
-      <button class="x" onclick={onzu} aria-label={t('dlg.cancel')}>×</button>
     </div>
     {#if merk.offen && saved.length}
       <div class="filter">
@@ -210,6 +223,7 @@
         </table>
       </div>
     {/if}
+    {/if}
   </div>
 </div>
 
@@ -251,16 +265,20 @@
     max-width: 220px;
     min-width: 0;
   }
-  h3 {
-    margin: 0;
-    font-size: 16px;
+  .teile {
+    position: relative;
+  }
+  .teile .x {
+    position: absolute;
+    top: 0;
+    right: 0;
+    line-height: 1;
   }
   .suche {
     flex: 1;
     max-width: 320px;
   }
   .x {
-    margin-left: auto;
     border: none;
     background: none;
     font-size: 20px;

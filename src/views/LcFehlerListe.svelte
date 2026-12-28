@@ -9,14 +9,14 @@
   import Help from '../lib/Help.svelte';
   import Icon from '../lib/Icon.svelte';
   import { t, zeigeSan, zeigeZuege } from '../lib/i18n.svelte';
-  import { openInAnalysis } from '../lib/analysis';
   import { haeufigsteFehler, type Fehler, type RepFehler } from '../lib/fehlerListe';
   import { STUFEN, type Stufe } from '../lib/fehlerKarte';
-  import { linkAt, type GameEntry } from '../lib/games';
+  import type { GameEntry } from '../lib/games';
   import { run, selectedReps } from '../lib/gamesRun.svelte';
   import { openInEditor } from '../lib/nav';
   import { pathText } from '../lib/report';
-  import { sichereUrl } from '../lib/sicher';
+  import { partieAdresse } from '../lib/partieDb';
+  import { partieOeffnen } from '../lib/partieLink';
 
   let { partien, stufe }: { partien: GameEntry[]; stufe: Stufe } = $props();
 
@@ -46,9 +46,9 @@
   const zug = (f: Fehler, san: string) => `${f.pos.fullmoves}.${f.pos.turn === 'black' ? '..' : ''}${zeigeSan(san)}`;
   const datum = (ms: number) => new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
   /** die neueste Partie mit diesem Fehler, an der Stelle vor dem Fehler */
-  function analyse(r: RepFehler, f: Fehler) {
+  function analyse(f: Fehler) {
     const { g, ply } = f.games[0];
-    openInAnalysis('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', f.sans, ply, `${r.name}: ${zug(f, f.san)}`, g.farbe === 'black');
+    partieOeffnen(g.id, ply);
   }
 </script>
 
@@ -72,7 +72,7 @@
         <ol>
           {#each offen[r.pfad] ? liste : liste.slice(0, ZEIGE) as f (f.key)}
             <li>
-              <button class="bild" title={t('fl.analyseT')} aria-label={t('fl.analyseT')} onclick={() => analyse(r, f)}>
+              <button class="bild" title={t('fl.analyseT')} aria-label={t('fl.analyseT')} onclick={() => analyse(f)}>
                 <Board pos={f.pos} orientation={r.farbe} shapes={pfeile(f)} interactive={false} keyinput={false} coords={false} />
               </button>
               <div class="text">
@@ -82,7 +82,7 @@
                 <div class="muted">{zeigeZuege(pathText(f.sans, f.sans.length))}</div>
                 <div class="muted">
                   {t('lr.games')}
-                  {#each f.games.slice(0, 4) as x, i (x.g.id)}{i ? ' · ' : ''}<a href={sichereUrl(linkAt(x.g, x.ply + 1)) || undefined} target="_blank" rel="noopener">{datum(x.g.zeit_ms)}</a>{/each}{f.games.length > 4 ? ' …' : ''}
+                  {#each f.games.slice(0, 4) as x, i (x.g.id)}{i ? ' · ' : ''}<a href={partieAdresse(x.g.id, x.ply + 1)}>{datum(x.g.zeit_ms)}</a>{/each}{f.games.length > 4 ? ' …' : ''}
                   <button class="ik" title={t('gm.edT')} aria-label={t('gm.edT')} onclick={() => openInEditor(r.farbe, f.sans)}><Icon name="baum" size={15} /></button>
                 </div>
               </div>

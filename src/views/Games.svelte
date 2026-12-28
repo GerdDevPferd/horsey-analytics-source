@@ -10,11 +10,12 @@
   import { hat } from '../lib/modus.svelte';
   // Reiter „Partien“ (Partien-Check) wie im alten Programm: Kopfleiste mit Prüfen, Optionen ▾, Repertoires ▾,
   // Zeitraum ▾, Abbrechen und Zugfolgen-Suche; darunter der Bericht mit seinen Reitern.
-  import { openInAnalysis as openAnalysisTab } from '../lib/analysis';
+  import { partieAdresse } from '../lib/partieDb';
+  import { partieOeffnen } from '../lib/partieLink';
   import { onMount } from 'svelte';
   import { Chess } from 'chessops/chess';
   import { parseSan } from 'chessops/san';
-  import { makeSquare, makeUci } from 'chessops/util';
+  import { makeSquare } from 'chessops/util';
   import type { NormalMove } from 'chessops/types';
   import type { DrawShape } from '@lichess-org/chessground/draw';
   import type { Key } from '@lichess-org/chessground/types';
@@ -418,23 +419,7 @@
     });
   }
 
-  function ucis(g: G.GameEntry): string[] {
-    const pos = Chess.default();
-    const out: string[] = [];
-    for (const s of g.moves.split(' ').filter(Boolean)) {
-      const m = parseSan(pos, s);
-      if (!m) break;
-      out.push(makeUci(m));
-      pos.play(m);
-    }
-    return out;
-  }
-  async function toAnalysis(g: G.GameEntry) {
-    const ich = (g.plattform === 'chesscom' ? ccUser : user) || t('gm.you');
-    const [w, s] = g.farbe === 'white' ? [ich, g.gegner] : [g.gegner, ich];
-    const d = g.zeit_ms ? new Date(g.zeit_ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
-    await openAnalysisTab('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', ucis(g), bis(g), `${w} – ${s}${d ? ', ' + d : ''}`, g.farbe === 'black', {}, g.id);
-  }
+  const toAnalysis = (g: G.GameEntry) => partieOeffnen(g.id, bis(g));
   function toEditor(g: G.GameEntry) {
     openInEditor(g.farbe, g.moves.split(' ').filter(Boolean).slice(0, bis(g)));
   }
@@ -652,7 +637,7 @@
         {@const hasBild = st !== 'nicht_im_rep' && !!c}
         <div class="partie {st}" data-k={g.id}>
           {#if hasBild}
-            <a class="bild" href={sichereUrl(link(g, c)) || undefined} target="_blank" rel="noopener" title={g.link ? t('gm.onSite', { p: PLATTFORM(g) }) : undefined} use:lazy={g.id}>
+            <a class="bild" href={partieAdresse(g.id, bis(g))} title={t('gm.anT')} use:lazy={g.id}>
               {#if visible.has(g.id)}
                 {@const b = diagram(g, c!)}
                 <Board pos={b.pos} orientation={g.farbe} lastMove={b.last} shapes={b.shapes} interactive={false} keyinput={false} coords={false} />
@@ -673,7 +658,7 @@
                 <button data-rg="ed" title={t('gm.edT')} onclick={() => toEditor(g)} aria-label={t('gm.edT')}>
                   <Icon name="baum" size={17} />
                 </button>
-                {#if !hasBild && g.link}
+                {#if g.link}
                   <a class="li" href={sichereUrl(link(g, c)) || undefined} target="_blank" rel="noopener" title={t('gm.onSite', { p: PLATTFORM(g) })}>
                     {#if g.plattform === 'lichess'}<LichessLogo size={14} />{:else}<Icon name="ext" size={14} />{/if}
                   </a>

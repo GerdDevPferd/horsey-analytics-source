@@ -1,6 +1,6 @@
 <script lang="ts">
   import KeinOrdner from '../lib/KeinOrdner.svelte';
-  import { sichereUrl } from '../lib/sicher';
+  import { partieLink } from '../lib/partieLink';
   import { starte } from '../lib/prozesse.svelte';
   // Repertoire › Prüfen wie seite_rc + repertoire_check.py (baue_html, RC_BERICHT_SKRIPT) im alten Programm.
   import { get, set } from '../lib/db';
@@ -246,7 +246,6 @@
     const d = new Date(ms);
     return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getFullYear()).slice(2)}`;
   };
-  const link = (l: string, c: Color, hz: number) => (l.startsWith('https://lichess.org/') ? l.replace(/\/$/, '') + (c === 'white' ? '' : '/black') + `#${hz}` : l);
   const stand = (ms: number) => {
     const d = new Date(ms);
     return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -347,7 +346,7 @@
         <li><span class="pfad">{zz(f.pathRep)}</span><span class="quelle">{t('ck.inRep')}</span></li>
       </ul>
       {#if !f.attachable}<div class="quelle">{t('ck.notAttachable')}</div>{/if}
-      <div class="quelle">{t('rc.partien')}: {#each ps.slice(0, 6).filter((x) => x.g.link && x.g.zeit_ms) as x, i}{#if i}{' · '}{/if}<a href={sichereUrl(link(x.g.link, c, x.ply))} target="_blank" rel="noreferrer">{datum(x.g.zeit_ms)}</a>{/each}{ps.length > 6 ? ' …' : ''}</div>
+      <div class="quelle">{t('rc.partien')}: {#each ps.slice(0, 6).filter((x) => x.g.link && x.g.zeit_ms) as x, i}{#if i}{' · '}{/if}<a {...partieLink(x.g, x.ply)}>{datum(x.g.zeit_ms)}</a>{/each}{ps.length > 6 ? ' …' : ''}</div>
     </div>
   </div>
 {/snippet}

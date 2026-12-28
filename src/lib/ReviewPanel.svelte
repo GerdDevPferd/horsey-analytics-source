@@ -25,20 +25,51 @@
     ondurch?: () => void;
     /** Satz „Das nehme ich mit“ (nur bei eigenen Partien) */
     onfazit?: (partie: string, text: string) => Promise<void>;
+    /** Review aus Werten, die schon da sind; fehlt, solange die Partie nicht ganz bewertet ist */
+    fertig?: () => R.ReviewDaten | undefined;
     /** Durchlauf beendet */
     onbewertet?: (partie: string) => void;
   }
-  let { N, akt, review, erg, onwaehle, onaendern, punkte = [], partieId, ondurch, onfazit, onbewertet }: Props = $props();
+  let { N, akt, review, erg, onwaehle, onaendern, punkte = [], partieId, ondurch, onfazit, fertig, onbewertet }: Props = $props();
 
   let sek = $state(Number(localStorage.getItem('rv-sek') ?? 1) || 1);
   let laeuft = $state(false);
   let fortschritt = $state({ n: 0, von: 0 });
   let abbruch = false;
   let eng: Engine | null = null;
+  let nebenbei: Engine | null = null;
   onDestroy(() => {
     abbruch = true;
     eng?.destroy();
+    nebenbei?.destroy();
   });
+
+  /** ohne Warten: Kurve, Genauigkeit und Fehler aus den fertigen Werten, danach die besseren Züge an den Fehlerstellen */
+  let sucht = $state(false);
+  async function sofort() {
+    const r = fertig?.();
+    if (!r) return starten();
+    const setzen = onaendern;
+    const linie = N;
+    setzen(r);
+    const offen = R.ohneBesten(linie, r);
+    if (!offen.length) return;
+    sucht = true;
+    abbruch = false;
+    try {
+      nebenbei ??= new Engine();
+      await nebenbei.whenReady();
+      const best = { ...r.best };
+      for (const id of offen) {
+        const { best: b } = await nebenbei.evalOnce(linie[id]!.f, 300);
+        if (abbruch) return;
+        if (b) best[id] = b;
+      }
+      setzen({ ...r, best });
+    } finally {
+      sucht = false;
+    }
+  }
 
   async function starten() {
     localStorage.setItem('rv-sek', String(sek));
@@ -49,13 +80,14 @@
     eng ??= new Engine();
     await eng.whenReady();
     const partie = partieId;
+    const setzen = onaendern;
     const linie = N;
     let letzte: R.ReviewDaten | undefined;
     await R.bewerten(N, review, sek, (...a) => eng!.evalOnce(...a), () => abbruch, (d, n, von) => {
       fortschritt = { n, von };
       pr.status(`${n}/${von}`);
       letzte = d;
-      if (n) onaendern(d);
+      if (n) setzen(d);
     });
     pr.fertig(abbruch ? t('pr.abgebrochen') : `${fortschritt.n}/${fortschritt.von}`);
     laeuft = false;
@@ -75,19 +107,22 @@
     {#if laeuft}
       <span class="muted small">{fortschritt.n}/{fortschritt.von}</span>
       <button type="button" class="small" onclick={() => (abbruch = true)}>{t('rv.stop')}</button>
+    {:else if fertig && !hatDaten}
+      <button type="button" class="small primary" disabled={sucht} onclick={sofort} title={t('rv.sofortT')}>{t('rv.start')}</button>
     {:else}
-      <button type="button" class="small primary" disabled={erg.ids.length < 2} onclick={starten} title={t('rv.startT')}>{hatDaten && !erg.vollstaendig ? t('rv.weiter') : t('rv.start')}</button>
-      {#if hatDaten}<button type="button" class="small" title={t('rv.wegT')} onclick={() => onaendern(undefined)}>×</button>{/if}
+      <button type="button" class="small" class:primary={review?.sek !== 0} disabled={erg.ids.length < 2 || sucht} onclick={starten} title={t('rv.startT')}>{review?.sek === 0 ? t('rv.genauer') : hatDaten && !erg.vollstaendig ? t('rv.weiter') : t('rv.start')}</button>
+      {#if hatDaten}<button type="button" class="small" title={t('rv.wegT')} onclick={() => { abbruch = true; onaendern(undefined); }}>×</button>{/if}
     {/if}
   </header>
   {#if ondurch}
     <button type="button" class="durch" onclick={ondurch} title={t('dw.startT')}><b>{t('dw.start')}</b><span>{t('dw.startU')}</span></button>
   {/if}
   {#if hatDaten}
+    {#if review?.sek === 0 && !laeuft}<p class="muted small">{sucht ? t('rv.sucht') : t('rv.vorab')}</p>{/if}
     <ReviewWerte {N} {akt} {erg} {onwaehle} {punkte} />
     {#if !erg.vollstaendig && !laeuft}<p class="muted small">{t('rv.unvollst')}</p>{/if}
   {:else if !laeuft}
-    <p class="muted small">{t('rv.leer')}</p>
+    <p class="muted small">{fertig ? t('rv.leerFertig') : t('rv.leer')}</p>
   {/if}
   {#if partieId && onfazit}
     {#key partieId}<FazitFeld partie={partieId} onsichern={onfazit} zeilen={2} />{/key}

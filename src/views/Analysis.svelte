@@ -38,6 +38,7 @@
   import type { PlanVorschau } from '../lib/plaene';
   import * as VS from '../lib/sichtbar';
   import Icon from '../lib/Icon.svelte';
+  import { sichereUrl } from '../lib/sicher';
   import type { EngineLine } from '../lib/engine';
   import EnginePanel from '../lib/EnginePanel.svelte';
   import ExplorerPanel from '../lib/ExplorerPanel.svelte';
@@ -48,7 +49,11 @@
   import * as RR from '../lib/regelReview';
   import RegelReviewPanel from '../lib/RegelReviewPanel.svelte';
   import Durcharbeiten from '../lib/Durcharbeiten.svelte';
-  import { ensureLoaded } from '../lib/gamesRun.svelte';
+  import { ensureLoaded, run } from '../lib/gamesRun.svelte';
+  import { ganzBewertet } from '../lib/phasen';
+  import { nachspielen } from '../lib/durcharbeiten';
+  import * as PD from '../lib/partieDb';
+  import { adresse, url } from '../lib/adressen';
   import type { GameEntry } from '../lib/games';
   import { standLaden } from '../lib/durcharbeiten';
   import { fazitNachholen } from '../lib/fazitNachholen';
@@ -124,6 +129,11 @@
     await speichernAls(tt.name, await metaFuer(tt), tt);
     if (tt.partie && FZ.satzVon(tt.partie)) await FZ.analyseMerken(tt.partie, tt.id);
   }
+  /** gehört fest zu diesem Tab: Der Lauf rechnet weiter, wenn man inzwischen einen anderen öffnet */
+  const reviewSetzer = (tt: A.Tab) => (r: RV.ReviewDaten | undefined) => {
+    tt.review = r;
+    sichern();
+  };
   /** Die Review ist fertig gerechnet: gehört sie zu einer Partie mit Fazitsatz, die gespeicherte Fassung nachziehen */
   async function reviewFertig(partie: string) {
     await FZ.fazitLaden();
@@ -166,6 +176,70 @@
       await partieSichern(tt);
     }
     await set('fazit-nachgeholt2', true);
+  }
+  // ---------------- Eigene Partie (Leon 28.12.): Die gespielten Züge bleiben, wie sie sind; Varianten und Kommentare speichern sich selbst
+  $effect(() => {
+    if (tab?.partie && !run.data) void ensureLoaded().catch(() => {});
+  });
+  const eigenePartie = $derived.by(() => {
+    void run.version;
+    return tab.partie ? run.data?.partien[tab.partie] : undefined;
+  });
+  /** getrennt, weil die Partie dasselbe Objekt bleibt, wenn im Hintergrund Werte dazukommen */
+  const partieBewertet = $derived((void run.version, !!eigenePartie && ganzBewertet(eigenePartie)));
+  const partieZuege = $derived(eigenePartie ? eigenePartie.moves : '');
+  const partieUcis = $derived(nachspielen(partieZuege).uci);
+  const fest = $derived(new Set(partieUcis.length ? PD.partieKnoten(N, partieUcis) : []));
+  let partieTimer: ReturnType<typeof setTimeout> | undefined;
+  /** geänderte eigene Partien speichern, ohne zu fragen */
+  async function partienSichern() {
+    clearTimeout(partieTimer);
+    for (const tt of tabs) if (tt.partie && tt.geaendert) await partieSichern(tt);
+  }
+  /** Partie im Analysebrett zeigen: offener Tab, sonst die gespeicherte Fassung, sonst neu */
+  async function partieZeigen(g: GameEntry, ply?: number) {
+    oeffnenOffen = false;
+    const ucis = nachspielen(g.moves).uci;
+    const ganz = (x: { partie?: string; knoten: (A.Knoten | null)[] }) => x.partie === g.id && x.knoten[0]?.f === A.START && PD.partieKnoten(x.knoten, ucis).length === ucis.length + 1;
+    let i = tabs.findIndex(ganz);
+    if (i < 0) {
+      const da = saved.filter(ganz).sort((a, b) => b.zeit - a.zeit)[0];
+      let neu: A.Tab;
+      if (da) neu = A.tabAus(da);
+      else {
+        const knoten = A.lineKnoten(A.START, ucis);
+        const meta = await metaZurPartie(g, knoten);
+        const d = g.zeit_ms ? new Date(g.zeit_ms).toLocaleDateString(i18n.lang === 'en' ? 'en-GB' : 'de-DE') : '';
+        neu = { ...A.newTab(), name: `${meta.white || t('gm.you')} – ${meta.black || t('gm.you')}${d ? ', ' + d : ''}`, knoten, dreh: g.farbe === 'black', partie: g.id, meta };
+      }
+      i = leererTab() ? ti : tabs.length;
+      tabs.splice(i, 1, neu);
+    }
+    tabWahl(i);
+    if (ply !== undefined) waehle(PD.partieKnoten(tabs[i].knoten, ucis)[Math.min(ply, ucis.length)] ?? 0);
+    if (matchMedia('(max-width: 700px)').matches) bereichSetzen('unten');
+  }
+  /** Ansicht offen und Tabs übernommen; vorher folgt das Öffnen der Ansicht selbst der Adresse */
+  let drin = false;
+  /** #analysis/game-<id>/<Halbzug> und #analysis/games */
+  async function adresseFolgen() {
+    if (!ready || !location.hash.startsWith('#analysis/')) return;
+    const a = adresse();
+    const ziel = PD.ausAdresse(a);
+    history.replaceState(history.state, '', url('#analysis'));
+    if (a === '#analysis/partien') {
+      teilSetzen('partien');
+      oeffnenOffen = true;
+    }
+    if (!ziel) return;
+    const g = (await ensureLoaded().catch(() => null))?.partien[ziel.id];
+    if (g) await partieZeigen(g, ziel.ply);
+    else meldung = t('ep.fehlt');
+  }
+  let teil = $state<'partien' | 'gespeichert'>(localStorage.getItem('an-oeffnen-teil') === 'gespeichert' ? 'gespeichert' : 'partien');
+  function teilSetzen(x: 'partien' | 'gespeichert') {
+    teil = x;
+    localStorage.setItem('an-oeffnen-teil', x);
   }
   const akt = $derived(N[tab.akt] ? tab.akt : 0);
   const node = $derived(N[akt]!);
@@ -229,7 +303,9 @@
       if (s !== null) engineOn = s === '1';
     } catch { /* egal */ }
     ready = true;
-    void gespeicherteNachholen().then(tabsNachholen);
+    await adresseFolgen();
+    drin = true;
+    void gespeicherteNachholen().then(tabsNachholen).then(partienSichern);
   });
 
   let saveT: ReturnType<typeof setTimeout> | undefined;
@@ -252,12 +328,16 @@
         tabWahl(d.aktiv);
       }
       saved = await A.loadSaved();
+      await adresseFolgen();
+      drin = true;
       void gespeicherteNachholen();
     },
     () => {
       if (!ready) return;
       clearTimeout(saveT);
       void A.saveTabs(tabs, ti);
+      void partienSichern();
+      drin = false;
     },
   );
   $effect(() => {
@@ -306,6 +386,10 @@
   function geaendert() {
     tab.geaendert = true;
     sichern();
+    if (tab.partie) {
+      clearTimeout(partieTimer);
+      partieTimer = setTimeout(partienSichern, 2000);
+    }
   }
 
   // ---------------- Züge
@@ -336,7 +420,7 @@
     while (st.length) {
       const id = st.pop()!;
       const n = N[id];
-      if (!n || n.k.length || n.p === undefined) continue;
+      if (!n || n.k.length || n.p === undefined || fest.has(id)) continue;
       N[n.p]!.k = N[n.p]!.k.filter((c) => c !== id);
       N[id] = null;
       tab.akt = n.p;
@@ -346,6 +430,10 @@
   }
   function loeschen() {
     if (!akt) return;
+    if (fest.has(akt)) {
+      meldung = t('ep.festT');
+      return;
+    }
     const p = node.p!;
     const st = [akt];
     while (st.length) {
@@ -364,9 +452,10 @@
       const p = N[c]!.p!;
       const k = N[p]!.k;
       const i = k.indexOf(c);
-      if (i > 0) {
+      const nach = PD.vorderster(k, i, fest);
+      if (i > nach) {
         k.splice(i, 1);
-        k.unshift(c);
+        k.splice(nach, 0, c);
       }
       c = p;
     }
@@ -378,7 +467,7 @@
       const p = N[c]!.p!;
       const k = N[p]!.k;
       const i = k.indexOf(c);
-      if (i > 0) {
+      if (i > PD.vorderster(k, i, fest)) {
         k.splice(i, 1);
         k.splice(i - 1, 0, c);
         geaendert();
@@ -401,7 +490,10 @@
   async function tabZu(i: number) {
     const tt = tabs[i];
     const zuege = tt.knoten.some((n, j) => j > 0 && n);
-    if (tt.geaendert && zuege && !(await ask(t('an.closeAsk')))) return;
+    if (tt.geaendert && tt.partie) await partieSichern(tt);
+    else if (tt.geaendert && zuege && !(await ask(t('an.closeAsk')))) return;
+    i = tabs.indexOf(tt);
+    if (i < 0) return;
     tabs.splice(i, 1);
     if (!tabs.length) tabs.push(A.newTab());
     if (i < ti) ti--;
@@ -424,7 +516,7 @@
   async function speichern() {
     const tt = tab;
     const meta = await metaFuer(tt);
-    if (tt.id) return speichernAls(tt.name, meta, tt);
+    if (tt.id || tt.partie) return speichernAls(tt.name, meta, tt);
     metaDlg = {
       titel: t('am.speichernT'),
       name: tt.name,
@@ -442,7 +534,7 @@
     }
     tt.knoten = k.knoten;
     tt.akt = k.akt;
-    tt.neu = [];
+    tt.neu = (tt.neu ?? []).flatMap((i) => k.map[i] ?? []);
   }
   // nacheinander: Zwei Speichervorgänge zugleich legten sonst zwei Analysen an
   let speicherKette: Promise<unknown> = Promise.resolve();
@@ -533,7 +625,8 @@
     await A.storeSaved(saved);
     for (const x of tabs) if (x.id === a.id) {
       x.id = '';
-      x.geaendert = true;
+      // eine eigene Partie bleibt in der Datenbank und würde sich sonst gleich wieder speichern
+      x.geaendert = !x.partie;
     }
     sichern();
   }
@@ -581,6 +674,7 @@
   // ---------------- PGN importieren (Leon 13.12.): einfügen, Datei wählen oder auf die Seite ziehen
   let pgnOffen = $state(false);
   let pgnText = $state('');
+  const leererTab = () => !tab.id && tab.knoten.filter(Boolean).length === 1 && tab.knoten[0]!.f === A.START && !tab.knoten[0]!.c;
   function pgnImport(text: string) {
     const neu = A.pgnZuTabs(text);
     if (!neu.length) {
@@ -588,7 +682,7 @@
       return false;
     }
     // ein leerer Start-Tab wird ersetzt statt stehen zu bleiben
-    const leer = !tab.id && tab.knoten.filter(Boolean).length === 1 && tab.knoten[0]!.f === A.START;
+    const leer = leererTab();
     if (leer) tabs.splice(ti, 1, ...neu);
     else tabs.push(...neu);
     tabWahl(leer ? ti : tabs.length - neu.length);
@@ -627,7 +721,7 @@
   }
 
   const zugNr = (f: string, w: boolean) => (w ? +f.split(' ')[5] + '.' : +f.split(' ')[5] + '…');
-  const status = $derived(tab.id ? (tab.geaendert ? '· ' + t('an.unsaved') : '· ' + t('an.saved') + ' ✓') : '');
+  const status = $derived(tab.partie && !tab.geaendert ? '· ' + t('ep.status') : tab.id ? (tab.geaendert ? '· ' + t('an.unsaved') : '· ' + t('an.saved') + ' ✓') : '');
   /** rechte Spalte nur so hoch wie das Fenster ab ihrer Oberkante; die Datenbank darin scrollt selbst */
   // Leon 15.12.: rechts Tabs wie im Editor – Züge (Datenbank/eigene Partien/Maia) · Stockfish mit Game Review ·
   // Pläne/Sichtbare Bewertung; unten Züge (PGN) · Erklärung · Kommentar. Werkzeuge je Anwendungsprofil wie bisher.
@@ -794,7 +888,7 @@
   const linienZuege = $derived(A.wegIds(N, akt).map((x) => N[x]!.u!));
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onhashchange={() => drin && adresseFolgen()} />
 
 {#snippet zug(id: number, mitNr: boolean)}
   {@const n = N[id]!}
@@ -883,10 +977,11 @@
         <span class="muted small">{status}</span>
         <span class="knoepfe">
           <button class="ikon primary" title={t('an.save')} aria-label={t('an.save')} onclick={speichern}><Icon name="save" /></button>
-          <button class="ikon" title={t('ao.titelT')} aria-label={t('ao.titel')} onclick={() => (oeffnenOffen = true)}><Icon name="open" /></button>
+          <button class="ikon" title={t('ao.oeffnenT')} aria-label={t('ao.oeffnen')} onclick={() => (oeffnenOffen = true)}><Icon name="open" /></button>
           <!-- Leon 22.12.: Selteneres mit Namen im Menü statt als weitere Symbole -->
           <Menu label={t('nav.analysis')} oben bind:open={optOffen}>
             <button class="m-b" title={t('am.aendernKopfT')} onclick={() => { optOffen = false; aendernAktuell(); }}><Icon name="edit" size={15} /> {t('an.kopfdaten')}</button>
+            {#if eigenePartie && sichereUrl(eigenePartie.link)}<a class="m-b" href={sichereUrl(eigenePartie.link)} target="_blank" rel="noopener" onclick={() => (optOffen = false)}><Icon name="ext" size={15} /> {t('ep.original', { p: eigenePartie.plattform === 'chesscom' ? 'Chess.com' : 'Lichess' })}</a>{/if}
             <button class="m-b" title={t('sa.titelT')} onclick={() => { optOffen = false; aufbauOffen = true; }}><Icon name="aufbau" size={15} /> {t('sa.titel')}</button>
             <button class="m-b" title={t('an.pgnFenT')} onclick={() => { optOffen = false; pgnOffen = !pgnOffen; }}><Icon name="import" size={15} /> {t('an.importKurz')}</button>
             <button class="m-b" title={t('ax.exportT')} onclick={() => { optOffen = false; exportArt = 'pgn'; }}><Icon name="export" size={15} /> {t('an.expPgn')}</button>
@@ -922,7 +1017,7 @@
             <div hidden={obenTab !== 'engine'}>
               <EnginePanel {pos} bind:on={engineOn} bind:lines bind:limit onplay={playMove} />
               {#if darf('review')}
-                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} punkte={kurvenPunkte} onwaehle={waehle} partieId={tab.partie} ondurch={tab.partie ? durchStarten : undefined} onfazit={fazitSichern} onbewertet={reviewFertig} onaendern={(r) => { tab.review = r; sichern(); }} />
+                <ReviewPanel {N} {akt} review={tab.review} erg={rvErg} punkte={kurvenPunkte} onwaehle={waehle} partieId={tab.partie} ondurch={tab.partie ? durchStarten : undefined} onfazit={fazitSichern} onbewertet={reviewFertig} fertig={partieBewertet ? () => PD.reviewAus(eigenePartie!, N) : undefined} onaendern={reviewSetzer(tab)} />
                 <RegelReviewPanel bind:this={regelPanel} {tab} {akt} onaendern={sichern} />
               {/if}
             </div>
@@ -957,7 +1052,7 @@
             <button class="ik" class:an={spaltenAn} onclick={() => spaltenSetzen(!spaltenAn)} title={t('an.spaltenT')} aria-label={t('an.spaltenT')}><Icon name="table" size={16} /></button>
             <button class="ik" onclick={hochstufen} title={t('an.up') + ': ' + t('an.upT')} aria-label={t('an.up')}><Icon name="up" size={16} /></button>
             <button class="ik" onclick={zurHauptlinie} title={t('an.main') + ': ' + t('an.mainT')} aria-label={t('an.main')}><Icon name="main" size={16} /></button>
-            <button class="ik" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')}><Icon name="del" size={16} /></button>
+            <button class="ik" onclick={loeschen} title={t('an.delMove') + ': ' + t('an.delMoveT')} aria-label={t('an.delMove')} disabled={fest.has(akt)}><Icon name="del" size={16} /></button>
           {/snippet}
         </Reiter>
         {#if untenTab === 'moves'}
@@ -1003,7 +1098,7 @@
   <AnalyseMetaDialog titel={metaDlg.titel} name={metaDlg.name} meta={metaDlg.meta} spieler={vorschlaege.spieler} events={vorschlaege.events} orte={vorschlaege.orte} tags={vorschlaege.tags} knoten={metaDlg.knoten} onabbruch={() => (metaDlg = null)} onok={(nm, meta) => { const f = metaDlg!.fertig; metaDlg = null; f(nm, meta); }} />
 {/if}
 {#if oeffnenOffen}
-  <AnalyseOeffnen {saved} aktiv={tab.id} onheft={heftDrucken} onoeffne={oeffnen} onaendern={aendern} onloeschen={loeschenGespeichert} onzu={() => (oeffnenOffen = false)} />
+  <AnalyseOeffnen {saved} aktiv={tab.id} aktivPartie={tab.partie} {teil} onteil={teilSetzen} onpartie={(g) => partieZeigen(g, 0)} onheft={heftDrucken} onoeffne={oeffnen} onaendern={aendern} onloeschen={loeschenGespeichert} onzu={() => (oeffnenOffen = false)} />
 {/if}
 {#if exportArt}
   {#if heftAuswahl}

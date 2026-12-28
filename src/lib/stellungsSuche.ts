@@ -15,6 +15,8 @@ import * as E from './eigeneDbs.svelte';
 export type Modus = 'figuren' | 'genau' | 'bauern';
 
 export interface Treffer {
+  /** eigene Partie (ID aus der Auswertung) */
+  partie?: string;
   quelle: 'rep' | 'eigene' | 'edb';
   titel: string;
   unter: string;
@@ -139,7 +141,7 @@ export async function suchen(s: Suche, fortschritt?: (text: string, n: number) =
       const r = partieDurch(g.moves.split(' ').filter(Boolean));
       if (!r) continue;
       const datum = g.zeit_ms ? new Date(g.zeit_ms).toLocaleDateString() : '';
-      treffer.push({ quelle: 'eigene', titel: `${g.farbe === 'white' ? '♔' : '♚'} – ${g.gegner}`, unter: `${datum} · ${g.ergebnis} · ${g.tempo ?? ''}`, ucis: r[0], ply: r[1], sans: r[2], fen: r[3], dreh: g.farbe === 'black' });
+      treffer.push({ quelle: 'eigene', partie: g.id, titel: `${g.farbe === 'white' ? '♔' : '♚'} – ${g.gegner}`, unter: `${datum} · ${g.ergebnis} · ${g.tempo ?? ''}`, ucis: r[0], ply: r[1], sans: r[2], fen: r[3], dreh: g.farbe === 'black' });
     }
   }
 

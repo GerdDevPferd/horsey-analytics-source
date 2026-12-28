@@ -12,7 +12,7 @@
   import Icon from '../lib/Icon.svelte';
   import Mehr from '../lib/Mehr.svelte';
   import { anmelden } from '../lib/ansichtMenue.svelte';
-  import { sichereUrl } from '../lib/sicher';
+  import { partieLink } from '../lib/partieLink';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { openInAnalysis } from '../lib/analysis';
   import { Engine } from '../lib/engine';
@@ -22,7 +22,7 @@
   import * as ES from '../lib/endgames';
   import * as GG from '../lib/gegner';
   import * as V from '../lib/vorteil';
-  import { loadGames, type GameEntry } from '../lib/games';
+  import { loadGames, mitWerten, type GameEntry } from '../lib/games';
   import { esGrund } from '../lib/esText';
 
   const ansichtAktiv = istAktiv();
@@ -58,7 +58,7 @@
     const x = await V.laden();
     if (B.job.kind !== 'vorteil') {
       const vorher = Object.keys(x.partien).length;
-      V.ausAnalysen(partien, x);
+      V.ausAnalysen(partien.map(mitWerten), x);
       if (Object.keys(x.partien).length !== vorher) await V.speichern(x);
     }
     d = x;
@@ -365,7 +365,7 @@
       <div class="kasten">
         <p class="quelle">
           {t('vv.quelle', { g: akt.gegner || '?', d: datum(akt.zeit), f: farbe(akt) })}
-          {#if lauf.ende && sichereUrl(akt.link)}· <a href={sichereUrl(akt.link)} target="_blank" rel="noopener">{t('vv.partie')}</a>{/if}
+          {#if lauf.ende && partieLink({ id: akt.partie, link: akt.link, eigen: true }).href}· <a {...partieLink({ id: akt.partie, link: akt.link, eigen: true }, akt.halbzug)}>{t('vv.partie')}</a>{/if}
         </p>
         {#if ergebnis}
           <p class="aufgabe" class:ok={ergebnis.gut} class:nein={!ergebnis.gut}>{ergebnis.txt}{#if ergebnis.grund}{" "}<span class="grund">· {ergebnis.grund}</span>{/if}</p>

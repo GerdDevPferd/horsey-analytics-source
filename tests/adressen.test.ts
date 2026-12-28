@@ -8,6 +8,8 @@ describe('Adressen', () => {
       ['#trainer/spielen', '#trainer/play'],
       ['#games/tab-fazit', '#games/tab-takeaways'],
       ['#games/partie-AbC-12', '#games/game-AbC-12'],
+      ['#analysis/partien', '#analysis/games'],
+      ['#analysis/partie-cc-12/5', '#analysis/game-cc-12/5'],
       ['#positions/selten', '#positions/rare'],
       ['#hilfe/ueber', '#help/about'],
       ['#hilfe', '#help'],

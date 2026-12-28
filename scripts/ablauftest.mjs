@@ -1614,8 +1614,9 @@ const ABLAEUFE = {
       await p.locator('.tabs .tab.akt', { hasText: 'Analyse 3' }).waitFor();
       soll((await p.locator('.tabs .tab').count()) === tabs, 'zweite Fassung derselben Partie geöffnet');
       // Filter
-      await p.getByRole('button', { name: 'Gespeicherte Analysen' }).click();
+      await p.getByRole('button', { name: 'Öffnen', exact: true }).click();
       const o = p.locator('.dlg');
+      await o.getByRole('tab', { name: 'Gespeicherte Analysen' }).click();
       const zeilen = (n, was) => bis(async () => (await o.locator('tbody tr').count()) === n, `${was}: nicht ${n} Analysen`);
       await zeilen(9, 'Öffnen');
       await o.getByRole('button', { name: /^Filter/ }).click();
@@ -1989,7 +1990,7 @@ const ABLAEUFE = {
     await bis(async () => {
       offen += await p.locator('.schwebend[open]').count();
       return /40 von 40 Partien bewertet/.test(flach(await z.innerText()));
-    }, 'nicht fertig geworden', 60000);
+    }, 'nicht fertig geworden', 180000); // echte Rechenarbeit: allein schon rund 50 s, auf langsamen Rechnern mehr
     soll(!offen, 'Fenster ist von selbst aufgegangen');
     await bis(async () => !(await p.locator('.schwebend').count()), 'Zeile bleibt nach dem Ende stehen');
     soll(!/nebenbei|noch nicht bewertet/.test(await z.innerText()), 'Stand steht noch da');
@@ -2645,9 +2646,134 @@ ABLAEUFE['Installierte App: Menü ⚙︎ verdeckt nichts'] = async () => {
     soll(zieht === 'no-drag', `${ziel}: Klicks auf ⚙︎ ziehen das Fenster (${zieht})`);
   }
   await gehe(p, 'analysis');
-  await p.getByRole('button', { name: 'Gespeicherte Analysen' }).first().click();
+  await p.getByRole('button', { name: 'Öffnen', exact: true }).first().click();
   await p.getByRole('dialog').waitFor();
   return p;
+};
+
+// Leon 28.12.: Datenbank der eigenen Partien in der Analyse; gespielte Züge fest, Links aus den Reitern führen dorthin
+ABLAEUFE['Eigene Partien: suchen, filtern, öffnen, gespielte Züge fest, Varianten speichern sich selbst'] = async () => {
+  const LINIE = 'e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#';
+  const partien = {};
+  for (let i = 0; i < 130; i++) {
+    const id = 'spiel' + String(i).padStart(3, '0');
+    const cc = i % 3 === 0;
+    partien[cc ? 'cc-' + i : id] = {
+      id: cc ? 'cc-' + i : id, link: cc ? 'https://www.chess.com/game/live/' + i : 'https://lichess.org/' + id, zeit_ms: Date.now() - i * 86400000,
+      farbe: i % 2 ? 'black' : 'white', gegner: 'Gegner' + i, gegnerElo: 1400 + i, eigeneElo: 1500, ergebnis: ['1-0', '0-1', '1/2-1/2'][i % 3], tempo: i % 4 ? 'Blitz' : 'Rapid',
+      plattform: cc ? 'chesscom' : 'lichess', moves: LINIE, opening: i % 2 ? 'Sizilianisch: Najdorf' : 'Italienisch',
+      ...(i === 1 ? { evals_lokal: Object.fromEntries([30, 30, 30, 30, 20, 120, 60, 60, -150, -150, -300, -300, -900].map((c, j) => [j + 1, c])) } : {}),
+    };
+  }
+  const endspiel = { id: 'spiel001:6', partie: 'spiel001', link: 'https://lichess.org/spiel001', gegner: 'Gegner1', zeit: Date.now(), tempo: 'Blitz', ergebnis: '0-1', farbe: 'white', fen: '7k/8/6K1/8/8/p7/8/3Q4 w - - 0 41', halbzug: 6, cp: 1000, erwartet: 1, punkte: 0, gespielt: 'Kf6', gespielt_uci: 'g6f6', vorher: [], start: '' };
+  const endgames = { partien: { spiel001: 1 }, aufgaben: { 'spiel001:6': endspiel }, geloescht: [] };
+  for (const geraet of [PC, IPHONE]) {
+    const p = await seite({ geraet, kv: { games: { partien }, endgames, 'lc-autostart': false } });
+    const bild = async (n) => {
+      soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, n + ': Seite ist zu breit');
+      if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/partien-${n}-${geraet === PC ? 'pc' : 'handy'}.png` });
+    };
+    const analysen = () => p.evaluate(() => new Promise((ok, nein) => {
+      const r = indexedDB.open('horsey-analytics');
+      r.onerror = nein;
+      r.onsuccess = () => {
+        const q = r.result.transaction('kv').objectStore('kv').get('analyses');
+        q.onsuccess = () => { r.result.close(); ok(q.result ?? []); };
+      };
+    }));
+    await gehe(p, 'analysis');
+    await p.getByRole('button', { name: 'Öffnen', exact: true }).click();
+    const o = p.locator('.dlg');
+    const zeilen = (n, was) => bis(async () => (await o.locator('tbody tr').count()) === n, `${was}: nicht ${n} Partien`);
+    await zeilen(100, 'erste Seite');
+    await bild('1-liste');
+    await o.locator('tbody tr').last().scrollIntoViewIfNeeded();
+    await zeilen(130, 'nach dem Scrollen');
+    await o.getByRole('button', { name: /^Filter/ }).click();
+    await o.getByLabel('Plattform').selectOption('chesscom');
+    await zeilen(44, 'Chess.com');
+    await o.getByLabel('Eröffnung').selectOption('Italienisch');
+    await zeilen(22, 'Chess.com mit Italienisch');
+    await bild('2-filter');
+    await o.getByRole('button', { name: 'Zurücksetzen' }).click();
+    await o.locator('input[type=search]').fill('gegner1');
+    await o.getByRole('button', { name: 'Rating' }).click();
+    await o.getByRole('button', { name: 'Rating' }).click(); // aufsteigend: der schwächste zuerst
+    await bis(async () => /Gegner1$/.test((await o.locator('tbody tr .name').first().innerText()).trim()), 'Sortierung nach Rating');
+    await o.locator('tbody tr .name').first().click();
+    await o.waitFor({ state: 'detached' });
+    await p.getByText('eigene Partie, speichert sich selbst').waitFor();
+    soll((await analysen()).length === 0, 'bloßes Öffnen hat eine Analyse gespeichert');
+    await bild('3-partie');
+
+    // Link aus einem Reiter: dieselbe Partie nach dem 9. Halbzug, ohne zweiten Tab
+    const tabs = await p.locator('.tabs .tab').count();
+    await gehe(p, 'analysis/game-spiel001/9');
+    await bis(() => p.evaluate(() => location.hash === '#analysis'), 'Adresse bleibt stehen');
+    soll((await p.locator('.tabs .tab').count()) === tabs, 'dieselbe Partie zweimal offen');
+    const aktiv = p.locator('.baum .akt, .zug.akt, .mv.akt').first();
+    await bis(async () => /f7/.test(await aktiv.innerText()), 'Stellung aus dem Link stimmt nicht');
+    if (geraet === IPHONE) {
+      soll(!p.fehler.length, p.fehler.join());
+      await p.context().close();
+      continue;
+    }
+    // Gespieltes bleibt: nicht löschbar, eigene Variante rückt nicht davor und speichert sich
+    soll(await p.getByRole('button', { name: 'Löschen' }).isDisabled(), 'gespielter Zug ist löschbar');
+    await gehe(p, 'analysis/game-spiel001/2');
+    const figurZug = async (von, nach) => {
+      const b = await p.locator('main cg-board:visible').first().boundingBox();
+      const s = b.width / 8;
+      // Partie mit Schwarz: Brett gedreht
+      const mitte = (f) => [b.x + (7 - (f.charCodeAt(0) - 97) + 0.5) * s, b.y + (+f[1] - 0.5) * s];
+      await p.mouse.click(...mitte(von));
+      await p.mouse.click(...mitte(nach));
+    };
+    await figurZug('f1', 'c4');
+    await bis(async () => /c4/.test(await aktiv.innerText()), 'Variante fehlt');
+    await p.getByRole('button', { name: 'Zur Hauptlinie' }).click();
+    await bis(async () => (await analysen()).length === 1, 'Variante hat sich nicht gespeichert');
+    const [a] = await analysen();
+    soll(a.partie === 'spiel001', 'falsche Partie gespeichert');
+    const haupt = [];
+    for (let i = a.knoten[0].k[0]; i !== undefined; i = a.knoten[i].k[0]) haupt.push(a.knoten[i].s);
+    soll(haupt.join(' ') === LINIE, 'Hauptvariante geändert: ' + haupt.join(' '));
+    soll(a.knoten[2].k.length === 2, 'eigene Variante fehlt in der gespeicherten Fassung');
+    soll(!(await p.getByRole('button', { name: 'Löschen' }).isDisabled()), 'eigene Variante lässt sich nicht löschen');
+    await bild('4-variante');
+
+    // Review aus den fertigen Werten: ohne Durchlauf
+    await p.locator('[data-reiter="engine"]:visible').click();
+    await p.locator('.review').getByRole('button', { name: /Review/ }).first().click();
+    await p.locator('.review').getByText(/Genauer rechnen/).first().waitFor({ timeout: 3000 });
+    await bild('5-review');
+
+    // Links in der App tragen dieselbe Adresse; hier die aus der Endspielliste
+    await gehe(p, 'trainer/endgames');
+    await p.getByRole('tab', { name: 'Aus deinen Partien' }).click();
+    const link = p.locator('main a[href="#analysis/game-spiel001/6"]:visible').first();
+    await link.waitFor();
+    soll((await link.getAttribute('target')) === null, 'Link zur eigenen Partie öffnet ein neues Fenster');
+    await link.click();
+    await p.locator('.tabs .tab.akt', { hasText: 'Gegner1 ' }).waitFor();
+    await bis(async () => /d4/i.test(await aktiv.innerText()), 'Link aus der Endspielliste zeigt die falsche Stellung');
+    await gehe(p, 'games/tab-list');
+    await p.locator('[data-k="spiel002"] [data-rg="an"], [data-k="spiel002"] button[title*="Analyse"]').first().click();
+    await p.locator('.tabs .tab.akt', { hasText: 'Gegner2' }).waitFor();
+    // unbekannte Partie: Hinweis statt falscher Partie
+    await gehe(p, 'analysis/game-gibtsnicht');
+    await p.getByText('Diese Partie ist nicht in der Auswertung').waitFor();
+    // und beim nächsten Start ist die Variante noch da
+    await p.reload();
+    await gehe(p, 'analysis');
+    await p.getByRole('button', { name: 'Öffnen', exact: true }).click();
+    await o.getByRole('button', { name: /^Filter/ }).click();
+    await o.getByLabel('Inhalt').selectOption('notiz');
+    await zeilen(1, 'mit eigenen Anmerkungen');
+    soll(!p.fehler.length, p.fehler.join());
+    await p.context().close();
+  }
+  return seite();
 };
 
 // Leon 27.12.: Der Haken lag beim Scrollen über der Überschrift, und in der englischen Ansicht stand „Schnellschach“

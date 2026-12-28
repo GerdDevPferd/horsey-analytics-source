@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sichereUrl } from './sicher';
+  import { partieLink } from './partieLink';
   // Pläne (Leons Liste 24, überarbeitet 13.12.): häufige Figurenziele und Szenarien aus der Lichess-Datenbank
   // und/oder geladenen Partien. Hover/Klick zeigt das Szenario auf dem Brett (andere Figuren verblassen).
   import type { Position } from 'chessops/chess';
@@ -315,7 +315,7 @@
                 <li>
                   <button class="link" onclick={() => onoeffne?.('', g.z, Math.min(g.z.length, (erg?.ply.get(gi) ?? 0) + horizont), g.name, seite === 'black')}>{g.name}</button>
                   <span class="muted">{ergText(g.w)} · {t(('pl.' + g.quelle) as never)}</span>
-                  {#if sichereUrl(g.link)}<a href={sichereUrl(g.link)} target="_blank" rel="noopener" class="muted">↗</a>{/if}
+                  {#if partieLink(g).href}<a {...partieLink(g, Math.min(g.z.length, (erg?.ply.get(gi) ?? 0) + horizont))} class="muted" aria-label={g.name}>↗</a>{/if}
                 </li>
               {/each}
             </ul>

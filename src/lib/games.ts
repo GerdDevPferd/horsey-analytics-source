@@ -121,6 +121,20 @@ export function bewertungenEintragen(d: GamesData, neu: Record<string, Record<nu
 /** nur die Bewertungen in den gespeicherten Bestand schreiben, alles andere bleibt, wie es dort steht */
 export const bewertungenSpeichern = (neu: Record<string, Record<number, number>>) => aendern<GamesData>('games', (d) => d && bewertungenEintragen(d, neu));
 
+/** Selbst gerechnete Werte wie eine Lichess-Analyse mitgeben: Suchen nach Taktiken, Endspielen und verschenkten Vorteilen
+ *  bewerten dann nicht alles noch einmal. Fehlen Werte (außer dem der Schlussstellung), bleibt die Partie, wie sie ist. */
+export function mitWerten(g: GameEntry): GameEntry {
+  if (g.evals?.length || !g.evals_lokal) return g;
+  const n = g.moves.split(' ').filter(Boolean).length;
+  const evals: number[] = [];
+  for (let ply = 1; ply <= n; ply++) {
+    const w = g.evals_lokal[ply];
+    if (w !== undefined) evals.push(w);
+    else if (ply < n) return g;
+  }
+  return n > 1 ? { ...g, evals } : g;
+}
+
 /** Eigenes Ergebnis: S (Sieg), R (Remis), N (Niederlage) oder '' */
 export function ownResult(g: GameEntry): 'S' | 'R' | 'N' | '' {
   if (g.ergebnis === '1/2-1/2') return 'R';

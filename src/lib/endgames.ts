@@ -195,6 +195,9 @@ export interface EsZeile {
   letztes: string;
   gespielt: string;
   link: string;
+  partie: string;
+  halbzug: number;
+  ichName?: string;
   fen: string;
   art: string;
   kurz: string;
@@ -232,6 +235,9 @@ export function liste(d: EsData, ich: string, en: boolean): EsZeile[] {
         letztes: a.letztes ?? '',
         gespielt: a.gespielt ?? '',
         link: a.link ?? '',
+        partie: a.partie,
+        halbzug: a.halbzug,
+        ichName: a.ichName,
         fen: a.fen,
         art: art(a.fen, weiss, en),
         kurz: artKurz(a.fen, weiss, en),

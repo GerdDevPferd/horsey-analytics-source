@@ -19,8 +19,6 @@
   import LichessLogo from '../lib/LichessLogo.svelte';
   import * as PF from '../lib/profile';
   import { promptText } from '../lib/dialog.svelte';
-  import { parseSan } from 'chessops/san';
-  import { makeUci } from 'chessops/util';
   import { Chess } from 'chessops/chess';
   import { t, i18n } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
@@ -40,7 +38,7 @@
   import { opt } from '../lib/options.svelte';
   import * as SS from '../lib/startseite';
   import { trSettings, loadTrSettings } from '../lib/trainerSettings.svelte';
-  import { openInAnalysis } from '../lib/analysis';
+  import { partieOeffnen } from '../lib/partieLink';
   import { istBeispiel, beispielEntfernen } from '../lib/beispiel';
   import { rundgangStarten } from '../lib/rundgang.svelte';
   import { inst, installieren, hinweisZeigen, hinweisWeg, browser } from '../lib/installieren.svelte';
@@ -222,23 +220,9 @@
     return `${zwei(d.getDate())}.${zwei(d.getMonth() + 1)}.`;
   };
   const ichVon = (g: G.GameEntry) => (g.plattform === 'chesscom' ? ccName : lichessName);
-  function ucis(g: G.GameEntry): string[] {
-    const pos = Chess.default();
-    const out: string[] = [];
-    for (const s of g.moves.split(' ').filter(Boolean)) {
-      const m = parseSan(pos, s);
-      if (!m) break;
-      out.push(makeUci(m));
-      pos.play(m);
-    }
-    return out;
-  }
-  async function analyse(g: G.GameEntry) {
-    const ich = ichVon(g) || t('gm.you');
-    const [w, s] = g.farbe === 'white' ? [ich, g.gegner] : [g.gegner, ich];
-    const u = ucis(g);
-    const bis = Math.min(u.length, (g.check?.halbzuege ?? 0) + (g.check?.status === 'neuerung' ? 1 : 0)) || u.length;
-    await openInAnalysis('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', u, bis, `${w} – ${s}, ${datum(g.zeit_ms)}`, g.farbe === 'black', {}, g.id);
+  function analyse(g: G.GameEntry) {
+    const n = g.moves.split(' ').filter(Boolean).length;
+    partieOeffnen(g.id, Math.min(n, (g.check?.halbzuege ?? 0) + (g.check?.status === 'neuerung' ? 1 : 0)) || n);
   }
 
   // ------------------------------------------------------------ Rating je Plattform und Tempo (letzte 12 Wochen)
