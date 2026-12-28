@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { gunzipSync } from 'node:zlib';
 import { preview } from 'vite';
 import { Chess } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
@@ -588,6 +589,35 @@ const ABLAEUFE = {
     await bis(async () => Math.abs((await p.evaluate(() => scrollY)) - 900) < 60, 'Liste springt an den Anfang');
     return p;
   },
+  async 'Handy: Seiten mit Brett stehen fest, nur der Inhalt darunter rollt'() {
+    for (const geraet of [IPHONE, IPHONE_SE]) {
+      const p = await seite({ geraet });
+      await gehe(p, 'help/start');
+      await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: 'Mit Beispiel ausprobieren' }).click()]);
+      await p.locator('.bsp').waitFor();
+      for (const s of ['trainer/openings', 'trainer/better-move', 'trainer/endgames', 'trainer/conversion', 'trainer/play', 'editor', 'positions/new', 'analysis']) {
+        await gehe(p, s);
+        await p.locator('main .cg-wrap').locator('visible=true').first().waitFor();
+        await p.waitForTimeout(400);
+        const m = await p.evaluate(() => {
+          const brett = [...document.querySelectorAll('main .cg-wrap')].find((e) => e.offsetWidth > 150);
+          const teil = brett.closest('.tr, .ed');
+          const fest = brett.closest('.tr-m, .ed-m, .mitte') ?? brett.closest('.brett');
+          const lage = () => Math.round(brett.getBoundingClientRect().top);
+          const vorher = lage();
+          teil.scrollTop = 1e6;
+          const b = brett.getBoundingClientRect();
+          const r = { springt: lage() - vorher, seite: document.documentElement.scrollHeight - innerHeight, rechts: b.right - innerWidth, platz: Math.round(teil.getBoundingClientRect().bottom - fest.getBoundingClientRect().bottom) };
+          teil.scrollTop = 0;
+          return r;
+        });
+        soll(!m.springt && m.seite <= 0 && m.rechts <= 0 && m.platz >= 90, `${s} (${geraet.viewport.width}): ${JSON.stringify(m)}`);
+      }
+      if (geraet === IPHONE_SE) return p;
+      if (p.fehler.length) throw new Error('Seitenfehler: ' + p.fehler.join(' | '));
+      await p.context().close();
+    }
+  },
   async 'Handy: Exporte gehen ins Teilen-Menü'() {
     const p = await seite({
       geraet: IPHONE,
@@ -688,8 +718,9 @@ const ABLAEUFE = {
       soll(!(await p.locator('.am-inhalt').count()), `${ziel}: Menü nicht zu`);
       await mehr.click();
       await drin.waitFor();
-      const da = await drin.locator('select, input, button').count();
-      soll(da === n, `${ziel}: ${da} statt ${n} Bedienfelder unter „Mehr Einstellungen“`);
+      // auf langsamen Rechnern steht hier kurz noch der Inhalt des vorigen Reiters
+      let da;
+      await bis(async () => (da = await drin.locator('select, input, button').count()) === n, `${ziel}: nicht ${n} Bedienfelder unter „Mehr Einstellungen“`).catch((e) => { throw new Error(`${e.message} (sondern ${da})`); });
     }
     await drin.locator('select').first().selectOption('knight');
     await abw(/Springer/, 'Fehler');
@@ -1048,6 +1079,59 @@ const ABLAEUFE = {
     soll(drive.dateien.length === 2, 'überzählige Dateien');
     await h.context().close();
     return pc;
+  },
+  async 'Drive: sichtbarer Ordner mit PGNs und Komplett-Sicherung'() {
+    const drive = new DriveAttrappe();
+    const p = await seite({ drive, ls: DRIVE_LS, kv: { ...lernDaten('a'), 'lichess-token': 'geheim-lichess' } });
+    await bis(() => drive.dateien.some((d) => d.inhalt), 'kein erster Abgleich');
+    let gefragt;
+    await p.context().route('https://accounts.google.com/**', (r) => {
+      const u = new URL(r.request().url());
+      gefragt = u.searchParams.get('scope');
+      return r.fulfill({ status: 302, headers: { location: `${u.searchParams.get('redirect_uri')}#access_token=geheim-google&expires_in=3600&state=${encodeURIComponent(u.searchParams.get('state'))}` } });
+    });
+    const web = () => p.evaluate(() => { localStorage.setItem('op-gruppe', 'web'); dispatchEvent(new Event('op-gruppe')); });
+    const einschalten = async () => {
+      await gehe(p, 'settings');
+      await web();
+      await p.getByRole('button', { name: 'Sichtbaren Ordner in Drive anlegen' }).click();
+    };
+    // Häkchen bei Google weggelassen: Hinweis, der Abgleich läuft weiter
+    drive.ohneOrdner = true;
+    await einschalten();
+    await p.getByText('Der App fehlt die Erlaubnis').waitFor();
+    soll(/drive\.appdata .*drive\.file/.test(gefragt), 'Berechtigung: ' + gefragt);
+    drive.ohneOrdner = false;
+    await einschalten();
+    await p.getByRole('link', { name: /in Drive öffnen/ }).waitFor();
+    const da = (name) => drive.dateien.find((d) => d.name === name);
+    const [wurzel, unter] = [da('Horsey Analytics'), drive.dateien.find((d) => d.appProperties?.ha === 'profil')];
+    soll(unter.parents[0] === wurzel.id && !wurzel.parents, 'Ordner liegen falsch');
+    soll(da('Weiß.pgn').parents[0] === unter.id && da('Weiß.pgn').inhalt.toString() === PGN, 'PGN fehlt oder ist verändert');
+    // die Sicherung ist vollständig, enthält aber keine Anmeldung
+    const ks = gunzipSync(drive.dateien.find((d) => /^Komplett-Sicherung/.test(d.name)).inhalt).toString();
+    soll(/horsey-analytics-sicherung/.test(ks) && ks.includes('"pa"'), 'Sicherung unvollständig');
+    soll(!/geheim|drive-token|drive-refresh|lichess-token/.test(ks), 'Zugangsdaten in der Sicherung');
+    // unverändert: nichts neu hochladen; umbenannt in Drive: dieselbe Datei auffrischen, keine zweite
+    const n = drive.kopien;
+    await gleicheAb(p, drive);
+    await p.waitForTimeout(500);
+    soll(drive.kopien === n, 'unveränderte Dateien neu hochgeladen');
+    da('Weiß.pgn').name = 'Mein Weiß.pgn';
+    await p.evaluate(LADEN, { pgn: PGN.replace('mein Text', 'neuer Text'), kv: {} });
+    await gleicheAb(p, drive);
+    await bis(() => da('Mein Weiß.pgn').inhalt.toString().includes('neuer Text'), 'geänderte Datei nicht aufgefrischt');
+    soll(drive.kopien === n + 1 && !da('Weiß.pgn'), 'zweite Datei angelegt oder zu viel hochgeladen');
+    // in der App gelöscht: Die Kopie bleibt
+    await p.evaluate(async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle('Repertoires')).removeEntry('Weiß.pgn'));
+    await gleicheAb(p, drive);
+    soll(da('Mein Weiß.pgn'), 'Kopie in Drive gelöscht');
+    await gehe(p, 'settings');
+    await web();
+    if (process.env.BILDER) await p.locator('#google-drive').screenshot({ path: process.env.BILDER + '/drive-ordner.png' });
+    await p.getByRole('button', { name: 'Ordner nicht mehr auffrischen' }).click();
+    await p.getByRole('button', { name: 'Sichtbaren Ordner in Drive anlegen' }).waitFor();
+    return p;
   },
   async 'Drive: Stand ändern, Profil samt Stand löschen, alles trennen'() {
     const drive = new DriveAttrappe();
@@ -2457,7 +2541,7 @@ for (const [name, geraet] of [['iPhone', IPHONE], ['Android', ANDROID]])
     soll((await meldung.count()) === 0, 'Meldung lässt sich nicht verkleinern');
     await frei();
     // das Ende der Seite lässt sich über die Meldungen hinaus schieben
-    await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await p.evaluate(() => { for (const e of [document.documentElement, document.querySelector('.ansicht:not([hidden]) > .ed')]) e.scrollTop = 1e6; });
     const start = p.getByRole('button', { name: 'Neue Partie' });
     const [s, e] = [await start.boundingBox(), await kasten('.ecke')];
     soll(s.y + s.height <= e.y, 'Meldungen verdecken „Neue Partie“');

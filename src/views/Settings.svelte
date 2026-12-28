@@ -852,6 +852,14 @@
           <span class="klein">{GD.drive.zuletzt ? t('gd.zuletzt', { d: new Date(GD.drive.zuletzt).toLocaleString(i18n.lang === 'en' ? 'en-GB' : 'de-DE') }) : t('gd.nochNie')}{GD.angemeldet() ? '' : ' · ' + t('gd.abgelaufen')}</span>
           <span class="reihe klein">{t(GD.drive.aus ? 'gd.profilAus' : 'gd.profil', { p: aktivesProfil().name || t('pf.standard') })} <button type="button" class="link" onclick={gdAendern}>{t('gd.aendern')}</button></span>
           {#if gdStaende}<span class="klein">{t('gd.wahlOpt')}</span><DriveWahl staende={gdStaende} onfertig={() => (gdStaende = null)} />{/if}
+          <span class="reihe">
+            {#if GD.drive.ordner}
+              {#if GD.drive.ordnerLink}<a href={GD.drive.ordnerLink} target="_blank" rel="noopener">{t('gd.ordnerOeffnen')}</a>{:else}<span>{t('gd.ordnerBald')}</span>{/if}
+              <button type="button" onclick={() => GD.ordnerAusschalten()}>{t('gd.ordnerAus')}</button>
+            {:else}<button type="button" disabled={GD.drive.aus} onclick={() => GD.ordnerEinschalten()}>{t('gd.ordnerAn')}</button>{/if}
+            <Help text={t('gd.ordnerHilfe')} />
+          </span>
+          {#if GD.drive.ordnerFehler}<span class="error">{GD.drive.ordnerFehler === 'erlaubnis' ? t('gd.ordnerErlaubnis') : GD.drive.ordnerFehler}</span>{/if}
         {/if}
         {#if GD.drive.fehler}<span class="error">{GD.drive.fehler === 'abgelehnt' ? t('gd.abgelehnt') : GD.drive.fehler}</span>{/if}
       </span>

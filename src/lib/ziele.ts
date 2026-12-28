@@ -71,7 +71,7 @@ export const OPTIONEN: Record<string, [string, string?][]> = {
   dar: [['op.sprache', 'deutsch englisch english german'], ['op.notation', 'springer knight'], ['op.design', 'dunkel hell dark light theme'], ['op.schema', 'farbe fuchs koppel colour color'], ['op.pferd', 'animation bewegung horse motion'], ['op.toene', 'ton sound lautlos'], ['op.brett', 'farbe holz colour'], ['op.figuren', 'pieces figurensatz'], ['op.balken', 'evaluation'], ['op.hinweise', 'punkte dots'], ['op.ziehen', 'klick click drag'], ['op.unsicher']],
   tasten: [['op.g.tasten', 'tastatur shortcuts kürzel']],
   sich: [['op.sichOrdner', 'backup'], ['op.sichAktiv', 'backup']],
-  web: [['hp.titel', 'sync abgleich phone'], ['gd.titel', 'sync abgleich drive'], ['ks.titel', 'backup'], ['dl.titel', 'delete'], ['set.import'], ['set.importTk'], ['set.importEs'], ['set.importGames'], ['start.install', 'pwa app']],
+  web: [['hp.titel', 'sync abgleich phone'], ['gd.titel', 'sync abgleich drive'], ['gd.ordnerAn', 'drive sicherung backup pgn folder'], ['ks.titel', 'backup'], ['dl.titel', 'delete'], ['set.import'], ['set.importTk'], ['set.importEs'], ['set.importGames'], ['start.install', 'pwa app']],
 };
 
 const glatt = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').trim();

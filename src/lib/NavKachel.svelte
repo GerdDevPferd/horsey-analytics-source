@@ -35,6 +35,8 @@
     /** unter dem Brett (ohne Rahmen) */
     unten?: boolean;
   }
+  let platzB = $state(0);
+  let textB = $state(0);
   let { eingabe = $bindable(null), mitEingabe = true, anfang, zurueck, vor, ende, drehen, analyse, editor, lichess, menue = [], extra, pfad = '', zuege = [], start, meldung = '', meldungOk = false, eingebettet = false, unten = true }: Props = $props();
 
   const punkte = $derived<Punkt[]>([
@@ -59,7 +61,7 @@
   </div>
   {#if pfad || meldung}
     <div class="info">
-      {#if pfad}<div class="pfad muted" title={pfad}><bdi>{pfad}</bdi></div>{/if}
+      {#if pfad}<div class="pfad muted" class:lang={textB > platzB + 1} title={pfad} bind:clientWidth={platzB}><span bind:offsetWidth={textB}>{pfad}</span></div>{/if}
       {#if meldung}<div class="meldung" class:ok={meldungOk}>{meldung}</div>{/if}
     </div>
   {/if}
@@ -130,9 +132,16 @@
     font-size: 12px;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
-    direction: rtl;
-    text-align: left;
+    /* zu lang: vorne abschneiden, das Ende bleibt sichtbar. (Mit direction: rtl und „…“ druckte Safari den Anfang übereinander, Leon 28.12.) */
+    display: flex;
+    justify-content: flex-end;
+  }
+  .pfad > span {
+    flex: none;
+    margin-right: auto;
+  }
+  .pfad.lang {
+    mask-image: linear-gradient(90deg, transparent, #000 32px);
   }
   .meldung {
     font-size: 12px;

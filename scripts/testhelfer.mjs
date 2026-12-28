@@ -34,6 +34,31 @@ export class DriveAttrappe {
     const d = this.dateien.find((x) => x.id === id);
     const jetzt = () => new Date((this.uhr += 1000)).toISOString();
     if (id && !d) return json({}, 404);
+    // Angaben und Inhalt in einer Anfrage (sichtbarer Ordner, lib/driveOrdner.ts)
+    const zusammen = u.searchParams.get('uploadType') === 'multipart';
+    const teile = () => {
+      const roh = q.postDataBuffer();
+      const grenze = /boundary=(.+)$/.exec(q.headers()['content-type'])[1];
+      const a = roh.indexOf('\r\n\r\n') + 4;
+      const b = roh.indexOf(`\r\n--${grenze}`, a);
+      const c = roh.indexOf('\r\n\r\n', b + 4) + 4;
+      return { angaben: JSON.parse(roh.subarray(a, b).toString()), inhalt: roh.subarray(c, roh.lastIndexOf(`\r\n--${grenze}--`)) };
+    };
+    const bedingung = u.searchParams.get('q') ?? '';
+    if (q.method() === 'GET' && !id && u.searchParams.get('spaces') !== 'appDataFolder') {
+      if (this.ohneOrdner) return json({ error: { errors: [{ reason: 'insufficientPermissions' }] } }, 403);
+      const marken = [...bedingung.matchAll(/key='([^']+)' and value='([^']+)'/g)];
+      const eltern = /'([^']+)' in parents/.exec(bedingung)?.[1];
+      const files = this.dateien.filter((x) => x.appProperties && marken.every(([, k, v]) => x.appProperties[k] === v) && (!eltern || x.parents?.includes(eltern)));
+      return json({ files: files.map(({ inhalt, ...x }) => x) });
+    }
+    if (zusammen) {
+      const { angaben, inhalt } = teile();
+      this.kopien = (this.kopien ?? 0) + 1;
+      if (d) Object.assign(d, angaben, { inhalt, modifiedTime: jetzt() });
+      else this.dateien.push({ ...angaben, inhalt, id: 'f' + (this.uhr += 1), modifiedTime: jetzt() });
+      return json({ id: d?.id ?? this.dateien.at(-1).id });
+    }
     if (q.method() === 'GET' && !id) {
       const name = /name='([^']+)'/.exec(u.searchParams.get('q') ?? '')?.[1];
       const files = this.dateien.filter((x) => !name || x.name === name).map(({ inhalt, ...x }) => ({ ...x, size: String(inhalt?.length ?? 0) }));
@@ -42,8 +67,9 @@ export class DriveAttrappe {
     if (q.method() === 'GET') return r.fulfill({ body: d.inhalt ?? Buffer.alloc(0), headers: { ...kopf, 'content-type': 'application/gzip' } });
     if (q.method() === 'POST') {
       const neu = { ...q.postDataJSON(), id: 'f' + (this.uhr += 1), modifiedTime: jetzt() };
+      neu.webViewLink = 'https://drive.google.com/drive/folders/' + neu.id;
       this.dateien.push(neu);
-      return json({ id: neu.id });
+      return json({ id: neu.id, webViewLink: neu.webViewLink });
     }
     if (q.method() === 'DELETE') {
       this.dateien = this.dateien.filter((x) => x !== d);

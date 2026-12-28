@@ -9,3 +9,13 @@ export const schmal = new MediaQuery(HANDY);
  *  unlesbar klein. Der Report (#report) wird auf Papier gedruckt und behält die volle Breite. */
 export const grafikBreite = (pc: number) =>
   schmal.current && !location.hash.startsWith('#report') ? Math.min(pc, Math.max(280, (innerWidth.current ?? 390) - 20)) : pc;
+
+/** Aktiven Knopf einer waagerecht rollenden Leiste ins Bild holen (nur die Leiste rollt, nicht die Seite) */
+export function inSicht(el: HTMLElement, aktiv: boolean) {
+  const holen = (a: boolean) => {
+    const leiste = el.parentElement;
+    if (a && leiste) requestAnimationFrame(() => (leiste.scrollLeft = el.offsetLeft - leiste.offsetLeft - (leiste.clientWidth - el.offsetWidth) / 2));
+  };
+  holen(aktiv);
+  return { update: holen };
+}

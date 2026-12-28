@@ -262,7 +262,7 @@
     <button class="primary" disabled={busy} onclick={uebernehmen}>{t('mg.ueb')}</button>
   </div>
 
-  <div class="ed">
+  <div class="ed rollt">
     <div class="links">
       <div class="panel kasten listenkopf">
         <b>{t('mg.liste')}</b>

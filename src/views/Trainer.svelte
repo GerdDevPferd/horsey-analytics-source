@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { schmal, inSicht } from '../lib/handy.svelte';
   import { adresse } from '../lib/adressen';
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
   import { beiLernstandWechsel } from '../lib/durchSpeicher.svelte';
@@ -41,7 +42,6 @@
   import Vorteil from './Vorteil.svelte';
   import Spielen from './Spielen.svelte';
   import { t, i18n, zeigeZuege as zz, zeigeSan } from '../lib/i18n.svelte';
-  import { MediaQuery } from 'svelte/reactivity';
   import { get, set } from '../lib/db';
   import { folder, chooseFolder, regrant, dateiStand } from '../lib/files.svelte';
   import { loadAll, type LoadedRep } from '../lib/repertoires';
@@ -72,7 +72,6 @@
     const m = adresse().slice(1).split('/')[1] as Modus;
     return MODI.includes(m) ? m : 'wiederholen';
   };
-  const schmal = new MediaQuery('max-width: 700px');
   let modus = $state<Modus>(fromHash());
   // Anwendungsprofile (Leon 14.12.): Basis = Eröffnungen trainieren, Endspiele, Spielen; der Rest je Profil
   const PROFIL_VON: Partial<Record<Modus, Profil[]>> = { kritisch: ['eroeffnungen', 'vorbereiten'], fallen: ['eroeffnungen'], fortschritt: ['eroeffnungen', 'lernen'], taktik: ['lernen', 'vorbereiten'], endspiele: ['lernen', 'vorbereiten'], verwerten: ['lernen', 'vorbereiten'], plan: ['lernen'], blunder: ['lernen', 'vorbereiten'], besser: ['lernen', 'vorbereiten'], woodpecker: ['lernen'], buch: ['lernen'] };
@@ -682,7 +681,7 @@
 {#snippet unterTabs()}
   {#if TAKTIK.includes(modus) && taktikModi.length > 1}
     <span class="unterreiter" role="tablist">
-      {#each taktikModi as m (m)}<button role="tab" class:active={modus === m} aria-selected={modus === m} onclick={() => go(m)}>{t((TAKTIK_NAMEN[m] ?? NAMEN[m]) as never)}</button>{/each}
+      {#each taktikModi as m (m)}<button role="tab" use:inSicht={modus === m} class:active={modus === m} aria-selected={modus === m} onclick={() => go(m)}>{t((TAKTIK_NAMEN[m] ?? NAMEN[m]) as never)}</button>{/each}
     </span>
   {/if}
 {/snippet}

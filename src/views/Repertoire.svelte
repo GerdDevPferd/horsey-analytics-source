@@ -1,5 +1,6 @@
 <script lang="ts">
   // Reiter „Repertoire“: Editor und Stellungen (später Prüfen, Merger, Auswertung, Ableiten, Gegner).
+  import { schmal, inSicht } from '../lib/handy.svelte';
   import { adresse } from '../lib/adressen';
   import { schritt } from '../lib/verlauf.svelte';
   import Editor from './Editor.svelte';
@@ -9,7 +10,6 @@
   import Opponent from './Opponent.svelte';
   import StellungsSuche from './StellungsSuche.svelte';
   import Generator from './Generator.svelte';
-  import { MediaQuery } from 'svelte/reactivity';
   import { t } from '../lib/i18n.svelte';
   import TabLeiste from '../lib/TabLeiste.svelte';
   import { hat, type Profil } from '../lib/modus.svelte';
@@ -39,7 +39,6 @@
   });
   // Leon 22.12.: Reiter aus anderen Profilen unten im Menü ⚙︎
   const weitere = $derived(TAB_NAMEN.filter(([k]) => !erlaubt.includes(k as Tab)).map(([k, label]) => ({ k, label, profil: PROFIL_VON[k as Tab]![0] })));
-  const schmal = new MediaQuery('max-width: 700px');
   function go(v: Tab) {
     tab = v;
     schritt(v === 'werkzeuge' ? `#${wz}` : `#${v}`);
@@ -75,7 +74,7 @@
   {#if tab === 'werkzeuge'}
     <span class="wz" role="tablist">
       {#each WERKZEUGE as w (w)}
-        <button class:an={wz === w} onclick={() => wzWahl(w)} data-wz={w}>{t(('rep.' + w) as never)}</button>
+        <button use:inSicht={wz === w} class:an={wz === w} onclick={() => wzWahl(w)} data-wz={w}>{t(('rep.' + w) as never)}</button>
       {/each}
     </span>
   {/if}

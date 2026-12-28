@@ -846,6 +846,7 @@
   $effect(() => {
     const k = selKey;
     void version;
+    if (index.roots[0]?.key === k) return; // Grundstellung: am Handy sonst gleich am Repertoire-Menü vorbeigerollt
     tick().then(() => baumEl?.querySelector(`[data-k="${k}"]`)?.scrollIntoView({ block: 'nearest' }));
   });
 

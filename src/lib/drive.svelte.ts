@@ -13,6 +13,11 @@ import { GOOGLE_CLIENT_ID } from './googleConfig';
 import { istEigenesPaket, eigenesPaketMerken, paketBauen, berichtLeer, paketAlsDatei, paketLesen, paketAnwenden, nurPlan, berichtText, abgleichVergessen, warAbgeglichen, type Bericht } from './abgleich';
 import { planAuffrischen } from './plan.svelte';
 import { aktivesProfil, profile, STANDARD_ID } from './profile';
+import { ordnerFuellen, pgnKennung, type Kopie } from './driveOrdner';
+import { alleDateien, folder } from './files.svelte';
+import { alsGesichertMerken, bauen } from './komplettSicherung';
+import { geraetName } from './weitergeben';
+import { t as txt } from './i18n.svelte';
 import {
   freieStaende, istStand, neuerName, uebernehmen, zielDatei, zuordnungAendern, zuordnungLoeschen, zuordnungen, zuordnungenSetzen, type Stand,
 } from './driveProfile';
@@ -21,6 +26,9 @@ const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+/** sichtbarer Ordner (lib/driveOrdner.ts): nur Dateien, die die App selbst anlegt */
+const SCOPE_ORDNER = 'https://www.googleapis.com/auth/drive.file';
+const LS_ORDNER = 'drive-ordner'; // { an, link?, sicherung?: { Profil: Zeit } }
 const LS = 'drive-abgleich'; // { an, auto, stillFehler?, zuletzt? (bis 22.12., seitdem je Profil) }
 const LS_TOKEN = 'drive-token'; // { token, ablauf }
 const SS = 'drive-oauth'; // { state, hash, still, code? }
@@ -48,7 +56,24 @@ const lesenLS = <T,>(k: string, std: T): T => {
 const PROFIL = aktivesProfil().id;
 const hier = () => zuordnungen()?.[PROFIL];
 
+interface Ordner {
+  an: boolean;
+  link?: string;
+  sicherung?: Record<string, number>;
+}
+const ordnerLesen = () => lesenLS<Ordner>(LS_ORDNER, { an: false });
+function ordnerMerken(neu: Partial<Ordner>) {
+  const o = { ...ordnerLesen(), ...neu };
+  localStorage.setItem(LS_ORDNER, JSON.stringify(o));
+  drive.ordner = o.an;
+  drive.ordnerLink = o.link ?? '';
+}
+
 export const drive = $state({
+  /** sichtbarer Ordner mit PGNs und Komplett-Sicherung */
+  ordner: ordnerLesen().an,
+  ordnerLink: ordnerLesen().link ?? '',
+  ordnerFehler: '',
   ...lesenLS<Einst>(LS, { an: false, auto: true }),
   ...(zuordnungen() ? { zuletzt: hier()?.zuletzt } : {}),
   /** dieses Profil gleicht nicht ab */
@@ -137,7 +162,7 @@ async function frischesToken(): Promise<string> {
 
 /** Code von Google gegen Tokens tauschen (nach der Rückkehr von der Anmeldung) */
 let codeTausch: Promise<void> = Promise.resolve();
-async function codeEinloesen(code: string, still: boolean) {
+async function codeEinloesen(code: string, still: boolean, mitOrdner = false) {
   try {
     const j = await tauschen({ code, redirect_uri: ruecksprung() });
     if (j.access_token) {
@@ -146,6 +171,7 @@ async function codeEinloesen(code: string, still: boolean) {
       drive.an = true;
       drive.stillFehler = false;
       drive.fehler = '';
+      if (mitOrdner) ordnerMerken({ an: true });
     } else if (still) drive.stillFehler = true;
     else drive.fehler = j.error ?? 'fehler';
   } catch (e) {
@@ -157,23 +183,23 @@ async function codeEinloesen(code: string, still: boolean) {
 const ruecksprung = () => location.origin + location.pathname;
 
 /** Zur Google-Anmeldung weiterleiten; still = ohne Rückfrage, falls man bei Google schon angemeldet ist */
-export function anmelden(still = false) {
+export function anmelden(still = false, mitOrdner = false) {
   if (!driveMoeglich) return;
   void (async () => {
     // mit eingerichteter Cloudflare-Funktion: Code-Ablauf mit Refresh-Token (bleibt dauerhaft angemeldet)
     const code = await dauerhaftMoeglich();
     const state = crypto.getRandomValues(new Uint32Array(4)).join('-');
-    sessionStorage.setItem(SS, JSON.stringify({ state, hash: location.hash, still, code }));
+    sessionStorage.setItem(SS, JSON.stringify({ state, hash: location.hash, still, code, mitOrdner }));
     const u = new URL(AUTH);
     u.search = new URLSearchParams({
       client_id: GOOGLE_CLIENT_ID,
       redirect_uri: ruecksprung(),
       response_type: code ? 'code' : 'token',
-      scope: SCOPE,
+      scope: mitOrdner || drive.ordner ? `${SCOPE} ${SCOPE_ORDNER}` : SCOPE,
       include_granted_scopes: 'true',
       state,
       // Google gibt den Refresh-Token nur bei ausdrücklicher Zustimmung heraus
-      ...(still ? { prompt: 'none' } : code ? { prompt: 'consent', access_type: 'offline' } : {}),
+      ...(still ? { prompt: 'none' } : code ? { prompt: 'consent', access_type: 'offline' } : mitOrdner ? { prompt: 'consent' } : {}),
     }).toString();
     location.href = u.toString();
   })();
@@ -186,7 +212,7 @@ export function anmelden(still = false) {
 export function rueckkehrAuswerten() {
   const gespeichert = sessionStorage.getItem(SS);
   if (!gespeichert) return;
-  const { state, hash, still, code } = JSON.parse(gespeichert) as { state: string; hash: string; still: boolean; code?: boolean };
+  const { state, hash, still, code, mitOrdner } = JSON.parse(gespeichert) as { state: string; hash: string; still: boolean; code?: boolean; mitOrdner?: boolean };
   // Code-Ablauf: Google hängt ?code=… an die Adresse (Suche statt Anker)
   if (code && /[?&](code|error)=/.test(location.search)) {
     sessionStorage.removeItem(SS);
@@ -194,7 +220,7 @@ export function rueckkehrAuswerten() {
     history.replaceState({ hv: 0 }, '', ruecksprung() + (hash || ''));
     if (q.get('state') !== state) return;
     const c = q.get('code');
-    if (c) codeTausch = codeEinloesen(c, still);
+    if (c) codeTausch = codeEinloesen(c, still, mitOrdner);
     else {
       if (still) drive.stillFehler = true;
       else drive.fehler = q.get('error') === 'access_denied' ? 'abgelehnt' : (q.get('error') ?? 'fehler');
@@ -213,6 +239,7 @@ export function rueckkehrAuswerten() {
     drive.an = true;
     drive.stillFehler = false;
     drive.fehler = '';
+    if (mitOrdner) ordnerMerken({ an: true });
   } else {
     // still nicht möglich (bei Google abgemeldet, Zustimmung fehlt): dann nur auf Knopfdruck
     if (still) drive.stillFehler = true;
@@ -227,7 +254,10 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
     localStorage.removeItem(LS_TOKEN);
     throw new Error('anmelden');
   }
-  if (!r.ok) throw new Error(`Google Drive: ${r.status}`);
+  if (!r.ok) {
+    const j = (await r.json().catch(() => null)) as { error?: { errors?: { reason?: string }[] } } | null;
+    throw new Error(`Google Drive: ${r.status} ${j?.error?.errors?.[0]?.reason ?? ''}`.trim());
+  }
   return r;
 }
 
@@ -366,6 +396,7 @@ async function abgleichenInnen(): Promise<Bericht | null> {
     drive.zuletzt = Date.now();
     drive.abgelaufen = false;
     zuordnungAendern(PROFIL, { zuletzt: drive.zuletzt });
+    if (drive.ordner) await ordnerAuffrischen(datei);
     return bericht ?? berichtLeer();
   } catch (e) {
     const m = (e as Error).message;
@@ -373,6 +404,43 @@ async function abgleichenInnen(): Promise<Bericht | null> {
     return null;
   } finally {
     drive.laeuft = false;
+  }
+}
+
+/** Sichtbarer Ordner: Erlaubnis bei Google holen; angelegt wird er beim Abgleich nach der Rückkehr */
+export function ordnerEinschalten() {
+  sessionStorage.setItem('drive-jetzt', '1');
+  anmelden(false, true);
+}
+/** nicht mehr auffrischen; der Ordner in Drive bleibt, wie er ist */
+export function ordnerAusschalten() {
+  drive.ordnerFehler = '';
+  ordnerMerken({ an: false });
+}
+
+/** Repertoires bei jedem Abgleich, die Komplett-Sicherung (viel größer) höchstens einmal am Tag.
+ *  Ein Fehler hier darf den Abgleich nicht stören. */
+async function ordnerAuffrischen(stand: string) {
+  drive.ordnerFehler = '';
+  try {
+    const kopien: Kopie[] = [];
+    if (folder.status === 'ready')
+      for (const f of await alleDateien())
+        if (/\.pgn$/i.test(f.pfad))
+          kopien.push({ kennung: await pgnKennung(f.pfad), name: f.pfad.replaceAll('/', ' – '), typ: 'application/x-chess-pgn', inhalt: new Blob([f.daten as Uint8Array<ArrayBuffer>]) });
+    const zeiten = ordnerLesen().sicherung ?? {};
+    const faellig = Date.now() - (zeiten[PROFIL] ?? 0) > 86_400_000;
+    const g = geraetName();
+    if (faellig) kopien.push({ kennung: 'sicherung-' + g.toLowerCase(), name: `${txt('gd.sicherungName', { g })}.json.gz`, typ: 'application/gzip', inhalt: (await bauen(false)).datei });
+    const link = await ordnerFuellen(api, stand, aktivesProfil().name || txt('gd.ordnerRep'), kopien);
+    ordnerMerken({ link, ...(faellig ? { sicherung: { ...zeiten, [PROFIL]: Date.now() } } : {}) });
+    if (faellig) alsGesichertMerken();
+  } catch (e) {
+    const m = (e as Error).message;
+    // Häkchen bei Google nicht gesetzt: ausschalten, damit nicht jeder Abgleich daran scheitert
+    const erlaubnis = m.includes('insufficientPermissions');
+    if (erlaubnis) ordnerMerken({ an: false });
+    drive.ordnerFehler = erlaubnis ? 'erlaubnis' : m === 'anmelden' ? '' : m;
   }
 }
 
@@ -442,6 +510,7 @@ export async function trennen(dateiLoeschen: boolean) {
     drive.wahl = null;
     drive.abgelaufen = false;
     drive.stillFehler = false;
+    ordnerAusschalten();
     merken();
   }
 }

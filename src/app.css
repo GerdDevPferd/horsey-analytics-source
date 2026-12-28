@@ -962,3 +962,113 @@ main .titelzeile.titelzeile:not([hidden]) {
     --brett-fit: max(200px, calc(100dvh - 76px));
   }
 }
+
+/* Handy hochkant, Ansichten mit Brett (Leon 28.12.: „viele tabs mit Brett scrollbar“): Die Seite steht fest,
+   Reiter, Brett und Zugknöpfe bleiben stehen; nur was unter dem Brett steht, rollt dahinter weg. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .ansicht:has(> .tr > :is(.tr-m, .brett), > .ed:not(.rollt) > :is(.mitte, .ed-m), > .an > .ed > .mitte, > .ss) {
+    --drum: 340px; /* Leisten oben und unten, Zugknöpfe und mindestens 150 px für den Inhalt */
+    --brett-fit: min(calc(100vw - 20px), max(220px, calc(100dvh - var(--drum) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))));
+    height: calc(100dvh - 82px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+  .ansicht:has(> .tr > :is(.tr-m, .brett)) {
+    --drum: 290px;
+  }
+  .ansicht:has(> .wz):has(> .ed:not(.rollt), > .ss) {
+    --drum: 370px;
+  }
+  /* Meldungen unten: Platz im rollenden Teil statt am Ende der Seite */
+  main:has(> .ansicht:not([hidden]) > .tr > :is(.tr-m, .brett), > .ansicht:not([hidden]) > .ed:not(.rollt) > :is(.mitte, .ed-m), > .ansicht:not([hidden]) > .an > .ed > .mitte, > .ansicht:not([hidden]) > .ss) {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .ansicht:has(> .tr > :is(.tr-m, .brett), > .ed:not(.rollt) > :is(.mitte, .ed-m), > .an > .ed > .mitte, > .ss),
+  .ansicht > .an:has(> .ed:not(.rollt) > .mitte) {
+    display: flex;
+    flex-direction: column;
+  }
+  .ansicht > .an:has(> .ed:not(.rollt) > .mitte) {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .ansicht:has(> .tr > :is(.tr-m, .brett), > .ed:not(.rollt) > :is(.mitte, .ed-m), > .ss) > *,
+  .ansicht > .an:has(> .ed:not(.rollt) > .mitte) > * {
+    flex: none;
+  }
+  .ansicht > .tr:has(> :is(.tr-m, .brett)),
+  .ansicht > .ed:not(.rollt):has(> :is(.mitte, .ed-m)),
+  .ansicht > .an > .ed,
+  .ansicht > .ss {
+    flex: 1 1 0 !important;
+    min-height: 0;
+    align-content: start;
+    grid-auto-rows: max-content;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    margin: 0 -8px;
+    padding: 0 8px calc(8px + var(--ecke-h, 0px));
+    scroll-padding-top: calc(var(--brett-fit) + 64px);
+  }
+  .ansicht > .tr > *,
+  .ansicht > .ed:not(.rollt) > *,
+  .ansicht > .an > .ed > * {
+    flex: none !important;
+  }
+  .ansicht > .tr > :is(.tr-m, .brett),
+  .ansicht > .ed:not(.rollt) > :is(.mitte, .ed-m),
+  .ansicht > .an > .ed > .mitte {
+    order: -3;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    justify-self: center;
+  }
+  /* deckt den Inhalt über die ganze Breite ab, auch neben einem schmaleren Brett */
+  .ansicht > .tr > :is(.tr-m, .brett)::before,
+  .ansicht > .ed:not(.rollt) > :is(.mitte, .ed-m)::before,
+  .ansicht > .an > .ed > .mitte::before {
+    content: '';
+    position: absolute;
+    inset: 0 -50vw -4px;
+    z-index: -1;
+    background: var(--bg);
+  }
+  .ansicht > .ed:not(.rollt) > .rechts :is(.tab-inhalt, .baum),
+  .ansicht > .an > .ed > .rechts :is(.tab-inhalt, .baum),
+  .ansicht > .ed:not(.rollt) > .rechts section > *,
+  .ansicht > .an > .ed > .rechts section > * {
+    max-height: none !important;
+  }
+  .ansicht > .ed > .ed-l:not(.kasten),
+  .ansicht > .ed > .ed-l:not(.kasten) > :last-child:not(.blatt) {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible;
+  }
+  .ansicht > .ed:not(.rollt) > :is(.links, .ed-l.kasten) {
+    height: auto !important;
+    max-height: 30vh !important;
+  }
+  .ansicht :is(.tr-m, .ed-m, .mitte, .tr > .brett) > * {
+    min-width: 0 !important;
+  }
+  /* Werkzeuge und Taktik-Arten in einer Zeile zum Wischen, damit das Brett Platz hat */
+  .ansicht > :is(.wz, .unterreiter) {
+    flex-wrap: nowrap !important;
+    align-self: stretch !important;
+    margin-right: -8px !important;
+    padding-right: 8px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+  .ansicht > :is(.wz, .unterreiter) > button {
+    flex: none;
+  }
+  /* viel über dem Brett (Merger, Gegner): Die Seite rollt, das Brett bleibt oben stehen */
+  .ansicht > .ed.rollt > .mitte,
+  .gx > .mitte {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--bg);
+  }
+}

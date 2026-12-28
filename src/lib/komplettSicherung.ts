@@ -8,6 +8,8 @@ import { folder, alleDateien, dateienSchreiben, zipHerunterladen } from './files
 
 const FORMAT = 'horsey-analytics-sicherung';
 const NIE = new Set(['lichess-token']);
+/** Anmeldung bei Google (drive.svelte.ts): Zugangsdaten gehören in keine Datei, die man weitergibt */
+const NIE_LS = ['drive-token', 'drive-refresh'];
 const istCache = (k: string) => k.startsWith('ex|') || k.startsWith('wiki|');
 
 // JSON kann keine Map/Set/Date – als markierte Objekte ablegen
@@ -69,7 +71,8 @@ export interface Ergebnis {
   bytes: number;
 }
 
-export async function sichern(mitCache: boolean): Promise<(Ergebnis & { geteilt: boolean }) | null> {
+/** Die Sicherung als Datei */
+export async function bauen(mitCache: boolean): Promise<{ datei: File; eintraege: number }> {
   const db: [string, unknown][] = [];
   for (const [k, v] of await entries()) {
     if (NIE.has(k) || (!mitCache && istCache(k)) || !speicherbar(v)) continue;
@@ -78,6 +81,7 @@ export async function sichern(mitCache: boolean): Promise<(Ergebnis & { geteilt:
   const ls: [string, string][] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)!;
+    if (NIE_LS.includes(k)) continue;
     ls.push([k, localStorage.getItem(k) ?? '']);
   }
   // Firefox: Repertoires liegen im Browser-Speicher → mitsichern
@@ -88,13 +92,22 @@ export async function sichern(mitCache: boolean): Promise<(Ergebnis & { geteilt:
   const d = new Date();
   const z = (n: number) => String(n).padStart(2, '0');
   const name = `Horsey Analytics Sicherung ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}-${z(d.getMinutes())}.json.gz`;
-  // im Teilen-Menü abgebrochen: nicht als gesichert zählen
-  const art = await weitergeben(new File([blob], name, { type: 'application/gzip' }));
-  if (art === 'abgebrochen') return null;
+  return { datei: new File([blob], name, { type: 'application/gzip' }), eintraege: db.length + ls.length + dateien.length };
+}
+
+export function alsGesichertMerken() {
   try {
     localStorage.setItem(KS_ZULETZT, String(Date.now()));
   } catch { /* egal */ }
-  return { eintraege: db.length + ls.length + dateien.length, bytes: blob.size, geteilt: art === 'geteilt' };
+}
+
+export async function sichern(mitCache: boolean): Promise<(Ergebnis & { geteilt: boolean }) | null> {
+  const { datei, eintraege } = await bauen(mitCache);
+  // im Teilen-Menü abgebrochen: nicht als gesichert zählen
+  const art = await weitergeben(datei);
+  if (art === 'abgebrochen') return null;
+  alsGesichertMerken();
+  return { eintraege, bytes: datei.size, geteilt: art === 'geteilt' };
 }
 
 export async function packen(text: string): Promise<Blob> {
@@ -131,8 +144,10 @@ export async function wiederherstellen(s: Sicherung): Promise<void> {
   }
   for (const k of await keys()) if (!behalten.has(k)) await del(k);
   for (const [k, v] of s.db) if (!behalten.has(k)) await set(k, v);
+  const angemeldet = NIE_LS.map((k) => [k, localStorage.getItem(k)] as const);
   localStorage.clear();
-  for (const [k, v] of s.ls) localStorage.setItem(k, v);
+  for (const [k, v] of s.ls) if (!NIE_LS.includes(k)) localStorage.setItem(k, v);
+  for (const [k, v] of angemeldet) if (v) localStorage.setItem(k, v);
   // Repertoire-Dateien aus einer Firefox-Sicherung: im Browser-Speicher ablegen, in Edge/Chrome als ZIP anbieten
   if (s.dateien.length) {
     if (!folder.picker) await dateienSchreiben(s.dateien);
