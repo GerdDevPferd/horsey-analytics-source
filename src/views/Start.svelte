@@ -401,12 +401,25 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="seite">
+<!-- Leon 28.12.: gut sichtbarer Aufruf zu Feedback; neben dem Gruß, bei ganz Neuen auf
+     schmalem Bildschirm erst unter dem Einstieg -->
+{#snippet feedbackAufruf(unten: boolean)}
+  <a class="fb-aufruf" class:unten class:nurbreit={einstiegAn && !unten} href="#feedback">
+    <Icon name="message" size={22} />
+    <span class="fb-text">{t('st.fbText')}</span>
+    <span class="fb-knopf">{t('st.fbKnopf')}</span>
+  </a>
+{/snippet}
+
+<div class="seite" class:einstieg={einstiegAn}>
 <div class="sw">
+  <div class="oben">
   <h1 class="gruss">
     {gruss}{#if anzeigeName},{/if}
     <span class="profil" class:ohne={!anzeigeName}><ProfilMenu schlicht anzeige={anzeigeName || t('st.profil')} stand={profilStand} onumbenannt={(id, n) => id === PF.aktivesProfil().id && (profilName = n)} /></span>
   </h1>
+  {@render feedbackAufruf(false)}
+  </div>
 
   {#if istBeispiel}
     <div class="bsp">
@@ -421,7 +434,7 @@
       <button onclick={() => (hinweisWeg(), (hinweisAn = false))}>{t('st.instNein')}</button>
     </div>
   {/if}
-  {#if einstiegAn}<p class="satz">{t('wk.satz')}</p><Einstieg pferd onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{/if}
+  {#if einstiegAn}<p class="satz">{t('wk.satz')}</p><Einstieg pferd onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{@render feedbackAufruf(true)}{/if}
 
   <div class="spalten">
     <!-- Trainer -->
@@ -654,6 +667,46 @@
     align-items: baseline;
     gap: 2px;
     flex-wrap: wrap;
+  }
+  .oben {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    column-gap: 32px;
+  }
+  .fb-aufruf {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 6px 12px;
+    margin-bottom: 16px;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+  .fb-aufruf.unten {
+    display: none;
+    margin: 16px 0;
+  }
+  .fb-aufruf :global(svg) {
+    flex: none;
+    color: var(--accent);
+  }
+  .fb-knopf {
+    flex: none;
+    padding: 5px 12px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .fb-aufruf:hover .fb-knopf {
+    text-decoration: underline;
   }
   /* Name als Dropdown: wie Text, mit kleinem Pfeil */
   .profil :global(.sum) {
@@ -937,6 +990,18 @@
       height: calc(var(--vh) - 48px);
       min-height: 0;
     }
+    /* mit Einstieg passt nicht alles ins Fenster: Seite scrollt, sonst läge die Fußzeile auf der Karte */
+    .seite.einstieg {
+      height: auto;
+      min-height: calc(var(--vh) - 48px);
+    }
+    .seite.einstieg .sw {
+      flex-shrink: 0;
+    }
+    /* Platz für das Zahnrad oben rechts */
+    .fb-aufruf {
+      margin-right: 32px;
+    }
     .sw {
       flex: 1 1 auto;
       min-height: 0;
@@ -997,6 +1062,22 @@
     }
     .sw {
       padding-top: 32px;
+    }
+    .fb-aufruf {
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .fb-aufruf.unten {
+      display: flex;
+    }
+    .fb-aufruf.nurbreit {
+      display: none;
+    }
+    .fb-text {
+      flex: 1;
+    }
+    .fb-knopf {
+      padding: 10px 12px;
     }
   }
   .plan-heute:has(:global(.ph)) {

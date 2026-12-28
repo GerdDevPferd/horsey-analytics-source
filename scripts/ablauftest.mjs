@@ -271,6 +271,19 @@ const ABLAEUFE = {
   async 'Handy, Englisch: Willkommen und Rundgang'() {
     return rundgang(IPHONE, 'en-US');
   },
+  async 'Startseite: Aufruf zu Feedback führt zum Formular'() {
+    let p;
+    for (const geraet of [IPHONE, PC]) for (const neu of [true, false]) {
+      if (p) await p.context().close();
+      p = await seite({ geraet, kv: neu ? { 'repertoire-intern': 'Leer' } : {} });
+      const aufruf = p.locator('.fb-aufruf:visible');
+      await aufruf.waitFor();
+      soll((await aufruf.count()) === 1, 'Aufruf nicht genau einmal sichtbar');
+      await aufruf.click();
+      await p.locator('form.fb textarea').waitFor();
+    }
+    return p;
+  },
   async 'Profil: das gerade offene löschen'() {
     const p = await seite({ ls: { profile: JSON.stringify({ aktiv: 'x1', liste: [{ id: 'standard', name: 'Eins' }, { id: 'x1', name: 'Zwei' }] }) } });
     await p.locator('.gruss .sum').click();
