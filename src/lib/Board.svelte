@@ -24,6 +24,7 @@
 
 <script lang="ts">
   import { markerEindeutig } from './markerEindeutig';
+  import { pfeileAuffrischen } from './pfeileAuffrischen';
   import { opt } from './options.svelte';
   import { ton } from './toene';
   import { anzeige, gewinnchance } from './analyseAnzeige.svelte';
@@ -174,8 +175,10 @@
       },
     });
     const mAus = markerEindeutig(el);
+    const pAus = pfeileAuffrischen(el, cg);
     return () => {
       mAus();
+      pAus();
       cg?.destroy();
     };
   });
@@ -447,6 +450,10 @@
     }
     .eval-balken .wert {
       display: none;
+    }
+    /* Zahlen am Rand neben dem Balken statt darunter */
+    .eval-balken + .board :global(cg-container coords.ranks) {
+      left: 9px;
     }
   }
   .promo-bg {

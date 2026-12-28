@@ -1,5 +1,6 @@
 <script lang="ts">
   import { markerEindeutig } from './markerEindeutig';
+  import { pfeileAuffrischen } from './pfeileAuffrischen';
   // Stellung aufbauen (Leon 15.12.): Figuren frei ziehen, aus der Leiste setzen oder vom Brett ziehen zum Entfernen,
   // dazu Zugrecht, Rochaderechte und FEN. „Übernehmen“ öffnet die Stellung als neuen Analyse-Tab.
   import { onMount } from 'svelte';
@@ -95,8 +96,10 @@
     });
     kreise();
     const mAus = markerEindeutig(el);
+    const pAus = pfeileAuffrischen(el, cg);
     return () => {
       mAus();
+      pAus();
       cg?.destroy();
     };
   });
@@ -157,7 +160,7 @@
             {/if}
           </div>
         {/each}
-        <div class="brett" class:kleinbrett={seitlich} style:order="1"><div class="cg" bind:this={el}></div></div>
+        <div class="brett" style:order="1"><div class="cg" bind:this={el}></div></div>
       </div>
       <div class="seite">
         {#if bild}<img class="vorlage" src={bild} alt={t('sa.vorlage')} title={t('sa.vorlage')} />{/if}

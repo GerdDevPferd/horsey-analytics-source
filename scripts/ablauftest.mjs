@@ -1441,6 +1441,20 @@ const ABLAEUFE = {
     await p.getByText('Hier sammeln sich deine Sätze').waitFor();
     return p;
   },
+  async 'Analyse: Pfeile stimmen noch, wenn man den Reiter verlässt und zurückkommt'() {
+    const p = await seite({ ls: { 'an-sf': '1' } });
+    await gehe(p, 'analysis');
+    const linien = () => p.evaluate(() => [...document.querySelectorAll('.cg-shapes line')].filter((l) => l.closest('.board')?.offsetParent).map((l) => l.getAttribute('x1')));
+    await bis(async () => (await linien()).length > 0, 'kein Stockfish-Pfeil');
+    for (let i = 0; i < 2; i++) {
+      await gehe(p, 'games');
+      await p.waitForTimeout(600);
+      await gehe(p, 'analysis');
+      const x = await linien();
+      soll(x.length > 0 && !x.includes('NaN'), `Pfeile nach der Rückkehr: ${x}`);
+    }
+    return p;
+  },
   async 'Partie durcharbeiten: Partie ohne Lichess-Analyse bekommt Bewertungen und geht nach dem Neuladen weiter'() {
     const p = await seite({ kv: { games: { partien: { c: { id: 'c', link: 'https://www.chess.com/game/live/1', zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: 'x', ergebnis: '0-1', tempo: 'Blitz', plattform: 'chesscom', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 Ng5 O-O Qh5 Nxh5' } } }, 'lc-autostart': false } });
     await gehe(p, 'games/tab-list');
