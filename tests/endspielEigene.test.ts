@@ -6,6 +6,7 @@ vi.hoisted(() => {
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import * as EE from '../src/lib/endspielEigene';
+import { THEMEN } from '../src/lib/endspielPraxis';
 import { KAPITEL } from '../src/lib/endspielLektionen';
 import type { EsAufgabe } from '../src/lib/endgames';
 import type { GameEntry } from '../src/lib/games';
@@ -35,7 +36,7 @@ describe('Lektion zu einer Stellung', () => {
     expect(zu('8/3q4/8/3k4/8/8/P7/Q3K3 w - - 0 1', 'white')).toBe('');
   });
   it('kennt nur Lektionen, die es gibt', () => {
-    const ids = new Set(KAPITEL.flatMap((k) => k.lektionen.map((l) => l.id)));
+    const ids = new Set([...KAPITEL.flatMap((k) => k.lektionen.map((l) => l.id)), ...THEMEN.map((x) => x.id)]);
     for (const k of KAPITEL)
       for (const l of k.lektionen)
         for (const u of l.uebungen)

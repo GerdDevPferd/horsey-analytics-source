@@ -9,12 +9,13 @@ import type { Color, Square } from 'chessops/types';
 import { wp } from './blunder';
 import { erwartet, type EsAufgabe } from './endgames';
 import { KAPITEL } from './endspielLektionen';
+import { THEMEN } from './endspielPraxis';
 import { kapitelVon } from './endspielSchule';
 import { cpNach, jePartieMerken, STUFEN } from './fehlerKarte';
 import { ownResult, type GameEntry } from './games';
 import { ganzBewertet } from './phasen';
 
-const LEKTIONEN = new Map(KAPITEL.flatMap((k) => k.lektionen.map((l) => [l.id, k.id] as const)));
+const LEKTIONEN = new Map<string, string>([...KAPITEL.flatMap((k) => k.lektionen.map((l) => [l.id, k.id] as const)), ...THEMEN.map((x) => [x.id, 'praxis'] as const)]);
 export const kapitelDerLektion = (id: string) => LEKTIONEN.get(id) ?? '';
 
 const andere = (c: Color): Color => (c === 'white' ? 'black' : 'white');
@@ -29,8 +30,32 @@ function freibauern(p: Position, c: Color): Square[] {
   return [...p.board.pieces(c, 'pawn')].filter((s) => !gegen.some((g) => Math.abs(squareFile(g) - squareFile(s)) <= 1 && reihe(g, c) > reihe(s, c)));
 }
 
+/** ab so vielen Bauern ist es ein praktisches Endspiel und keine Lehrbuchstellung mehr */
+const PRAXIS_AB = 5;
+
+/** Thema der Praxis zu einem Endspiel mit vielen Bauern, '' wenn keines passt */
+function praxisZu(p: Position, stark: Color, kapitel: string): string {
+  const alle = [...p.board.pawn];
+  const linien = alle.map(squareFile);
+  const amFluegel = Math.min(...linien) >= 3 || Math.max(...linien) <= 4;
+  const entfernt = freibauern(p, stark).some((f) => alle.every((s) => s === f || (squareFile(s) === squareFile(f) ? false : Math.abs(squareFile(s) - squareFile(f)) >= 2)));
+  const figuren = (c: Color) => p.board[c].size() - p.board.pieces(c, 'pawn').size() - 1;
+  if (kapitel === 'turm') {
+    if (figuren('white') !== figuren('black')) return '';
+    return amFluegel ? 'p-turm-fluegel' : entfernt ? 'p-turm-freibauer' : 'p-turm-mehrbauer';
+  }
+  if (kapitel === 'dame') return figuren('white') === figuren('black') ? 'p-dame-freibauer' : '';
+  if (kapitel === 'figuren' && figuren('white') === 1 && figuren('black') === 1) {
+    if (p.board.rook.nonEmpty()) return 'p-qualitaet';
+    if (p.board.knight.size() === 1) return 'p-springer-laeufer';
+    const [a, b] = [...p.board.bishop];
+    if (b !== undefined && (squareFile(a) + squareRank(a)) % 2 !== (squareFile(b) + squareRank(b)) % 2) return 'p-laeufer-ungleich';
+  }
+  return '';
+}
+
 /** Die Lektion, die am besten zu einer Stellung passt. stark = wer auf Gewinn spielt, ich = wen man selbst spielt.
- *  '' = keine Lektion (etwa Dame gegen Dame) */
+ *  '' = keine Lektion (etwa Dame gegen Dame mit wenigen Bauern) */
 export function lektionZu(p: Position, stark: Color, ich: Color): string {
   const schwach = andere(stark);
   const n = (c: Color, r: 'pawn' | 'queen' | 'rook' | 'bishop' | 'knight') => p.board.pieces(c, r).size();
@@ -49,6 +74,11 @@ export function lektionZu(p: Position, stark: Color, ich: Color): string {
     if (n(stark, 'bishop') && n(stark, 'knight')) return 'matt-ls';
     return '';
   }
+  if (alle >= PRAXIS_AB && kapitel) {
+    // (Bauernendspiele weiter unten, dort passen Durchbruch und entfernter Freibauer auch mit vielen Bauern)
+    const x = praxisZu(p, stark, kapitel);
+    if (x) return x;
+  }
   if (kapitel === 'bauern') {
     if (alle === 1 && bauern.length) {
       const b = bauern[0];
@@ -60,12 +90,13 @@ export function lektionZu(p: Position, stark: Color, ich: Color): string {
     const rest = [...p.board.occupied].filter((s) => p.board.get(s)!.role === 'pawn');
     // Freibauer mindestens drei Linien neben allen anderen Bauern
     if (frei.some((f) => rest.length > 1 && rest.every((s) => s === f || Math.abs(squareFile(s) - squareFile(f)) >= 3))) return 'bauer-entfernt';
-    if (frei.length || freibauern(p, schwach).length) return 'bauer-quadrat';
+    if (alle < PRAXIS_AB && (frei.length || freibauern(p, schwach).length)) return 'bauer-quadrat';
     // drei benachbarte Linien mit Bauern beider Seiten und weit vorgerückt
     const linien = (c: Color) => new Set([...p.board.pieces(c, 'pawn')].map(squareFile));
     const [a, b] = [linien(stark), linien(schwach)];
     for (let f = 0; f < 6; f++)
       if ([f, f + 1, f + 2].every((x) => a.has(x)) && [f, f + 1, f + 2].filter((x) => b.has(x)).length >= 2 && bauern.some((s) => squareFile(s) >= f && squareFile(s) <= f + 2 && reihe(s, stark) >= 5)) return 'bauer-durchbruch';
+    if (alle >= PRAXIS_AB) return 'p-bauer-mehr';
     return abstand(ks, kw) <= 3 ? 'bauer-opposition' : 'bauer-fernopposition';
   }
   if (kapitel === 'turm') {

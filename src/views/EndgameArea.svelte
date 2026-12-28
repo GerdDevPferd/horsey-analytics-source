@@ -1,16 +1,17 @@
 <script lang="ts">
-  // Trainer › Endspiele: Lektionen (Endspielschule) | Gewonnen oder remis? | Aus deinen Partien (bisheriger Endspiel-Trainer).
-  // Die Ansicht steht auch in der Adresse: #trainer/endgames/quiz, …/games
+  // Trainer › Endspiele: Lektionen (Endspielschule) | Gewonnen oder remis? | Praxis | Aus deinen Partien (bisheriger Endspiel-Trainer).
+  // Die Ansicht steht auch in der Adresse: #trainer/endgames/quiz, …/practical, …/games
   import type { ComponentProps } from 'svelte';
   import { t } from '../lib/i18n.svelte';
   import { inSicht } from '../lib/handy.svelte';
   import { schritt } from '../lib/verlauf.svelte';
   import Endgames from './Endgames.svelte';
   import EndgameSchool from './EndgameSchool.svelte';
+  import EndspielPraxis from './EndspielPraxis.svelte';
   import EndspielQuiz from './EndspielQuiz.svelte';
 
-  type Ansicht = 'schule' | 'quiz' | 'partien';
-  const TEIL: Record<Ansicht, string> = { schule: '', quiz: '/quiz', partien: '/games' };
+  type Ansicht = 'schule' | 'quiz' | 'praxis' | 'partien';
+  const TEIL: Record<Ansicht, string> = { schule: '', quiz: '/quiz', praxis: '/practical', partien: '/games' };
   const ANSICHTEN = Object.keys(TEIL) as Ansicht[];
   const ausAdresse = (): Ansicht | undefined => {
     const teil = /^#trainer\/(?:endgames|endspiele)(\/.+)$/.exec(location.hash)?.[1];
@@ -26,11 +27,13 @@
   };
   let ansicht = $state<Ansicht>(ausAdresse() ?? lies());
   let kapitel = $state('');
+  let praxisThema = $state('');
   let auftrag = $state.raw<ComponentProps<typeof EndgameSchool>['auftrag']>(null);
   function setze(a: Ansicht, adresse = true) {
     ansicht = a;
     if (a !== 'partien') kapitel = '';
     if (a !== 'schule') auftrag = null;
+    if (a !== 'praxis') praxisThema = '';
     if (adresse) schritt('#trainer/endgames' + TEIL[a]);
     try {
       sessionStorage.setItem('es-ansicht', a);
@@ -44,6 +47,7 @@
   const NAMEN: Record<Ansicht, [string, string]> = {
     schule: ['esk.lektionen', 'esk.lektionenT'],
     quiz: ['eq.titel', 'eq.titelT'],
+    praxis: ['epx.titel', 'epx.titelT'],
     partien: ['esk.partien', 'esk.partienT'],
   };
 </script>
@@ -59,9 +63,11 @@
 {/snippet}
 
 {#if ansicht === 'schule'}
-  <EndgameSchool vorne={umschalter} {auftrag} zuPartien={(k) => { setze('partien'); kapitel = k; }} />
+  <EndgameSchool vorne={umschalter} {auftrag} zurPraxis={(x) => { praxisThema = x; setze('praxis'); }} zuPartien={(k) => { setze('partien'); kapitel = k; }} />
 {:else if ansicht === 'quiz'}
   <EndspielQuiz vorne={umschalter} zurLektion={(a) => { setze('schule'); auftrag = a; }} />
+{:else if ansicht === 'praxis'}
+  <EndspielPraxis vorne={umschalter} wahl={praxisThema} />
 {:else}
   <Endgames vorne={umschalter} {kapitel} onKapitelWeg={() => (kapitel = '')} />
 {/if}

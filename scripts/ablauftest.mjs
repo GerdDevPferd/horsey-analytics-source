@@ -754,6 +754,41 @@ const ABLAEUFE = {
     await bis(async () => /#analysis/.test(p.url()) && /Endspielfreund/.test(await p.locator('main').innerText()), 'Partie öffnet nicht in der Analyse');
     return p;
   },
+  async 'Endspiele: Praxis mit menschlichem Gegner, Ergebnis und Zählung'() {
+    const p = await seite();
+    await gehe(p, 'trainer/endgames/practical');
+    const r = p.locator('.tr-r:visible');
+    await r.locator('.zeile', { hasText: 'Türme und entfernter Freibauer' }).click();
+    soll((await r.locator('.regeln li').count()) >= 3, 'Faustregeln fehlen');
+    await r.getByRole('button', { name: 'Remis halten' }).click();
+    await r.getByText('Du stehst schlechter. Halte remis!').waitFor();
+    // ohne Netz lädt Maia nicht, dann spielt Stockfish und das steht auch da
+    await p.waitForTimeout(600); // die Figuren gleiten vom Beispiel zur neuen Stellung
+    // Die Stellung ist zufällig: mit dem eigenen König die Nachbarfelder durchprobieren, bis ein Zug zählt
+    const eigen = /Du spielst Schwarz/.test(await r.innerText()) ? 'black' : 'white';
+    const feld = await p.locator('.tr:visible .brett cg-board').boundingBox();
+    const { x, y, width: w } = await p.locator(`.tr:visible .brett piece.king.${eigen}`).boundingBox();
+    for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]]) {
+      if (await r.locator('.verlauf').count()) break;
+      const [zx, zy] = [x + w / 2 + dx * w, y + w / 2 + dy * w];
+      // neben dem Brett bliebe der König gewählt, und der nächste Klick auf ihn wählte ihn ab
+      if (zx < feld.x || zy < feld.y || zx > feld.x + feld.width || zy > feld.y + feld.height) continue;
+      await p.mouse.click(x + w / 2, y + w / 2);
+      await p.mouse.click(zx, zy);
+      await p.waitForTimeout(100);
+    }
+    await r.getByText('Gegner: Stockfish').waitFor();
+    await bis(async () => (await r.locator('.verlauf span').count()) === 2, 'keine Antwort', 20000);
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/endspiel-praxis.png` });
+    if (await r.getByRole('button', { name: 'Weiterspielen' }).count()) await r.getByRole('button', { name: 'Weiterspielen' }).click();
+    await r.getByRole('button', { name: 'Aufgeben' }).click();
+    await r.getByText('Verloren').waitFor();
+    await r.getByRole('button', { name: 'Zu den Themen' }).click();
+    await bis(async () => /0\/1/.test(await r.locator('.zeile.akt').innerText()), 'Versuch nicht vermerkt');
+    await p.reload();
+    await bis(async () => /Freibauer.*0\/1/s.test(await r.locator('.zeile.akt').innerText()), 'Thema oder Bilanz nach dem Neuladen weg');
+    return p;
+  },
   async 'Endspiele: Gewonnen oder remis, neue Stellung, Wiederholung'() {
     // nachgebaute Tablebase: Jeder Zug hält das Ergebnis
     const netz = (u) => {

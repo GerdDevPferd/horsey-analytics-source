@@ -27,6 +27,7 @@ export const REITER: Ziel[] = [
   { k: 'tr.buch', in: 'nav.trainer', icon: 'target', hash: '#trainer/books', profil: ['lernen'], auch: 'pdf lesen buch' },
   { k: 'tr.endgames', in: 'nav.trainer', icon: 'target', hash: '#trainer/endgames', profil: ['lernen', 'vorbereiten'], auch: 'lektionen lessons' },
   { k: 'eq.titel', in: 'nav.trainer', icon: 'target', hash: '#trainer/endgames/quiz', profil: ['lernen', 'vorbereiten'], auch: 'endspiel blitzfrage tablebase endgame quiz' },
+  { k: 'epx.titel', in: 'tr.endgames', icon: 'target', hash: '#trainer/endgames/practical', profil: ['lernen', 'vorbereiten'], auch: 'endspiel praktische endspiele turmendspiel mehrbauer maia practical endgame rook ending' },
   { k: 'tr.verwerten', in: 'nav.trainer', icon: 'target', hash: '#trainer/conversion', profil: ['lernen', 'vorbereiten'], auch: 'gewonnene stellung gewinnen technik mittelspiel winning positions convert maia' },
   { k: 'tr.play', in: 'nav.trainer', icon: 'target', hash: '#trainer/play', auch: 'bot gegner computer partie blind' },
   { k: 'tr.plan', in: 'nav.trainer', icon: 'target', hash: '#trainer/plan', profil: ['lernen'], auch: 'trainingsplan training plan' },

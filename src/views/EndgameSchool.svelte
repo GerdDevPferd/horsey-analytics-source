@@ -23,15 +23,14 @@
   import * as ES from '../lib/endgames';
   import { schmal } from '../lib/handy.svelte';
   import * as S from '../lib/endspielSchule';
-  import type { GameEntry } from '../lib/games';
   import * as VR from '../lib/endspielVorrat';
   import * as EE from '../lib/endspielEigene';
-  import { ensureLoaded, run } from '../lib/gamesRun.svelte';
-  import { imZeitraum } from '../lib/lc';
-  import { nachspielen } from '../lib/durcharbeiten';
+  import { funde, sucheFunde } from '../lib/eigeneFunde.svelte';
+  import { geuebt, thema } from '../lib/endspielPraxis';
+  import EigeneEndspiele, { kommtVor, verpasst } from '../lib/EigeneEndspiele.svelte';
 
   /** auftrag: von außen gewählte Lektion, wahlweise mit einer Stellung zum Ausspielen (aus „Gewonnen oder remis?“) */
-  let { vorne, zuPartien, auftrag }: { vorne?: Snippet; zuPartien?: (kapitel: string) => void; auftrag?: { lektion: string; u?: S.Uebung; seite?: 'w' | 'b' } | null } = $props();
+  let { vorne, zuPartien, zurPraxis, auftrag }: { vorne?: Snippet; zurPraxis?: (thema: string) => void; zuPartien?: (kapitel: string) => void; auftrag?: { lektion: string; u?: S.Uebung; seite?: 'w' | 'b' } | null } = $props();
 
   const en = $derived(i18n.lang === 'en');
   const tx = (x: { de: string; en: string } | undefined) => (x ? (en ? x.en : x.de) : '');
@@ -47,44 +46,12 @@
   let fort = $state.raw<S.FortschrittDaten>({});
   S.ladeFortschritt().then((d) => (fort = d));
 
-  // „Für dich zuerst“: Lektionen nach dem, was in deinen Partien vorkam und Punkte kostete
+  // „Für dich zuerst“: Lektionen und Praxis-Themen nach dem, was in deinen Partien vorkam und Punkte kostete
   const ERSTE = 5;
-  let funde = $state.raw<{ g: GameEntry; f: EE.Fund }[]>([]);
   let zuerstOffen = $state(LS('zuerst') !== '0');
-  let suchlauf = 0;
-  void ensureLoaded();
-  async function fundeSuchen() {
-    const nr = ++suchlauf;
-    const { von, bis } = run.lc;
-    const partien = Object.values(run.data?.partien ?? {}).filter((g) => imZeitraum(g, von, bis));
-    const jeAufgabe = new Map(Object.values((await ES.loadEndgames()).aufgaben).map((a) => [a.partie, a]));
-    const l: typeof funde = [];
-    for (let i = 0; i < partien.length; i++) {
-      const f = EE.fundDerPartie(partien[i]);
-      if (f) l.push({ g: partien[i], f: EE.mitAufgabe(partien[i], f, jeAufgabe.get(partien[i].id)) });
-      // beim ersten Mal rund 1 ms je Partie: zwischendurch die Bedienung dranlassen
-      if (i % 25 === 24) await new Promise((r) => setTimeout(r));
-      if (nr !== suchlauf) return;
-    }
-    funde = l;
-  }
-  $effect(() => {
-    void [run.data, run.version, run.lc.von, run.lc.bis];
-    untrack(() => void fundeSuchen());
-  });
-  onDestroy(() => suchlauf++);
-  const raenge = $derived(EE.rangliste(funde, (id) => fort[id + '#neu']?.geschafft ?? 0));
+  $effect(sucheFunde);
+  const raenge = $derived(EE.rangliste(funde(), (id) => (thema(id) ? geuebt(fort, id) : (fort[id + '#neu']?.geschafft ?? 0))));
   const zuerst = $derived((raenge.some((r) => r.punkte) ? raenge.filter((r) => r.punkte) : raenge).slice(0, ERSTE));
-  type Zahl = 'ef.g' | 'ef.r' | 'ef.gewinn' | 'ef.remis';
-  const mal = (n: number, k: Zahl) => (n === 1 ? t(`${k}1`) : t(k, { n }));
-  const verpasst = (r: EE.Rang, g: Zahl, h: Zahl) => [r.gewinn ? mal(r.gewinn, g) : '', r.remis ? mal(r.remis, h) : ''].filter(Boolean).join(', ');
-  const kurzVon = (r: EE.Rang) => (r.punkte ? `${t('ef.verpasst')} ${verpasst(r, 'ef.g', 'ef.r')}` : kommtVor(r));
-  const grundVon = (r: EE.Rang) => verpasst(r, 'ef.gewinn', 'ef.remis');
-  const kommtVor = (r: EE.Rang) => (r.partien === 1 ? t('ef.partien1') : t('ef.partien', { n: r.partien }));
-  const eigene = $derived(raenge.find((r) => r.lektion === akt.l.id));
-  const datum = (ms: number) => new Date(ms).toLocaleDateString(en ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'numeric', year: '2-digit' });
-  const partieOeffnen = ({ g, ply }: EE.Rang['beispiele'][number]) =>
-    openInAnalysis('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', nachspielen(g.moves).uci, ply, `${g.gegner}, ${datum(g.zeit_ms)}`, g.farbe === 'black', {}, g.id);
 
   // Endspiele aus deinen Partien je Kapitel (Zuordnung nach Material)
   let ausPartien = $state.raw<Record<string, number>>({});
@@ -437,9 +404,9 @@
         </button>
         {#if zuerstOffen}
           {#each zuerst as r (r.lektion)}
-            <button class="lek grund" class:akt={r.lektion === lekId} onclick={() => waehle(r.lektion)}>
-              <span>{tx(ALLE.find((x) => x.l.id === r.lektion)?.l.titel)}</span>
-              <span class="klein">{kurzVon(r)}</span>
+            <button class="lek grund" class:akt={r.lektion === lekId} onclick={() => (thema(r.lektion) ? zurPraxis?.(r.lektion) : waehle(r.lektion))}>
+              <span>{tx(thema(r.lektion)?.titel ?? ALLE.find((x) => x.l.id === r.lektion)?.l.titel)}</span>
+              <span class="klein">{r.punkte ? `${t('ef.verpasst')} ${verpasst(r, 'ef.g', 'ef.r')}` : kommtVor(r)}</span>
             </button>
           {/each}
         {/if}
@@ -486,14 +453,7 @@
       </div>
       {#if uIdx === LESEN && akt.k.lektionen[0].id === akt.l.id}<p class="einl">{tx(akt.k.einleitung)}</p>{/if}
       <div class="text">{@html tx(akt.l.prinzip)}</div>
-      {#if uIdx === LESEN && eigene}
-        <p class="eigene">
-          {t('ef.bei')} {kommtVor(eigene)}{grundVon(eigene) ? ': ' + grundVon(eigene) : ''}.
-          {#each eigene.beispiele.slice(0, 3) as b (b.g.id)}
-            <button class="link" title={t('ef.partieT')} onclick={() => partieOeffnen(b)}>{b.g.gegner}, {datum(b.g.zeit_ms)}</button>{' '}
-          {/each}
-        </p>
-      {/if}
+      {#if uIdx === LESEN}<EigeneEndspiele rang={raenge.find((r) => r.lektion === akt.l.id)} />{/if}
       {#if uIdx === LESEN}
         <div class="es-ende">
           <button class="primary" onclick={() => starte(0)}>{t('esk.ueben', { n: akt.l.uebungen.length })}</button>
@@ -573,8 +533,6 @@
   .liste button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
   .lek.akt { background: var(--accent-soft); }
   .liste .grund { flex-direction: column; gap: 0; }
-  .eigene { margin: 8px 0; font-size: 13px; color: var(--muted); }
-  .eigene .link { border: none; background: none; padding: 0 4px 0 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
   .st { white-space: nowrap; color: var(--muted); font-size: 12px; }
   .st.voll { color: #2e7d32; font-weight: 600; }
   .prinzip { overflow: auto; flex: 0 1 auto; min-height: 80px; font-size: 14px; line-height: 1.5; }
