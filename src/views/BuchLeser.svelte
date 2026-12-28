@@ -2,7 +2,7 @@
   // Trainer › Bücher (Leon 19.12., Punkt 30, wie foliochess): Schachbuch als PDF lesen, ein Diagramm mit der Maus
   // umrahmen (oder doppelt antippen), erkannte Stellung prüfen/korrigieren und rechts neben der Seite (Leon 23.12.)
   // oder im Analysebrett mit Stockfish öffnen.
-  // Die Erkennung lernt aus jeder Korrektur (Vorlagen je Buch).
+  // Aus Korrekturen lernt die Erkennung für dieses Buch.
   import { onDestroy, tick } from 'svelte';
   import { t } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
@@ -42,14 +42,11 @@
   let auswahl = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   let ziehen = false;
   let seiteEl = $state<HTMLDivElement>();
-  let pruefen = $state<{ fen: string; zellen: D.Zelle[]; erg: D.Ergebnis; bild?: string; seite: number } | null>(null);
+  let pruefen = $state<{ fen: string; felder: D.Felder; erg: D.Ergebnis; bild?: string; seite: number } | null>(null);
   const ansichtAktiv = istAktiv();
   let renderTask: RenderTask | null = null;
   let zeichnet = $state(false);
   let zeichenLauf = 0;
-  /** gelernte Brettkante als Anteil der Seitenbreite (0 = noch nichts gelernt) und die der zuletzt erkannten Auswahl */
-  let rahmenRel = 0;
-  let letzteKante = 0;
 
   // ---- Brett neben dem Buch: je Buch die Züge zu jedem Diagramm (Schlüssel = FEN), damit nichts verloren geht
   let stand = $state<BuchStand | null>(null);
@@ -153,7 +150,8 @@
       doc = await aufgabe.promise;
       b.seiten = doc.numPages;
       buch = b;
-      rahmenRel = D.rahmenGroesse(await get<D.RahmenWissen>('buch-rahmen|' + b.id));
+      // Gelerntes der alten Erkennung (bis 28.12.) passt nicht mehr
+      for (const k of ['buch-vorlagen|' + b.id, 'buch-rahmen|' + b.id, 'buch-vorlagen|_alle']) del(k);
       bretter = (await get<typeof bretter>('buch-brett|' + b.id)) ?? { offen: null, liste: {} };
       stand = bretter.offen ? (bretter.liste[bretter.offen] ?? null) : null;
       seite = Math.min(Math.max(1, b.seite), doc.numPages);
@@ -170,7 +168,7 @@
   async function entfernen(b: Buch) {
     if (!(await ask(t('bu.wegF', { name: b.name }), t('bu.weg'), undefined, undefined, true))) return;
     await del('buch|' + b.id);
-    await del('buch-vorlagen|' + b.id);
+    await del('buch-felder|' + b.id);
     await del('buch-brett|' + b.id);
     buecher = buecher.filter((x) => x.id !== b.id);
     await listeSpeichern();
@@ -251,45 +249,53 @@
     if (w < 40 || h < 40) auswahl = null;
     else erkennen();
   }
-  /** Doppelklick: Brett um den Punkt herum suchen (Rahmenlinien in einem großzügigen Ausschnitt) */
+  /** Doppelklick: Brett unter dem Punkt suchen */
   function doppelt(e: MouseEvent) {
     if (!canvas || zeichnet) return;
     const r = canvas.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * canvas.width;
-    const y = ((e.clientY - r.top) / r.height) * canvas.height;
-    // gelernte Brettgröße: Suchausschnitt passend dazu statt fast der halben Seite
-    const gr = rahmenRel * canvas.width;
-    const s = gr ? Math.min(Math.min(canvas.width, canvas.height) * 0.42, gr * 0.85) : Math.min(canvas.width, canvas.height) * 0.42;
-    auswahl = { x0: Math.max(0, x - s), y0: Math.max(0, y - s), x1: Math.min(canvas.width, x + s), y1: Math.min(canvas.height, y + s) };
-    erkennen(true);
+    erkennen({ x: ((e.clientX - r.left) / r.width) * canvas.width, y: ((e.clientY - r.top) / r.height) * canvas.height });
   }
 
-  async function erkennen(eng = false) {
-    if (!canvas || !auswahl || !buch) return;
-    const x = Math.round(Math.min(auswahl.x0, auswahl.x1));
-    const y = Math.round(Math.min(auswahl.y0, auswahl.y1));
-    const w = Math.round(Math.abs(auswahl.x1 - auswahl.x0));
-    const h = Math.round(Math.abs(auswahl.y1 - auswahl.y0));
-    const img = canvas.getContext('2d', { willReadFrequently: true })!.getImageData(x, y, w, h);
-    const gr = Math.round(rahmenRel * canvas.width);
-    let rahmen = D.brettRahmen(img, gr);
-    if (gr && rahmen.w === w && rahmen.h === h && eng) rahmen = D.brettRahmen(img);
-    // Doppelklick: ohne gefundenen Rahmen lieber nichts erkennen
-    if (eng && rahmen.w === w && rahmen.h === h) {
+  /** Ausschnitt der Seite als Bild, höchstens SUCHBREITE breit (große Zoomstufen kosten sonst viel Speicher und Zeit) */
+  const SUCHBREITE = 900;
+  function ausschnitt(x: number, y: number, w: number, h: number): { img: ImageData; f: number } {
+    const f = Math.min(1, SUCHBREITE / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * f));
+    c.height = Math.max(1, Math.round(h * f));
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas!, x, y, w, h, 0, 0, c.width, c.height);
+    return { img: ctx.getImageData(0, 0, c.width, c.height), f };
+  }
+
+  /** Stellung erkennen: unter dem angeklickten Punkt oder in der umrahmten Auswahl */
+  async function erkennen(punkt?: { x: number; y: number }) {
+    if (!canvas || !buch || (!punkt && !auswahl)) return;
+    const a = punkt || !auswahl ? { x0: 0, y0: 0, x1: canvas.width, y1: canvas.height } : auswahl;
+    const x = Math.round(Math.min(a.x0, a.x1));
+    const y = Math.round(Math.min(a.y0, a.y1));
+    const { img, f } = ausschnitt(x, y, Math.round(Math.abs(a.x1 - a.x0)), Math.round(Math.abs(a.y1 - a.y0)));
+    const gefunden = punkt ? D.brettAn(img, punkt.x * f, punkt.y * f) : D.brettIn(img);
+    if (!gefunden) {
       auswahl = null;
       message(t('bu.keinBrett'));
       return;
     }
-    auswahl = { x0: x + rahmen.x, y0: y + rahmen.y, x1: x + rahmen.x + rahmen.w, y1: y + rahmen.y + rahmen.h };
-    letzteKante = Math.min(rahmen.w, rahmen.h) / canvas.width;
+    // Lage auf der gezeichneten Seite
+    const b = { x: x + gefunden.x / f, y: y + gefunden.y / f, w: gefunden.w / f, h: gefunden.h / f };
+    auswahl = { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h };
+    const kante = Math.min(b.w, b.h);
     // Leon 20.12.: das Diagramm auch im Aufbau-Fenster zeigen (das Fenster verdeckt die Buchseite)
     let bild: string | undefined;
     try {
-      const rand = Math.round(Math.min(rahmen.w, rahmen.h) * 0.06);
-      const bx = Math.max(0, x + rahmen.x - rand);
-      const by = Math.max(0, y + rahmen.y - rand);
-      const bw = Math.min(canvas.width - bx, rahmen.w + 2 * rand);
-      const bh = Math.min(canvas.height - by, rahmen.h + 2 * rand);
+      const rand = Math.round(kante * 0.06);
+      const bx = Math.max(0, Math.round(b.x) - rand);
+      const by = Math.max(0, Math.round(b.y) - rand);
+      const bw = Math.min(canvas.width - bx, Math.round(b.w) + 2 * rand);
+      const bh = Math.min(canvas.height - by, Math.round(b.h) + 2 * rand);
       const c3 = document.createElement('canvas');
       c3.width = bw;
       c3.height = bh;
@@ -298,36 +304,35 @@
     } catch {
       /* ohne Vorlage */
     }
-    // für die Erkennung das Brett schärfer rendern (etwa 45 Pixel je Feld), sonst verschwimmen Bauern und Läufer
-    let zellen = D.zellen(img, rahmen);
-    const f = Math.min(4, 360 / Math.max(1, Math.min(rahmen.w, rahmen.h)));
-    if (f > 1.15 && doc) {
+    // Für die Figuren das Brett mit etwa 45 Pixeln je Feld zeichnen, unabhängig vom Zoom der Seite
+    let felder: D.Felder | null = null;
+    const s = Math.min(6, 360 / Math.max(1, kante));
+    const lauf = zeichenLauf;
+    const von = seite;
+    if (doc) {
       try {
-        const m = Math.round(Math.min(rahmen.w, rahmen.h) * 0.04);
-        const bx = x + rahmen.x - m;
-        const by = y + rahmen.y - m;
-        const bw = rahmen.w + 2 * m;
-        const bh = rahmen.h + 2 * m;
+        const m = kante * 0.05;
         const page = await doc.getPage(seite);
-        const vp = page.getViewport({ scale: zoom * (window.devicePixelRatio || 1) * f, offsetX: -bx * f, offsetY: -by * f });
+        const vp = page.getViewport({ scale: zoom * (window.devicePixelRatio || 1) * s, offsetX: -(b.x - m) * s, offsetY: -(b.y - m) * s });
         const c2 = document.createElement('canvas');
-        c2.width = Math.round(bw * f);
-        c2.height = Math.round(bh * f);
+        c2.width = Math.round((b.w + 2 * m) * s);
+        c2.height = Math.round((b.h + 2 * m) * s);
         const ctx2 = c2.getContext('2d', { willReadFrequently: true })!;
         ctx2.fillStyle = '#fff';
         ctx2.fillRect(0, 0, c2.width, c2.height);
         await page.render({ canvas: c2, canvasContext: ctx2, viewport: vp }).promise;
-        const img2 = ctx2.getImageData(0, 0, c2.width, c2.height);
-        const r2 = D.brettRahmen(img2);
-        if (r2.w < c2.width * 0.98) zellen = D.zellen(img2, r2);
+        felder = D.felder(ctx2.getImageData(0, 0, c2.width, c2.height), {
+          x: m * s, y: m * s, w: b.w * s, h: b.h * s, schiefX: (gefunden.schiefX / f) * s, schiefY: (gefunden.schiefY / f) * s, wert: gefunden.wert,
+        });
       } catch {
         /* dann in Bildschirmauflösung */
       }
     }
-    const v = (await get<D.Vorlagen>('buch-vorlagen|' + buch.id)) ?? (await get<D.Vorlagen>('buch-vorlagen|_alle')) ?? {};
-    const erg = D.erkennen(zellen, v, dreh);
-    const rechte = '-';
-    pruefen = { fen: `${erg.boardFen} ${amZug} ${rechte} - 0 1`, zellen, erg, bild, seite };
+    // inzwischen geblättert oder geschlossen
+    if (lauf !== zeichenLauf || !buch) return;
+    felder ??= D.felder(img, gefunden);
+    const erg = D.erkennen(felder, (await get<D.Vorlagen>('buch-felder|' + buch.id)) ?? {}, dreh);
+    pruefen = { fen: `${erg.boardFen} ${amZug} - - 0 1`, felder, erg, bild, seite: von };
     // die Seite wird für die Spalte schmaler: das Diagramm im Blick behalten
     await tick();
     rahmenEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -336,18 +341,9 @@
   async function uebernehmen(fen: string, ziel: 'brett' | 'analyse') {
     if (!pruefen || !buch) return;
     const von = pruefen.seite;
-    const boardFen = fen.split(' ')[0];
-    // lernen: Vorlagen des Buchs und gemeinsamer Vorrat (für neue Bücher)
-    for (const k of ['buch-vorlagen|' + buch.id, 'buch-vorlagen|_alle']) {
-      const v = (await get<D.Vorlagen>(k)) ?? {};
-      await set(k, D.lernen(pruefen.zellen, boardFen, dreh, v));
-    }
-    // auch die Brettgröße lernen (Anteil der Seitenbreite), damit Doppelklicks nicht zu viel der Seite einbeziehen
-    if (letzteKante > 0.05 && letzteKante < 1) {
-      const wissen = D.rahmenMerken(await get<D.RahmenWissen>('buch-rahmen|' + buch.id), letzteKante);
-      await set('buch-rahmen|' + buch.id, wissen);
-      rahmenRel = D.rahmenGroesse(wissen);
-    }
+    const k = 'buch-felder|' + buch.id;
+    const gelernt = D.lernen(pruefen.felder, fen.split(' ')[0], pruefen.erg, dreh, (await get<D.Vorlagen>(k)) ?? {});
+    if (gelernt) await set(k, gelernt);
     pruefen = null;
     auswahl = null;
     if (ziel === 'brett') brettOeffnen(fen, von);
@@ -439,7 +435,8 @@
               fen={pruefen.fen}
               bild={pruefen.bild}
               schwarzUnten={dreh}
-              hinweis={pruefen.erg.sicher > 0.9 ? t('bu.erkannt') : pruefen.erg.sicher > 0 ? t('bu.teils', { p: Math.round(pruefen.erg.sicher * 100) }) : t('bu.ersteMal')}
+              unsicher={pruefen.erg.unsicher}
+              hinweis={(pruefen.erg.kopf ? t('bu.kopf') + ' ' : '') + (pruefen.erg.unsicher.length ? t('bu.unsicher') : t('bu.erkannt'))}
               okText={t('bu.daneben')}
               onok={(f) => uebernehmen(f, 'brett')}
               zweiter={{ text: t('bu.inAnalyse'), onok: (f) => uebernehmen(f, 'analyse') }}

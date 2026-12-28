@@ -1939,6 +1939,37 @@ const ABLAEUFE = {
     soll(/Cloudflare/.test(text) && /Web Analytics/.test(text) && /Google Drive/.test(text), 'Angaben fehlen');
     return p;
   },
+  'Buch: Stellung aus blassem Diagramm ohne Rahmen erkennen': async () => {
+    const css = readFileSync(new URL('../public/pieces/merida.css', import.meta.url), 'utf8');
+    const rolle = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+    const diagramm = (fen) => {
+      const f = fen.replace(/\//g, '').replace(/\d/g, (d) => '.'.repeat(+d));
+      return `<div class="b cg-wrap">${[...f].map((x, i) => `<i style="background:${(i + (i >> 3)) % 2 ? '#dcdcdc' : '#fff'}">${x === '.' ? '' : `<piece class="${rolle[x.toLowerCase()]} ${x < 'a' ? 'white' : 'black'}"></piece>`}</i>`).join('')}</div>`;
+    };
+    const fens = ['r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R1BQ1RK1', '8/5pk1/6p1/1R5p/1p3P1P/6P1/r5K1/8'];
+    const q = await browser.newPage({ viewport: { width: 816, height: 1056 } });
+    await q.setContent(`<style>${css} .b{width:200px;height:200px;display:grid;grid-template-columns:repeat(8,25px);margin:60px 40px;float:left} i{height:25px} piece{display:block;width:25px;height:25px;background-size:cover}</style><p>${'Weiß am Zug gewinnt. '.repeat(20)}</p>${fens.map(diagramm).join('')}`);
+    const orte = await q.evaluate(() => [...document.querySelectorAll('.b')].map((b) => b.getBoundingClientRect().toJSON()));
+    const buffer = await q.pdf({ printBackground: true, width: '816px', height: '1056px' });
+    await q.close();
+    const p = await seite();
+    await gehe(p, 'trainer/books');
+    await p.locator('.liste input[type=file]').setInputFiles({ name: 'Heft.pdf', mimeType: 'application/pdf', buffer });
+    const blatt = p.locator('.blatt canvas');
+    await blatt.waitFor();
+    for (const [i, o] of orte.entries()) {
+      await bis(async () => ((await blatt.boundingBox())?.width ?? 0) > 500 && !(await p.locator('.zeichnet').count()), 'Seite nicht gezeichnet');
+      const f = (await blatt.boundingBox()).width / 816;
+      await blatt.dblclick({ position: { x: (o.x + 30) * f, y: (o.y + 170) * f } });
+      await p.locator('.neben .dlg').waitFor();
+      const fen = await p.locator('.neben .fen').inputValue();
+      if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-erkannt-${i}.png` });
+      soll(fen.split(' ')[0] === fens[i], `Diagramm ${i + 1} falsch erkannt: ${fen}`);
+      await p.keyboard.press('Escape');
+      await p.locator('.neben .dlg').waitFor({ state: 'detached' });
+    }
+    return p;
+  },
   'Buch: Diagramm daneben analysieren': async () => {
     // Buchseite mit einem Diagramm selbst drucken
     const q = await browser.newPage();

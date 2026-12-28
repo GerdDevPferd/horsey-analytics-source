@@ -8,6 +8,8 @@
   import type { Key, Piece } from '@lichess-org/chessground/types';
   import { parseFen, makeFen, makeBoardFen, INITIAL_FEN, EMPTY_BOARD_FEN } from 'chessops/fen';
   import { Chess } from 'chessops/chess';
+  import { parseSquare } from 'chessops/util';
+  import type { SquareName } from 'chessops/types';
   import { t } from './i18n.svelte';
   import Icon from './Icon.svelte';
 
@@ -23,10 +25,12 @@
     okText?: string;
     zweiter?: { text: string; onok: (fen: string) => void };
     hinweis?: string;
+    /** eingekreiste Felder, die man genauer ansehen sollte („e4“) */
+    unsicher?: string[];
     /** Schwarz unten zeigen */
     schwarzUnten?: boolean;
   }
-  let { fen, onok, onzu, bild, seitlich = false, okText, zweiter, hinweis, schwarzUnten = false }: Props = $props();
+  let { fen, onok, onzu, bild, seitlich = false, okText, zweiter, hinweis, unsicher = [], schwarzUnten = false }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const start = ((r) => (r.isOk ? r.value : parseFen(INITIAL_FEN).unwrap()))(parseFen(fen));
@@ -45,7 +49,23 @@
   const fenText = $derived(`${brettFen} ${zug} ${(rochade.K ? 'K' : '') + (rochade.Q ? 'Q' : '') + (rochade.k ? 'k' : '') + (rochade.q ? 'q' : '') || '-'} - 0 1`);
 
   function lesen() {
-    if (cg) brettFen = cg.getFen();
+    if (!cg) return;
+    brettFen = cg.getFen();
+    kreise();
+  }
+  /** Kreise nur, solange auf dem Feld noch steht, was erkannt wurde */
+  // svelte-ignore state_referenced_locally
+  const erkannt = start.board;
+  function kreise() {
+    if (!cg || !unsicher.length) return;
+    const jetzt = parseFen(`${cg.getFen()} w - - 0 1`);
+    if (jetzt.isErr) return;
+    const gleich = (k: string) => {
+      const a = jetzt.value.board.get(parseSquare(k as SquareName));
+      const b = erkannt.get(parseSquare(k as SquareName));
+      return a?.role === b?.role && a?.color === b?.color;
+    };
+    cg.setAutoShapes(unsicher.filter(gleich).map((k) => ({ orig: k as Key, brush: 'yellow' })));
   }
   onMount(() => {
     cg = Chessground(el, {
@@ -73,6 +93,7 @@
         },
       },
     });
+    kreise();
     const mAus = markerEindeutig(el);
     return () => {
       mAus();
@@ -82,6 +103,7 @@
   function setze(f: string) {
     brettFen = f;
     cg?.set({ fen: f });
+    kreise();
   }
   function fenEingabe(v: string) {
     const s = parseFen(v.trim());
