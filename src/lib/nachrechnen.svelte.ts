@@ -1,7 +1,8 @@
 // Partien ohne Computeranalyse still im Hintergrund ganz durchrechnen (Leon 28.12.), damit Fehler, Phasen und Überblick
 // nicht nur auf den Partien stehen, die jemand auf Lichess analysieren ließ.
-// Kein Prozess im Sinn von prozesse.svelte.ts: kein Fenster, keine Meldung, keine Bildschirmsperre (Leon 25.12.: unnötige
-// Prozesse stören). Den Stand zeigt nur NachrechnenStand.svelte in den Ansichten, die davon leben.
+// Kein Prozess im Sinn von prozesse.svelte.ts: keine Meldung, keine Warteschlange, keine Bildschirmsperre (Leon 25.12.:
+// unnötige Prozesse stören). Im Prozess-Fenster steht eine ruhige Zeile, die nichts aufklappt (Leon 28.12.), den Stand
+// zeigt außerdem NachrechnenStand.svelte in den Ansichten, die davon leben.
 // Gerechnet wird mit einem Kern und nur, solange sonst nichts rechnet; bei Akkubetrieb gar nicht.
 import { Chess } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
@@ -17,6 +18,7 @@ import { ganzBewertet } from './phasen';
 import { aktivesProfil } from './profile';
 import { prozesse } from './prozesse.svelte';
 import { schlaf } from './takt.svelte';
+import { t } from './i18n.svelte';
 
 /** Knoten je Stellung, etwa 0,1 s. Probe an 40 Partien mit Lichess-Analyse (3.087 Züge): 0,15 ± 0,5 Fehler je Partie mehr
  *  als bei Lichess, je Phase höchstens 1,1 je 100 Züge Unterschied. Halb so viele Knoten: 0,33 ± 0,5. */
@@ -43,6 +45,12 @@ export const nach = $state({
   akku: false,
   /** gerechnete Partien, die noch nicht in der Auswertung stehen */
   fertig: 0,
+  /** Stand für das Prozess-Fenster: offene Partien, alle Partien im Zeitraum, Halbzüge der offenen; 0 = nichts zu tun */
+  rest: 0,
+  gesamt: 0,
+  zuege: 0,
+  /** wartet, weil etwas anderes rechnet */
+  wartet: false,
   /** ms je Stellung, gemessen */
   tempo: 100,
 });
@@ -53,6 +61,12 @@ export function nachrechnenSetzen(an: boolean) {
   } catch {
     /* gilt dann nur bis zum Schließen */
   }
+}
+
+/** geschätzte Restzeit in Worten */
+export function dauerText(halbzuege: number): string {
+  const min = (halbzuege * nach.tempo) / 60000;
+  return min < 60 ? t('nr.min', { n: Math.max(1, Math.round(min)) }) : t('nr.std', { n: Math.round(min / 60) });
 }
 
 /** Partien im gewählten Zeitraum, denen noch Bewertungen fehlen, die neuesten zuerst.
@@ -89,10 +103,12 @@ const beschaeftigt = () => run.busy || engineBeschaeftigt() || prozesse.wartend.
 /** wartet, bis gerechnet werden darf und eine Weile nichts anderes gerechnet hat */
 async function warten() {
   if (erlaubt() && !beschaeftigt()) return;
+  nach.wartet = true;
   for (let ruhig = 0; ruhig < RUHE_MS; ) {
     await schlaf(500);
     ruhig = erlaubt() && !beschaeftigt() ? ruhig + 500 : 0;
   }
+  nach.wartet = false;
 }
 
 /** fertig gerechnet, aber noch nicht gespeichert */
@@ -118,7 +134,12 @@ async function schleife() {
   for (;;) {
     await warten();
     const stand = `${run.version}|${run.lc.von}|${run.lc.bis}`;
-    const g = run.data && stand !== erledigt ? offenePartien(Object.values(run.data.partien), run.lc.von, run.lc.bis).find((x) => !(x.id in neu) && !unlesbar.has(x.id)) : undefined;
+    const alle = Object.values(run.data?.partien ?? {});
+    const offen = stand === erledigt ? [] : offenePartien(alle, run.lc.von, run.lc.bis).filter((x) => !(x.id in neu) && !unlesbar.has(x.id));
+    const g = offen[0];
+    nach.rest = offen.length;
+    nach.zuege = offen.reduce((a, x) => a + LC.plyCount(x), 0);
+    if (g) nach.gesamt = alle.filter((x) => G.ownResult(x) && LC.imZeitraum(x, run.lc.von, run.lc.bis)).length;
     if (!g) {
       if (Object.keys(neu).length) await sichern();
       else if (run.data) erledigt = stand;

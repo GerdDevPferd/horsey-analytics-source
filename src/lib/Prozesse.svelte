@@ -5,6 +5,8 @@
   import { job, cancel as jobCancel } from './batch.svelte';
   import { run, cancel as runCancel } from './gamesRun.svelte';
   import { t } from './i18n.svelte';
+  import { dauerText, nach, nachrechnenSetzen } from './nachrechnen.svelte';
+  import { opt } from './options.svelte';
   import { untrack } from 'svelte';
   import { bildschirm, bildschirmSetzen, kannBildschirm } from './takt.svelte';
 
@@ -63,6 +65,12 @@
   const nFehler = $derived(sichtbar.filter((p) => p.fehler).length);
   // Balken, sobald der Lauf seinen Fortschritt nennt, sonst der Kreis. Kein Pferd hier (Leon 25.12.: störte)
   const balken = $derived(sichtbar.find((p) => p.laeuft && p.anteil !== null));
+  // Leon 28.12.: Das Nachrechnen im Hintergrund steht als ruhige Zeile dabei. Es klappt nichts auf, zählt nicht als
+  // laufender Prozess und lässt sich ausblenden (bis zum nächsten Start).
+  let nebenbeiWeg = $state(false);
+  const nebenbei = $derived(nach.an && !nach.akku && nach.rest > 0 && opt.lc_lokale_analyse && !nebenbeiWeg);
+  const nurNebenbei = $derived(nebenbei && !sichtbar.length && !wartend.length && !alt.length);
+  const nebenbeiText = $derived(t('nr.stand', { i: nach.gesamt - nach.rest, n: nach.gesamt }) + ' · ' + (nach.wartet ? t('nr.wartet') : t('nr.noch', { d: dauerText(nach.zuege) })));
   let pre = $state<HTMLPreElement>();
   $effect(() => {
     void sichtbar.map((p) => p.zeilen.length);
@@ -70,11 +78,12 @@
   });
 </script>
 
-{#if sichtbar.length || wartend.length || alt.length}
+{#if sichtbar.length || wartend.length || alt.length || nebenbei}
   <details class="schwebend" class:mitfehler={fehler && !laeuft} bind:open={offen}>
     <summary>
       {#if laeuft && !balken}<span class="dreh"></span>{/if}
       <span class="st">
+        {#if nurNebenbei}<span title={t('nr.hilfe')}>{t('nr.name')}: {nebenbeiText}</span>{/if}
         {#if alt.length && !sichtbar.length}<b>{t('pr.unfertig')}</b>: {altNamen}{/if}
         {#each imTitel as p, i (p.id)}{i ? ' · ' : ''}<b>{p.name}</b>{p.fehler ? ': ' + p.fehler : p.status ? ': ' + p.status : ' …'}{:else}{#if sichtbar.length}{t('pr.allesFertig')}{/if}{/each}
       </span>
@@ -90,13 +99,18 @@
           <button type="button" class="ab gut" onclick={(e) => { e.preventDefault(); weg = [...weg, p.id]; erneut(p.merk!); }}>{t('pr.erneut')}</button>
         {/each}
       {/if}
+      {#if nurNebenbei && !offen}
+        <button type="button" class="ab" title={t('nr.anhaltenT')} onclick={(e) => { e.preventDefault(); nachrechnenSetzen(false); }}>{t('nr.anhalten')}</button>
+      {/if}
       {#if !laeuft && !alt.length}
-        <span class="zu" role="button" tabindex="0" title={t('pr.ausblenden')} onclick={(e) => { e.preventDefault(); e.stopPropagation(); weg = [...weg, ...sichtbar.map((p) => p.id)]; offen = false; }} onkeydown={() => {}}>✕</span>
+        <span class="zu" role="button" tabindex="0" title={t('pr.ausblenden')} onclick={(e) => { e.preventDefault(); e.stopPropagation(); if (nurNebenbei) nebenbeiWeg = true; weg = [...weg, ...sichtbar.map((p) => p.id)]; offen = false; }} onkeydown={() => {}}>✕</span>
       {/if}
       {#if balken}
         <span class="bahn">
           <span class="voll" style:width="{(balken.anteil ?? 0) * 100}%"></span>
         </span>
+      {:else if nurNebenbei}
+        <span class="bahn leise"><span class="voll" style:width="{(100 * (nach.gesamt - nach.rest)) / (nach.gesamt || 1)}%"></span></span>
       {/if}
     </summary>
     <!-- Leon 20.12.: aufgeklappt jeder Prozess mit Stand und Abbrechen, dann die Warteschlange -->
@@ -110,7 +124,7 @@
     {#if laeuft && kannBildschirm}
       <label class="wach" title={t('pr.wachT')}><input type="checkbox" checked={bildschirm.an} onchange={(e) => bildschirmSetzen(e.currentTarget.checked)} /> {t('pr.wach')}</label>
     {/if}
-    {#if sichtbar.length || wartend.length}
+    {#if sichtbar.length || wartend.length || nebenbei}
     <ul class="liste">
       {#each sichtbar as p (p.id)}
         <li>
@@ -129,7 +143,17 @@
           <button type="button" class="ab" onclick={() => w.abbrechen()}>{t('rv.stop')}</button>
         </li>
       {/each}
+      {#if nebenbei}
+        <li class="w nebenbei">
+          <span class="zst">{nach.wartet ? '' : '▶'}</span>
+          <b>{t('nr.name')}</b>
+          <span class="txt" title={t('nr.hilfe')}>{nebenbeiText}</span>
+          <button type="button" class="ab" title={t('nr.anhaltenT')} onclick={() => nachrechnenSetzen(false)}>{t('nr.anhalten')}</button>
+        </li>
+      {/if}
     </ul>
+    {/if}
+    {#if sichtbar.length || wartend.length}
     <pre bind:this={pre}>{#each sichtbar as p (p.id)}{p.name}
 {p.zeilen.map((z) => '  ' + z).join('\n')}{p.laeuft && p.status && p.zeilen[p.zeilen.length - 1] !== p.status ? '\n  ' + p.status : ''}
 {/each}</pre>
@@ -182,6 +206,9 @@
     border-radius: 2px;
     background: #8ab4ff;
     transition: width 0.4s linear;
+  }
+  .bahn.leise .voll {
+    background: #8a8a86;
   }
   .st {
     flex: 1;

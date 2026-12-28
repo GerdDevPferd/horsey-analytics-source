@@ -5,7 +5,7 @@
   import { istBeispiel } from './beispiel';
   import { run } from './gamesRun.svelte';
   import * as LC from './lc';
-  import { nach, nachrechnenSetzen, offenePartien } from './nachrechnen.svelte';
+  import { dauerText, nach, nachrechnenSetzen, offenePartien } from './nachrechnen.svelte';
   import { opt } from './options.svelte';
 
   const offen = $derived.by(() => {
@@ -14,8 +14,7 @@
     return offenePartien(Object.values(run.data?.partien ?? {}), run.lc.von, run.lc.bis);
   });
   const n = $derived(Math.max(0, offen.length - nach.fertig));
-  const minuten = $derived((offen.reduce((a, g) => a + LC.plyCount(g), 0) * (n / (offen.length || 1)) * nach.tempo) / 60000);
-  const dauer = $derived(minuten < 60 ? t('nr.min', { n: Math.max(1, Math.round(minuten)) }) : t('nr.std', { n: Math.round(minuten / 60) }));
+  const dauer = $derived(dauerText(offen.reduce((a, g) => a + LC.plyCount(g), 0) * (n / (offen.length || 1))));
   const text = $derived(!nach.an ? t('nr.aus', { n }) : nach.akku ? t('nr.akku', { n }) : t('nr.an', { n, d: dauer }));
 </script>
 

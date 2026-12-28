@@ -1897,25 +1897,33 @@ const ABLAEUFE = {
     }
   },
   async 'Nachrechnen: prüft Partien ohne Analyse still im Hintergrund, anhalten und weitermachen'() {
-    const partien = Object.fromEntries(Array.from({ length: 4 }, (_, i) => ['g' + i, { id: 'g' + i, link: 'x', zeit_ms: Date.UTC(2026, 10, 5) + i, farbe: 'white', gegner: 'x', ergebnis: '0-1', tempo: 'Blitz', plattform: i % 2 ? 'chesscom' : 'lichess', moves: 'e4 e5 Qh5 Nc6 Qxe5+ Nxe5', mittel: 2, evals: null, uhr: null }]));
+    const partien = Object.fromEntries(Array.from({ length: 40 }, (_, i) => ['g' + i, { id: 'g' + i, link: 'x', zeit_ms: Date.UTC(2026, 10, 5) + i, farbe: 'white', gegner: 'x', ergebnis: '0-1', tempo: 'Blitz', plattform: i % 2 ? 'chesscom' : 'lichess', moves: 'e4 e5 Qh5 Nc6 Qxe5+ Nxe5', mittel: 2, evals: null, uhr: null }]));
     const kv = { 'lichess-name': 'Test', 'lc-autostart': false, games: { partien, letzte_partie_ms: Date.now() } };
     const p = await seite({ kv, ls: { nachrechnen: '0' } });
     await gehe(p, 'games/tab-phases');
     const z = p.locator('.ph');
-    await bis(async () => /4 Partien sind noch nicht bewertet/.test(await z.innerText()), 'Stand fehlt');
+    await bis(async () => /40 Partien sind noch nicht bewertet/.test(await z.innerText()), 'Stand fehlt');
     await z.getByRole('button', { name: 'Nach und nach prüfen' }).click();
-    soll(/Stockfish prüft nebenbei die übrigen 4 Partien/.test(await z.innerText()), 'läuft nicht an: ' + (await z.innerText()));
-    let fenster = 0;
+    soll(/Stockfish prüft nebenbei die übrigen 40 Partien/.test(await z.innerText()), 'läuft nicht an: ' + (await z.innerText()));
+    // ruhige Zeile im Prozess-Fenster: klappt nicht auf, lässt sich anhalten
+    const zeile = p.locator('.schwebend', { hasText: /Partien nebenbei prüfen: \d+ von 40 · noch etwa 1 min/ });
+    await zeile.waitFor({ timeout: 40000 });
+    soll((await zeile.getAttribute('open')) === null, 'Fenster ist von selbst aufgegangen');
+    await zeile.getByRole('button', { name: 'Anhalten' }).click();
+    await zeile.waitFor({ state: 'detached' });
+    await z.getByRole('button', { name: 'Nach und nach prüfen' }).click();
+    let offen = 0;
     await bis(async () => {
-      fenster += await p.locator('.schwebend').count();
-      return /4 von 4 Partien bewertet/.test(flach(await z.innerText()));
+      offen += await p.locator('.schwebend[open]').count();
+      return /40 von 40 Partien bewertet/.test(flach(await z.innerText()));
     }, 'nicht fertig geworden', 60000);
-    soll(!fenster, 'Prozess-Fenster war zu sehen');
+    soll(!offen, 'Fenster ist von selbst aufgegangen');
+    await bis(async () => !(await p.locator('.schwebend').count()), 'Zeile bleibt nach dem Ende stehen');
     soll(!/nebenbei|noch nicht bewertet/.test(await z.innerText()), 'Stand steht noch da');
     soll(/100 % deiner Fehler/.test(flach(await z.innerText())), 'Damenverlust nicht als Fehler erkannt: ' + flach(await z.innerText()).slice(0, 200));
     await p.waitForTimeout(500);
     await p.reload();
-    await bis(async () => /4 von 4 Partien bewertet/.test(flach(await z.innerText())), 'nach dem Neuladen weg');
+    await bis(async () => /40 von 40 Partien bewertet/.test(flach(await z.innerText())), 'nach dem Neuladen weg');
     return p;
   },
   async 'Partien-Check: alter Bestand bekommt die fehlenden Partien seit dem Zeitraum'() {
