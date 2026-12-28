@@ -11,6 +11,7 @@ import { loadAll, type LoadedRep } from './repertoires';
 import * as G from './games';
 import * as LC from './lc';
 import * as LS from './ladestand';
+import { istGeloescht } from './partieGeloescht';
 import * as TR from './trainer';
 import { trSettings } from './trainerSettings.svelte';
 import { t } from './i18n.svelte';
@@ -173,7 +174,7 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<{ weiter: boo
   let n = 0;
   let ccFehler = '';
   const add = (g: G.GameEntry) => {
-    if (data.partien[g.id]) return;
+    if (data.partien[g.id] || istGeloescht(data, g.id)) return;
     if (run.index) g.check = G.checkGame(g, run.index);
     data.partien[g.id] = g;
     n++;

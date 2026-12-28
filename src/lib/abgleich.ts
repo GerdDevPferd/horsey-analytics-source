@@ -18,6 +18,8 @@ import { ersetzer, wiederbeleber, speicherbar, packen, lesen } from './komplettS
 import type { TrainerData, CardState } from './trainer';
 import { logZusammen, type Log } from './plan.svelte';
 import { t, type Key } from './i18n.svelte';
+import type { Grab as PartieGrab } from './games';
+import { geloeschtZusammen } from './partieGeloescht';
 import { labelsZusammen, type LabelDaten } from './labels.svelte';
 
 const FORMAT = 'horsey-analytics-paket';
@@ -242,6 +244,11 @@ function partienZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number, 
     const fremd = v as Obj;
     const neu: Obj = { ...hier };
     let anders = false;
+    // selbst hinzugefügte Partie: Die zuletzt geänderten Partiedaten gelten
+    if ((+(fremd.geaendert as number) || 0) > (+(hier.geaendert as number) || 0)) {
+      for (const f of ['meta', 'geaendert', 'farbe', 'zeit_ms', 'gegner', 'gegnerElo', 'eigeneElo', 'ergebnis', 'tempo', 'tc']) neu[f] = fremd[f];
+      anders = true;
+    }
     let bew = false;
     for (const f of ['evals', 'mittel', 'tc', 'dauer', 'uhr', 'aufZeit', 'opening']) {
       if (neu[f] == null && fremd[f] != null) {
@@ -302,7 +309,11 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
     const out: Obj = { ...fremd, ...lokal, partien };
     for (const f of ['letzte_partie_ms', 'letzte_cc_ms', 'zuletzt_geladen']) out[f] = Math.max(+(lokal[f] as number) || 0, +(fremd[f] as number) || 0);
     if (lokal.staende || fremd.staende) out.staende = staendeZusammen(lokal.staende as Record<string, Ladestand>, fremd.staende as Record<string, Ladestand>);
-    return [out, n, nurBew];
+    const g = geloeschtZusammen(partien, lokal.geloescht as Record<string, PartieGrab>, fremd.geloescht as Record<string, PartieGrab>);
+    if (Object.keys(g.geloescht).length) out.geloescht = g.geloescht;
+    // Was hier schon gelöscht war, kam gerade nur aus dem Paket und zählt nicht als neu
+    const nurDrueben = Object.keys(g.geloescht).filter((id) => g.geloescht[id].weg && !(lokal.partien as Obj)?.[id] && (fremd.partien as Obj)?.[id]).length;
+    return [out, n + g.weg - 2 * nurDrueben, nurBew + (g.anders ? 1 : 0)];
   }
   if (k === 'stellungs-labels' && istObj(lokal) && istObj(fremd)) return labelsZusammen(lokal as unknown as LabelDaten, fremd as unknown as LabelDaten);
   if (k === 'plan-log' && istObj(lokal) && istObj(fremd)) return logZusammen(lokal as Log, fremd as Log);

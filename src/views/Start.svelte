@@ -219,7 +219,7 @@
     const d = new Date(ms || 0);
     return `${zwei(d.getDate())}.${zwei(d.getMonth() + 1)}.`;
   };
-  const ichVon = (g: G.GameEntry) => (g.plattform === 'chesscom' ? ccName : lichessName);
+  const ichVon = (g: G.GameEntry) => g.meta?.[g.farbe] ?? (g.plattform === 'chesscom' ? ccName : lichessName);
   function analyse(g: G.GameEntry) {
     const n = g.moves.split(' ').filter(Boolean).length;
     partieOeffnen(g.id, Math.min(n, (g.check?.halbzuege ?? 0) + (g.check?.status === 'neuerung' ? 1 : 0)) || n);
@@ -234,7 +234,7 @@
     // Lichess-Rating fehlte, weil in den letzten 12 Wochen keine Lichess-Partie dabei war)
     const seit = Date.now() - 84 * TAG;
     const jahr = Date.now() - 365 * TAG;
-    const imFenster = partien.filter((g) => (g.plattform === 'chesscom') === (pf === 'chesscom') && (g.zeit_ms || 0) >= jahr);
+    const imFenster = partien.filter((g) => g.plattform === pf && (g.zeit_ms || 0) >= jahr);
     const gespielt = new Set(imFenster.map((g) => LC.tempoVon(g).toLowerCase()));
     const reihen: { name: string; wert: number; diff: number | null }[] = [];
     // Leon 21.12.: Lichess-Rating verschwand wieder – jetzt allein aus dem Lichess-Verlauf: jedes Format, das im letzten

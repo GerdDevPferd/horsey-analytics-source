@@ -97,6 +97,10 @@ export interface Tab {
   /** Erklärungen des Rule-Bots */
   regel?: import('./regelReview').RegelReview;
   meta?: Meta;
+  /** Adresse der Partie aus der PGN-Datei */
+  quelle?: string;
+  /** neue eigene Partie, die gerade von Hand eingegeben wird */
+  eingabe?: boolean;
   /** eigene Partie (ID aus der Auswertung): zählt für den Trainingsplan „Partien analysieren“ */
   partie?: string;
 }
@@ -503,8 +507,9 @@ export function pgnZuTabs(text: string, max = 30): Tab[] {
       opening: h('Opening') || undefined,
     };
     for (const k of Object.keys(meta) as (keyof Meta)[]) if (meta[k] === undefined) delete meta[k];
+    const quelle = [h('Link'), h('Site')].find((x) => /^https?:/.test(x));
     // Lichess-Studien schreiben [Orientation "black"]
-    out.push({ name, id: '', knoten: kn, akt: 0, dreh: h('Orientation').toLowerCase() === 'black', geaendert: true, ...(Object.keys(meta).length ? { meta } : {}) });
+    out.push({ name, id: '', knoten: kn, akt: 0, dreh: h('Orientation').toLowerCase() === 'black', geaendert: true, ...(quelle ? { quelle } : {}), ...(Object.keys(meta).length ? { meta } : {}) });
   }
   return out;
 }

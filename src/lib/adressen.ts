@@ -16,7 +16,7 @@ export const TEILE: Record<string, Record<string, string>> = {
   },
   positions: { neu: 'new', selten: 'rare', schwach: 'weak', fallen: 'traps' },
   log: { daten: 'data' },
-  analysis: { partien: 'games' },
+  analysis: { partien: 'games', datenbanken: 'databases' },
   games: {
     'tab-ueber': 'tab-overview', 'tab-partien': 'tab-list', 'tab-fehler': 'tab-mistakes', 'tab-fazit': 'tab-takeaways', 'tab-phasen': 'tab-phases', 'tab-zeit': 'tab-time', 'tab-neu': 'tab-novelties', 'tab-stell': 'tab-positions',
     'tab-stats': 'tab-coverage', 'tab-check': 'tab-repertoire-check', 'tab-bew': 'tab-evaluation', 'tab-verlauf': 'tab-course', 'tab-vol': 'tab-volume', 'tab-prog': 'tab-forecast',

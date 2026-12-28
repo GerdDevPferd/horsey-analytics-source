@@ -66,18 +66,22 @@ export function reviewAus(g: GameEntry, N: (Knoten | null)[]): ReviewDaten | und
 }
 
 // ---------- Liste und Filter
+/** Reiter im Fenster „Datenbank“ der Analyse */
+export type DbTeil = 'partien' | 'gespeichert' | 'weitere';
 export interface PartieFilter {
   farbe: '' | 'white' | 'black';
   ergebnis: '' | 'S' | 'R' | 'N';
   eroeffnung: string;
   tempo: string;
-  plattform: '' | 'lichess' | 'chesscom';
+  plattform: '' | GameEntry['plattform'];
+  /** Veranstaltung selbst hinzugefügter Partien */
+  event: string;
   /** Label des Fazitsatzes */
   label: string;
   tage: number;
   nur: '' | 'notiz' | 'fazit';
 }
-export const FILTER_LEER: PartieFilter = { farbe: '', ergebnis: '', eroeffnung: '', tempo: '', plattform: '', label: '', tage: 0, nur: '' };
+export const FILTER_LEER: PartieFilter = { farbe: '', ergebnis: '', eroeffnung: '', tempo: '', plattform: '', event: '', label: '', tage: 0, nur: '' };
 /** Eröffnung ohne Variante, leer wenn unbekannt */
 export const familie = (g: GameEntry) => {
   const n = eroeffnungName(g);
@@ -91,13 +95,16 @@ export function passt(g: GameEntry, f: PartieFilter, labels: string[] | null, no
     (!f.eroeffnung || familie(g) === f.eroeffnung) &&
     (!f.tempo || tempoVon(g) === f.tempo) &&
     (!f.plattform || g.plattform === f.plattform) &&
+    (!f.event || g.meta?.event?.trim() === f.event) &&
     (!f.label || !!labels?.includes(f.label)) &&
     (!f.tage || jetzt - g.zeit_ms <= f.tage * 86400000) &&
     (f.nur !== 'notiz' || notiz) &&
     (f.nur !== 'fazit' || !!labels)
   );
 }
-export type Spalte = 'zeit' | 'gegner' | 'elo' | 'ergebnis' | 'eroeffnung' | 'tempo' | 'zuege';
+/** Woher die Partie kommt; bei selbst hinzugefügten die Veranstaltung */
+export const quelleVon = (g: GameEntry, eigen: string) => (g.plattform === 'lichess' ? 'Lichess' : g.plattform === 'chesscom' ? 'Chess.com' : [g.meta?.event, g.meta?.round].filter(Boolean).join(' · ') || eigen);
+export type Spalte = 'zeit' | 'gegner' | 'elo' | 'ergebnis' | 'eroeffnung' | 'tempo' | 'zuege' | 'quelle';
 const RANG = { S: 0, R: 1, N: 2, '': 3 };
 const wert = (g: GameEntry, s: Spalte): string | number =>
   s === 'zeit' ? g.zeit_ms
@@ -106,6 +113,7 @@ const wert = (g: GameEntry, s: Spalte): string | number =>
   : s === 'ergebnis' ? RANG[ownResult(g)]
   : s === 'eroeffnung' ? eroeffnungName(g).toLowerCase()
   : s === 'tempo' ? tempoVon(g)
+  : s === 'quelle' ? quelleVon(g, '').toLowerCase()
   : plyCount(g);
 /** bei Gleichstand die neueste zuerst */
 export function sortieren(l: GameEntry[], s: Spalte, ab: boolean): GameEntry[] {

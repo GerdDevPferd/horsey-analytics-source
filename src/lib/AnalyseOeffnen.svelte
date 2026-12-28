@@ -15,6 +15,9 @@
   import * as AF from './analyseFilter';
   import * as FZ from './fazit.svelte';
   import EigenePartien from './EigenePartien.svelte';
+  import WeitereDatenbanken from './WeitereDatenbanken.svelte';
+  import type { Partie as DbPartie } from './eigeneDbs.svelte';
+  import type { DbTeil } from './partieDb';
   import type { GameEntry } from './games';
 
   interface Props {
@@ -22,9 +25,14 @@
     aktiv: string;
     /** eigene Partie im offenen Tab */
     aktivPartie?: string;
-    teil: 'partien' | 'gespeichert';
-    onteil: (t: 'partien' | 'gespeichert') => void;
+    teil: DbTeil;
+    onteil: (t: DbTeil) => void;
     onpartie: (g: GameEntry) => void;
+    onpartiedaten: (g: GameEntry) => void;
+    onvonhand: () => void;
+    onneu: () => void;
+    /** Partie aus einer weiteren Datenbank */
+    onfremd: (g: DbPartie) => void;
     onoeffne: (a: Saved) => void;
     onaendern: (a: Saved) => void;
     onloeschen: (a: Saved) => void;
@@ -32,7 +40,7 @@
     /** Turnierheft aus den angehakten Analysen (in der Reihenfolge der Tabelle) */
     onheft?: (liste: Saved[]) => void;
   }
-  let { saved, aktiv, aktivPartie, teil, onteil, onpartie, onoeffne, onaendern, onloeschen, onzu, onheft }: Props = $props();
+  let { saved, aktiv, aktivPartie, teil, onteil, onpartie, onpartiedaten, onvonhand, onneu, onfremd, onoeffne, onaendern, onloeschen, onzu, onheft }: Props = $props();
   let gewaehlt = $state<Set<string>>(new Set());
   const umschalten = (id: string) => {
     const n = new Set(gewaehlt);
@@ -129,11 +137,13 @@
 <div class="bg" onmousedown={(e) => { if (e.target === e.currentTarget) onzu(); }} onkeydown={taste}>
   <div class="dlg panel" role="dialog" aria-label={t('ao.oeffnen')}>
     <div class="teile">
-      <Reiter tabs={[['partien', t('ao.eigene'), t('ep.titelT')], ['gespeichert', t('ao.titel'), t('ao.titelT')]]} aktiv={teil} onwahl={(k) => onteil(k as 'partien')} />
+      <Reiter tabs={[['partien', t('ao.eigene'), t('ep.titelT')], ['gespeichert', t('ao.titel'), t('ao.titelT')], ['weitere', t('ao.weitere'), t('edb.titelT')]]} aktiv={teil} onwahl={(k) => onteil(k as DbTeil)} />
       <button class="x" onclick={onzu} aria-label={t('dlg.cancel')}>×</button>
     </div>
     {#if teil === 'partien'}
-      <EigenePartien {saved} aktiv={aktivPartie} onoeffne={onpartie} />
+      <EigenePartien {saved} aktiv={aktivPartie} onoeffne={onpartie} onaendern={onpartiedaten} {onvonhand} {onneu} />
+    {:else if teil === 'weitere'}
+      <WeitereDatenbanken onoeffne={onfremd} />
     {:else}
     <div class="kopf">
       <input bind:this={sucheEl} class="suche" type="search" bind:value={suche} placeholder={t('ao.suche')} />
@@ -267,6 +277,7 @@
   }
   .teile {
     position: relative;
+    padding-right: 32px;
   }
   .teile .x {
     position: absolute;

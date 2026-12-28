@@ -16,10 +16,12 @@
     tags?: string[];
     /** Züge der Analyse: daraus ECO und Eröffnung, solange die Felder leer sind */
     knoten?: (Knoten | null)[];
+    /** eigene Partie: Ohne deine Farbe geht es nicht; ich = dein Name für das leere Feld */
+    eigene?: { ich: string };
     onok: (name: string, meta: Meta) => void;
     onabbruch: () => void;
   }
-  let { titel, name: name0, meta: meta0, spieler, events, orte, tags = [], knoten, onok, onabbruch }: Props = $props();
+  let { titel, name: name0, meta: meta0, spieler, events, orte, tags = [], knoten, eigene, onok, onabbruch }: Props = $props();
   // svelte-ignore state_referenced_locally
   let name = $state(name0);
   // svelte-ignore state_referenced_locally
@@ -47,10 +49,21 @@
   });
   let nameEl = $state<HTMLInputElement>();
   $effect(() => {
-    setTimeout(() => nameEl?.select(), 60);
+    // select() holt auch den Fokus: nicht, wenn du schon in einem anderen Feld schreibst
+    const uhr = setTimeout(() => {
+      if (!nameEl?.closest('.dlg')?.contains(document.activeElement)) nameEl?.select();
+    }, 60);
+    return () => clearTimeout(uhr);
   });
 
+  function farbeGewaehlt() {
+    if (!eigene?.ich || !m.farbe) return;
+    const [hier, dort] = m.farbe === 'white' ? (['white', 'black'] as const) : (['black', 'white'] as const);
+    if (!m[hier]) m[hier] = eigene.ich;
+    if (m[dort] === eigene.ich) m[dort] = undefined;
+  }
   function ok() {
+    if (eigene && !m.farbe) return;
     const sauber: Meta = {};
     for (const [k, v] of Object.entries(m) as [keyof Meta, string][]) if (v?.trim()) (sauber as Record<string, string>)[k] = v.trim();
     onok((nameVonHand ? name : name || vorschlag).trim(), sauber);
@@ -95,7 +108,7 @@
       <label>ECO<input bind:value={m.eco} class="kurz" maxlength="3" /></label>
       <label>{t('am.tags')}<input list="am-tags" bind:value={m.tags} placeholder={t('am.tagsPh')} /></label>
       <label>{t('am.farbe')}
-        <select bind:value={m.farbe}>
+        <select bind:value={m.farbe} onchange={farbeGewaehlt}>
           <option value={undefined}>–</option>
           <option value="white">{t('am.weiss')}</option>
           <option value="black">{t('am.schwarz')}</option>
@@ -108,7 +121,8 @@
     <datalist id="am-tags">{#each tagVorschlaege as s (s)}<option value={s}></option>{/each}</datalist>
     <datalist id="am-orte">{#each orte as s (s)}<option value={s}></option>{/each}</datalist>
     <div class="btns">
-      <button class="primary" onclick={ok}>{t('am.ok')}</button>
+      <button class="primary" onclick={ok} disabled={!!eigene && !m.farbe}>{t('am.ok')}</button>
+      {#if eigene && !m.farbe}<span class="muted">{t('ep.farbeFehlt')}</span>{/if}
       <button onclick={onabbruch}>{t('dlg.cancel')}</button>
     </div>
   </div>

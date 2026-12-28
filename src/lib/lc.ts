@@ -191,6 +191,7 @@ export const kontoVon = (g: GameEntry) => g.konto ?? kontoFilter.erste[g.plattfo
 export function imZeitraum(g: GameEntry, von: string, bis: string): boolean {
   if (kontoFilter.an.size && !kontoFilter.an.has(kontoVon(g))) return false;
   if (!imRating(g)) return false;
+  if (!g.zeit_ms && g.plattform === 'eigen') return false; // ohne Datum: nur in der Datenbank, sonst stünde sie im Jahr 1970
   if (!von && !bis) return true;
   const d = new Date(g.zeit_ms);
   const m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;

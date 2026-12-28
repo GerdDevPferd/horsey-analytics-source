@@ -53,6 +53,9 @@
   import { ganzBewertet } from '../lib/phasen';
   import { nachspielen } from '../lib/durcharbeiten';
   import * as PD from '../lib/partieDb';
+  import { farbeVon, hatAnmerkungen, partieAus } from '../lib/partieAufnahme';
+  import { datenAendern, hinzufuegen, meineNamen, namenMerken } from '../lib/partienAendern';
+  import { ucisVon, type Partie as DbPartie } from '../lib/eigeneDbs.svelte';
   import { adresse, url } from '../lib/adressen';
   import type { GameEntry } from '../lib/games';
   import { standLaden } from '../lib/durcharbeiten';
@@ -219,6 +222,77 @@
     if (ply !== undefined) waehle(PD.partieKnoten(tabs[i].knoten, ucis)[Math.min(ply, ucis.length)] ?? 0);
     if (matchMedia('(max-width: 700px)').matches) bereichSetzen('unten');
   }
+  // ---------------- Selbst hinzugefügte Partien (Leon 28.12.): am Brett eingeben, dann gelten Züge und Partiedaten als Partie
+  function vonHand() {
+    oeffnenOffen = false;
+    const neu: A.Tab = { ...A.newTab(), name: t('ep.neuePartie'), eingabe: true };
+    const i = leererTab() ? ti : tabs.length;
+    tabs.splice(i, 1, neu);
+    tabWahl(i);
+    if (matchMedia('(max-width: 700px)').matches) bereichSetzen('unten');
+  }
+  const aufnehmbar = $derived(!tab.partie && N[0]?.f === A.START && !!N[0].k.length);
+  async function alsEigene() {
+    const tt = tab;
+    const { keys, name } = await meineNamen();
+    const farbe = tt.meta?.farbe ?? farbeVon(tt.meta, keys) ?? undefined;
+    const d = new Date();
+    const heute = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    metaDlg = {
+      titel: t('ep.alsEigene'),
+      name: tt.eingabe ? '' : tt.name,
+      meta: { ...(tt.eingabe ? { date: heute } : {}), ...tt.meta, ...(farbe ? { farbe } : {}) },
+      knoten: tt.knoten,
+      eigene: { ich: name },
+      fertig: async (nm, meta) => {
+        const farbe = meta.farbe!;
+        const g = partieAus({ knoten: tt.knoten, meta, quelle: tt.quelle }, farbe, 0);
+        if (!g) return;
+        const r = await hinzufuegen([{ tab: { ...tt, meta, eingabe: true }, farbe }]);
+        const ich = farbe === 'white' ? meta.white : meta.black;
+        if (ich) await namenMerken([ich]);
+        tt.partie = g.id;
+        tt.meta = meta;
+        tt.name = nm || A.metaName(meta) || tt.name;
+        tt.dreh = farbe === 'black';
+        delete tt.eingabe;
+        // Nur mit eigenen Anmerkungen braucht es neben der Partie auch eine gespeicherte Analyse
+        tt.geaendert = !!tt.id || hatAnmerkungen(tt.knoten);
+        sichern();
+        await partienSichern();
+        if (r.doppelt) meldung = t('ep.schonDa');
+      },
+    };
+  }
+  /** Partiedaten in der Datenbank ändern; offener Tab und gespeicherte Fassung ziehen mit */
+  async function partieDatenSetzen(id: string, meta: A.Meta) {
+    if (run.data?.partien[id]?.plattform !== 'eigen') return;
+    await datenAendern(id, meta);
+    let anders = false;
+    for (const a of saved) if (a.partie === id && a.meta !== meta) {
+      a.meta = meta;
+      a.zeit = Date.now() / 1000;
+      anders = true;
+      await A.anPgnSchreiben(a, saved);
+    }
+    if (anders) await A.storeSaved(saved);
+    for (const x of tabs) if (x.partie === id) x.meta = meta;
+    sichern();
+  }
+  function partieDaten(g: GameEntry) {
+    metaDlg = {
+      titel: t('ep.datenT'),
+      name: A.metaName(g.meta),
+      meta: { ...g.meta, farbe: g.farbe },
+      knoten: A.lineKnoten(A.START, nachspielen(g.moves).uci),
+      eigene: { ich: '' },
+      fertig: (_, meta) => partieDatenSetzen(g.id, meta),
+    };
+  }
+  function fremdZeigen(g: DbPartie) {
+    oeffnenOffen = false;
+    masterTab(A.START, ucisVon(g[7].split(' ')), 0, `${g[0]} – ${g[1]}${/^\d{4}/.test(g[5]) ? ' ' + g[5].slice(0, 4) : ''}`, false);
+  }
   /** Ansicht offen und Tabs übernommen; vorher folgt das Öffnen der Ansicht selbst der Adresse */
   let drin = false;
   /** #analysis/game-<id>/<Halbzug> und #analysis/games */
@@ -227,8 +301,8 @@
     const a = adresse();
     const ziel = PD.ausAdresse(a);
     history.replaceState(history.state, '', url('#analysis'));
-    if (a === '#analysis/partien') {
-      teilSetzen('partien');
+    if (a === '#analysis/partien' || a === '#analysis/datenbanken') {
+      teilSetzen(a === '#analysis/partien' ? 'partien' : 'weitere');
       oeffnenOffen = true;
     }
     if (!ziel) return;
@@ -236,8 +310,9 @@
     if (g) await partieZeigen(g, ziel.ply);
     else meldung = t('ep.fehlt');
   }
-  let teil = $state<'partien' | 'gespeichert'>(localStorage.getItem('an-oeffnen-teil') === 'gespeichert' ? 'gespeichert' : 'partien');
-  function teilSetzen(x: 'partien' | 'gespeichert') {
+  const teilAlt = localStorage.getItem('an-oeffnen-teil');
+  let teil = $state<PD.DbTeil>(teilAlt === 'gespeichert' || teilAlt === 'weitere' ? teilAlt : 'partien');
+  function teilSetzen(x: PD.DbTeil) {
     teil = x;
     localStorage.setItem('an-oeffnen-teil', x);
   }
@@ -502,7 +577,7 @@
   }
 
   // ---------------- Speichern / Öffnen / Partiedaten (Leon 14.12.: Öffnen-Fenster statt Kachel, Metadaten)
-  let metaDlg = $state.raw<{ titel: string; name: string; meta: A.Meta; knoten?: (A.Knoten | null)[]; fertig: (name: string, meta: A.Meta) => void } | null>(null);
+  let metaDlg = $state.raw<{ titel: string; name: string; meta: A.Meta; knoten?: (A.Knoten | null)[]; eigene?: { ich: string }; fertig: (name: string, meta: A.Meta) => void } | null>(null);
   let oeffnenOffen = $state(false);
   let exportArt = $state<'pgn' | 'pdf' | null>(null);
   const eindeutig = (l: (string | undefined)[]) => [...new Set(l.map((x) => x?.trim()).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
@@ -599,6 +674,7 @@
         await A.storeSaved(saved);
         saved = [...saved];
         sichern();
+        if (a.partie && a.meta) await partieDatenSetzen(a.partie, a.meta);
       },
     };
   }
@@ -615,6 +691,7 @@
         tab.name = nm;
         tab.meta = Object.keys(meta).length ? meta : undefined;
         geaendert();
+        if (tab.partie) void partieDatenSetzen(tab.partie, meta);
       },
     };
   }
@@ -982,6 +1059,7 @@
           <Menu label={t('nav.analysis')} oben bind:open={optOffen}>
             <button class="m-b" title={t('am.aendernKopfT')} onclick={() => { optOffen = false; aendernAktuell(); }}><Icon name="edit" size={15} /> {t('an.kopfdaten')}</button>
             {#if eigenePartie && sichereUrl(eigenePartie.link)}<a class="m-b" href={sichereUrl(eigenePartie.link)} target="_blank" rel="noopener" onclick={() => (optOffen = false)}><Icon name="ext" size={15} /> {t('ep.original', { p: eigenePartie.plattform === 'chesscom' ? 'Chess.com' : 'Lichess' })}</a>{/if}
+            {#if aufnehmbar}<button class="m-b" title={t('ep.alsEigeneT')} onclick={() => { optOffen = false; void alsEigene(); }}><Icon name="save" size={15} /> {t('ep.alsEigene')}</button>{/if}
             <button class="m-b" title={t('sa.titelT')} onclick={() => { optOffen = false; aufbauOffen = true; }}><Icon name="aufbau" size={15} /> {t('sa.titel')}</button>
             <button class="m-b" title={t('an.pgnFenT')} onclick={() => { optOffen = false; pgnOffen = !pgnOffen; }}><Icon name="import" size={15} /> {t('an.importKurz')}</button>
             <button class="m-b" title={t('ax.exportT')} onclick={() => { optOffen = false; exportArt = 'pgn'; }}><Icon name="export" size={15} /> {t('an.expPgn')}</button>
@@ -990,6 +1068,12 @@
           </Menu>
         </span>
       </div>
+      {#if tab.eingabe}
+        <div class="vonhand">
+          <span>{t('ep.eingabe')}</span>
+          <button class="primary" disabled={!aufnehmbar} onclick={alsEigene}>{t('ep.fertig')}</button>
+        </div>
+      {/if}
       {#if ready}
         <section class="oben" class:zu={bereich !== 'oben'}>
           <Reiter tabs={obenTabs} aktiv={obenTab} onwahl={(k) => { if (handy() && bereich === 'oben' && k === obenTab) return bereichSetzen('unten'); obenSetzen(k); bereichSetzen('oben'); }}>
@@ -1095,10 +1179,10 @@
   <StellungAufbauen fen={node.f} onok={stellungUebernehmen} onzu={() => (aufbauOffen = false)} />
 {/if}
 {#if metaDlg}
-  <AnalyseMetaDialog titel={metaDlg.titel} name={metaDlg.name} meta={metaDlg.meta} spieler={vorschlaege.spieler} events={vorschlaege.events} orte={vorschlaege.orte} tags={vorschlaege.tags} knoten={metaDlg.knoten} onabbruch={() => (metaDlg = null)} onok={(nm, meta) => { const f = metaDlg!.fertig; metaDlg = null; f(nm, meta); }} />
+  <AnalyseMetaDialog titel={metaDlg.titel} name={metaDlg.name} meta={metaDlg.meta} spieler={vorschlaege.spieler} events={vorschlaege.events} orte={vorschlaege.orte} tags={vorschlaege.tags} knoten={metaDlg.knoten} eigene={metaDlg.eigene} onabbruch={() => (metaDlg = null)} onok={(nm, meta) => { const f = metaDlg!.fertig; metaDlg = null; f(nm, meta); }} />
 {/if}
 {#if oeffnenOffen}
-  <AnalyseOeffnen {saved} aktiv={tab.id} aktivPartie={tab.partie} {teil} onteil={teilSetzen} onpartie={(g) => partieZeigen(g, 0)} onheft={heftDrucken} onoeffne={oeffnen} onaendern={aendern} onloeschen={loeschenGespeichert} onzu={() => (oeffnenOffen = false)} />
+  <AnalyseOeffnen {saved} aktiv={tab.id} aktivPartie={tab.partie} {teil} onteil={teilSetzen} onpartie={(g) => partieZeigen(g, 0)} onpartiedaten={partieDaten} onvonhand={vonHand} onneu={async () => (saved = await A.loadSaved())} onfremd={fremdZeigen} onheft={heftDrucken} onoeffne={oeffnen} onaendern={aendern} onloeschen={loeschenGespeichert} onzu={() => (oeffnenOffen = false)} />
 {/if}
 {#if exportArt}
   {#if heftAuswahl}
@@ -1411,5 +1495,16 @@
     .seg-ik.txt button { font-size: 12px; padding: 3px 7px; white-space: nowrap; }
     .leiste .knoepfe { gap: 4px; flex-wrap: wrap; }
     .leiste .knoepfe :global(button) { padding: 4px 6px; }
+  }
+  .vonhand {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    background: var(--accent-soft);
   }
 </style>

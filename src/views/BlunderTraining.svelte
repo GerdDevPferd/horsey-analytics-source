@@ -344,7 +344,7 @@
         ? []
         : [
             { icon: 'brett', text: t('nk.analyseT'), titel: t('bl.analyseT'), tun: imAnalysebrett },
-            { icon: 'ext', text: t(fall.partie.plattform === 'chesscom' ? 'mn.beiCc' : 'nk.lichess'), tun: () => fall && window.open(linkAt(fall.partie, fall.ply + 1), '_blank', 'noopener') },
+            ...(!fall.partie.link ? [] : [{ icon: 'ext' as const, text: t(fall.partie.plattform === 'chesscom' ? 'mn.beiCc' : 'nk.lichess'), tun: () => fall && window.open(linkAt(fall.partie, fall.ply + 1), '_blank', 'noopener') }]),
           ],
   });
 </script>
@@ -408,7 +408,7 @@
           {t('bl.quelle', { g: gegner, d: datum, f: t(fall.partie.farbe === 'white' ? 'ed.white' : 'ed.black') })}
           {#if phase === 'fertig'}
             <button type="button" class="ik" title={t('bl.analyseT')} aria-label={t('bl.analyseT')} onclick={imAnalysebrett}><Icon name="brett" size={15} /></button>
-            <a class="ik" href={linkAt(fall.partie, fall.ply + 1)} target="_blank" rel="noopener" title={fall.partie.plattform === 'chesscom' ? 'Chess.com' : 'Lichess'}>{#if fall.partie.plattform === 'chesscom'}<ChesscomLogo size={14} />{:else}<LichessLogo size={14} />{/if}</a>
+            {#if fall.partie.link}<a class="ik" href={linkAt(fall.partie, fall.ply + 1)} target="_blank" rel="noopener" title={fall.partie.plattform === 'chesscom' ? 'Chess.com' : 'Lichess'}>{#if fall.partie.plattform === 'chesscom'}<ChesscomLogo size={14} />{:else}<LichessLogo size={14} />{/if}</a>{/if}
           {/if}
         </p>
 

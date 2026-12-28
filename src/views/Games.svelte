@@ -248,13 +248,13 @@
   let konten = $state<[string, string][]>([]);
   async function kontenLaden() {
     const k = await kontoNamen();
-    konten = [...k.lichess.map((n) => ['li:' + n.toLowerCase(), 'Lichess ' + n] as [string, string]), ...k.chesscom.map((n) => ['cc:' + n.toLowerCase(), 'Chess.com ' + n] as [string, string])];
+    konten = [...k.lichess.map((n) => ['li:' + n.toLowerCase(), 'Lichess ' + n] as [string, string]), ...k.chesscom.map((n) => ['cc:' + n.toLowerCase(), 'Chess.com ' + n] as [string, string]), ...(Object.values(run.data?.partien ?? {}).some((g) => g.plattform === 'eigen') ? [['eigen', t('ep.eigen')] as [string, string]] : [])];
   }
   const kontenSel = $derived(run.lc.konten ?? []);
-  const kontenShort = $derived(kontenSel.length ? ': ' + konten.filter(([k]) => kontenSel.includes(k)).map(([, n]) => n.replace(/^\S+ /, '')).join(', ') : '');
+  const kontenShort = $derived(kontenSel.length ? ': ' + konten.filter(([k]) => kontenSel.includes(k)).map(([k, n]) => (k === 'eigen' ? n : n.replace(/^\S+ /, ''))).join(', ') : '');
   let ktSel = $state<string[]>([]);
   $effect(() => {
-    if (optOpen) ktSel = kontenSel.length ? [...kontenSel] : konten.map(([k]) => k);
+    if (optOpen) void kontenLaden().then(() => (ktSel = kontenSel.length ? [...kontenSel] : konten.map(([k]) => k)));
   });
 
   // Gegner-Rating ▾ (Openingtree, Leon 13.12.): gilt für alle Berichte, die Startseite und die Lücken
@@ -648,7 +648,7 @@
             <div class="kopf">
               <span class="sym" title={c ? statusName(st) : ''}>{SYM[st]}</span>
               {#if c && zugInfo(c)}<span class="zugnr">{zugInfo(c)}</span>{/if}
-              {fmtDate(g.zeit_ms)} · <Paarung farbe={g.farbe} gegner={g.gegner} ergebnis={g.ergebnis} ich={g.plattform === 'chesscom' ? ccUser : user} /> · {g.ergebnis} · {g.tempo}
+              {fmtDate(g.zeit_ms)} · <Paarung farbe={g.farbe} gegner={g.gegner} ergebnis={g.ergebnis} ich={g.meta?.[g.farbe] ?? (g.plattform === 'chesscom' ? ccUser : user)} /> · {g.ergebnis} · {g.tempo}
               {#if vm.neu}<span class="badge neu">{t('gm.new')}</span>{/if}
               {#if vm.vorher}<span class="badge geaendert">{t('gm.changed', { s: statusName(vm.vorher) })}</span>{/if}
               <span class="pk">

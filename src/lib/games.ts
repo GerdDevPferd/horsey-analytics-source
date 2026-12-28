@@ -6,6 +6,7 @@
 //   nicht_im_rep – Startstellung nicht im Repertoire (z. B. Farbe ohne Repertoire)
 import { schlaf } from './takt.svelte';
 import type { Ladestand } from './ladestand';
+import type { Meta } from './analysis';
 import { opt } from './options.svelte';
 import { Chess, normalizeMove, type Position } from 'chessops/chess';
 import { parsePgn, parseComment, emptyHeaders, type ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
@@ -40,7 +41,12 @@ export interface GameEntry {
   ergebnis: string;
   tempo: string;
   rated?: boolean;
-  plattform: 'lichess' | 'chesscom';
+  /** eigen = selbst hinzugefügt (Turnierpartie, PGN oder von Hand) */
+  plattform: 'lichess' | 'chesscom' | 'eigen';
+  /** Partiedaten einer selbst hinzugefügten Partie */
+  meta?: Meta;
+  /** Partiedaten zuletzt geändert (ms), für den Abgleich */
+  geaendert?: number;
   /** Konto, mit dem die Partie geladen wurde („li:name“ / „cc:name“, klein); fehlt = erstes Konto der Plattform (alte Daten) */
   konto?: string;
   /** Züge in SAN, durch Leerzeichen getrennt */
@@ -77,7 +83,15 @@ export interface RunInfo {
   geaendert?: number;
 }
 
+/** Vermerk über eine gelöschte (weg) oder zurückgeholte Partie */
+export interface Grab {
+  z: number;
+  weg: boolean;
+  g?: GameEntry;
+}
+
 export interface GamesData {
+  geloescht?: Record<string, Grab>;
   partien: Record<string, GameEntry>;
   letzte_partie_ms: number;
   letzte_cc_ms: number;

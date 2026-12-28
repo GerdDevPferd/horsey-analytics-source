@@ -30,6 +30,10 @@ export function metaAusPartie(g: GameEntry, ich: string): Meta {
 
 /** mit eigenem Namen (Konto der Partie) und Eröffnung */
 export async function metaZurPartie(g: GameEntry, knoten: (Knoten | null)[]): Promise<Meta> {
+  if (g.meta) {
+    const e = g.meta.eco || g.meta.opening ? null : await ecoVon(hauptEpds(knoten));
+    return { ...g.meta, ...(e ? { eco: e.eco, opening: e.name } : {}) };
+  }
   const k = await kontoNamen();
   const namen = g.plattform === 'chesscom' ? k.chesscom : k.lichess;
   const ich = namen.find((n) => g.konto?.slice(3) === n.toLowerCase()) ?? g.konto?.slice(3) ?? namen[0] ?? '';

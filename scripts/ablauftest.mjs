@@ -1614,7 +1614,7 @@ const ABLAEUFE = {
       await p.locator('.tabs .tab.akt', { hasText: 'Analyse 3' }).waitFor();
       soll((await p.locator('.tabs .tab').count()) === tabs, 'zweite Fassung derselben Partie geöffnet');
       // Filter
-      await p.getByRole('button', { name: 'Öffnen', exact: true }).click();
+      await p.getByRole('button', { name: 'Datenbank öffnen' }).click();
       const o = p.locator('.dlg');
       await o.getByRole('tab', { name: 'Gespeicherte Analysen' }).click();
       const zeilen = (n, was) => bis(async () => (await o.locator('tbody tr').count()) === n, `${was}: nicht ${n} Analysen`);
@@ -2646,7 +2646,7 @@ ABLAEUFE['Installierte App: Menü ⚙︎ verdeckt nichts'] = async () => {
     soll(zieht === 'no-drag', `${ziel}: Klicks auf ⚙︎ ziehen das Fenster (${zieht})`);
   }
   await gehe(p, 'analysis');
-  await p.getByRole('button', { name: 'Öffnen', exact: true }).first().click();
+  await p.getByRole('button', { name: 'Datenbank öffnen' }).first().click();
   await p.getByRole('dialog').waitFor();
   return p;
 };
@@ -2682,7 +2682,7 @@ ABLAEUFE['Eigene Partien: suchen, filtern, öffnen, gespielte Züge fest, Varian
       };
     }));
     await gehe(p, 'analysis');
-    await p.getByRole('button', { name: 'Öffnen', exact: true }).click();
+    await p.getByRole('button', { name: 'Datenbank öffnen' }).click();
     const o = p.locator('.dlg');
     const zeilen = (n, was) => bis(async () => (await o.locator('tbody tr').count()) === n, `${was}: nicht ${n} Partien`);
     await zeilen(100, 'erste Seite');
@@ -2766,10 +2766,146 @@ ABLAEUFE['Eigene Partien: suchen, filtern, öffnen, gespielte Züge fest, Varian
     // und beim nächsten Start ist die Variante noch da
     await p.reload();
     await gehe(p, 'analysis');
-    await p.getByRole('button', { name: 'Öffnen', exact: true }).click();
+    await p.getByRole('button', { name: 'Datenbank öffnen' }).click();
     await o.getByRole('button', { name: /^Filter/ }).click();
     await o.getByLabel('Inhalt').selectOption('notiz');
     await zeilen(1, 'mit eigenen Anmerkungen');
+    soll(!p.fehler.length, p.fehler.join());
+    await p.context().close();
+  }
+  return seite();
+};
+
+// Leon 28.12.: Datenbankverwaltung – Turnierpartien per PGN und von Hand, Filter, Löschen mit Papierkorb, weitere Datenbanken
+ABLAEUFE['Datenbank: PGN hochladen, von Hand eingeben, ändern, filtern, löschen, zurückholen'] = async () => {
+  const kopf = (o) => Object.entries(o).map(([k, v]) => `[${k} "${v}"]`).join('\n');
+  const TURNIER = [
+    kopf({ Event: 'Bezirksliga', Site: 'Köln', Date: '2026.11.08', Round: '3', White: 'Beispiel, Anna', Black: 'Muster, Max', Result: '1-0', WhiteElo: 1712, BlackElo: 1650, TimeControl: '5400+30' }) + '\n\n1. e4 e5 2. Nf3 (2. f4 exf4) 2... Nc6 { gut } 3. Bb5 a6 1-0\n',
+    kopf({ Event: 'Vereinsblitz', Date: '2026.12.01', White: 'Schmidt, Eva', Black: 'Beispiel, Anna', Result: '1/2-1/2' }) + '\n\n1. d4 d5 2. c4 e6 1/2-1/2\n',
+    kopf({ Event: 'Fremd', Date: '2026.12.02', White: 'X', Black: 'Y', Result: '1-0' }) + '\n\n1. c4 e5 1-0\n',
+  ].join('\n');
+  const li = { id: 'spielaaa', link: 'https://lichess.org/spielaaa', zeit_ms: Date.now(), farbe: 'white', gegner: 'Onlinegegner', ergebnis: '1-0', tempo: 'Blitz', plattform: 'lichess', moves: 'e4 e5 Nf3', evals: null, uhr: null, tc: '180+0' };
+  for (const geraet of [PC, IPHONE]) {
+    const netz = (u) => (u.pathname.endsWith('.tsv') ? { text: 'eco\tname\tpgn\nC60\tRuy Lopez\t1. e4 e5 2. Nf3 Nc6 3. Bb5\n' } : undefined);
+    const p = await seite({ geraet, netz, kv: { games: { partien: { spielaaa: li }, letzte_partie_ms: li.zeit_ms }, 'lichess-name': 'Test', 'lc-autostart': false } });
+    const bild = async (n) => {
+      soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, n + ': Seite ist zu breit');
+      if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/db-${n}-${geraet === PC ? 'pc' : 'handy'}.png` });
+    };
+    const kv = (k) => p.evaluate((k) => new Promise((ok, nein) => {
+      const r = indexedDB.open('horsey-analytics');
+      r.onerror = nein;
+      r.onsuccess = () => {
+        const q = r.result.transaction('kv').objectStore('kv').get(k);
+        q.onsuccess = () => { r.result.close(); ok(q.result); };
+      };
+    }), k);
+    const o = p.locator('.dlg');
+    const zeilen = (n, was) => bis(async () => (await o.locator('tbody tr').count()) === n, `${was}: nicht ${n} Partien`);
+    const hinzu = async (was) => {
+      await o.getByRole('button', { name: /^Hinzufügen/ }).click();
+      await o.getByRole('button', { name: was }).click();
+    };
+    await gehe(p, 'analysis/games');
+    await zeilen(1, 'Anfang');
+    await hinzu('PGN hochladen oder einfügen');
+    await o.locator('input[type=file]').setInputFiles({ name: 'verein.pgn', mimeType: 'application/x-chess-pgn', buffer: Buffer.from(TURNIER) });
+    await o.getByText('3 Partien gefunden').waitFor();
+    soll(await o.getByRole('button', { name: /Partien? hinzufügen/ }).isDisabled(), 'ohne Namen darf nichts dazukommen');
+    await o.getByLabel(/Beispiel, Anna/).check();
+    await o.getByText('1 ohne dich bleiben draußen').waitFor();
+    await bild('1-hinzu');
+    await o.getByRole('button', { name: '2 Partien hinzufügen' }).click();
+    await p.getByText('2 Partien hinzugefügt.').waitFor();
+    await p.getByRole('button', { name: 'OK', exact: true }).click();
+    await zeilen(3, 'nach dem Hochladen');
+    soll((await kv('analyses'))?.length === 1, 'Anmerkungen aus der PGN fehlen');
+    const partien = Object.values((await kv('games')).partien);
+    const bl = partien.find((g) => g.gegner === 'Muster, Max');
+    soll(/Ruy Lopez/.test(bl.opening) && bl.tempo === 'Classical' && bl.gegnerElo === 1650, 'Partiedaten: ' + JSON.stringify(bl));
+    await bild('2-liste');
+    // zweimal dieselbe Datei: nichts doppelt, der Name ist gemerkt
+    await hinzu('PGN hochladen oder einfügen');
+    await o.locator('textarea').fill(TURNIER);
+    await o.getByRole('button', { name: 'Weiter' }).click();
+    soll(await o.getByLabel(/Beispiel, Anna/).isChecked(), 'Name nicht gemerkt');
+    await o.getByRole('button', { name: '2 Partien hinzufügen' }).click();
+    await p.getByText('2 waren schon da.').waitFor();
+    await p.getByRole('button', { name: 'OK', exact: true }).click();
+    await zeilen(3, 'nach dem zweiten Hochladen');
+    // Filter nach Quelle und Turnier
+    await o.getByRole('button', { name: /^Filter/ }).click();
+    await o.getByLabel('Plattform').selectOption('eigen');
+    await zeilen(2, 'selbst hinzugefügt');
+    await o.getByLabel('Veranstaltung').selectOption('Bezirksliga');
+    await zeilen(1, 'Bezirksliga');
+    // Partiedaten ändern
+    await o.getByRole('button', { name: 'Partiedaten ändern' }).click();
+    const md = p.getByRole('dialog', { name: 'Partiedaten ändern' });
+    await md.getByLabel('Veranstaltung').fill('Kreisliga');
+    const felder = await md.locator('input').evaluateAll((l) => l.slice(0, 2).map((x) => x.value));
+    soll(felder[1] === 'Kreisliga', 'Eingabe landet im falschen Feld: ' + JSON.stringify(felder));
+    await bild('3-daten');
+    await md.locator('button.primary').click();
+    await bis(async () => Object.values((await kv('games')).partien).some((g) => g.meta?.event === 'Kreisliga'), 'Partiedaten nicht gespeichert');
+    if (await o.getByRole('button', { name: 'Zurücksetzen' }).count()) await o.getByRole('button', { name: 'Zurücksetzen' }).click();
+    await zeilen(3, 'ohne Filter');
+
+    // von Hand
+    await hinzu('Von Hand eingeben');
+    await p.getByText('Gib die Züge auf dem Brett').waitFor();
+    const fertig = p.getByRole('button', { name: 'Fertig: Partie speichern' });
+    soll(await fertig.isDisabled(), 'leere Partie lässt sich speichern');
+    const b = await p.locator('main cg-board:visible').first().boundingBox();
+    const mitte = (f) => [b.x + (f.charCodeAt(0) - 96.5) * (b.width / 8), b.y + (8.5 - +f[1]) * (b.width / 8)];
+    for (const f of ['d2', 'd4', 'd7', 'd5', 'c1', 'f4']) {
+      await p.mouse.click(...mitte(f));
+      await p.waitForTimeout(150);
+    }
+    await bild('4-hand');
+    await fertig.click();
+    const dlg = p.getByRole('dialog', { name: 'Als eigene Partie aufnehmen' });
+    soll(await dlg.locator('button.primary').isDisabled(), 'ohne Farbe darf nicht gespeichert werden');
+    await dlg.getByLabel('Deine Farbe').selectOption('black');
+    soll((await dlg.getByLabel('Schwarz', { exact: true }).inputValue()) === 'Beispiel, Anna', 'eigener Name fehlt');
+    await dlg.getByLabel('Weiß', { exact: true }).fill('Handgegner');
+    await dlg.getByLabel('Ergebnis').selectOption('0-1');
+    await dlg.locator('button.primary').click();
+    await p.getByText('eigene Partie, speichert sich selbst').waitFor();
+    const hand = Object.values((await kv('games')).partien).find((g) => g.gegner === 'Handgegner');
+    soll(hand?.moves === 'd4 d5 Bf4' && hand.farbe === 'black' && hand.ergebnis === '0-1', 'von Hand: ' + JSON.stringify(hand));
+    soll(await p.getByRole('button', { name: 'Löschen', exact: true }).first().isDisabled(), 'Züge nach dem Speichern noch löschbar');
+    soll((await kv('analyses')).length === 1, 'Partie ohne Anmerkung liegt doppelt als Analyse');
+
+    // Löschen, Papierkorb, Zurückholen
+    await p.getByRole('button', { name: 'Datenbank öffnen' }).click();
+    await zeilen(4, 'vor dem Löschen');
+    await o.getByRole('button', { name: 'Auswählen' }).click();
+    await o.locator('tbody tr', { hasText: 'Onlinegegner' }).click();
+    await o.locator('tbody tr', { hasText: 'Schmidt' }).click();
+    await bild('5-auswahl');
+    await o.getByRole('button', { name: 'Löschen' }).click();
+    await p.getByText('2 Partien aus der Datenbank löschen?').waitFor();
+    await dialogOk(p, /^Löschen$/).catch(() => p.getByRole('button', { name: 'Löschen', exact: true }).last().click());
+    await zeilen(2, 'nach dem Löschen');
+    const g = await kv('games');
+    soll(!g.partien.spielaaa && g.geloescht.spielaaa.weg, 'Löschen nicht vermerkt');
+    await o.getByRole('button', { name: '2', exact: true }).click();
+    await zeilen(2, 'Papierkorb');
+    await o.locator('tbody tr', { hasText: 'Onlinegegner' }).click();
+    await bild('6-papierkorb');
+    await o.getByRole('button', { name: 'Zurückholen' }).click();
+    await bis(async () => !!(await kv('games')).partien.spielaaa, 'nicht zurückgeholt');
+
+    // weitere Datenbank: fremde Partien ansehen und öffnen
+    await o.getByRole('tab', { name: 'Weitere Datenbanken' }).click();
+    await o.locator('input[type=file]').setInputFiles({ name: 'fremd.pgn', mimeType: 'application/x-chess-pgn', buffer: Buffer.from(TURNIER) });
+    await o.getByRole('button', { name: 'Einlesen' }).click();
+    await p.getByRole('button', { name: 'OK', exact: true }).click();
+    await zeilen(3, 'weitere Datenbank');
+    await bild('7-weitere');
+    await o.getByRole('button', { name: 'X – Y' }).click();
+    await p.locator('.tabs .tab.akt', { hasText: 'X – Y' }).waitFor();
     soll(!p.fehler.length, p.fehler.join());
     await p.context().close();
   }
