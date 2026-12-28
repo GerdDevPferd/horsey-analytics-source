@@ -562,7 +562,7 @@ button.ik { display: inline-flex; align-items: center; justify-content: center; 
     position: fixed;
     top: var(--tb-y);
     left: calc(var(--tb-x) + var(--nav-w) + 24px);
-    /* endet vor dem Menü ⋯: Eine später gezeichnete Ziehfläche schluckt sonst dessen Klicks, auch wenn es darüber liegt */
+    /* endet vor dem Menü ⚙︎: Eine später gezeichnete Ziehfläche schluckt sonst dessen Klicks, auch wenn es darüber liegt */
     width: calc(var(--tb-w) - var(--nav-w) - 24px - 56px);
     height: var(--tb-h);
     margin: 0;
@@ -836,7 +836,7 @@ i[class^='fz-'] {
 .kleinbrett .cg-wrap coords.files { left: 0; bottom: -2px; text-align: right; }
 .kleinbrett .cg-wrap coords.files coord { flex: 0 0 12.5%; box-sizing: border-box; padding-right: 4px; }
 
-/* Platz für das Menü ⋯ oben rechts (lib/AnsichtMenue.svelte) */
+/* Platz für das Menü ⚙︎ oben rechts (lib/AnsichtMenue.svelte) */
 main .titelzeile.titelzeile:not([hidden]) {
   padding-right: 48px;
 }

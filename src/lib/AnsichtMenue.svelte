@@ -1,5 +1,5 @@
 <script lang="ts">
-  // ⋯ oben rechts, in jeder Ansicht an derselben Stelle: alles, was nicht zur Hauptsache gehört, mit Namen und Kürzel.
+  // Zahnrad oben rechts (Leon 28.12.: drei Punkte zeigt in der installierten App schon das Fenster selbst), in jeder Ansicht an derselben Stelle: alles, was nicht zur Hauptsache gehört, mit Namen und Kürzel.
   import Icon from './Icon.svelte';
   import LichessLogo from './LichessLogo.svelte';
   import * as TB from './tasten.svelte';
@@ -42,7 +42,7 @@
     title={`${t('mn.titel')} (${kuerzel('menue')})`}
     aria-label={t('mn.titel')}
     aria-expanded={menue.offen}
-    onclick={() => (menue.offen = !menue.offen)}><Icon name="punkte" size={20} /></button>
+    onclick={() => (menue.offen = !menue.offen)}><Icon name="settings" size={20} /></button>
   <!-- bei offener Suche ist das Menü unsichtbar da, damit sie auch die Einstellungen darin findet -->
   {#if menue.offen || menue.suche}
     <div class="am-inhalt" hidden={!menue.offen}>

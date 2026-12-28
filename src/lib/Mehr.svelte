@@ -1,6 +1,6 @@
 <script lang="ts">
   // „Mehr Einstellungen“ (Leon 22.12.): Selteneres bleibt aus der Ansicht heraus, damit volle Reiter ruhig sind.
-  // Seit 24.12. steht es im Menü ⋯ oben rechts. In der Ansicht erscheint nur, was vom Üblichen abweicht; ein Klick
+  // Seit 24.12. steht es im Menü ⚙︎ oben rechts. In der Ansicht erscheint nur, was vom Üblichen abweicht; ein Klick
   // darauf öffnet das Menü.
   import { untrack, type Snippet } from 'svelte';
   import { anmelden, menue } from './ansichtMenue.svelte';

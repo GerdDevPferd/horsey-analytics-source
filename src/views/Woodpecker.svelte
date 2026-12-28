@@ -301,7 +301,7 @@
     </div>
   </div>
   <div class="tr-r">
-    <!-- Leon 24.12.: Läuft ein Zyklus, steht neben dem Brett nur die Aufgabe; Auswahl, Verlauf und Verwalten sind dann im Menü ⋯ -->
+    <!-- Leon 24.12.: Läuft ein Zyklus, steht neben dem Brett nur die Aufgabe; Auswahl, Verlauf und Verwalten sind dann im Menü ⚙︎ -->
     {#if zyklus}<Mehr titel={t('tr.woodpecker')}>{@render auswahl()}{@render uebersicht()}</Mehr>{:else}{@render auswahl()}{/if}
 
     {#if ladeFehler}

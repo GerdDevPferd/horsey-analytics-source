@@ -37,7 +37,7 @@
   $effect(() => {
     if (!erlaubt.includes(tab)) tab = 'editor';
   });
-  // Leon 22.12.: Reiter aus anderen Profilen unten im Menü ⋯
+  // Leon 22.12.: Reiter aus anderen Profilen unten im Menü ⚙︎
   const weitere = $derived(TAB_NAMEN.filter(([k]) => !erlaubt.includes(k as Tab)).map(([k, label]) => ({ k, label, profil: PROFIL_VON[k as Tab]![0] })));
   const schmal = new MediaQuery('max-width: 700px');
   function go(v: Tab) {

@@ -1,4 +1,4 @@
-// Leon 22.12.: Reiter, die man lange nicht benutzt, wandern von selbst ins Menü ⋯ der Reiterleiste. Dort bleiben sie
+// Leon 22.12.: Reiter, die man lange nicht benutzt, wandern von selbst ins Menü ⚙︎ der Reiterleiste. Dort bleiben sie
 // mit einem Klick erreichbar und stehen danach wieder in der Leiste. Gemerkt wird nur auf diesem Gerät.
 export const FRIST_TAGE = 14;
 const TAG = 86400000;

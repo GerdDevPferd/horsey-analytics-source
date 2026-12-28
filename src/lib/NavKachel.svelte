@@ -1,7 +1,7 @@
 <script lang="ts">
   // Einheitliche Navigationsleiste (Leon 13.12., 15.12.): in allen Reitern mit Brett steht sie unter dem Brett.
   // Leon 24.12.: nur eine Zeile mit zurück, vor, drehen und der Zugeingabe; Anfang, Ende, Analyse, Editor, Lichess und was
-  // der Reiter beisteuert, stehen mit Namen im Menü ⋯ oben rechts. Darunter die aktuelle Linie und Meldungen.
+  // der Reiter beisteuert, stehen mit Namen im Menü ⚙︎ oben rechts. Darunter die aktuelle Linie und Meldungen.
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
   import EroeffnungsName from './EroeffnungsName.svelte';

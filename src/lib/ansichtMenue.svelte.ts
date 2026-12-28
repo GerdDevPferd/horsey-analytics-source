@@ -1,4 +1,4 @@
-// Das Menü ⋯ oben rechts (Leon 24.12.: „überall dasselbe ⋯“). Jede Ansicht meldet hier an, was sie außer der
+// Das Menü ⚙︎ oben rechts (Leon 24.12.: „überall dasselbe ⚙︎“). Jede Ansicht meldet hier an, was sie außer der
 // Hauptsache kann: benannte Einträge (punkte) oder Einstellungen (inhalt). Gezeigt werden sie von AnsichtMenue.svelte,
 // durchsucht von Suche.svelte (Strg+K). Angemeldet wird meist über NavKachel, <Menu oben> oder <Mehr>.
 import { onMount, type Snippet } from 'svelte';

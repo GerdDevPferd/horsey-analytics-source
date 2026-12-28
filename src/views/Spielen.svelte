@@ -593,7 +593,7 @@
       </div>
     </div>
     {:else}
-      <!-- Leon 24.12.: Während der Partie steht neben dem Brett nur die Partie; einrichten geht über das Menü ⋯ -->
+      <!-- Leon 24.12.: Während der Partie steht neben dem Brett nur die Partie; einrichten geht über das Menü ⚙︎ -->
       <Mehr titel={t('rg.neu')}>
         {@render grund()}
         <div class="start"><button class="primary" onclick={() => { menue.offen = false; neu(); }}>{t('rg.neu')}</button></div>

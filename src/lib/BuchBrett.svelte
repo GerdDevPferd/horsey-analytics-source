@@ -122,7 +122,7 @@
 
 <div class="bb">
   <div class="brett kleinbrett"><Board {pos} orientation={stand.dreh ? 'black' : 'white'} {lastMove} onmove={ziehen} inputZiel={eingabe} griff={false} {zeichnung} onzeichnung={zeichnen} /></div>
-  <!-- Leon 24.12.: wie unter den anderen Brettern nur zurück, vor, drehen; der Rest steht im Menü ⋯ oben rechts -->
+  <!-- Leon 24.12.: wie unter den anderen Brettern nur zurück, vor, drehen; der Rest steht im Menü ⚙︎ oben rechts -->
   <div class="reihe">
     {@render knopf('zurueck', 'prev', t('an.prev'), !stand.akt)}
     {@render knopf('vor', 'next', t('an.next'), !node.k.length)}

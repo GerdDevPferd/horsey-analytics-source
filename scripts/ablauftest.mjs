@@ -691,7 +691,7 @@ const ABLAEUFE = {
     await suche('generator', 'Generator');
     await bis(() => p.evaluate(() => location.hash === '#generator'), 'Generator öffnet nicht');
     await p.getByText('Repertoire-Generator').first().waitFor();
-    // Einstellung im Menü ⋯
+    // Einstellung im Menü ⚙︎
     await gehe(p, 'trainer/openings');
     await p.locator('.tr-r').waitFor();
     await suche('1 klick', '1 Klick');
@@ -762,7 +762,7 @@ const ABLAEUFE = {
     soll((await kv('lang')) === 'en', 'Sprache nicht gespeichert');
     return p;
   },
-  async 'Trainer: während der Aufgabe nur die Hauptsache, der Rest im Menü ⋯'() {
+  async 'Trainer: während der Aufgabe nur die Hauptsache, der Rest im Menü ⚙︎'() {
     const p = await seite();
     await gehe(p, 'trainer/openings');
     const knoepfe = async () => (await p.locator('.tr-r button:visible').allInnerTexts()).map((x) => x.trim());
@@ -783,7 +783,7 @@ const ABLAEUFE = {
     await p.locator('.tr-r .abw', { hasText: 'Kritische Stellungen' }).waitFor();
     return p;
   },
-  async 'Analyse: Menü ⋯ enthält alle früheren Knöpfe'() {
+  async 'Analyse: Menü ⚙︎ enthält alle früheren Knöpfe'() {
     const p = await seite();
     await gehe(p, 'analysis');
     const menue = p.locator('.am-knopf');
@@ -2227,7 +2227,7 @@ ABLAEUFE['Neue Fassung: Hinweis während eines Laufs, sofort neu laden, Lauf mac
   return p;
 };
 
-ABLAEUFE['Installierte App: Menü ⋯ verdeckt nichts'] = async () => {
+ABLAEUFE['Installierte App: Menü ⚙︎ verdeckt nichts'] = async () => {
   const p = await seite();
   // So meldet sich die Titelleiste der installierten App (Window Controls Overlay), rechts 140 px Fensterknöpfe
   await p.evaluate(() => {
@@ -2247,9 +2247,9 @@ ABLAEUFE['Installierte App: Menü ⋯ verdeckt nichts'] = async () => {
         })
         .map((e) => e.getAttribute('aria-label') || e.textContent.trim());
     });
-    soll(!verdeckt.length, `${ziel}: ⋯ verdeckt ${verdeckt.join(', ')}`);
+    soll(!verdeckt.length, `${ziel}: ⚙︎ verdeckt ${verdeckt.join(', ')}`);
     // Ziehflächen des Fensters verrechnet der Browser in der Reihenfolge im Dokument, die letzte an einer Stelle gilt.
-    // Der Test ohne Fensterrahmen klickt trotzdem durch, darum hier nachgerechnet (Leon 25.12.: ⋯ war tot)
+    // Der Test ohne Fensterrahmen klickt trotzdem durch, darum hier nachgerechnet (Leon 25.12.: ⚙︎ war tot)
     const zieht = await p.evaluate(() => {
       const m = document.querySelector('.am-knopf').getBoundingClientRect();
       let zuletzt = '';
@@ -2260,7 +2260,7 @@ ABLAEUFE['Installierte App: Menü ⋯ verdeckt nichts'] = async () => {
       }
       return zuletzt;
     });
-    soll(zieht === 'no-drag', `${ziel}: Klicks auf ⋯ ziehen das Fenster (${zieht})`);
+    soll(zieht === 'no-drag', `${ziel}: Klicks auf ⚙︎ ziehen das Fenster (${zieht})`);
   }
   await gehe(p, 'analysis');
   await p.getByRole('button', { name: 'Gespeicherte Analysen' }).first().click();

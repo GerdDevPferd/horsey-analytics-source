@@ -374,7 +374,7 @@
     </div>
   </div>
   <div class="tr-r">
-    <!-- Leon 24.12.: neben dem Brett nur die Aufgabe; Reihenfolge und Auswahl stehen im Menü ⋯ -->
+    <!-- Leon 24.12.: neben dem Brett nur die Aufgabe; Reihenfolge und Auswahl stehen im Menü ⚙︎ -->
     <div class="kopf">
       <Mehr titel={t('mn.uebung')} abweichend={[reihe !== 'sr' && t(reihe === 'neueste' ? 'bl.reiheNeu' : 'bl.reiheZufall')]}>
         <label title={t('bl.reiheT')}>{t('mn.reihe')}

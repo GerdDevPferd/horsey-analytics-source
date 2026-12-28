@@ -1,6 +1,6 @@
 <script lang="ts">
   // Suche für alles (Strg+K, Leon 24.12.): findet Knöpfe und Einstellungen der offenen Ansicht, alle Reiter, Optionen
-  // und Hilfethemen. Die Einträge der Ansicht kommen aus dem Menü ⋯ und direkt aus der Seite, damit nichts fehlt.
+  // und Hilfethemen. Die Einträge der Ansicht kommen aus dem Menü ⚙︎ und direkt aus der Seite, damit nichts fehlt.
   import { tick, untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import * as TB from './tasten.svelte';

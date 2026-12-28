@@ -86,7 +86,7 @@
       .filter((m) => m !== 'kritisch' && m !== 'fallen' && m !== 'fortschritt' && (!TAKTIK.includes(m) || m === taktikModi[0]))
       .map((m) => (TAKTIK.includes(m) ? 'taktik' : m)) as Modus[],
   );
-  // Leon 22.12.: Reiter aus anderen Profilen stehen unten im Menü ⋯; ein Klick schaltet das Profil dazu
+  // Leon 22.12.: Reiter aus anderen Profilen stehen unten im Menü ⚙︎; ein Klick schaltet das Profil dazu
   const weitere = $derived(
     (['taktik', 'buch', 'endspiele', 'verwerten', 'plan'] as Modus[])
       .filter((m) => !modi.includes(m))
@@ -729,7 +729,7 @@
     </div>
     <div class="tr-r">
     <div class="kopf" class:offen={kopfOffen}>
-      <!-- Leon 24.12.: neben dem Brett nur die Hauptsache; die Auswahl steht im Menü ⋯, eine besondere Auswahl nennt diese Zeile -->
+      <!-- Leon 24.12.: neben dem Brett nur die Hauptsache; die Auswahl steht im Menü ⚙︎, eine besondere Auswahl nennt diese Zeile -->
       <Mehr titel={t('mn.uebung')} abweichend={[modus !== 'wiederholen' && t(modus === 'fallen' ? 'tr.traps' : 'tr.critical'), modus !== 'fallen' && selected.length < reps.length && t('tr.repsMenu', { x: kurz })]}>
       {#if arten.length > 1}
         <label>{t('mn.auswahl')} <select class="art" value={modus} title={t('tr.artT')} onchange={(e) => { const m = e.currentTarget.value as Modus; sessionStorage.setItem('tr-art', m); go(m); }}>
@@ -946,7 +946,7 @@
   @media (max-width: 1000px) { .tr { grid-template-columns: 1fr; } .brett { width: min(var(--brett), 92vw); } }
   /* Handy (Leon 15.12.): Brett zuerst und bildschirmbreit, darunter Aufgabe und Knöpfe; Schalter hinter ⚙ */
   @media (max-width: 700px) {
-    /* eine Zeile, seitlich wischen; das ⋯-Menü liegt auf dem Handy fest über der Seite und wird nicht abgeschnitten */
+    /* eine Zeile, seitlich wischen; das ⚙︎-Menü liegt auf dem Handy fest über der Seite und wird nicht abgeschnitten */
     .tabs { margin: 0 0 8px; }
     .tabs > button { flex: none; }
     .tabs .rechts { position: sticky; right: 0; background: var(--bg); padding-left: 4px; }

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Aufklappmenü wie „Optionen ▾“ im alten Programm: Klick öffnet, Klick daneben oder Esc schließt.
-  // Mit oben: kein eigener Knopf, der Inhalt steht im Menü ⋯ oben rechts (Leon 24.12.; früher je Ansicht ein Zahnrad).
+  // Mit oben: kein eigener Knopf, der Inhalt steht im Menü ⚙︎ oben rechts (Leon 24.12.; früher je Ansicht ein Zahnrad).
   import { untrack, type Snippet } from 'svelte';
   import { istAktiv } from './ansicht.svelte';
   import { anmelden, menue } from './ansichtMenue.svelte';
@@ -9,7 +9,7 @@
   if (untrack(() => oben)) {
     const aktiv = istAktiv();
     anmelden({ titel: () => label, ord: untrack(() => ord), inhalt: untrack(() => children) });
-    // open folgt dem Menü ⋯; setzt die Ansicht open auf false (z. B. nach „Übernehmen“), schließt es
+    // open folgt dem Menü ⚙︎; setzt die Ansicht open auf false (z. B. nach „Übernehmen“), schließt es
     $effect(() => {
       const auf = menue.offen && aktiv();
       untrack(() => (open = auf));

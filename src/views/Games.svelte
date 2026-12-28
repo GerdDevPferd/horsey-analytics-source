@@ -89,7 +89,7 @@
     hat('eroeffnungen') ? TABS.map(([k]) => k) : [...(hat('vorbereiten') ? ['partien', 'stell'] : ['partien']), ...(hat('lernen', 'vorbereiten') ? ['ueber', 'fehler', 'phasen', 'zeit', 'fazit'] : [])],
   );
   const tabsSichtbar = $derived(TABS.filter(([k]) => erlaubt.includes(k)));
-  // Leon 22.12.: Reiter aus anderen Profilen unten im Menü ⋯
+  // Leon 22.12.: Reiter aus anderen Profilen unten im Menü ⚙︎
   const weitere = $derived(TABS.filter(([k]) => !erlaubt.includes(k)).map(([k, label]) => ({ k: k as string, label, profil: 'eroeffnungen' as const })));
   $effect(() => {
     if (!erlaubt.includes(tab)) tab = 'partien';
