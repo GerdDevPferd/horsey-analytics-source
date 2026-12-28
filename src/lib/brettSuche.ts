@@ -223,17 +223,20 @@ export function bretterFinden(q: Grau, { minKante = 0.12, punkt }: { minKante?: 
     const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
     return w > 0 && h > 0 && w * h > 0.2 * Math.min(a.w * a.h, b.w * b.h);
   };
+  // Ein kleiner Zufallstreffer mitten im Brett darf das richtige, größere Brett nicht verdrängen: beide weiter prüfen
+  const gleichGross = (a: Brett, b: Brett) => Math.max(a.w, b.w) < 1.4 * Math.min(a.w, b.w);
   const wahl: Brett[] = [];
   for (const r of roh) {
     if (wahl.length >= 40) break;
-    if (!wahl.some((x) => ueberlappt(x, r))) wahl.push(r);
+    if (!wahl.some((x) => gleichGross(x, r) && ueberlappt(x, r))) wahl.push(r);
   }
   const ts = f === 1 ? t : summen(q);
   const out: Brett[] = [];
   for (const r of wahl) {
     const v = verfeinern(ts, einrasten(ts, verfeinern(ts, { ...r, x: r.x * f, y: r.y * f, w: r.w * f, h: r.h * f })));
     if (out.some((x) => ueberlappt(x, v))) continue;
-    // Text und Bilder kommen auf höchstens 32 passende Felder, echte Bretter auf mindestens 45 (gemessen an vier Büchern)
+    // Text und Bilder kommen fast immer auf höchstens 32 passende Felder, echte Bretter in 13 Büchern auf mindestens 46,
+    // blasse Diagramme voller Figuren je nach Zoom aber nur auf 42
     if (felderNote(ts, v).summe >= 40) out.push(v);
   }
   return out;

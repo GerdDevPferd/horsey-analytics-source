@@ -2290,13 +2290,21 @@ const ABLAEUFE = {
   'Buch: Stellung aus blassem Diagramm ohne Rahmen erkennen': async () => {
     const css = readFileSync(new URL('../public/pieces/merida.css', import.meta.url), 'utf8');
     const rolle = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
-    const diagramm = (fen) => {
+    const diagramm = ({ fen, unten = 'w', kopf = '&nbsp;', text = '&nbsp;' }) => {
       const f = fen.replace(/\//g, '').replace(/\d/g, (d) => '.'.repeat(+d));
-      return `<div class="b cg-wrap">${[...f].map((x, i) => `<i style="background:${(i + (i >> 3)) % 2 ? '#dcdcdc' : '#fff'}">${x === '.' ? '' : `<piece class="${rolle[x.toLowerCase()]} ${x < 'a' ? 'white' : 'black'}"></piece>`}</i>`).join('')}</div>`;
+      const ziffern = Array.from({ length: 8 }, (_, i) => `<u>${unten === 'w' ? 8 - i : i + 1}</u>`).join('');
+      return `<div class="d"><p>${kopf}</p><div class="z">${ziffern}</div><div class="b cg-wrap">${(unten === 'w' ? [...f] : [...f].reverse()).map((x, i) => `<i style="background:${(i + (i >> 3)) % 2 ? '#dcdcdc' : '#fff'}">${x === '.' ? '' : `<piece class="${rolle[x.toLowerCase()]} ${x < 'a' ? 'white' : 'black'}"></piece>`}</i>`).join('')}</div><p>${text}</p></div>`;
     };
-    const fens = ['r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R1BQ1RK1', '8/5pk1/6p1/1R5p/1p3P1P/6P1/r5K1/8'];
+    // sofort = steht ohne Nachfrage neben dem Buch
+    const faelle = [
+      { fen: 'r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R1BQ1RK1', text: 'Schwarz am Zug', zug: 'b', sofort: true },
+      { fen: '8/5pk1/6p1/1R5p/1p3P1P/6P1/r5K1/8', zug: 'w', sofort: true }, // steht im Schach
+      { fen: '8/5pk1/6p1/1R5p/1p3P1P/6P1/r7/6K1', zug: 'w', sofort: false },
+      { fen: 'r3k2r/pppq1ppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPPQ1PPP/R3K2R', unten: 'b', kopf: '12. <svg width="14" height="14"><circle cx="7" cy="7" r="6"/></svg>', zug: 'b', rochade: 'KQkq', sofort: true },
+      { fen: 'rnbqkb1r/pp1ppppp/5n2/2p5/2PP4/8/PP2PPPP/RNBQKBNR', kopf: '1.d4 Nf6 2.c4 c5', text: '3.d5', zug: 'w', rochade: 'KQkq', sofort: true },
+    ];
     const q = await browser.newPage({ viewport: { width: 816, height: 1056 } });
-    await q.setContent(`<style>${css} .b{width:200px;height:200px;display:grid;grid-template-columns:repeat(8,25px);margin:60px 40px;float:left} i{height:25px} piece{display:block;width:25px;height:25px;background-size:cover}</style><p>${'Weiß am Zug gewinnt. '.repeat(20)}</p>${fens.map(diagramm).join('')}`);
+    await q.setContent(`<style>${css} .d{float:left;margin:20px 60px;width:220px} .d p{margin:6px 0;font-size:14px} .z{float:left;width:16px;font:11px sans-serif} .z u{display:block;height:25px;line-height:25px;text-decoration:none} .b{width:200px;height:200px;display:grid;grid-template-columns:repeat(8,25px)} i{height:25px} piece{display:block;width:25px;height:25px;background-size:cover}</style><p>${'Weiß am Zug gewinnt. '.repeat(20)}</p>${faelle.map(diagramm).join('')}`);
     const orte = await q.evaluate(() => [...document.querySelectorAll('.b')].map((b) => b.getBoundingClientRect().toJSON()));
     const buffer = await q.pdf({ printBackground: true, width: '816px', height: '1056px' });
     await q.close();
@@ -2305,16 +2313,27 @@ const ABLAEUFE = {
     await p.locator('.liste input[type=file]').setInputFiles({ name: 'Heft.pdf', mimeType: 'application/pdf', buffer });
     const blatt = p.locator('.blatt canvas');
     await blatt.waitFor();
+    // die Seite ist wieder ganz breit, sobald die Spalte daneben zu ist
     for (const [i, o] of orte.entries()) {
-      await bis(async () => ((await blatt.boundingBox())?.width ?? 0) > 500 && !(await p.locator('.zeichnet').count()), 'Seite nicht gezeichnet');
+      await bis(async () => ((await blatt.boundingBox())?.width ?? 0) > 800 && !(await p.locator('.zeichnet').count()), 'Seite nicht gezeichnet');
       const f = (await blatt.boundingBox()).width / 816;
       await blatt.dblclick({ position: { x: (o.x + 30) * f, y: (o.y + 170) * f } });
+      const { fen: soll1, zug, rochade = '-', sofort, unten = 'w' } = faelle[i];
+      const aufbau = p.getByRole('button', { name: 'Stellung aufbauen' });
+      if (sofort) {
+        await aufbau.waitFor();
+        soll((await p.locator('.neben .cg-wrap').getAttribute('class')).includes(unten === 'w' ? 'orientation-white' : 'orientation-black'), `Diagramm ${i + 1} falsch herum`);
+        if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-sofort-${i}.png` });
+        await aufbau.click();
+      }
       await p.locator('.neben .dlg').waitFor();
+      soll((await p.locator('.neben .hinweis', { hasText: 'Wer am Zug ist' }).count()) === (sofort ? 0 : 1), `Diagramm ${i + 1}: Hinweis auf das Zugrecht falsch`);
       const fen = await p.locator('.neben .fen').inputValue();
       if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-erkannt-${i}.png` });
-      soll(fen.split(' ')[0] === fens[i], `Diagramm ${i + 1} falsch erkannt: ${fen}`);
+      soll(fen === `${soll1} ${zug} ${rochade} - 0 1`, `Diagramm ${i + 1} falsch erkannt: ${fen}`);
       await p.keyboard.press('Escape');
       await p.locator('.neben .dlg').waitFor({ state: 'detached' });
+      if (sofort) await p.locator('.neben').getByRole('button', { name: /^Brett schließen/ }).click();
     }
     return p;
   },

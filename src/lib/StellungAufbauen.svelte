@@ -28,10 +28,12 @@
     hinweis?: string;
     /** eingekreiste Felder, die man genauer ansehen sollte („e4“) */
     unsicher?: string[];
+    /** wer am Zug ist, ist nur geraten: Auswahl hervorheben */
+    zugOffen?: boolean;
     /** Schwarz unten zeigen */
     schwarzUnten?: boolean;
   }
-  let { fen, onok, onzu, bild, seitlich = false, okText, zweiter, hinweis, unsicher = [], schwarzUnten = false }: Props = $props();
+  let { fen, onok, onzu, bild, seitlich = false, okText, zweiter, hinweis, unsicher = [], zugOffen = false, schwarzUnten = false }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const start = ((r) => (r.isOk ? r.value : parseFen(INITIAL_FEN).unwrap()))(parseFen(fen));
@@ -165,7 +167,7 @@
       <div class="seite">
         {#if bild}<img class="vorlage" src={bild} alt={t('sa.vorlage')} title={t('sa.vorlage')} />{/if}
         <label>{t('sa.amZug')}
-          <select bind:value={zug}>
+          <select bind:value={zug} class:offen={zugOffen}>
             <option value="w">{t('ed.white')}</option>
             <option value="b">{t('ed.black')}</option>
           </select>
@@ -299,6 +301,10 @@
   .fen {
     font: 12px ui-monospace, monospace;
     width: 100%;
+  }
+  .offen {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   .klein {
     font-size: 12px;

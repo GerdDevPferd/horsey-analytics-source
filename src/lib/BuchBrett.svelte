@@ -27,11 +27,12 @@
     stand: BuchStand;
     onaendern: () => void;
     onanalyse: () => void;
+    onaufbauen: () => void;
     onzu: () => void;
     /** false: die Tasten gehören gerade dem Buch */
     tasten?: boolean;
   }
-  let { stand = $bindable(), onaendern, onanalyse, onzu, tasten = true }: Props = $props();
+  let { stand = $bindable(), onaendern, onanalyse, onaufbauen, onzu, tasten = true }: Props = $props();
   const ansichtAktiv = istAktiv();
   let eingabe = $state<HTMLDivElement | null>(null);
 
@@ -131,6 +132,11 @@
     <span class="muted seite">{t('bu.s')} {stand.seite}</span>
     <button class="ik" title={t('bu.brettZu')} aria-label={t('bu.brettZu')} onclick={onzu}>×</button>
   </div>
+  <!-- Leon 28.12.: das Diagramm landet ohne Nachfrage hier, deshalb beide Wege weiter direkt am Brett -->
+  <div class="wege">
+    <button onclick={onaufbauen}>{t('sa.titel')}</button>
+    <button onclick={onanalyse}>{t('bu.inAnalyse')}</button>
+  </div>
   <div class="zuege" bind:this={liste}>
     {#if N[0]!.k.length}{@render linie(0, true)}{:else}<span class="muted">{t('bu.brettLeer')}</span>{/if}
   </div>
@@ -181,6 +187,11 @@
   }
   .zuege .muted {
     font-size: 12px;
+  }
+  .wege {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .z {
     border: none;

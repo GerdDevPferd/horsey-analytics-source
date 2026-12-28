@@ -48,11 +48,27 @@ def grund(r,dunkel_art,par):
     if dunkel_art==1: return np.where(((u/par['ab']+par['ph'])%1)<par['fuell'],par['ti'],1.).astype(np.float32)
     v=-XX*np.sin(ang)+YY*np.cos(ang)
     return np.where(np.hypot((u/par['ab'])%1-.5,(v/par['ab'])%1-.5)<par['fuell']*.75,par['ti'],1.).astype(np.float32)
+def pfeil(im,r,f):
+    """dicker Pfeil, von dem oft nur ein Stück im Feld liegt"""
+    an=r.integers(8)*np.pi/4 if r.random()<.7 else r.uniform(0,6.28); c,si=np.cos(an),np.sin(an); w=r.uniform(5,15); l=r.uniform(20,170); z=w*r.uniform(1.6,2.8); o=r.normal(0,4)
+    e=r.uniform(-60,75) if r.random()<.8 else 200; P=[(e-l,-w),(e-z*1.4,-w),(e-z*1.4,-z),(e,0),(e-z*1.4,z),(e-z*1.4,w),(e-l,w)]
+    cv2.fillPoly(im,[np.array([(64+c*a-si*(b+o),64+si*a+c*(b+o)) for a,b in P],np.int32)],f)
+def spitze(im,r,f):
+    """dünne Linie (durchgezogen oder gestrichelt) mit Pfeilspitze, die irgendwo im Feld endet; auch mehrere Spitzen hintereinander"""
+    an=r.integers(8)*np.pi/4 if r.random()<.8 else r.uniform(0,6.28); c,si=np.cos(an),np.sin(an); w=int(r.integers(1,7)); l=r.uniform(16,46); z=l*r.uniform(.3,.55); o=r.normal(0,9); e=r.uniform(-25,64)
+    pt=lambda a,b:(int(64+c*a-si*(b+o)),int(64+si*a+c*(b+o)))
+    if r.random()<.9:
+        st=r.uniform(8,24) if r.random()<.35 else 400; t=-120.
+        while t<e-l: cv2.line(im,pt(t,0),pt(min(t+st*.65,e-l),0),f,w); t+=st
+        if r.random()<.3: cv2.line(im,pt(e,0),pt(150,0),f,w)
+    cv2.fillPoly(im,[np.array([pt(e,0),pt(e-l,z),pt(e-l*r.uniform(.7,1),0),pt(e-l,-z)],np.int32)],f)
 def eins(r):
     names=list(S); s=S[BUCH[r.integers(len(BUCH))] if r.random()<.6 else names[r.integers(len(names))]]
     k=0 if r.random()<.24 else r.integers(1,13)
     art=[0,1,2][r.choice(3,p=[.4,.45,.15])]
     par=dict(h=r.uniform(.45,.88),ang=r.choice([np.pi/4,-np.pi/4,r.uniform(0,3.14)],p=[.65,.2,.15]),ab=128*r.uniform(.03,.17),ph=r.random(),fuell=r.uniform(.15,.55),ti=r.uniform(0,.4))
+    alt=r.random()<.12  # alter Druck: dicht und dunkel schraffiert
+    if alt: art=1; par.update(ab=128*r.uniform(.03,.07),fuell=r.uniform(.5,.95),ti=r.uniform(0,.15))
     dk=grund(r,art,par); licht=1. if r.random()<.75 else r.uniform(.85,1)
     dunkel=r.random()<.5
     zelle=106.7; m=(G-zelle)/2
@@ -73,11 +89,12 @@ def eins(r):
         if halo>0:
             kk=int(halo)*2+1; h=cv2.dilate(a,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(kk,kk))); im=im*(1-h)+h
         return im*(1-a)+l
-    halo=r.uniform(1,9) if r.random()<.5 else 0
+    halo=r.uniform(1,9) if r.random()<(.25 if alt else .5) else 0
     sc=r.uniform(.72,1.08); 
     # manchmal ragt eine Nachbarfigur herein
     if r.random()<.25:
         d=[(1,0),(-1,0),(0,1),(0,-1)][r.integers(4)]; im=setzen(im,r.integers(1,13),d[0]*zelle,d[1]*zelle,sc)
+    if r.random()<(.09 if k==0 else .02): pfeil(im,r,0. if r.random()<.5 else r.uniform(.1,.5))
     if k: im=setzen(im,k,r.normal(0,3),r.normal(0,3.5),sc)
     if r.random()<.06:  # Striche, Punkte, Pfeile
         a=r.integers(0,G,4); cv2.line(im,(int(a[0]),int(a[1])),(int(a[2]),int(a[3])),float(r.random()<.8)*0.,int(r.integers(1,6)))
@@ -99,6 +116,11 @@ def eins(r):
         else: cv2.circle(im,(q(4),q(4)),int(r.integers(15,48)),f,max(2,w//2))
     if r.random()<.12:  # Durchschein der Rückseite, Flecken
         t=cv2.GaussianBlur(r.random((G,G)).astype(np.float32),(0,0),r.uniform(1.5,8)); t=(t-t.min())/(t.max()-t.min()); im=im*(1-r.uniform(.05,.3)*(t>.5 if r.random()<.5 else t))
+    if r.random()<(.16 if k==0 else .05):
+        for _ in range(1 if r.random()<.75 else 2): spitze(im,r,0. if r.random()<.8 else r.uniform(.1,.5))
+    if r.random()<(.2 if k==0 else .1):  # Papier mit Punktraster oder grauem Ton
+        ab=r.uniform(3,9); ph=r.uniform(0,6.28,2); t=(np.cos(XX*6.28/ab+ph[0])*np.cos(YY*6.28/ab+ph[1])+1)/2; t=t*r.uniform(.3,1)+r.random((G,G)).astype(np.float32)*r.uniform(0,.6)
+        im=im*(1-r.uniform(.08,.5)*np.clip(t,0,1).astype(np.float32))
     # Scan: dicker/dünner, Versatz, Größe, Unschärfe, Schwarzweiß, Rauschen
     if r.random()<.25: im=cv2.erode(im,np.ones((3,3)),iterations=int(r.integers(1,3)))
     elif r.random()<.15: im=cv2.dilate(im,np.ones((3,3)))
@@ -121,5 +143,5 @@ def lauf(a):
     return np.stack([x[0] for x in e]),np.array([x[1] for x in e],np.uint8)
 if __name__=='__main__':
     N=int(sys.argv[3]); 
-    with Pool(4) as p: e=p.map(lauf,[(i+5000,2500) for i in range(N//2500)],chunksize=1)
+    with Pool(4) as p: e=p.map(lauf,[(i+12000,2500) for i in range(N//2500)],chunksize=1)
     X=np.concatenate([x[0] for x in e]); Y=np.concatenate([x[1] for x in e]); np.savez(sys.argv[4],X=X,Y=Y)

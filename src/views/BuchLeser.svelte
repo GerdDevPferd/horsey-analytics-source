@@ -1,7 +1,7 @@
 <script lang="ts">
   // Trainer › Bücher (Leon 19.12., Punkt 30, wie foliochess): Schachbuch als PDF lesen, ein Diagramm mit der Maus
-  // umrahmen (oder doppelt antippen), erkannte Stellung prüfen/korrigieren und rechts neben der Seite (Leon 23.12.)
-  // oder im Analysebrett mit Stockfish öffnen.
+  // umrahmen (oder doppelt antippen); die Stellung steht dann sofort auf dem Brett neben der Seite (Leon 28.12.). Nur wenn
+  // Figuren oder die Seite am Zug unsicher sind, geht vorher „Stellung aufbauen“ auf.
   // Aus Korrekturen lernt die Erkennung für dieses Buch.
   import { onDestroy, tick } from 'svelte';
   import { t } from '../lib/i18n.svelte';
@@ -15,6 +15,10 @@
   import BuchBrett, { type BuchStand } from '../lib/BuchBrett.svelte';
   import StellungAufbauen from '../lib/StellungAufbauen.svelte';
   import * as D from '../lib/diagramm';
+  import { grau } from '../lib/brettSuche';
+  import { amZugFinden, untenFinden, volleFen, zeichenFinden, zifferSicht, UMGEBUNG, type Seite, type Textstueck } from '../lib/amZug';
+  import { Chess } from 'chessops/chess';
+  import { parseFen } from 'chessops/fen';
   import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 
   interface Buch {
@@ -37,12 +41,23 @@
   let zoom = $state(Number(localStorage.getItem('bl-zoom') || '1.4'));
   let canvas = $state<HTMLCanvasElement>();
   let laedt = $state('');
-  let dreh = $state(false);
-  let amZug = $state<'w' | 'b'>('w');
+  /** Vorgabe des Nutzers; '' = die App findet es selbst */
+  let untenWahl = $state<Seite | ''>('');
+  let zugWahl = $state<Seite | ''>('');
   let auswahl = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   let ziehen = false;
   let seiteEl = $state<HTMLDivElement>();
-  let pruefen = $state<{ fen: string; felder: D.Felder; erg: D.Ergebnis; bild?: string; seite: number } | null>(null);
+  interface Erkannt {
+    fen: string;
+    dreh: boolean;
+    seite: number;
+    /** fehlt bei Brettern aus einer früheren Sitzung: dann gibt es nichts zu lernen */
+    lesung?: { felder: D.Felder; erg: D.Ergebnis; bild?: string; zugSicher: boolean };
+  }
+  /** „Stellung aufbauen“ ist offen; neu = die Stellung steht noch nicht auf dem Brett */
+  let pruefen = $state.raw<(Erkannt & { neu: boolean }) | null>(null);
+  /** zuletzt gelesenes Diagramm, damit „Stellung aufbauen“ es noch einmal zeigen kann */
+  let letzte: Erkannt | null = null;
   const ansichtAktiv = istAktiv();
   let renderTask: RenderTask | null = null;
   let zeichnet = $state(false);
@@ -64,12 +79,20 @@
     for (const [f, s] of Object.entries(bretter.liste)) if (f !== bretter.offen && !s.knoten[0]!.k.length) delete bretter.liste[f];
     set('buch-brett|' + buch.id, bretter);
   }
-  function brettOeffnen(fen: string, von: number) {
-    stand = bretter.liste[fen] ? structuredClone(bretter.liste[fen]) : { knoten: [{ f: fen, k: [] }], akt: 0, dreh, seite: von };
+  function brettOeffnen(fen: string, von: number, dreh: boolean) {
+    // Bis 28.12. standen die Bretter ohne Rochaderechte in der Liste
+    const alt = bretter.liste[fen] ?? bretter.liste[fen.split(' ').slice(0, 2).join(' ') + ' - - 0 1'];
+    stand = alt ? structuredClone(alt) : { knoten: [{ f: fen, k: [] }], akt: 0, dreh, seite: von };
     buchTasten = false;
     brettSichern();
     // am Handy steht das Brett unter der Seite: beides ins Bild holen
     if (matchMedia('(max-width: 700px)').matches) tick().then(() => arbeitEl?.scrollIntoView({ block: 'start' }));
+  }
+  /** Das offene Diagramm noch einmal prüfen (Figuren, Zugrecht, Rochade) */
+  function nochmalAufbauen() {
+    if (!stand) return;
+    const fen = stand.knoten[0]!.f;
+    pruefen = { ...(letzte?.fen === fen ? letzte : { fen, dreh: stand.dreh, seite: stand.seite }), neu: false };
   }
   function brettZu() {
     stand = null;
@@ -271,6 +294,34 @@
     return { img: ctx.getImageData(0, 0, c.width, c.height), f };
   }
 
+  /** Seite noch einmal zeichnen, nur Brett und Rand (Anteil der Brettbreite), mit etwa kante Bildpunkten für das Brett */
+  async function nahaufnahme(b: { x: number; y: number; w: number; h: number }, kante: number, rand: number): Promise<{ img: ImageData; s: number; m: number }> {
+    const s = Math.min(6, kante / Math.max(1, Math.min(b.w, b.h)));
+    const m = Math.min(b.w, b.h) * rand;
+    const page = await doc!.getPage(seite);
+    const vp = page.getViewport({ scale: zoom * (window.devicePixelRatio || 1) * s, offsetX: -(b.x - m) * s, offsetY: -(b.y - m) * s });
+    const c = document.createElement('canvas');
+    c.width = Math.round((b.w + 2 * m) * s);
+    c.height = Math.round((b.h + 2 * m) * s);
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvas: c, canvasContext: ctx, viewport: vp }).promise;
+    return { img: ctx.getImageData(0, 0, c.width, c.height), s, m };
+  }
+  /** Text der Seite in Brettbreiten um das Diagramm b */
+  async function textUm(b: { x: number; y: number; w: number }): Promise<Textstueck[]> {
+    const page = await doc!.getPage(seite);
+    const vp = page.getViewport({ scale: zoom * (window.devicePixelRatio || 1) });
+    const { items } = await page.getTextContent();
+    return items.flatMap((i) => {
+      if (!('str' in i) || !i.str) return [];
+      const [x, y] = vp.convertToViewportPoint(i.transform[4], i.transform[5]);
+      const f = vp.scale / b.w;
+      return [{ str: i.str, x: (x - b.x) / b.w, y: (y - b.y) / b.w, w: i.width * f, h: Math.hypot(i.transform[2], i.transform[3]) * f }];
+    });
+  }
+
   /** Stellung erkennen: unter dem angeklickten Punkt oder in der umrahmten Auswahl */
   async function erkennen(punkt?: { x: number; y: number }) {
     if (!canvas || !buch || (!punkt && !auswahl)) return;
@@ -306,47 +357,71 @@
     }
     // Für die Figuren das Brett mit etwa 45 Pixeln je Feld zeichnen, unabhängig vom Zoom der Seite
     let felder: D.Felder | null = null;
-    const s = Math.min(6, 360 / Math.max(1, kante));
+    let zeichen: Seite | null = null;
+    let ziffern: Seite | null = null;
+    let text: Textstueck[] = [];
     const lauf = zeichenLauf;
     const von = seite;
     if (doc) {
       try {
-        const m = kante * 0.05;
-        const page = await doc.getPage(seite);
-        const vp = page.getViewport({ scale: zoom * (window.devicePixelRatio || 1) * s, offsetX: -(b.x - m) * s, offsetY: -(b.y - m) * s });
-        const c2 = document.createElement('canvas');
-        c2.width = Math.round((b.w + 2 * m) * s);
-        c2.height = Math.round((b.h + 2 * m) * s);
-        const ctx2 = c2.getContext('2d', { willReadFrequently: true })!;
-        ctx2.fillStyle = '#fff';
-        ctx2.fillRect(0, 0, c2.width, c2.height);
-        await page.render({ canvas: c2, canvasContext: ctx2, viewport: vp }).promise;
-        felder = D.felder(ctx2.getImageData(0, 0, c2.width, c2.height), {
-          x: m * s, y: m * s, w: b.w * s, h: b.h * s, schiefX: (gefunden.schiefX / f) * s, schiefY: (gefunden.schiefY / f) * s, wert: gefunden.wert,
-        });
+        const n = await nahaufnahme(b, 360, 0.05);
+        felder = D.felder(n.img, { x: n.m * n.s, y: n.m * n.s, w: b.w * n.s, h: b.h * n.s, schiefX: (gefunden.schiefX / f) * n.s, schiefY: (gefunden.schiefY / f) * n.s, wert: gefunden.wert });
       } catch {
         /* dann in Bildschirmauflösung */
+      }
+      try {
+        text = await textUm(b);
+        const n = await nahaufnahme(b, 420, UMGEBUNG + 0.03);
+        const brett = { x: n.m * n.s, y: n.m * n.s, w: b.w * n.s, h: b.h * n.s };
+        const g = grau(n.img);
+        zeichen = zeichenFinden(g, brett, text);
+        ziffern = zifferSicht(g, brett);
+      } catch {
+        /* ohne Umgebung */
       }
     }
     // inzwischen geblättert oder geschlossen
     if (lauf !== zeichenLauf || !buch) return;
     felder ??= D.felder(img, gefunden);
-    const erg = D.erkennen(felder, (await get<D.Vorlagen>('buch-felder|' + buch.id)) ?? {}, dreh);
-    pruefen = { fen: `${erg.boardFen} ${amZug} - - 0 1`, felder, erg, bild, seite: von };
+    const gelernt = (await get<D.Vorlagen>('buch-felder|' + buch.id)) ?? {};
+    let erg = D.erkennen(felder, gelernt);
+    const hoehe = b.h / b.w;
+    const dreh = (untenWahl || untenFinden(erg.boardFen, text, hoehe, ziffern)) === 'b';
+    if (dreh) erg = D.erkennen(felder, gelernt, true);
+    const zug = zugWahl ? { zug: zugWahl, sicher: true } : amZugFinden(erg.boardFen, text, hoehe, zeichen);
+    const fen = volleFen(erg.boardFen, zug.zug ?? 'w');
+    const lesung = { felder, erg, bild, zugSicher: zug.sicher };
+    letzte = { fen, dreh, seite: von, lesung };
+    // Leon 28.12.: Nur bei Zweifeln nachfragen, sonst sofort neben dem Buch zeigen
+    const setup = parseFen(fen);
+    const erlaubt = setup.isOk && Chess.fromSetup(setup.value).isOk;
+    if (zug.sicher && erlaubt && !erg.unsicher.length) {
+      pruefen = null;
+      brettOeffnen(fen, von, dreh);
+    } else pruefen = { ...letzte, neu: true };
     // die Seite wird für die Spalte schmaler: das Diagramm im Blick behalten
     await tick();
     rahmenEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
+  const pruefHinweis = $derived.by(() => {
+    const l = pruefen?.lesung;
+    if (!pruefen?.neu || !l) return undefined;
+    const teile = [l.erg.kopf && t('bu.kopf'), l.erg.unsicher.length ? t('bu.unsicher') : l.zugSicher && t('bu.erkannt'), !l.zugSicher && t('bu.werZieht')];
+    return teile.filter(Boolean).join(' ');
+  });
 
   async function uebernehmen(fen: string, ziel: 'brett' | 'analyse') {
     if (!pruefen || !buch) return;
-    const von = pruefen.seite;
-    const k = 'buch-felder|' + buch.id;
-    const gelernt = D.lernen(pruefen.felder, fen.split(' ')[0], pruefen.erg, dreh, (await get<D.Vorlagen>(k)) ?? {});
-    if (gelernt) await set(k, gelernt);
+    const { lesung, dreh, seite: von } = pruefen;
+    if (lesung) {
+      const k = 'buch-felder|' + buch.id;
+      const gelernt = D.lernen(lesung.felder, fen.split(' ')[0], lesung.erg, dreh, (await get<D.Vorlagen>(k)) ?? {});
+      if (gelernt) await set(k, gelernt);
+      letzte = { fen, dreh, seite: von, lesung };
+    }
     pruefen = null;
     auswahl = null;
-    if (ziel === 'brett') brettOeffnen(fen, von);
+    if (ziel === 'brett') brettOeffnen(fen, von, dreh);
     else await openInAnalysis(fen, [], 0, tabName(von), fen.split(' ')[1] === 'b');
   }
 
@@ -389,9 +464,11 @@
         <span class="muted">{Math.round(zoom * faktor * 100)} %</span>
         <button onclick={() => zoomen(1.15)} aria-label="+">+</button>
       </span>
-      <label class="h"><input type="checkbox" bind:checked={dreh} /> {t('bu.dreh')}</label>
+      <label class="h">{t('bu.unten')}
+        <select bind:value={untenWahl}><option value="">{t('bu.selbst')}</option><option value="w">{t('ed.white')}</option><option value="b">{t('ed.black')}</option></select>
+      </label>
       <label class="h">{t('sa.amZug')}
-        <select bind:value={amZug}><option value="w">{t('ed.white')}</option><option value="b">{t('ed.black')}</option></select>
+        <select bind:value={zugWahl}><option value="">{t('bu.selbst')}</option><option value="w">{t('ed.white')}</option><option value="b">{t('ed.black')}</option></select>
       </label>
       <Help text={t('bu.hilfe')} />
     {:else}
@@ -433,10 +510,11 @@
             <StellungAufbauen
               seitlich
               fen={pruefen.fen}
-              bild={pruefen.bild}
-              schwarzUnten={dreh}
-              unsicher={pruefen.erg.unsicher}
-              hinweis={(pruefen.erg.kopf ? t('bu.kopf') + ' ' : '') + (pruefen.erg.unsicher.length ? t('bu.unsicher') : t('bu.erkannt'))}
+              bild={pruefen.lesung?.bild}
+              schwarzUnten={pruefen.dreh}
+              unsicher={pruefen.neu ? pruefen.lesung?.erg.unsicher : undefined}
+              zugOffen={pruefen.neu && pruefen.lesung?.zugSicher === false}
+              hinweis={pruefHinweis}
               okText={t('bu.daneben')}
               onok={(f) => uebernehmen(f, 'brett')}
               zweiter={{ text: t('bu.inAnalyse'), onok: (f) => uebernehmen(f, 'analyse') }}
@@ -444,7 +522,7 @@
             />
           {/key}
         {:else if stand}
-          <BuchBrett bind:stand tasten={!buchTasten} onaendern={brettSichern} onzu={brettZu} onanalyse={() => stand && openBaumInAnalysis(stand.knoten, stand.akt, tabName(stand.seite), stand.dreh)} />
+          <BuchBrett bind:stand tasten={!buchTasten} onaendern={brettSichern} onzu={brettZu} onaufbauen={nochmalAufbauen} onanalyse={() => stand && openBaumInAnalysis(stand.knoten, stand.akt, tabName(stand.seite), stand.dreh)} />
         {/if}
       </div>
     {/if}
