@@ -1,15 +1,17 @@
 <script lang="ts">
   // Gestapelte Säulen (stapel_svg im alten Programm). Säulen mit Index ≤ hellBis werden blasser gezeichnet.
   type Serie = { name: string; color: string; werte: (number | null)[] };
+  import { grafikBreite } from '../handy.svelte';
   let {
     labels,
     serien,
     einheit = '',
     hoehe = 170,
-    breite = 880,
+    breite: pc = 880,
     hellBis = -1,
     leer = '',
   }: { labels: string[]; serien: Serie[]; einheit?: string; hoehe?: number; breite?: number; hellBis?: number; leer?: string } = $props();
+  const breite = $derived(grafikBreite(pc));
   const L = 34;
   const R = 6;
   const O = 8;
@@ -21,7 +23,10 @@
   const y = (v: number) => O + (hoehe - O - U) * (1 - v / hi);
   const bw = $derived(Math.max(1.5, ((breite - L - R) / n) * 0.72));
   const achse = $derived.by(() => {
-    const schritt = Math.max(1, Math.round(n / 6));
+    // schmal: nur so viele Beschriftungen, wie nebeneinander passen
+    const platz = ((breite - L - R) / n) || 1;
+    const text = Math.max(0, ...labels.map((l) => l.length)) * 5.5 + 8;
+    const schritt = Math.max(1, Math.round(n / 6), breite < pc ? Math.ceil(text / platz) : 1);
     const out: number[] = [];
     for (let i = 0; i < n; i += schritt) out.push(i);
     out.pop();
@@ -54,7 +59,7 @@
       <text x={L - 4} y={y(v) + 3.5} text-anchor="end" class="ax">{Math.round(v)}</text>
     {/each}
     {#each achse as i}
-      <text x={x(i)} y={hoehe - 4} text-anchor="middle" class="ax">{labels[i]}</text>
+      <text x={breite < pc && i === n - 1 ? breite : x(i)} y={hoehe - 4} text-anchor={breite < pc && i === n - 1 ? 'end' : 'middle'} class="ax">{labels[i]}</text>
     {/each}
     {#each saeulen as s, i}
       {#if s.teile.length}

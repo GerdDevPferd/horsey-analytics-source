@@ -16,6 +16,7 @@ const PORT = 4178;
 const url = `http://localhost:${PORT}/`;
 const { defaultBrowserType: _, ...IPHONE } = devices['iPhone 13'];
 const { defaultBrowserType: _a, ...ANDROID } = devices['Pixel 7'];
+const { defaultBrowserType: _s, ...IPHONE_SE } = devices['iPhone SE'];
 const PC = { viewport: { width: 1280, height: 690 } };
 const PGN = '[Event "Weiß"]\n[Orientation "white"]\n\n1. e4 { mein Text } 1... e5 (1... c5 2. Nf3 (2. c3 d5 3. exd5) 2... d6 3. d4) 2. Nf3 (2. Bc4 Nf6) 2... Nc6 3. Bb5 *\n';
 
@@ -518,6 +519,108 @@ const ABLAEUFE = {
     for (const s of ['Blunder finden', 'Besserer Zug', 'Woodpecker']) soll(await p.locator('main').getByText(s, { exact: true }).first().isVisible(), `${s} nicht zu sehen`);
     await gehe(p, 'generator');
     for (const s of ['Generator', 'Merger']) soll(await p.locator('main').getByText(s, { exact: true }).first().isVisible(), `${s} nicht zu sehen`);
+    return p;
+  },
+  async 'Handy: „Mehr“ in der Leiste erreicht alles, was am PC links unten steht'() {
+    for (const geraet of [IPHONE, ANDROID, IPHONE_SE]) {
+      const p = await seite({ geraet });
+      const namen = p.locator('nav .name:visible');
+      soll((await namen.allInnerTexts()).join() === 'Start,Trainer,Repertoire,Auswertung,Analyse,Mehr', 'Leiste: ' + (await namen.allInnerTexts()).join());
+      const felder = await namen.evaluateAll((n) => n.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }).map((r) => [r.left, r.right]));
+      soll(felder.every(([l, r], i) => l >= 0 && r <= geraet.viewport.width && (!i || l > felder[i - 1][1])), 'Namen stoßen aneinander: ' + JSON.stringify(felder));
+      const mehr = p.locator('[data-nav=mehr]');
+      const pop = p.locator('.mehr-pop');
+      for (const [name, ziel] of [['Export', 'export'], ['Optionen', 'settings'], ['Protokoll', 'log'], ['Feedback', 'feedback'], ['Hilfe', 'help']]) {
+        await mehr.click();
+        await pop.getByRole('button', { name }).click();
+        await bis(() => p.evaluate((z) => location.hash.startsWith('#' + z), ziel), `${name} öffnet nicht`);
+        soll((await pop.count()) === 0, 'Menü bleibt offen');
+      }
+      await mehr.click();
+      if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/mehr-${geraet.viewport.width}.png` });
+      const farbe = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      const vorher = await farbe();
+      const design = pop.getByRole('button', { name: 'Design' });
+      await design.click();
+      if ((await farbe()) === vorher) await design.click();
+      await bis(async () => (await farbe()) !== vorher, 'Design wechselt nicht');
+      await pop.locator('summary').click();
+      await bis(async () => (await pop.locator('details[open] input, details[open] button').count()) > 1, 'Anwendungszwecke fehlen');
+      if (geraet === IPHONE_SE) return p;
+      if (p.fehler.length) throw new Error('Seitenfehler: ' + p.fehler.join(' | '));
+      await p.context().close();
+    }
+  },
+  async 'Handy: Tableisten nur waagerecht, nichts ragt rechts hinaus, Rollstand bleibt'() {
+    const p = await seite({ geraet: IPHONE_SE });
+    await gehe(p, 'help/start');
+    await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: 'Mit Beispiel ausprobieren' }).click()]);
+    await p.locator('.bsp').waitFor();
+    for (const s of ['trainer/openings', 'trainer/tactics', 'editor', 'games/tab-list', 'games/tab-overview', 'games/tab-evaluation', 'games/tab-forecast', 'games/tab-coverage', 'analysis', 'export', 'settings']) {
+      await gehe(p, s);
+      await p.waitForTimeout(300);
+      const m = await p.evaluate(() => ({
+        senkrecht: [...document.querySelectorAll('main .reiterleiste')].filter((e) => e.offsetWidth && getComputedStyle(e).overflowY !== 'hidden').length,
+        breit: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        zoom: [...document.querySelectorAll('main input:not([type=checkbox], [type=radio], [type=range], [type=file]), main select, main textarea')].filter((e) => e.offsetWidth && parseFloat(getComputedStyle(e).fontSize) < 16).length,
+      }));
+      soll(!m.senkrecht && m.breit <= 0 && !m.zoom, `${s}: ${JSON.stringify(m)}`);
+    }
+    await gehe(p, 'games/tab-list');
+    await p.evaluate(() => scrollTo(0, 900));
+    await p.waitForTimeout(200);
+    await p.locator('[data-nav=trainer]').click();
+    await bis(async () => (await p.evaluate(() => scrollY)) < 300, 'neue Ansicht beginnt nicht oben');
+    await p.locator('[data-nav=games]').click();
+    await bis(async () => Math.abs((await p.evaluate(() => scrollY)) - 900) < 60, 'Liste springt an den Anfang');
+    return p;
+  },
+  async 'Handy: Exporte gehen ins Teilen-Menü'() {
+    const p = await seite({
+      geraet: IPHONE,
+      vorher: () => {
+        window.geteilt = [];
+        navigator.canShare = () => true;
+        navigator.share = async (d) => {
+          if (window.abbrechen) throw new DOMException('', 'AbortError');
+          window.geteilt.push([d.files[0].name, d.files[0].size]);
+        };
+      },
+    });
+    await gehe(p, 'settings');
+    const teilen = async (knopf, muster) => {
+      await knopf.click();
+      await bis(() => p.evaluate((m) => window.geteilt.some(([n, g]) => new RegExp(m).test(n) && g > 0), muster), `${muster} nicht geteilt`);
+    };
+    await teilen(p.getByRole('button', { name: 'Alle als ZIP' }).locator('visible=true').first(), '\\.zip$');
+    await p.evaluate(() => { localStorage.setItem('op-gruppe', 'web'); dispatchEvent(new Event('op-gruppe')); });
+    const zeile = p.locator('main').getByText(/Zuletzt gesichert/);
+    // abgebrochen zählt nicht als gesichert
+    await p.evaluate(() => (window.abbrechen = true));
+    await p.getByRole('button', { name: 'Alles sichern' }).click();
+    await p.waitForTimeout(1500);
+    soll(/noch nie/.test(await zeile.innerText()), 'abgebrochene Sicherung gilt als gesichert');
+    await p.evaluate(() => (window.abbrechen = false));
+    await teilen(p.getByRole('button', { name: 'Alles sichern' }), '\\.gz$|\\.json');
+    await bis(async () => !/noch nie/.test(await zeile.innerText()), 'Sicherung nicht vermerkt');
+    return p;
+  },
+  async 'Handy: „Durchsuchen“ bei Stellungen ohne Dateizugriff (Safari)'() {
+    const p = await seite({ geraet: IPHONE, vorher: () => delete window.showOpenFilePicker });
+    await gehe(p, 'positions/new');
+    const oeffnen = async () => {
+      await p.locator('.am-knopf').click();
+      await p.getByRole('button', { name: 'Repertoire-Dateien' }).click();
+    };
+    const da = p.locator('.dzeile', { hasText: 'Extra.pgn' });
+    await oeffnen();
+    const [wahl] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Durchsuchen …' }).first().click()]);
+    await wahl.setFiles({ name: 'Extra.pgn', mimeType: 'application/x-chess-pgn', buffer: Buffer.from('[Event "Extra"]\n[Orientation "white"]\n\n1. d4 d5 2. c4 e6 *\n') });
+    await bis(async () => (await da.count()) === 1, 'Datei nicht übernommen');
+    await p.reload();
+    await p.waitForTimeout(800);
+    await oeffnen();
+    await bis(async () => (await da.count()) === 1, 'Datei nach dem Neuladen weg');
     return p;
   },
   async 'Handy im Profil Basis: ▾ öffnet Funktionen anderer Profile'() {

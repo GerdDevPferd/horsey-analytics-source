@@ -128,6 +128,7 @@
   }
   .gt-kopf .seg-ik {
     margin-left: auto;
+    flex: none;
   }
   .auto {
     display: flex;

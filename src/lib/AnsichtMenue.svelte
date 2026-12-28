@@ -197,6 +197,10 @@
       top: calc(6px + env(safe-area-inset-top, 0px));
       right: 6px;
     }
+    /* offen liegt es über den Meldungen unten */
+    .am:has(.am-knopf.offen) {
+      z-index: 190;
+    }
     .am-knopf {
       width: 40px;
       height: 36px;

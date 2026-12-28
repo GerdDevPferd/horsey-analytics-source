@@ -55,6 +55,8 @@
   const mehr = $derived(tabs.filter(([k]) => !sichtbar.includes(k)));
   const aktivImMehr = $derived(mehr.find(([k]) => k === aktiv));
   let offen = $state(false);
+  /** am Handy liegt das Menü fest über der Seite, direkt unter der Leiste */
+  let oben = $state(56);
   let el = $state<HTMLElement>();
 
   function umschalten(k: string, an: boolean) {
@@ -105,9 +107,9 @@
 {#if aktivImMehr}{@render knopf(aktivImMehr[0], aktivImMehr[1](), true, () => {})}{/if}
 {#if mehr.length || weitere.length || hat('alles')}
 <span class="mehr" bind:this={el}>
-  <button class="punkte" class:offen title={mehr.length ? t('tl.mehrN', { n: mehr.length }) : t('tl.pinT')} aria-label={t('tl.mehr')} onclick={() => (offen = !offen)}>▾{#if mehr.length}<span class="n">{mehr.length}</span>{/if}</button>
+  <button class="punkte" class:offen title={mehr.length ? t('tl.mehrN', { n: mehr.length }) : t('tl.pinT')} aria-label={t('tl.mehr')} onclick={(e) => { oben = e.currentTarget.getBoundingClientRect().bottom + 4; offen = !offen; }}>▾{#if mehr.length}<span class="n">{mehr.length}</span>{/if}</button>
   {#if offen}
-    <div class="drop" role="menu">
+    <div class="drop" role="menu" style:--oben="{oben}px">
       {#each tabs as [k, label] (k)}
         <div class="zeile">
           <button class="eintrag" class:akt={aktiv === k} onclick={() => { offen = false; onwahl(k); }}>{label()}</button>
@@ -185,18 +187,29 @@
   @media (max-width: 700px) {
     /* am Handy bleibt ▾ am rechten Rand stehen, auch wenn die Reiter darunter wegrollen */
     .mehr {
+      display: flex;
+      align-items: center;
       position: sticky;
       order: 9;
       right: 0;
       z-index: 30;
       background: var(--bg);
     }
+    .punkte {
+      min-width: 32px;
+    }
+    .eintrag {
+      min-height: 40px;
+    }
+    .pin {
+      padding: 10px;
+    }
     .drop {
       position: fixed;
-      top: 56px;
+      top: var(--oben);
       left: 10px;
       right: 10px;
-      max-height: 70vh;
+      max-height: min(70dvh, calc(100dvh - var(--oben) - 72px - env(safe-area-inset-bottom, 0px)));
       overflow: auto;
     }
   }

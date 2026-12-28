@@ -3,6 +3,7 @@
 // Nicht enthalten: Lichess-Anmeldung (Sicherheit), Ordner-Freigaben (lassen sich nicht speichern)
 // und auf Wunsch die Zwischenspeicher (Datenbank-Antworten, Wikibooks), die sich neu laden lassen.
 import { entries, get, set, del, keys } from './db';
+import { weitergeben } from './weitergeben';
 import { folder, alleDateien, dateienSchreiben, zipHerunterladen } from './files.svelte';
 
 const FORMAT = 'horsey-analytics-sicherung';
@@ -68,7 +69,7 @@ export interface Ergebnis {
   bytes: number;
 }
 
-export async function sichern(mitCache: boolean): Promise<Ergebnis> {
+export async function sichern(mitCache: boolean): Promise<(Ergebnis & { geteilt: boolean }) | null> {
   const db: [string, unknown][] = [];
   for (const [k, v] of await entries()) {
     if (NIE.has(k) || (!mitCache && istCache(k)) || !speicherbar(v)) continue;
@@ -87,15 +88,13 @@ export async function sichern(mitCache: boolean): Promise<Ergebnis> {
   const d = new Date();
   const z = (n: number) => String(n).padStart(2, '0');
   const name = `Horsey Analytics Sicherung ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}-${z(d.getMinutes())}.json.gz`;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  // im Teilen-Menü abgebrochen: nicht als gesichert zählen
+  const art = await weitergeben(new File([blob], name, { type: 'application/gzip' }));
+  if (art === 'abgebrochen') return null;
   try {
     localStorage.setItem(KS_ZULETZT, String(Date.now()));
   } catch { /* egal */ }
-  return { eintraege: db.length + ls.length + dateien.length, bytes: blob.size };
+  return { eintraege: db.length + ls.length + dateien.length, bytes: blob.size, geteilt: art === 'geteilt' };
 }
 
 export async function packen(text: string): Promise<Blob> {

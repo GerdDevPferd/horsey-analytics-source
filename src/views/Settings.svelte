@@ -161,7 +161,7 @@
     ksLaeuft = true;
     try {
       const r = await KS.sichern(ksCache);
-      ksMsg = t('ks.gesichert', { n: r.eintraege, mb: (r.bytes / 1e6).toFixed(1) });
+      if (r) ksMsg = t(r.geteilt ? 'ks.geteilt' : 'ks.gesichert', { n: r.eintraege, mb: (r.bytes / 1e6).toFixed(1) });
       ksZuletzt = KS.zuletztGesichert();
     } catch (e) {
       ksErr = String(e);
@@ -252,13 +252,8 @@
 
   async function exportTrainer() {
     const d = await loadData();
-    const blob = new Blob([JSON.stringify(d)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
     const day = new Date().toISOString().slice(0, 10);
-    a.download = `repertoire_trainer ${day}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    await AB.weitergeben(new File([JSON.stringify(d)], `repertoire_trainer ${day}.json`, { type: 'application/json' }));
   }
 
   let chesscom = $state('');
@@ -1087,6 +1082,7 @@
       position: static;
       flex-direction: row;
       overflow-x: auto;
+      overflow-y: hidden;
       min-height: 0;
       border-right: none;
       border-bottom: 1px solid var(--line);

@@ -296,6 +296,7 @@
   }
   .tab-wrap {
     overflow-x: auto;
+    overflow-y: hidden;
   }
   table.woche {
     border-collapse: collapse;

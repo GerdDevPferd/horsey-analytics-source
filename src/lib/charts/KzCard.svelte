@@ -1,5 +1,6 @@
 <script lang="ts">
   // Kennzahlen-Karte mit kleinem Verlauf (karte + sparkline im alten Programm); Klick zeigt den Verlauf groß mit Achsen.
+  import { grafikBreite } from '../handy.svelte';
   let {
     titel,
     wert,
@@ -42,8 +43,9 @@
   const klickbar = $derived(labels.length > 0 && pkt.length >= 2);
 
   // große Grafik (KARTEN_CSS-Skript)
-  const W = 860, H = 400, L = 64, R = 18, O = 16, U = 74;
-  const pw = W - L - R, ph = H - O - U;
+  const H = 400, L = 64, R = 18, O = 16, U = 74;
+  const W = $derived(grafikBreite(860));
+  const pw = $derived(W - L - R), ph = H - O - U;
   const zahl = (v: number) => String(Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 10) / 10).replace('.', ',');
   const big = $derived.by(() => {
     if (!pkt.length) return null;

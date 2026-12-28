@@ -1033,6 +1033,7 @@
     align-items: flex-end;
     gap: 16px;
     overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: none;
   }
   .tab {

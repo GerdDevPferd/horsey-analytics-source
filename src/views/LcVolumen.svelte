@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { grafikBreite } from '../lib/handy.svelte';
   import GrafikTabelle from '../lib/GrafikTabelle.svelte';
   // Reiter „Spielvolumen“ wie im alten Bericht (spielvolumen_abschnitt): Stunden pro Woche der letzten 52 Wochen
   // als gestapelte Säulen je Tempo, darunter die Monate mit Partien, Stunden, Ø Dauer und Aufteilung nach Tempo.
@@ -87,7 +88,8 @@
   );
 
   // Grafik wie linien_svg(balken=True) im alten Programm
-  const B = 880, H = 170, L = 34, R = 6, O = 8, U = 18;
+  const B = $derived(grafikBreite(880));
+  const H = 170, L = 34, R = 6, O = 8, U = 18;
   const chart = $derived.by(() => {
     if (!vol) return null;
     const alle = vol.serien.flatMap((s) => s.werte).filter((v): v is number => v !== null);

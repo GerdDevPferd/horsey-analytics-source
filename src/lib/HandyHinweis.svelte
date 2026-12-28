@@ -14,7 +14,7 @@
     gesehen = true;
     try { localStorage.setItem(KEY, String(Date.now())); } catch { /* egal */ }
   }
-  const punkte = ['hh.p1', 'hh.p2', 'hh.p3', 'hh.p4', 'hh.p5'] as const;
+  const punkte = ['hh.p1', 'hh.p2', 'hh.p3', 'hh.p4'] as const;
 </script>
 
 {#if schmal && !gesehen && !willkommen.offen && !istBeispiel && folder.files.length}

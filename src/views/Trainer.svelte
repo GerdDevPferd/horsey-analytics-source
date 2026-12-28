@@ -949,7 +949,8 @@
     /* eine Zeile, seitlich wischen; das ⚙︎-Menü liegt auf dem Handy fest über der Seite und wird nicht abgeschnitten */
     .tabs { margin: 0 0 8px; }
     .tabs > button { flex: none; }
-    .tabs .rechts { position: sticky; right: 0; background: var(--bg); padding-left: 4px; }
+    /* „?“ steht links neben dem ▾, das ganz rechts stehen bleibt */
+    .tabs .rechts { position: sticky; right: 32px; order: 8; align-self: stretch; background: var(--bg); padding: 0 4px; margin-right: -16px; }
     .tr { gap: 8px; }
     .brett { width: var(--brett-fit); min-width: 0; }
     .pfad { max-width: 100%; }

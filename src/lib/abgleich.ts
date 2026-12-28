@@ -11,6 +11,8 @@
 //   übrige Einträge nur, wenn sie hier fehlen oder (mit Zeitstempel) neuer sind.
 import { staendeZusammen, type Ladestand } from './ladestand';
 import { entries, get, set, del, profilWert } from './db';
+import { geraetName } from './weitergeben';
+export { geraetName, weitergeben } from './weitergeben';
 import { folder, alleDateien, dateiAbgleichen, andereFassungSichern, repertoireLoeschen } from './files.svelte';
 import { ersetzer, wiederbeleber, speicherbar, packen, lesen } from './komplettSicherung';
 import type { TrainerData, CardState } from './trainer';
@@ -76,12 +78,6 @@ export function berichtText(b: Bericht): string {
   const rest = b.schluessel.filter((k) => k !== 'games');
   for (const k of new Set(rest.map((x) => LISTEN[x] ?? 'ab.einst'))) teile.push(t(k));
   return teile.join(', ');
-}
-
-export function geraetName(): string {
-  const ua = navigator.userAgent;
-  const handy = /iPhone|iPad|Android|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
-  return handy ? 'Handy' : 'PC';
 }
 
 async function pruefsumme(text: string): Promise<string> {
@@ -162,25 +158,6 @@ export async function paketLesen(f: File): Promise<Paket> {
   const o = JSON.parse(await lesen(f), wiederbeleber);
   if (o?.format !== FORMAT || !Array.isArray(o.db) || !Array.isArray(o.dateien)) throw new Error('format');
   return o as Paket;
-}
-
-/** Datei weitergeben: Teilen-Menü (Handy: AirDrop, Mail, Drive …), sonst herunterladen */
-export async function weitergeben(f: File): Promise<'geteilt' | 'geladen' | 'abgebrochen'> {
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.share && nav.canShare?.({ files: [f] }) && geraetName() === 'Handy') {
-    try {
-      await nav.share({ files: [f], title: f.name });
-      return 'geteilt';
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return 'abgebrochen';
-    }
-  }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(f);
-  a.download = f.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  return 'geladen';
 }
 
 // ---------- Zusammenführen ----------

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { grafikBreite } from '../lib/handy.svelte';
   import { sichereUrl } from '../lib/sicher';
   // Reiter „Prognose“ wie im alten Bericht (prognose_abschnitt): Teil 1 Gewinnchance am Repertoire-Ende und Punkte
   // mit Kalibrierung, Teil 2 „fehlerfreies Repertoire“ mit Menü „Datenbank ▾“.
@@ -77,7 +78,12 @@
   };
 
   // ---------------------------------------------------------------- Kalibrierung (kalibrierung_svg)
-  const KW = 640, KH = 330, KL = 46, KR = 180, KO = 12, KU = 40;
+  const KL = 46, KO = 12;
+  // schmal: Legende unter statt neben der Grafik
+  const KW = $derived(grafikBreite(640));
+  const eng = $derived(KW < 640);
+  const KH = $derived(eng ? 420 : 330), KR = $derived(eng ? 12 : 180), KU = $derived(eng ? 130 : 40);
+  const legende = $derived(eng ? { x: KL, y: KH - KU + 38 } : { x: KW - KR + 14, y: KO });
   const kal = $derived.by(() => {
     const g = p1.groups;
     if (!g.length) return null;
@@ -209,14 +215,15 @@
       <p class="klein"><b>{t('pq.kal')}</b><Help text={t('pq.kalHint') + (p1.mitDb ? t('pq.kalDb') : t('pq.kalNoDb'))} /></p>
       <svg viewBox="0 0 {KW} {KH}" class="chart" role="img" overflow="hidden" style="max-width:{KW}px">
         <defs><clipPath id="kalclip"><rect x={KL} y={KO} width={kal.pb} height={kal.ph} /></clipPath></defs>
-        {#each kal.ticks as p}
+        {#each kal.ticks as p, i}
           <line x1={KL} x2={KL + kal.pb} y1={kal.yv(p)} y2={kal.yv(p)} class="grid" />
           <text x={KL - 6} y={kal.yv(p) + 4} class="ax" text-anchor="end">{LC.fx(p * 100, 0)} %</text>
           <line x1={kal.xv(p)} x2={kal.xv(p)} y1={KO} y2={KO + kal.ph} class="grid" />
-          <text x={kal.xv(p)} y={KO + kal.ph + 14} class="ax" text-anchor="middle">{LC.fx(p * 100, 0)} %</text>
+          <!-- schmal: nur jede zweite Zahl, sonst stoßen sie aneinander -->
+          <text visibility={eng && i % 2 ? 'hidden' : undefined} x={kal.xv(p)} y={KO + kal.ph + 14} class="ax" text-anchor="middle">{LC.fx(p * 100, 0)} %</text>
         {/each}
         <line x1={kal.xv(kal.lo)} y1={kal.yv(kal.lo)} x2={kal.xv(kal.hi)} y2={kal.yv(kal.hi)} stroke="#999" stroke-dasharray="4 4" />
-        <text x={KL + kal.pb / 2} y={KH - 4} class="ax" text-anchor="middle">{t('pq.kalX')}</text>
+        <text x={KL + kal.pb / 2} y={KH - KU + 36} class="ax" text-anchor="middle">{t('pq.kalX')}</text>
         <text x={KL + 4} y={KO + 10} class="ax">{t('pq.kalY')}</text>
         {#each kal.reihen as r}
           {#if r.kurve.length}
@@ -230,13 +237,13 @@
           {/each}
         {/each}
         {#each [...kal.reihen.map((r) => [r.name, r.farbe]), [t('pq.kalPerfect'), '#999']] as [name, farbe], j}
-          {@const y = KO + 14 + j * 18}
-          {@const lx = KL + kal.pb + 14}
+          {@const y = legende.y + 14 + j * 18}
+          {@const lx = legende.x}
           <line x1={lx} x2={lx + 18} y1={y - 4} y2={y - 4} stroke={farbe} stroke-width="2" stroke-dasharray={farbe === '#999' ? '4 4' : undefined} />
           <text x={lx + 24} {y} class="ax">{name}</text>
         {/each}
-        <text x={KL + kal.pb + 14} y={KO + 90} class="ax">{t('pq.kalAbove')}</text>
-        <text x={KL + kal.pb + 14} y={KO + 104} class="ax">{t('pq.kalBetter')}</text>
+        <text x={eng ? KL + 150 : legende.x} y={legende.y + (eng ? 14 : 90)} class="ax">{t('pq.kalAbove')}</text>
+        <text x={eng ? KL + 150 : legende.x} y={legende.y + (eng ? 28 : 104)} class="ax">{t('pq.kalBetter')}</text>
       </svg>
       <details>
         <summary>{t('pq.table')}</summary>

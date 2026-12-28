@@ -278,6 +278,7 @@
   }
   .rollen {
     overflow-x: auto;
+    overflow-y: hidden;
   }
   .lesen {
     display: flex;

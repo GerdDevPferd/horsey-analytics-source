@@ -369,7 +369,7 @@
   table.fs-t td.bar { width: 38%; min-width: 180px; }
   .sbar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--line); }
   .sbar i { display: block; height: 100%; }
-  .grafiken { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+  .grafiken { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; }
   .t { margin-bottom: 8px; }
   .klein { font-size: 12px; color: var(--muted); }
   .leer { padding: 32px 0; text-align: center; }

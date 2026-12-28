@@ -2,6 +2,7 @@
   // Streudiagramm je Eröffnung (streu_svg im alten Programm): x = Bewertung am Repertoire-Ende, y = deine Punkte,
   // Kreisgröße = Partien. Klick auf einen Kreis zeigt die Partien.
   type P = { name: string; x: number; y: number; n: number };
+  import { grafikBreite } from '../handy.svelte';
   let {
     punkte,
     max,
@@ -10,7 +11,7 @@
     texts,
     unsure = 10,
     onpick,
-    width = 640,
+    width: pc = 640,
     height = 330,
   }: {
     punkte: P[];
@@ -23,6 +24,7 @@
     width?: number;
     height?: number;
   } = $props();
+  const width = $derived(grafikBreite(pc));
   const L = 44;
   const R = 16;
   const O = 30;

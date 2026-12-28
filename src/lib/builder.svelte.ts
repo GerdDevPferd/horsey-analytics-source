@@ -29,7 +29,9 @@ interface RbEinst {
 }
 export const rbEinst = $state<RbEinst>({ filter: { ...RB_FILTER_STD }, dateien: { white: null, black: null }, farbe: {} });
 /** weitere PGN-Dateien außerhalb des Repertoire-Ordners (Dateigriffe, im Browser gespeichert) */
-export const rbExtra = $state<{ white: FileSystemFileHandle[]; black: FileSystemFileHandle[] }>({ white: [], black: [] });
+/** gemerkter Zugriff auf die Datei oder, wo der Browser das nicht kann, eine Kopie */
+type ExtraDatei = FileSystemFileHandle | File;
+export const rbExtra = $state<{ white: ExtraDatei[]; black: ExtraDatei[] }>({ white: [], black: [] });
 
 let geladen = false;
 export async function loadBuilder() {
@@ -37,7 +39,7 @@ export async function loadBuilder() {
   geladen = true;
   const e = await get<RbEinst>('rb-einst');
   if (e) Object.assign(rbEinst, { ...e, filter: { ...RB_FILTER_STD, ...e.filter } });
-  const x = await get<{ white: FileSystemFileHandle[]; black: FileSystemFileHandle[] }>('rb-extra');
+  const x = await get<{ white: ExtraDatei[]; black: ExtraDatei[] }>('rb-extra');
   if (x) Object.assign(rbExtra, x);
 }
 export const saveBuilder = () => set('rb-einst', $state.snapshot(rbEinst));
@@ -66,9 +68,10 @@ async function extraReps(): Promise<LoadedRep[]> {
   for (const farbe of ['white', 'black'] as Color[]) {
     for (const h of rbExtra[farbe]) {
       try {
-        const perm = await (h as unknown as { queryPermission(o: object): Promise<string> }).queryPermission({ mode: 'read' });
+        const kopie = h instanceof File;
+        const perm = kopie ? 'granted' : await (h as unknown as { queryPermission(o: object): Promise<string> }).queryPermission({ mode: 'read' });
         if (perm !== 'granted') continue;
-        const f: RepFile = { path: '⟨' + h.name + '⟩', name: h.name.replace(/\.pgn$/i, ''), handle: h, dirHandle: null as unknown as FileSystemDirectoryHandle };
+        const f: RepFile = { path: '⟨' + h.name + '⟩', name: h.name.replace(/\.pgn$/i, ''), handle: kopie ? ({ name: h.name, getFile: async () => h } as unknown as FileSystemFileHandle) : h, dirHandle: null as unknown as FileSystemDirectoryHandle };
         const games = parseFile((await readFile(f)).text);
         out.push({ file: f, name: f.name, color: farbe, games });
       } catch {
@@ -91,10 +94,29 @@ export async function builderReps(): Promise<LoadedRep[]> {
   return [...out, ...(await extraReps())];
 }
 
+const dateiWaehlen = () =>
+  new Promise<File | null>((ok) => {
+    const e = document.createElement('input');
+    e.type = 'file';
+    e.accept = '.pgn';
+    e.onchange = () => ok(e.files?.[0] ?? null);
+    e.oncancel = () => ok(null);
+    e.click();
+  });
+
 /** Weitere PGN-Datei wählen (Durchsuchen …) */
 export async function extraHinzufuegen(farbe: Color): Promise<string | null> {
   const w = window as unknown as { showOpenFilePicker?: (o: object) => Promise<FileSystemFileHandle[]> };
-  if (!w.showOpenFilePicker) return i18n.lang === 'en' ? 'This browser cannot open files (Edge or Chrome needed).' : 'Dieser Browser kann keine Dateien öffnen (Edge oder Chrome nötig).';
+  if (!w.showOpenFilePicker) {
+    // Safari und Firefox geben keinen dauerhaften Zugriff: Die Datei wird übernommen, wie sie jetzt ist
+    const f = await dateiWaehlen();
+    if (!f) return null;
+    const i = rbExtra[farbe].findIndex((x) => x.name === f.name);
+    if (i < 0) rbExtra[farbe].push(f);
+    else rbExtra[farbe][i] = f;
+    await saveExtra();
+    return null;
+  }
   try {
     const [h] = await w.showOpenFilePicker({ types: [{ description: 'PGN', accept: { 'application/x-chess-pgn': ['.pgn'] } }] });
     if (!rbExtra[farbe].some((x) => x.name === h.name)) rbExtra[farbe].push(h);

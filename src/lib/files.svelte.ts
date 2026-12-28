@@ -3,6 +3,7 @@
 // einmal per Klick nach, ob der Zugriff weiter gelten soll.
 import { aktivesProfil, STANDARD_ID } from './profile';
 import { get, set, del } from './db';
+import { weitergeben } from './weitergeben';
 
 type Perm = 'granted' | 'denied' | 'prompt';
 interface PermHandle {
@@ -182,11 +183,7 @@ export async function dateienSchreiben(dateien: { pfad: string; text: string }[]
 export async function zipHerunterladen(dateien?: { pfad: string; daten: Uint8Array; zeit?: number }[]) {
   const { zip } = await import('./zip');
   const blob = zip(dateien ?? (await alleDateien()));
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'Repertoires.zip';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  await weitergeben(new File([blob], 'Repertoires.zip', { type: 'application/zip' }));
 }
 
 export async function chooseFolder() {
@@ -581,11 +578,7 @@ export async function exportSchreiben(unter: string, name: string, inhalt: strin
       /* dann herunterladen */
     }
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  await weitergeben(new File([blob], name, { type: blob.type || typ }));
   return name;
 }
 

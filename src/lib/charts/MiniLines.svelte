@@ -2,6 +2,7 @@
   // Kleine Grafik mit mehreren Linien oder Balken (linien_svg im alten Programm, Startseite).
   // achse 'r': eigene Skala rechts (z. B. Spielstunden links, Wiederholungen rechts; Balken stehen dann nebeneinander)
   type Serie = { name: string; color: string; werte: (number | null)[]; achse?: 'r'; einheit?: string; fmt?: (v: number) => string };
+  import { grafikBreite } from '../handy.svelte';
   let {
     serien,
     labels,
@@ -26,7 +27,7 @@
     leer?: string;
   } = $props();
 
-  const B = $derived(breite);
+  const B = $derived(grafikBreite(breite));
   const H = $derived(hoehe);
   const L = 34;
   const mitR = $derived(serien.some((s) => s.achse === 'r'));
@@ -80,7 +81,7 @@
       {/each}
     {/if}
     {#each g.xl as i}
-      <text x={g.x(i).toFixed(1)} y={H - 4} text-anchor="middle" class="ax">{labels[i]}</text>
+      <text x={B < breite && i === g.n - 1 ? B : g.x(i).toFixed(1)} y={H - 4} text-anchor={B < breite && i === g.n - 1 ? 'end' : 'middle'} class="ax">{labels[i]}</text>
     {/each}
     {#if balken}
       {#each serien as s, si}

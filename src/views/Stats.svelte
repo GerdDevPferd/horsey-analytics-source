@@ -1,5 +1,6 @@
 <script lang="ts">
   // Repertoire › Auswertung (wie seite_repstat im alten Programm).
+  import { grafikBreite } from '../lib/handy.svelte';
   import { onMount } from 'svelte';
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import FilterMenu from '../lib/FilterMenu.svelte';
@@ -178,7 +179,7 @@
   const COLORS = ['#2f6fd6', '#e0a43a', '#58a86f', '#c2185b', '#7e57c2', '#00838f', '#8d6e63', '#9e9e9e'];
   const maxMove = $derived(Math.min(40, Math.max(0, ...bs.flatMap((f) => [...f.perMove.keys()]))));
   const maxCount = $derived(Math.max(1, ...bs.flatMap((f) => [...f.perMove.values()])));
-  const W = 880;
+  const W = $derived(grafikBreite(880));
   const H = 200;
   const PAD = { l: 40, r: 10, t: 10, b: 24 };
   const xOf = (n: number) => PAD.l + ((n - 1) / Math.max(1, maxMove - 1)) * (W - PAD.l - PAD.r);

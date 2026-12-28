@@ -1,6 +1,7 @@
 <script lang="ts">
   // Linien über die Messpunkte, Nulllinie in der Mitte (linien_svg im alten Programm).
   type Serie = { name: string; color: string; werte: (number | null)[]; ns: number[] };
+  import { grafikBreite } from '../handy.svelte';
   let {
     serien,
     labels,
@@ -8,13 +9,15 @@
     fmtAxis,
     fmtVal,
     gamesWord,
-    width = 640,
+    width: pc = 640,
     height = 230,
   }: { serien: Serie[]; labels: string[]; max: number; fmtAxis: (v: number) => string; fmtVal: (v: number) => string; gamesWord: string; width?: number; height?: number } = $props();
-  const L = 60;
-  const R = 120;
+  const width = $derived(grafikBreite(pc));
+  const eng = $derived(width < pc);
+  const L = $derived(eng ? 44 : 60);
+  const R = $derived(eng ? 92 : 120);
   const O = 12;
-  const U = 34;
+  const U = $derived(eng ? 58 : 34);
   const pb = $derived(width - L - R);
   const ph = $derived(height - O - U);
   const k = $derived(labels.length);
@@ -46,7 +49,7 @@
   {/each}
   {#each labels as b, i}
     {@const anker = i === 0 && k > 1 ? 'start' : i === k - 1 && k > 1 ? 'end' : 'middle'}
-    <text x={anker === 'start' ? xs[i] - 10 : anker === 'end' ? xs[i] + 10 : xs[i]} y={height - 14} class="ax" text-anchor={anker}>{b}</text>
+    <text x={anker === 'start' ? xs[i] - 10 : anker === 'end' ? xs[i] + 10 : xs[i]} y={eng ? height - 40 + 13 * i : height - 14} class="ax" text-anchor={anker}>{b}</text>
   {/each}
   {#each drawn as d}
     <polyline

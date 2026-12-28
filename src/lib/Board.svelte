@@ -435,7 +435,7 @@
     color: #f0f0f0;
   }
   /* Handy: kein Rand vor dem Brett – schmaler Balken auf dem Brettrand, ohne Zahl */
-  @media (max-width: 700px) {
+  @media (max-width: 700px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
     .eval-balken {
       right: auto;
       left: 0;

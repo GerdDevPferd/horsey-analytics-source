@@ -1,6 +1,7 @@
 <script lang="ts">
   // Zugquelle „Eigene Datenbanken“ (Leon 19.12., Punkt 19): Auswahl einer Datenbank oder eines Labels,
   // Züge mit Statistik wie bei Lichess, darunter Partien, die die Stellung erreicht haben; Verwaltung aufklappbar.
+  import { weitergeben } from './weitergeben';
   import type { Position } from 'chessops/chess';
   import type { Move } from 'chessops/types';
   import { parseUci } from 'chessops/util';
@@ -105,11 +106,7 @@
     waehlen();
   }
   async function exportieren(d: E.DbMeta) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([await E.alsPgn(d.id)], { type: 'application/x-chess-pgn' }));
-    a.download = `${d.name}.pgn`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    await weitergeben(new File([await E.alsPgn(d.id)], `${d.name}.pgn`, { type: 'application/x-chess-pgn' }));
   }
   const labelsText = (d: E.DbMeta) => d.labels.join(', ');
   const labelsAus = (s: string) => [...new Set(s.split(',').map((x) => x.trim()).filter(Boolean))];

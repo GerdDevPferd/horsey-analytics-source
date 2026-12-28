@@ -1,6 +1,8 @@
 <script lang="ts">
   import { adresse } from './lib/adressen';
   import * as TB from './lib/tasten.svelte';
+  import { tick } from 'svelte';
+  import { schmal } from './lib/handy.svelte';
   import Start from './views/Start.svelte';
   import Repertoire from './views/Repertoire.svelte';
   import Trainer from './views/Trainer.svelte';
@@ -101,6 +103,23 @@
     feedback: () => t('fb.titel'),
   };
 
+  // Handy: Alle Reiter teilen sich das Scrollen der Seite. Jeder merkt sich seine Stelle; über einen Link auf eine andere
+  // Adresse geöffnet, beginnt er oben.
+  const stelle: Partial<Record<View, number>> = {};
+  function wechseln(neu: View, zurueckNach?: string) {
+    if (neu === view) return;
+    if (schmal.current) {
+      stelle[view] = scrollY;
+      const y = zurueckNach ? (stelle[neu] ?? 0) : 0;
+      tick().then(() => scrollTo(0, y));
+    }
+    view = neu;
+    mehrOffen = false;
+  }
+  // Handy: Optionen, Hilfe und Selteneres unter „Mehr“, dafür tragen die Hauptreiter Namen
+  let mehrOffen = $state(false);
+  let mehrEl = $state<HTMLElement>();
+
   function goTo(v: View) {
     if (v === view) {
       // Leon 19.12.: nochmal auf denselben Reiter (oder dasselbe Tastenkürzel) → erster Tab des Reiters
@@ -109,7 +128,7 @@
         return;
       }
     } else if (location.hash.length > 1 && fromHash() === view) letzteAdresse[view] = location.hash;
-    view = v;
+    wechseln(v, letzteAdresse[v]);
     schritt(letzteAdresse[v] ?? `#${v}`);
   }
 
@@ -133,7 +152,7 @@
     const alt = new URL(e.oldURL).hash;
     if (alt.length > 1) letzteAdresse[view] = alt;
   }
-  view = neu;
+  wechseln(neu, location.hash === letzteAdresse[neu] ? location.hash : undefined);
 }} />
 
 {#if druck}
@@ -152,8 +171,9 @@
         <Icon name="next" size={16} stroke={2} />
       </button>
     </div>
-    <button class="brand" onclick={() => goTo('start')} title={labels.start()}>
+    <button class="brand" class:active={view === 'start'} onclick={() => goTo('start')} title={labels.start()}>
       <img src="./icons/logo.svg" alt="Horsey Analytics" />
+      <span class="name nurklein" aria-hidden="true">{labels.start()}</span>
     </button>
     {#if istBeispiel}<a class="beta demo" href="#start" title={t('bs.demoT')}>Demo</a>{:else}<a class="beta" href="#help/about" title={t('app.betaT')}>Beta</a>{/if}
     {#each views as v, i (v)}
@@ -164,11 +184,11 @@
     {/each}
     <div class="luecke"></div>
     {#each unten as v (v)}
-      <button class="nav klein" class:nurgross={v === 'export' || v === 'log' || v === 'feedback'} class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : v === 'export' ? `${labels[v]()} (${TB.zeige(TB.belegung('nav5'), i18n.lang === 'en')})` : labels[v]()} aria-label={labels[v]()}>
+      <button class="nav klein nurgross" class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : v === 'export' ? `${labels[v]()} (${TB.zeige(TB.belegung('nav5'), i18n.lang === 'en')})` : labels[v]()} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={18} stroke={1.75} />
       </button>
     {/each}
-    <span class="profil" bind:this={profilEl}>
+    <span class="profil nurgross" bind:this={profilEl}>
       <button class="nav klein modus" class:einfach={!hat('alles')} class:offen={profilOffen} onclick={() => (profilOffen = !profilOffen)} title={t('pf.knopfT')} aria-label={t('pf.knopfT')} aria-expanded={profilOffen}>
         {profilKurz}
       </button>
@@ -187,6 +207,24 @@
     >
       <Icon name={T_ICON[theme.value]} size={18} stroke={1.75} />
     </button>
+    <span class="mehr nurklein" bind:this={mehrEl}>
+      <button class="nav" data-nav="mehr" class:active={UNTEN.includes(view)} class:offen={mehrOffen} onclick={() => (mehrOffen = !mehrOffen)} aria-label={t('nav.mehr')} aria-expanded={mehrOffen}>
+        <Icon name="punkte" size={22} stroke={1.75} />
+        <span class="name">{t('nav.mehr')}</span>
+      </button>
+      {#if mehrOffen}
+        <div class="mehr-pop panel" role="dialog" aria-label={t('nav.mehr')}>
+          {#each unten as v (v)}
+            <button class="mp" class:akt={view === v} onclick={() => { mehrOffen = false; if (v !== view) goTo(v); }}><Icon name={icons[v]} size={20} stroke={1.75} /> {labels[v]()}</button>
+          {/each}
+          <button class="mp" onclick={() => setTheme(NAECHST[theme.value])}><Icon name={T_ICON[theme.value]} size={20} stroke={1.75} /> {t('nav.design')}<span class="wert">{theme.value === 'system' ? t('nav.wieGeraet') : tName(theme.value)}</span></button>
+          <details>
+            <summary class="mp">{t('pf.titel')}<span class="wert">{profilKurz}</span></summary>
+            <ProfilWahl />
+          </details>
+        </div>
+      {/if}
+    </span>
   </nav>
   <main style:--ecke-h={eckeHoehe ? eckeHoehe + 8 + 'px' : '0px'}>
     <AnsichtMenue onhilfe={() => goTo('hilfe')} />
@@ -258,7 +296,7 @@
   {/if}
   <Prozesse />
 </div>
-<svelte:document onpointerdown={(e) => { if (profilOffen && profilEl && !profilEl.contains(e.target as Node)) profilOffen = false; }} onkeydown={(e) => { if (profilOffen && e.key === 'Escape') profilOffen = false; }} />
+<svelte:document onpointerdown={(e) => { if (mehrOffen && mehrEl && !mehrEl.contains(e.target as Node)) mehrOffen = false; if (profilOffen && profilEl && !profilEl.contains(e.target as Node)) profilOffen = false; }} onkeydown={(e) => { if (e.key === 'Escape') profilOffen = mehrOffen = false; }} />
 
 <style>
   .ecke {
@@ -510,7 +548,30 @@
       z-index: 70;
     }
   }
-  /* Handy (Leon 15.12.): Leiste unten statt links, wenig Rand; Export, Protokoll und Design stehen dann in den Optionen bzw. fallen weg */
+  .nurklein {
+    display: none;
+  }
+  /* Handy quer: schmale Leiste ohne Namen, damit alles hineinpasst */
+  @media (min-width: 701px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    nav {
+      height: 100dvh;
+      padding: 4px 0 4px env(safe-area-inset-left, 0px);
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .verlauf,
+    .beta,
+    .name {
+      display: none;
+    }
+    .nav {
+      height: 38px;
+    }
+    main {
+      padding: 8px calc(12px + env(safe-area-inset-right, 0px)) 16px 12px;
+    }
+  }
+  /* Handy (Leon 15.12.): Leiste unten statt links, wenig Rand; Selteneres steht unter „Mehr“ */
   @media (max-width: 700px) {
     .shell {
       flex-direction: column;
@@ -519,9 +580,11 @@
     .verlauf,
     .beta,
     .luecke,
-    .name,
     .nurgross {
       display: none;
+    }
+    .nurklein {
+      display: flex;
     }
     nav {
       position: fixed;
@@ -532,31 +595,84 @@
       width: auto;
       height: calc(56px + env(safe-area-inset-bottom, 0px));
       flex-direction: row;
-      justify-content: space-around;
-      padding: 0 4px env(safe-area-inset-bottom, 0px);
+      gap: 0;
+      padding: 0 2px env(safe-area-inset-bottom, 0px);
       border-right: none;
       border-top: 1px solid var(--line);
       z-index: 60;
     }
+    .nav,
+    .brand,
+    .mehr {
+      flex: 1 1 0;
+      min-width: 0;
+      width: auto;
+      height: 100%;
+    }
     .brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
       margin: 0;
+      padding: 0;
+      border-radius: 0;
+      color: var(--nav-text);
     }
     .brand img {
-      width: 26px;
-      height: 26px;
+      width: 22px;
+      height: 22px;
     }
-    .nav,
-    .nav.klein {
-      width: 44px;
-      height: 48px;
+    .brand.active {
+      color: var(--accent);
     }
-    .nav.modus {
-      width: auto;
+    .brand.active .name {
+      font-weight: 700;
+    }
+    /* offen liegt „Mehr“ über den Meldungen unten */
+    nav:has(.mehr-pop) {
+      z-index: 190;
+    }
+    .mehr-pop {
+      position: fixed;
+      left: 8px;
+      right: 8px;
+      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+      max-height: calc(100dvh - 100px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      overflow: auto;
+      padding: 8px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+    }
+    .mp {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 46px;
+      padding: 0 8px;
+      border: none;
+      border-radius: 6px;
+      background: none;
+      text-align: left;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .mp.akt {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .mp .wert {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 400;
     }
     .nav.active::before {
       left: 8px;
       right: 8px;
-      top: -4px;
+      top: 0;
       bottom: auto;
       width: auto;
       height: 3px;
@@ -565,12 +681,13 @@
       padding: calc(12px + env(safe-area-inset-top, 0px)) 10px calc(70px + var(--ecke-h, 0px) + env(safe-area-inset-bottom, 0px)); /* --ecke-h: Meldungen unten verdecken das Ende der Seite nicht */
       overflow-x: clip;
     }
-    .profil-pop {
-      left: 8px;
-      right: 8px;
-      bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-      width: auto;
-      max-height: 70vh;
+  }
+  /* schmale Handys: Breite nach dem Namen, sonst stoßen „Repertoire“ und „Auswertung“ aneinander */
+  @media (max-width: 374px) {
+    .nav,
+    .brand,
+    .mehr {
+      flex: 1 1 auto;
     }
   }
 </style>

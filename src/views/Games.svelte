@@ -921,23 +921,47 @@
     padding: 16px 0 16px 16px;
     transition: box-shadow 0.4s;
   }
-  /* Handy (Leon 15.12.: Infos standen neben dem Bild und sahen kaputt aus): Bild oben, Infos darunter */
+  /* Handy: Gegner und Ergebnis über die ganze Breite, darunter ein kleines Brett mit den Infos daneben.
+     So passen drei bis vier Partien auf den Bildschirm statt einer. */
   @media (max-width: 700px) {
+    .leiste {
+      flex-wrap: nowrap;
+    }
+    .leiste .stand {
+      flex: 1 1 0;
+    }
     .partie {
-      flex-direction: column;
-      gap: 8px;
-      padding-left: 8px;
+      display: grid;
+      grid-template-columns: 132px minmax(0, 1fr);
+      grid-template-rows: auto auto auto auto 1fr;
+      gap: 0 8px;
+      padding: 8px 0 8px 8px;
     }
-    .bild {
-      flex: none !important;
-      width: min(100%, 360px) !important;
-      height: auto !important;
-      aspect-ratio: 1;
+    .partie:not(:has(> .bild)) {
+      grid-template-columns: minmax(0, 1fr);
     }
-    .pk {
-      float: none !important;
-      display: flex !important;
-      margin-top: 4px;
+    .partie > .text {
+      display: contents;
+    }
+    .partie .kopf {
+      grid-column: 1 / -1;
+      margin-bottom: 4px;
+    }
+    .partie .bild {
+      grid-row: 2 / span 4;
+      width: 132px;
+      height: 132px;
+    }
+    .partie .wdh {
+      margin-top: 0;
+    }
+    .partie .op {
+      text-align: left;
+    }
+    .partie .pk button,
+    .partie .pk a {
+      padding: 8px;
+      margin: -4px 0;
     }
   }
   .partie:global(.flash) {

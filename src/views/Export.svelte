@@ -169,6 +169,12 @@
   .ex-z .klein { flex: 1; min-width: 240px; }
   .st-z { display: grid; grid-template-columns: 170px 150px auto 250px auto; gap: 8px; align-items: center; margin-bottom: 4px; }
   .st-z b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (max-width: 700px) {
+    .st-z { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 0; }
+    .st-z > span { justify-self: end; }
+    .st-z > button:first-of-type { grid-column: 1 / -1; justify-self: start; }
+    .st-z input { min-width: 0; }
+  }
   .st-z.alle { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   .punkt { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid #888; background: #fff; margin-right: 8px; }
   .punkt.schwarz { background: #222; }

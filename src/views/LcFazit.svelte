@@ -380,6 +380,7 @@
   }
   .roll {
     overflow-x: auto;
+    overflow-y: hidden;
   }
   .listen-kopf {
     margin-top: 32px;
