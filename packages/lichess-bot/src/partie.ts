@@ -6,10 +6,11 @@ import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
 import { lies, teile, TEXT, type Sprache } from './chat';
+import { ABGEBROCHEN, bedenkzeit } from './menschen';
 
 interface Spieler { id?: string; name?: string; title?: string | null; rating?: number; aiLevel?: number }
 interface Stand { type: 'gameState'; moves: string; status: string; winner?: string }
-interface Voll { type: 'gameFull'; rated: boolean; speed?: string; white: Spieler; black: Spieler; initialFen: string; state: Stand }
+interface Voll { type: 'gameFull'; rated: boolean; speed?: string; clock?: { initial: number; increment: number } | null; createdAt?: number; white: Spieler; black: Spieler; initialFen: string; state: Stand }
 interface Zeile { type: 'chatLine'; room: string; username: string; text: string }
 type Ereignis = Voll | Stand | Zeile | { type: 'opponentGone' };
 
@@ -40,7 +41,7 @@ export interface PartieOpt {
   /** Gegner steht fest */
   beginnt: (gegner: string, bot: boolean) => void;
   /** Partie zu Ende; punkte null = abgebrochen */
-  fertig: (e: { gegner: string; bot: boolean; gewertet: boolean; tempo: string; stufe: number; gegnerRating: number | null; punkte: number | null }) => void;
+  fertig: (e: { gegner: string; bot: boolean; gewertet: boolean; tempo: string; stufe: number; gegnerRating: number | null; punkte: number | null; weiss: boolean; bedenkzeit: string | null; beginn: number }) => void;
 }
 
 const LAEUFT = new Set(['created', 'started']);
@@ -175,10 +176,13 @@ export async function spiele(o: PartieOpt): Promise<void> {
     zuEnde = true;
     danach?.();
     danach = null;
-    const gewonnen = (s.winner === 'white') === (voll?.white.name?.toLowerCase() === o.ich.toLowerCase());
+    const weiss = voll?.white.name?.toLowerCase() === o.ich.toLowerCase();
+    const gewonnen = (s.winner === 'white') === weiss;
     o.melde(`Partie ${id} gegen ${gegner} beendet: ${s.status}${s.winner ? (gewonnen ? ', gewonnen' : ', verloren') : ''}`);
-    const punkte = s.winner ? (gewonnen ? 1 : 0) : ['aborted', 'noStart', 'unknownFinish'].includes(s.status) ? null : 0.5;
-    o.fertig({ gegner, bot: gegnerIstBot, gewertet: voll?.rated ?? false, tempo: voll?.speed ?? '?', stufe, gegnerRating, punkte });
+    const punkte = s.winner ? (gewonnen ? 1 : 0) : ABGEBROCHEN.has(s.status) ? null : 0.5;
+    o.fertig({ gegner, bot: gegnerIstBot, gewertet: voll?.rated ?? false, tempo: voll?.speed ?? '?', stufe, gegnerRating, punkte, weiss,
+      // hier in Millisekunden, in der Liste der Partien dagegen in Sekunden
+      bedenkzeit: voll?.clock ? bedenkzeit(voll.clock.initial / 1000, voll.clock.increment / 1000) : null, beginn: voll?.createdAt ?? Date.now() });
   };
 
   let neuVerbinden = new AbortController();

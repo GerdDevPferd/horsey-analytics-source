@@ -3,6 +3,7 @@ import { Lichess, LichessFehler, warte, wartezeit } from './lichess';
 import { spiele, type Wunsch } from './partie';
 import { Suche, type SucheStand } from './suche';
 import type { Ergebnis } from './auswertung';
+import type { MenschPartie } from './menschen';
 import { liesStufen, Messung, MESS_PARTIEN, type MessStand } from './messung';
 
 export interface Herausforderung {
@@ -94,6 +95,8 @@ export interface KontoOpt {
   suche: { stand: SucheStand; speichere: () => void };
   messung: { stand: MessStand; speichere: () => void; bereit: () => boolean };
   ergebnisNeu: (id: string, e: Ergebnis) => void;
+  /** eine Partie gegen einen Menschen ist zu Ende */
+  menschNeu?: (id: string, p: Omit<MenschPartie, 'link'>) => void;
   melde: (s: string) => void;
   ende: AbortSignal;
 }
@@ -123,6 +126,10 @@ export async function bediene(o: KontoOpt): Promise<void> {
       fertig: (e) => {
         if (e.punkte === null) { messung.fertig(id, null); if (e.bot) suche?.abgebrochen(e.gegner); return; }
         const ergebnis: Ergebnis = { zeit: new Date().toISOString(), konto: konto.name, gegner: e.gegner, bot: e.bot, tempo: e.tempo, stufe: e.stufe, gegnerRating: e.gegnerRating, punkte: e.punkte };
+        if (!e.bot) o.menschNeu?.(id, {
+          zeit: new Date(e.beginn).toISOString(), gegner: e.gegner, gegnerRating: e.gegnerRating, gewertet: e.gewertet,
+          ergebnis: e.punkte === 1 ? 'gewonnen' : e.punkte === 0 ? 'verloren' : 'remis', farbe: e.weiss ? 'weiß' : 'schwarz', bedenkzeit: e.bedenkzeit, tempo: e.tempo, stufe: e.stufe,
+        });
         if (e.gewertet) o.ergebnisNeu(id, ergebnis); else messung.fertig(id, ergebnis);
       },
     }).catch((e) => o.melde(`Fehler in Partie ${id}: ${(e as Error).message}`)).finally(() => { partien.delete(id); plaetze.gib(id); }));

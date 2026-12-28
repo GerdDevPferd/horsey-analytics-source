@@ -123,6 +123,11 @@ gegen andere Bots suchen soll. Bei Ja:
 
 Alle gewerteten Ergebnisse speichert das Programm in ergebnisse.json.
 
+PARTIEN GEGEN MENSCHEN stehen in partien-gegen-menschen.json, gewertete und
+ungewertete: oben die Zahlen, darunter jede Partie mit Gegner, Ergebnis, Stufe
+und Link, die neueste zuerst. Frühere Partien holt das Programm beim Start von
+Lichess. Dort fehlt meist die Stufe (null), weil Lichess sie nicht anzeigt.
+
 Ändern in konten.json, im Abschnitt des Kontos. Nach jeder Zeile außer der
 letzten steht ein Komma:
 

@@ -10,6 +10,7 @@ import type { Wunsch } from './partie';
 import { halteWach } from './wach';
 import { leererStand, liesBedenkzeiten, type SucheStand } from './suche';
 import type { Ergebnis } from './auswertung';
+import { ergaenze, holeNach, type MenschListe, type MenschPartie } from './menschen';
 import { leereMessung, liesStufen, MESS_AB, MESS_PARTIEN, MESS_STUFEN, type MessStand } from './messung';
 
 const HIER = dirname(fileURLToPath(import.meta.url));
@@ -19,6 +20,7 @@ const STUFEN = join(ORT, 'gewaehlte-stufen.json');
 const SUCHE = join(ORT, 'bot-suche.json');
 const ERGEBNISSE = join(ORT, 'ergebnisse.json');
 const MESSUNG = join(ORT, 'messung.json');
+const MENSCHEN = join(ORT, 'partien-gegen-menschen.json');
 const ENGINE = join(HIER, 'engine.mjs');
 const BASIS = process.env.LICHESS_URL ?? 'https://lichess.org';
 const TOKEN_SEITE = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Rule-Bot';
@@ -171,6 +173,8 @@ async function start() {
   const suchen = lade<Record<string, SucheStand>>(SUCHE, {});
   const ergebnisse = lade<Record<string, Ergebnis>>(ERGEBNISSE, {});
   const messungen = lade<Record<string, MessStand>>(MESSUNG, {});
+  const menschen = lade<Record<string, MenschListe>>(MENSCHEN, {});
+  const trageEin = (konto: string, neu: MenschPartie[]) => { menschen[konto] = ergaenze(menschen[konto], neu); speichere(MENSCHEN, menschen); };
   const gewaehlt = lade<Record<string, Wunsch | number>>(STUFEN, {});
   const wunsch = (s: string): Wunsch => { const w = gewaehlt[s]; return typeof w === 'number' ? { stufe: w } : (w ?? {}); };
   const plaetze = new Plaetze(e.gleichzeitigePartien);
@@ -190,6 +194,13 @@ async function start() {
   await Promise.all(e.konten.map((k) => {
     const sag = (s: string) => melde(`[${k.name}] ${s}`);
     sag(`online: ${BASIS}/@/${k.name} – ${k.gewerteteStufe === null ? 'nur ungewertete Partien' : `gewertet auf Stufe ${k.gewerteteStufe}`}, ungewertet per Chat 1 bis ${hoechste}`);
+    const lichess = new Lichess(k.token, BASIS);
+    // Was ohne diese Liste oder bei einem Absturz gespielt wurde; klappt es nicht, holt es der nächste Start nach
+    void holeNach(lichess, k.name, BASIS, menschen[k.name], (id) => ergebnisse[id]?.stufe ?? null).then((neu) => {
+      trageEin(k.name, neu);
+      const { gesamt, gewertet, ungewertet } = menschen[k.name];
+      sag(`Partien gegen Menschen bisher: ${gesamt.partien} (${gewertet.partien} gewertet, ${ungewertet.partien} ungewertet). Liste: partien-gegen-menschen.json`);
+    }).catch((f) => sag(`Die Liste der Partien gegen Menschen ließ sich nicht von Lichess ergänzen: ${(f as Error).message}`));
     return bediene({
       eigene: e.konten.map((x) => x.name),
       suche: { stand: (suchen[k.name.toLowerCase()] ??= leererStand()), speichere: () => speichere(SUCHE, suchen) },
@@ -198,7 +209,8 @@ async function start() {
         bereit: () => Object.values(ergebnisse).filter((x) => x.bot && x.konto === k.name && x.stufe === k.gewerteteStufe).length >= MESS_AB,
       },
       ergebnisNeu: (id, x) => { ergebnisse[id] = x; speichere(ERGEBNISSE, ergebnisse); },
-      konto: k, lichess: new Lichess(k.token, BASIS), engine: ENGINE, hoechste, plaetze, melde: sag, ende: ende.signal,
+      menschNeu: (id, p) => trageEin(k.name, [{ ...p, link: `${BASIS}/${id}` }]),
+      konto: k, lichess, engine: ENGINE, hoechste, plaetze, melde: sag, ende: ende.signal,
       wuensche: {
         lies: (g) => wunsch(`${k.name}/${g}`.toLowerCase()),
         merke: (g, neu) => { const s = `${k.name}/${g}`.toLowerCase(); gewaehlt[s] = { ...wunsch(s), ...neu }; speichere(STUFEN, gewaehlt); },

@@ -416,6 +416,9 @@ class Schein {
   posts: string[] = [];
   konto = { title: 'BOT' as string | undefined, spiele: 0 };
   chatFehler = 0;
+  /** beendete Partien, wie /api/games/user sie liefert */
+  frueher: unknown[] = [];
+  gesamtabfragen: string[] = [];
 
   async start() {
     this.server = createServer((q, a) => {
@@ -443,6 +446,7 @@ class Schein {
     if (url === '/api/account') return json(200, { username: wer, title: this.konto.title, count: { all: this.konto.spiele }, perfs: { rapid: { games: 40, rating: 1900 }, blitz: { games: 90, rating: 1700 } } });
     if (url.startsWith('/api/bot/online')) { strom(); a.end(JSON.stringify({ username: 'FremderBot', perfs: { rapid: { games: 500, rating: 1950 } } }) + '\n'); return; }
     if (url === '/api/bot/account/upgrade') { this.konto.title = 'BOT'; return json(200, { ok: true }); }
+    if (url.startsWith('/api/games/user/')) { this.gesamtabfragen.push(url); strom(); a.end(this.frueher.map((g) => JSON.stringify(g) + '\n').join('')); return; }
     if (url === '/api/stream/event') { strom(); this.ereignisse.set(wer, a); return; }
     const [, art, id, was, zug] = url.match(/^\/api\/(challenge|bot\/game)\/(?:stream\/)?(\w+)(?:\/(\w+))?(?:\/(\w+))?$/) ?? [];
     const p = this.partien.get(id);
@@ -461,7 +465,7 @@ class Schein {
     if (m === 'GET') {
       strom();
       p.strom = a; p.verbunden++;
-      this.sende(id, { type: 'gameFull', rated: p.rated, speed: 'rapid', white: p.gegner ? { id: p.gegner.toLowerCase(), name: p.gegner, title: 'BOT', rating: 1950 } : { id: 'mensch', name: 'Mensch', rating: 1700 }, black: { id: p.bot.toLowerCase(), name: p.bot, title: 'BOT' }, initialFen: 'startpos', state: this.stand(id) });
+      this.sende(id, { type: 'gameFull', rated: p.rated, speed: 'rapid', clock: { initial: 300000, increment: 3000 }, createdAt: Date.UTC(2026, 11, 28, 12), white: p.gegner ? { id: p.gegner.toLowerCase(), name: p.gegner, title: 'BOT', rating: 1950 } : { id: 'mensch', name: 'Mensch', rating: 1700 }, black: { id: p.bot.toLowerCase(), name: p.bot, title: 'BOT' }, initialFen: 'startpos', state: this.stand(id) });
       return;
     }
     if (was === 'chat') { if (this.chatFehler) return json(this.chatFehler, { error: 'nein' }); this.chat.push({ id, text: form.get('text')!, raum: form.get('room')! }); return json(200, { ok: true }); }
@@ -598,6 +602,35 @@ describe('Bot-Programm', () => {
     expect(lies('messung-alte-stufen.json')).toEqual(alt);
     // Fassung 4 hat die Stufe schon angehoben, eine selbst gewählte 11 bleibt
     expect(lies('konten.json').konten[0].gewerteteStufe).toBe(11);
+  }, 30_000);
+
+  it('listet alle Partien gegen Menschen und zählt sie', async () => {
+    konten({ name: 'BotA', gewerteteStufe: 4 });
+    const er = (name: string, title?: string) => ({ user: { id: name.toLowerCase(), name, title }, rating: 1700 });
+    const f = (id: string, tag: number, gegner: object, rest: object = {}) => ({ id, rated: false, speed: 'rapid', createdAt: Date.UTC(2026, 11, tag), status: 'mate', winner: 'white', players: { white: gegner, black: er('BotA', 'BOT') }, clock: { initial: 600, increment: 0 }, ...rest });
+    schein.frueher = [f('alt1', 25, er('Anna')), f('alt2', 26, er('Bert'), { rated: true, winner: 'black' }), f('bot', 26, er('Fremd', 'BOT')), f('ab', 26, er('Cora'), { status: 'aborted', winner: undefined })];
+    writeFileSync(join(ordner, 'ergebnisse.json'), JSON.stringify({ alt2: { stufe: 13 } }));
+    los();
+    await bis(() => /Menschen bisher: 2 \(1 gewertet, 1 ungewertet\)/.test(ausgabe) && schein.ereignisse.has('BotA'), 'alte Partien');
+    schein.fordere('BotA', 'neu');
+    await bis(() => sagt('neu', /now on level 6/), 'Gruß');
+    schein.partien.get('neu')!.status = 'draw';
+    schein.sende('neu', schein.stand('neu'));
+    const lies = () => JSON.parse(readFileSync(join(ordner, 'partien-gegen-menschen.json'), 'utf8')).BotA;
+    await bis(() => lies().gesamt.partien === 3, 'neue Partie eingetragen');
+    const l = lies();
+    expect(l.gesamt).toEqual({ partien: 3, gewonnen: 1, remis: 1, verloren: 1 });
+    expect([l.gewertet.partien, l.ungewertet.partien]).toEqual([1, 2]);
+    expect(l.partien.map((p: { gegner: string; stufe: number | null; bedenkzeit: string }) => [p.gegner, p.stufe, p.bedenkzeit])).toEqual([['Mensch', 6, '5+3'], ['Bert', 13, '10+0'], ['Anna', null, '10+0']]);
+    expect(l.partien[0]).toMatchObject({ zeit: '2026-12-28T12:00:00.000Z', gewertet: false, ergebnis: 'remis', farbe: 'schwarz', link: `${schein.url}/neu` });
+    // Neustart: nichts doppelt, und Lichess wird nur nach den letzten Partien gefragt
+    prozess.kill('SIGKILL');
+    ausgabe = '';
+    schein.frueher.push(f('neu', 28, er('Mensch'), { winner: undefined, status: 'draw' }));
+    los();
+    await bis(() => /Menschen bisher: 3 /.test(ausgabe), 'nach Neustart');
+    expect(lies().partien[0].stufe).toBe(6);
+    expect(schein.gesamtabfragen.map((u) => /since=/.test(u))).toEqual([false, true]);
   }, 30_000);
 
   it('bedient zwei Konten, jedes gewertet auf seiner festen Stufe', async () => {
