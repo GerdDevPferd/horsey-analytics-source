@@ -955,6 +955,64 @@ const ABLAEUFE = {
     soll((await kv('lang')) === 'en', 'Sprache nicht gespeichert');
     return p;
   },
+  async 'Startseite: Spalten und Inhalte wählen, Reihenfolge ändern'() {
+    const p = await seite();
+    const spalten = async () => (await p.locator('.spalten > .sp').evaluateAll((l) => l.map((x) => x.querySelector('.kopf')?.textContent.trim().split(/\s{2,}/)[0] ?? 'daten'))).join();
+    const wird = (soll) => bis(async () => (await spalten()) === soll, `Spalten sollten ${soll} sein`);
+    const foto = async (name) => process.env.FOTOS && (await p.waitForTimeout(500), await p.screenshot({ path: `${process.env.FOTOS}/${name}.png` }));
+    await gehe(p, 'start');
+    await wird('Trainer,Repertoire,Auswertung,daten');
+    await foto('start-alle');
+    // über das Menü ⚙︎ zur Einstellung
+    const oeffnen = async () => {
+      await p.locator('.am-knopf').click();
+      await p.locator('.am-inhalt').getByText('Spalten der Startseite wählen').click();
+      await p.locator('#op-startseite').waitFor();
+    };
+    const haken = (name) => p.locator('#op-startseite').getByRole('checkbox', { name, exact: true });
+    const zurueck = async () => {
+      await bis(() => p.locator('.einst').getByText('Gespeichert').first().isVisible(), 'nicht gespeichert');
+      await gehe(p, 'start');
+    };
+    await oeffnen();
+    await haken('Auswertung').uncheck();
+    await haken('Neue Stellungen').uncheck();
+    await p.getByRole('button', { name: 'Repertoire: Weiter nach vorn' }).click();
+    await foto('optionen');
+    await zurueck();
+    await wird('Repertoire,Trainer,daten');
+    await foto('start-drei');
+    soll(!(await p.locator('.spalten').getByText('neue Stellungen', { exact: true }).count()), 'abgewählter Inhalt ist noch da');
+    await p.reload();
+    await wird('Repertoire,Trainer,daten');
+    // letzter Inhalt weg: Spalte weg; Spalte wieder an: Inhalte wieder da
+    await oeffnen();
+    await haken('Rating').uncheck();
+    await haken('Daten und Sicherungen').uncheck();
+    soll(!(await haken('Rating und Daten').isChecked()), 'leere Spalte gilt als sichtbar');
+    await haken('Trainer').uncheck();
+    await zurueck();
+    await wird('Repertoire');
+    await foto('start-eine');
+    await oeffnen();
+    await haken('Repertoire').uncheck();
+    await zurueck();
+    // alles aus: Weg zurück steht auf der Seite
+    await p.locator('.sw').getByRole('button', { name: 'Spalten der Startseite wählen' }).click();
+    for (const x of ['Rating und Daten', 'Auswertung', 'Trainer', 'Repertoire']) await haken(x).check();
+    soll((await haken('Rating').isChecked()) && !(await haken('Neue Stellungen').isChecked()), 'Inhalte nicht wie erwartet');
+    await zurueck();
+    await wird('Repertoire,Trainer,Auswertung,daten');
+    // Handy: passt ohne Querrollen
+    await p.setViewportSize({ width: 375, height: 700 });
+    for (const x of ['settings', 'start']) {
+      await gehe(p, x);
+      if (x === 'settings') await p.locator('#op-startseite').scrollIntoViewIfNeeded();
+      await foto('handy-' + x);
+      soll(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), x + ' ist am Handy zu breit');
+    }
+    return p;
+  },
   async 'Trainer: während der Aufgabe nur die Hauptsache, der Rest im Menü ⚙︎'() {
     const p = await seite();
     await gehe(p, 'trainer/openings');

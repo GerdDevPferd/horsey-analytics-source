@@ -16,6 +16,8 @@
   import Help from '../lib/Help.svelte';
   import * as TB from '../lib/tasten.svelte';
   import { ton, TON_SAETZE } from '../lib/toene';
+  import * as SS from '../lib/startseite';
+  import Icon from '../lib/Icon.svelte';
   import { opt, saveOptionen, FIGUREN, SCHEMATA, type Optionen } from '../lib/options.svelte';
   import { kerne } from '../lib/engine';
   import { extraOrdner, chooseExtraOrdner, extraZugriff, sicherung, sichernAlle } from '../lib/files.svelte';
@@ -435,6 +437,12 @@
     addEventListener('op-gruppe', f);
     return () => removeEventListener('op-gruppe', f);
   });
+  // Startseite (Leon 28.12.): Spalten abwählen, Inhalte wählen, Reihenfolge
+  const START_NAMEN = { trainer: 'nav.trainer', rep: 'nav.editor', games: 'nav.games', daten: 'op.stDaten' } as const;
+  function startSchieben(s: SS.Spalte, um: -1 | 1) {
+    f.start_folge = SS.verschieben(f, s, um);
+    speichern();
+  }
   const VORSCHAU = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn'];
   /** Repertoires aus dem Browser-Speicher in einen echten Ordner (Einstieg ohne Ordner, Leon 13.12.) */
   async function verschieben() {
@@ -713,6 +721,30 @@
           ><span class="hell"><i></i></span><span class="dunkel"><i></i></span><em>{t(('op.sch.' + k) as never)}</em></button>
         {/each}
       </span>
+    </div>
+    <div class="zeile" id="op-startseite">
+      <span class="lab">{t('op.start')}<Help text={t('op.startH')} /></span>
+      <ul class="feld spalte st-liste">
+        {#each SS.folge(f) as s, i (s)}
+          {@const an = SS.spalteAn(f, s)}
+          {@const name = t(START_NAMEN[s])}
+          <li class="st-zeile">
+            <label class="st-name"><input type="checkbox" checked={an} onchange={(e) => (f.start_aus = SS.spalteSetzen(f, s, e.currentTarget.checked))} /> {name}</label>
+            <span class="st-pfeile">
+              <button type="button" class="ik" disabled={!i} title={t('op.stVor')} aria-label={`${name}: ${t('op.stVor')}`} onclick={() => startSchieben(s, -1)}><Icon name="up" size={15} /></button>
+              <button type="button" class="ik runter" disabled={i === 3} title={t('op.stNach')} aria-label={`${name}: ${t('op.stNach')}`} onclick={() => startSchieben(s, 1)}><Icon name="up" size={15} /></button>
+            </span>
+            <span class="st-inhalte">
+              {#each SS.SPALTEN[s] as x (x)}
+                <label><input type="checkbox" disabled={!an} checked={an && SS.inhaltAn(f, s, x)} onchange={(e) => (f.start_aus = SS.inhaltSetzen(f, s, x, e.currentTarget.checked))} /> {t(`op.st.${s}.${x}` as never)}</label>
+              {/each}
+              {#if s === 'games'}
+                <label>{t('op.stPartien')} <select disabled={!an} bind:value={f.start_partien}>{#each SS.PARTIEN_WAHL as n (n)}<option value={n}>{n}</option>{/each}</select></label>
+              {/if}
+            </span>
+          </li>
+        {/each}
+      </ul>
     </div>
     <div class="zeile">
       <span class="lab">{t('op.pferd')}<Help text={t('op.pferdH')} /></span>
@@ -1126,6 +1158,53 @@
     }
     .feld input[type='file'] {
       max-width: 100%;
+    }
+  }
+  .st-liste {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-width: 640px;
+  }
+  .st-zeile {
+    display: grid;
+    grid-template-columns: minmax(150px, auto) auto 1fr;
+    gap: 4px 16px;
+    align-items: start;
+  }
+  .st-name {
+    font-weight: 600;
+    width: 190px;
+  }
+  .st-pfeile {
+    display: flex;
+    gap: 4px;
+  }
+  .st-pfeile button {
+    padding: 2px 6px;
+    display: inline-flex;
+  }
+  .runter :global(svg) {
+    transform: rotate(180deg);
+  }
+  .st-inhalte {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+  }
+  .st-inhalte select {
+    min-width: 0;
+  }
+  @media (max-width: 700px) {
+    .st-zeile {
+      grid-template-columns: 1fr auto;
+    }
+    .st-name {
+      width: auto;
+    }
+    .st-inhalte {
+      grid-column: 1 / -1;
+      padding-left: 32px;
     }
   }
   .akzente {

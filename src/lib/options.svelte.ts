@@ -4,8 +4,11 @@ import { get, set } from './db';
 import { merkeDesign } from './theme.svelte';
 import type { GameEntry } from './games';
 import { tempoVon } from './lc';
+import type { StartWahl } from './startseite';
 
-export interface Optionen {
+export interface Optionen extends StartWahl {
+  /** Startseite: Zahl der letzten Partien (Spalten: lib/startseite.ts) */
+  start_partien: number;
   /** Stockfish: CPU-Kerne (0 = automatisch) */
   threads: number;
   /** Stockfish: begrenzen nach (gespeicherte Bewertungen unter Repertoire und Live-Analyse außer Analysebrett) */
@@ -51,6 +54,9 @@ export interface Optionen {
 }
 
 export const OPT_STANDARD: Optionen = {
+  start_folge: [],
+  start_aus: [],
+  start_partien: 8,
   threads: 0,
   rb_bewertung_modus: 'zeit',
   rb_bewertung_zeit: 1.5,

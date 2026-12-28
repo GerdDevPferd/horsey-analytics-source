@@ -38,6 +38,7 @@
   import * as KR from '../lib/critical';
   import * as TK from '../lib/tactics';
   import { opt } from '../lib/options.svelte';
+  import * as SS from '../lib/startseite';
   import { trSettings, loadTrSettings } from '../lib/trainerSettings.svelte';
   import { openInAnalysis } from '../lib/analysis';
   import { istBeispiel, beispielEntfernen } from '../lib/beispiel';
@@ -150,6 +151,17 @@
     return () => clearInterval(id);
   });
 
+  // ------------------------------------------------------------ Spalten nach Wunsch (Leon 28.12., Optionen › Darstellung)
+  const spalten = $derived(SS.folge(opt).filter((s) => SS.spalteAn(opt, s) && (s !== 'daten' || !neuling)));
+  const zeigt = (s: SS.Spalte, inhalt: string) => SS.inhaltAn(opt, s, inhalt);
+  const breite = (l: SS.Spalte[]) => l.map((s) => `minmax(0, ${s === 'daten' ? 1.15 : 1}fr)`).join(' ');
+  function spaltenWaehlen() {
+    localStorage.setItem('op-gruppe', 'dar');
+    location.hash = '#settings';
+    dispatchEvent(new Event('op-gruppe'));
+    setTimeout(() => document.getElementById('op-startseite')?.scrollIntoView({ block: 'center' }), 200);
+  }
+
   // ------------------------------------------------------------ Gruß
   const gruss = $derived.by(() => {
     const h = new Date(jetzt).getHours();
@@ -202,7 +214,7 @@
   const pz = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${Math.round(v * 100)} %`);
 
   // ------------------------------------------------------------ Auswertung: letzte Partien
-  const letzte = $derived([...partien].sort((a, b) => (b.zeit_ms || 0) - (a.zeit_ms || 0)).slice(0, 8));
+  const letzte = $derived([...partien].sort((a, b) => (b.zeit_ms || 0) - (a.zeit_ms || 0)).slice(0, opt.start_partien));
   const neuAnzahl = $derived(partien.filter((g) => g.neu).length);
   const SYM: Record<string, [string, string]> = { abweichung: ['✗', 'x'], neuerung: ['?', 'q'], ende: ['✓', 'ok'] };
   const datum = (ms: number) => {
@@ -366,7 +378,7 @@
     const n = !e.ctrlKey && !e.altKey && !e.metaKey && /^[1-9]$/.test(e.key) ? +e.key : 0;
     const a = n ? '' : TB.welche(e, ['stAnalyse', 'stAkt']);
     if (n) {
-      if (!letzte[n - 1]) return;
+      if (!letzte[n - 1] || !spalten.includes('games')) return;
       analyse(letzte[n - 1]);
     } else if (a === 'stAnalyse') {
       if (!letzte[0]) return;
@@ -378,7 +390,7 @@
   anmelden({
     titel: () => t('nav.start'),
     ord: 1,
-    punkte: () => [{ icon: 'undo', text: t('mn.aktualisieren'), taste: 'stAkt', tun: () => void alleAktualisieren() }],
+    punkte: () => [{ icon: 'undo', text: t('mn.aktualisieren'), taste: 'stAkt', tun: () => void alleAktualisieren() }, { icon: 'settings', text: t('st.spaltenWaehlen'), tun: spaltenWaehlen }],
   });
   async function alleAktualisieren() {
     if (laeuft) return;
@@ -411,63 +423,47 @@
   </a>
 {/snippet}
 
-<div class="seite" class:einstieg={einstiegAn}>
-<div class="sw">
-  <div class="oben">
-  <h1 class="gruss">
-    {gruss}{#if anzeigeName},{/if}
-    <span class="profil" class:ohne={!anzeigeName}><ProfilMenu schlicht anzeige={anzeigeName || t('st.profil')} stand={profilStand} onumbenannt={(id, n) => id === PF.aktivesProfil().id && (profilName = n)} /></span>
-  </h1>
-  {@render feedbackAufruf(false)}
-  </div>
-
-  {#if istBeispiel}
-    <div class="bsp">
-      <span>{t('bs.leiste')}</span>
-      <button onclick={() => rundgangStarten(en)}>{t('bs.rundgang')}</button>
-      <button class="primary" onclick={beispielEntfernen}>{t('bs.eigene')}</button>
-    </div>
-  {:else if hinweisAn}
-    <div class="bsp">
-      <span>{t('st.instText')}{#if !inst.event}{' '}{t(('wk.inst_' + browser) as never)}{/if}</span>
-      {#if inst.event}<button class="primary" onclick={() => (installieren(), (hinweisAn = false))}>{t('wk.instKnopf')}</button>{/if}
-      <button onclick={() => (hinweisWeg(), (hinweisAn = false))}>{t('st.instNein')}</button>
-    </div>
-  {/if}
-  {#if einstiegAn}<p class="satz">{t('wk.satz')}</p><Einstieg pferd onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{@render feedbackAufruf(true)}{/if}
-
-  <div class="spalten">
-    <!-- Trainer -->
+{#snippet spTrainer()}
     <section class="sp">
       <a class="kopf" href="#trainer"><span class="gross-ik"><Icon name="target" size={34} stroke={1.6} /></span><span>{t('nav.trainer')}</span></a>
-      {#if hat('lernen')}<div class="plan-heute"><PlanHeute kompakt /></div>{/if}
+      {#if hat('lernen') && zeigt('trainer', 'plan')}<div class="plan-heute"><PlanHeute kompakt /></div>{/if}
       {#if training && training.gesamt}
+        {#if zeigt('trainer', 'faellig')}
         <!-- Leon 24.12.: die fälligen Stellungen sind das Größte auf der Startseite -->
         <a href="#trainer/openings" class="leit"><b>{training.faellig}</b><span>{t(training.faellig === 1 ? 'gz.trainer1' : 'gz.trainer')}</span></a>
         <div class="neben">
           <a href="#trainer/openings"><b>{training.neu}</b> {t('st.neuHeute')}</a>
           {#if zeigtTaktik}<a href="#trainer/tactics"><b>{training.taktik}</b> {t('st.taktik')}</a>{/if}
         </div>
+        {/if}
+        {#if zeigt('trainer', 'fortschritt')}
         <div class="balken" title={t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}><i style:width="{(100 * training.gelernt) / training.gesamt}%"></i></div>
         <div class="klein">{t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}</div>
-        {#if training.faellig + training.neu > 0}
-          <a class="button primary los" href="#trainer/openings">{t('st.trainLos')}</a>
-        {:else}
-          <div class="klein ok">{t('st.allesErledigt')}</div>
         {/if}
-      {:else}
+        {#if zeigt('trainer', 'faellig')}
+          {#if training.faellig + training.neu > 0}
+            <a class="button primary los" href="#trainer/openings">{t('st.trainLos')}</a>
+          {:else}
+            <div class="klein ok">{t('st.allesErledigt')}</div>
+          {/if}
+        {/if}
+      {:else if zeigt('trainer', 'faellig') || zeigt('trainer', 'fortschritt')}
         <p class="klein">{t(neuling ? 'st.wozuTrainer' : 'sx.trainLeer')}</p>
       {/if}
     </section>
+{/snippet}
 
-    <!-- Repertoire -->
+{#snippet spRep()}
     <section class="sp">
       <a class="kopf" href="#editor"><span class="gross-ik"><Icon name="baum" size={34} stroke={1.6} /></span><span>{t('nav.editor')}</span></a>
       {#if reps.length}
+        {#if zeigt('rep', 'neue') || zeigt('rep', 'gesamt')}
         <div class="werte">
-          <a href="#positions" class="wert" title={t('st.neueStellungenT')}><b>{offen ?? '–'}</b><span>{t('st.neueStellungen')}</span></a>
-          <a href="#editor" class="wert"><b>{LC.tsd(stellungen)}</b><span>{t('st.gesamt')}</span></a>
+          {#if zeigt('rep', 'neue')}<a href="#positions" class="wert" title={t('st.neueStellungenT')}><b>{offen ?? '–'}</b><span>{t('st.neueStellungen')}</span></a>{/if}
+          {#if zeigt('rep', 'gesamt')}<a href="#editor" class="wert"><b>{LC.tsd(stellungen)}</b><span>{t('st.gesamt')}</span></a>{/if}
         </div>
+        {/if}
+        {#if zeigt('rep', 'abdeckung')}
         <a class="abd" href="#stats" title={t('st.abdeckungT', { n: abd?.zug ?? 4 })}>
           <span class="klein">{t('st.abdeckung')}</span>
           {#if abd}
@@ -476,12 +472,14 @@
             <span class="klein">{t('st.abdeckungNoch')}</span>
           {/if}
         </a>
+        {/if}
       {:else}
         <p class="klein">{t(neuling ? 'st.wozuRep' : 'sx.noFiles')}</p>
       {/if}
     </section>
+{/snippet}
 
-    <!-- Auswertung -->
+{#snippet spGames()}
     <section class="sp">
       <a class="kopf" href="#games"
         ><span class="gross-ik"><Icon name="games" size={34} stroke={1.6} /></span><span>{t('nav.games')}</span>
@@ -504,11 +502,12 @@
         <p class="klein">{t(neuling ? 'st.wozuGames' : 'st.keinePartien')}</p>
       {/if}
     </section>
+{/snippet}
 
     <!-- Leon 20.12.: Rating als Tabelle je Format (Lichess | Chess.com | FIDE), darunter (unten in der Spalte) Daten und Sicherungen -->
-    {#if !neuling}
+{#snippet spDaten()}
     <section class="sp rechts">
-    {#if ratings.length || (!lichess.token && !istBeispiel)}
+    {#if zeigt('daten', 'rating') && (ratings.length || (!lichess.token && !istBeispiel))}
       <div class="block rating">
         <h2>{t('sx.rating')}</h2>
         {#if ratingTabelle.length}
@@ -542,7 +541,7 @@
         {#if !lichess.token}<button class="link" onclick={() => login()} title={t('sx.noTokenT')}>{t('sx.noToken')}</button>{/if}
       </div>
     {/if}
-    {#if !istBeispiel}
+    {#if !istBeispiel && zeigt('daten', 'sicherungen')}
     <div class="block daten">
       <h2>
         {t('st.daten')}
@@ -568,8 +567,42 @@
     </div>
     {/if}
     </section>
-    {/if}
+{/snippet}
+
+<div class="seite" class:einstieg={einstiegAn}>
+<div class="sw">
+  <div class="oben">
+  <h1 class="gruss">
+    {gruss}{#if anzeigeName},{/if}
+    <span class="profil" class:ohne={!anzeigeName}><ProfilMenu schlicht anzeige={anzeigeName || t('st.profil')} stand={profilStand} onumbenannt={(id, n) => id === PF.aktivesProfil().id && (profilName = n)} /></span>
+  </h1>
+  {@render feedbackAufruf(false)}
   </div>
+
+  {#if istBeispiel}
+    <div class="bsp">
+      <span>{t('bs.leiste')}</span>
+      <button onclick={() => rundgangStarten(en)}>{t('bs.rundgang')}</button>
+      <button class="primary" onclick={beispielEntfernen}>{t('bs.eigene')}</button>
+    </div>
+  {:else if hinweisAn}
+    <div class="bsp">
+      <span>{t('st.instText')}{#if !inst.event}{' '}{t(('wk.inst_' + browser) as never)}{/if}</span>
+      {#if inst.event}<button class="primary" onclick={() => (installieren(), (hinweisAn = false))}>{t('wk.instKnopf')}</button>{/if}
+      <button onclick={() => (hinweisWeg(), (hinweisAn = false))}>{t('st.instNein')}</button>
+    </div>
+  {/if}
+  {#if einstiegAn}<p class="satz">{t('wk.satz')}</p><Einstieg pferd onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{@render feedbackAufruf(true)}{/if}
+
+  {#if spalten.length}
+    <div class="spalten" style:--n={spalten.length} style:--spalten={breite(spalten)} style:--spalten-mittel={spalten.length > 1 ? 'repeat(2, minmax(0, 1fr))' : '1fr'}>
+      {#each spalten as s (s)}
+        {#if s === 'trainer'}{@render spTrainer()}{:else if s === 'rep'}{@render spRep()}{:else if s === 'games'}{@render spGames()}{:else}{@render spDaten()}{/if}
+      {/each}
+    </div>
+  {:else}
+    <p class="klein"><button class="link" onclick={spaltenWaehlen}>{t('st.spaltenWaehlen')}</button></p>
+  {/if}
 
 </div>
 <p class="rechtliches"><a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a> · <a href="#help/about">{t('re.ueber')}</a> · <a href="https://github.com/GerdDevPferd/horsey-analytics-source" target="_blank" rel="noopener">{t('re.quelltext')}</a></p>
@@ -590,8 +623,10 @@
     padding: max(56px, 9vh) 8px 0;
   }
   /* Leon 20.12. abends: Daten bleiben in der vierten Spalte, aber unten (wenn Platz ist) */
-  .daten {
+  .daten:not(:first-child) {
     margin-top: auto;
+  }
+  .daten {
     padding-top: 16px;
   }
   .bsp {
@@ -731,7 +766,9 @@
   }
   .spalten {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.15fr);
+    grid-template-columns: var(--spalten);
+    /* ein oder zwei Spalten nicht über die ganze Breite ziehen */
+    max-width: calc(var(--n) * 560px);
     gap: 0;
   }
   .sp {
@@ -1035,16 +1072,17 @@
   /* mittlere Breite: zwei mal zwei Spalten */
   @media (max-width: 1250px) and (min-width: 901px) {
     .spalten {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: var(--spalten-mittel);
       row-gap: 32px;
     }
-    .sp:nth-child(3) {
+    .sp:nth-child(odd) {
       border-left: none;
       padding-left: 0;
     }
   }
   @media (max-width: 900px) {
     .spalten {
+      max-width: none;
       grid-template-columns: 1fr;
     }
     .sp,
@@ -1080,7 +1118,7 @@
       padding: 10px 12px;
     }
   }
-  .plan-heute:has(:global(.ph)) {
+  .plan-heute:not(:last-child):has(:global(.ph)) {
     margin-bottom: 16px;
     padding-bottom: 8px;
     border-bottom: 1px solid var(--line);
