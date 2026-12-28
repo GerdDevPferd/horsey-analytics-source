@@ -199,6 +199,37 @@ export const KAPITEL: Kapitel[] = [
         ],
       },
       {
+        id: 'bauer-zugzwang',
+        titel: { de: 'Gegenseitiger Zugzwang', en: 'Mutual zugzwang' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Zwei Bauern blockieren sich, und beide Könige greifen den gegnerischen Bauern an. Decken sie zugleich den eigenen, verliert, wer <b>am Zug ist</b>: Er muss seinen Bauern aufgeben.</p><p>Darum zählt nicht, wer zuerst da ist, sondern wer <b>als Zweiter</b> an seinen Bauern herantritt. Such das Feld, von dem aus du den gegnerischen Bauern angreifst und den eigenen deckst, und betritt es erst, wenn der andere König danach ausweichen muss. Bis dahin bleibst du ein Feld weiter weg.</p>',
+          en: '<p>Two pawns block each other and both kings attack the enemy pawn. If they also protect their own, whoever is <b>to move</b> loses: he has to give up his pawn.</p><p>So it does not matter who gets there first, but who steps up to his pawn <b>second</b>. Find the square from which you attack the enemy pawn and protect your own, and step onto it only when the other king then has to give way. Until then, stay one square further back.</p>',
+        },
+        bild: { fen: '8/8/8/3Kp3/4Pk2/8/8/8 w - - 0 1', felder: ['d5', 'f4'], rot: ['e4', 'e5'] },
+        uebungen: [
+          { fen: '8/8/8/5p2/5P2/4K3/8/6k1 w - - 0 1', ziel: 'gewinn' },
+          { fen: '8/8/6k1/3p4/1K1P4/8/8/8 w - - 0 1', ziel: 'gewinn' },
+          { fen: '8/8/8/8/2K1p3/4P2k/8/8 b - - 0 1', ziel: 'remis', auftrag: { de: 'Verteidige als Schwarz. Nur ein Zug hält.', en: 'Defend as Black. Only one move holds.' } },
+          { fen: '8/6k1/5p2/5P2/3K4/8/8/8 b - - 0 1', ziel: 'remis' },
+        ],
+      },
+      {
+        id: 'bauer-abdraengen',
+        titel: { de: 'Den König abdrängen', en: 'Shouldering the king away' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Zwei Könige laufen zum selben Bauern. Oft gibt es mehrere gleich kurze Wege, und nur einer gewinnt: der, auf dem dein König dem anderen <b>im Weg steht</b>.</p><p>Könige dürfen nicht nebeneinander stehen. Läufst du so, dass zwischen euch nur ein Feld bleibt, nimmst du dem anderen bis zu drei Felder weg, und er muss einen Umweg machen. Vergleiche deshalb vor dem Loslaufen alle gleich langen Wege.</p>',
+          en: '<p>Two kings are running to the same pawn. Often there are several routes of equal length, and only one of them wins: the one on which your king <b>stands in the way</b> of the other.</p><p>Kings may not stand next to each other. If you walk so that only one square remains between you, you take up to three squares away from the other king and he has to make a detour. So compare all routes of equal length before you set off.</p>',
+        },
+        bild: { fen: '8/8/8/3p4/3P4/8/7k/4K3 w - - 0 1', pfeile: ['e1f2'], rot: ['g3', 'g2', 'g1'] },
+        uebungen: [
+          { fen: '8/8/8/3p4/3P4/8/7k/4K3 w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Zwei Wege sind gleich lang, einer gewinnt.', en: 'Two routes are equally long, one of them wins.' } },
+          { fen: '6k1/8/2p3K1/2P5/8/8/8/8 w - - 0 1', ziel: 'gewinn' },
+          { fen: '8/8/8/7p/3K3P/8/8/4k3 w - - 0 1', ziel: 'gewinn' },
+        ],
+      },
+      {
         id: 'bauer-rand',
         titel: { de: 'Der Randbauer', en: 'The rook pawn' },
         bis: 'umwandlung',
@@ -270,6 +301,37 @@ export const KAPITEL: Kapitel[] = [
         ],
       },
       {
+        id: 'turm-kurze-seite',
+        titel: { de: 'Verteidigung auf der kurzen Seite', en: 'Defending from the short side' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Kommst du nicht mehr in die Philidor-Stellung, weil dein König vom Umwandlungsfeld verdrängt wird, hilft diese Regel: Der Bauer teilt das Brett in eine <b>kurze</b> und eine <b>lange Seite</b>. Dein <b>König geht auf die kurze</b>, dein <b>Turm auf die lange</b>.</p><p>So hat der Turm genug Abstand für <b>Schachs von der Seite</b>. Mindestens drei Linien sollten zwischen Turm und Bauer liegen, sonst läuft der gegnerische König auf den Turm zu und die Schachs sind zu Ende. Stünde dein König auf der langen Seite, wäre er dem eigenen Turm im Weg.</p>',
+          en: '<p>If you no longer reach the Philidor position because your king is driven from the promotion square, this rule helps: the pawn divides the board into a <b>short</b> and a <b>long side</b>. Your <b>king goes to the short side</b>, your <b>rook to the long side</b>.</p><p>That gives the rook enough distance for <b>checks from the side</b>. There should be at least three files between rook and pawn, otherwise the enemy king walks up to the rook and the checks are over. On the long side your king would stand in the way of your own rook.</p>',
+        },
+        bild: { fen: '8/4K1k1/4P3/8/8/8/r7/3R4 b - - 0 1', felder: ['g7'], pfeile: ['a2a7'] },
+        uebungen: [
+          { fen: '8/4K1k1/4P3/8/8/8/r7/3R4 b - - 0 1', ziel: 'remis', auftrag: { de: 'Nur ein Zug hält das Remis.', en: 'Only one move holds the draw.' } },
+          { fen: '7k/8/8/3KP3/8/1r6/8/R7 b - - 0 1', ziel: 'remis' },
+          { fen: '6k1/3r4/2K5/4P3/8/5R2/8/8 b - - 0 1', ziel: 'remis', auftrag: { de: 'Der Turm braucht Abstand.', en: 'The rook needs distance.' } },
+          { fen: '7k/4K3/5P2/1r6/8/8/8/R7 b - - 0 1', ziel: 'remis' },
+        ],
+      },
+      {
+        id: 'turm-grundreihe',
+        titel: { de: 'Passiver Turm auf der Grundreihe', en: 'The passive rook on the back rank' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Manchmal bleibt nur, den Turm auf die <b>Grundreihe</b> zu stellen und zu warten. Das hält gegen einen <b>Rand- oder Springerbauern</b>: Neben dem Bauern ist auf der einen Seite kein Platz, der gegnerische Turm kommt nicht herum.</p><p>Bei einem <b>Läufer- oder Mittelbauern</b> verliert dieselbe Aufstellung meistens, sobald König und Bauer auf der 6. Reihe stehen, weil der Turm von der anderen Seite eindringt. Dort brauchst du Philidor oder die kurze Seite.</p><p>Mit dem Turm ziehst du auf der Grundreihe hin und her, dein König bleibt vor dem Bauern.</p>',
+          en: '<p>Sometimes all you can do is put the rook on the <b>back rank</b> and wait. That holds against a <b>rook or knight pawn</b>: there is no room on one side of the pawn, so the enemy rook cannot swing round.</p><p>Against a <b>bishop or central pawn</b> the same set-up usually loses once king and pawn are on the 6th rank, because the rook breaks in from the other side. There you need Philidor or the short side.</p><p>Shuffle the rook along the back rank and keep your king in front of the pawn.</p>',
+        },
+        bild: { fen: 'r5k1/8/6PK/1R6/8/8/8/8 b - - 0 1', felder: ['b8', 'c8', 'd8', 'e8', 'f8'] },
+        uebungen: [
+          { fen: 'r5k1/8/6PK/1R6/8/8/8/8 b - - 0 1', ziel: 'remis' },
+          { fen: '2kr4/4R3/1PK5/8/8/8/8/8 b - - 0 1', ziel: 'remis' },
+          { fen: '1rk5/8/KP6/8/8/1R6/8/8 b - - 0 1', ziel: 'remis', auftrag: { de: 'Nur ein Zug hält.', en: 'Only one move holds.' } },
+        ],
+      },
+      {
         id: 'turm-lucena',
         titel: { de: 'Lucena: eine Brücke bauen', en: 'Lucena: building a bridge' },
         bis: 'umwandlung',
@@ -282,6 +344,37 @@ export const KAPITEL: Kapitel[] = [
           { fen: '1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1', ziel: 'gewinn' },
           { fen: '3K4/3P1k2/8/8/8/8/2r5/4R3 w - - 0 1', ziel: 'gewinn' },
           { fen: '1K6/1P6/2k5/8/8/8/r7/5R2 w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Hier steht der König noch nicht abgeschnitten.', en: 'Here the king is not cut off yet.' } },
+        ],
+      },
+      {
+        id: 'turm-abschneiden',
+        titel: { de: 'Den König abschneiden', en: 'Cutting off the king' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Steht der gegnerische König nicht vor deinem Bauern, halte ihn draußen: Dein Turm stellt sich auf die <b>Linie zwischen König und Bauer</b>. Je mehr Linien dazwischen liegen, desto besser.</p><p>Der Verteidiger stellt seinen Turm meistens <b>vor den Bauern</b> und gibt von dort Schach. Dann geht dein König mit dem Bauern vor, bis er ihm nahe genug ist. Eine Faustregel dafür: Reihe des Bauern plus Zahl der abgeschnittenen Linien. Mehr als 5 reicht meistens zum Gewinn.</p><p>Am Ende entsteht oft die Lucena-Stellung.</p>',
+          en: '<p>If the enemy king is not in front of your pawn, keep him out: put your rook on the <b>file between king and pawn</b>. The more files in between, the better.</p><p>The defender usually puts his rook <b>in front of the pawn</b> and checks from there. Then your king advances together with the pawn until it is close enough to that rook. A rule of thumb: the rank of the pawn plus the number of files cut off. More than 5 is usually enough to win.</p><p>In the end you often reach the Lucena position.</p>',
+        },
+        bild: { fen: '3r4/8/8/8/1K1P2k1/8/4R3/8 w - - 0 1', felder: ['e2'], rot: ['e3', 'e4', 'e5', 'e6', 'e7'] },
+        uebungen: [
+          { fen: '3r4/8/8/8/1K1P2k1/8/4R3/8 w - - 0 1', ziel: 'gewinn' },
+          { fen: '3r1k2/8/8/3P4/2K5/8/8/4R3 w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Nur ein Zug gewinnt.', en: 'Only one move wins.' } },
+          { fen: '3r4/8/8/6k1/3P4/8/4KR2/8 w - - 0 1', ziel: 'gewinn' },
+        ],
+      },
+      {
+        id: 'turm-siebte',
+        titel: { de: 'Randbauer auf der 7. Reihe', en: 'Rook pawn on the 7th rank' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Dein Bauer steht auf a7, dein Turm <b>davor</b> auf a8, der gegnerische Turm dahinter. Dein Turm kann nur mit Tempo weg: mit einem <b>Schach</b> oder mit dem <b>Spieß</b>. Steht der König zum Beispiel auf f7, spielst du Th8. Schlägt der Turm auf a7, kommt Th7+ und du gewinnst ihn.</p><p>Als <b>Verteidiger</b> hast du deshalb nur zwei sichere Orte: weit weg auf <b>g7 oder h7</b>, wo weder Schach noch Spieß droht, oder direkt beim Bauern. Der Turm bleibt hinter dem Bauern und gibt Schach, wenn der gegnerische König herankommt.</p>',
+          en: '<p>Your pawn is on a7, your rook <b>in front of it</b> on a8, the enemy rook behind it. Your rook can only leave with tempo: with a <b>check</b> or with the <b>skewer</b>. If the king stands on f7, for example, you play Rh8. If the rook takes on a7, Rh7+ follows and you win it.</p><p>As the <b>defender</b> you therefore have only two safe places: far away on <b>g7 or h7</b>, where neither check nor skewer threatens, or right next to the pawn. The rook stays behind the pawn and checks when the enemy king approaches.</p>',
+        },
+        bild: { fen: 'R7/P4k2/8/8/8/r7/3K4/8 w - - 0 1', pfeile: ['a8h8'], felder: ['g7', 'h7'], rot: ['f7'] },
+        uebungen: [
+          { fen: 'R7/P4k2/8/8/8/r7/3K4/8 w - - 0 1', ziel: 'gewinn' },
+          { fen: 'R7/P7/3k4/8/8/r7/5K2/8 w - - 0 1', ziel: 'gewinn' },
+          { fen: 'R7/P7/5k2/8/8/2K5/8/r7 b - - 0 1', ziel: 'remis', auftrag: { de: 'Wo ist dein König sicher?', en: 'Where is your king safe?' } },
+          { fen: 'R7/P7/7k/8/r7/7K/8/8 b - - 0 1', ziel: 'remis' },
         ],
       },
       {
@@ -388,6 +481,21 @@ export const KAPITEL: Kapitel[] = [
         uebungen: [{ fen: '8/8/4k3/8/3P4/2K5/4b3/5B2 b - - 0 1', ziel: 'remis' }],
       },
       {
+        id: 'figur-gleich',
+        titel: { de: 'Gleichfarbige Läufer', en: 'Same-coloured bishops' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>Läufer und Bauer gegen Läufer derselben Farbe: Steht der verteidigende König <b>vor dem Bauern</b> auf einem Feld, das der Läufer nicht erreicht, ist es remis. Niemand kann ihn vertreiben.</p><p>Steht er nicht davor, muss der verteidigende <b>Läufer</b> den Bauern auf einer Diagonale aufhalten. Der Angreifer versucht, ihm diese Diagonale mit dem eigenen Läufer zu <b>versperren</b> oder ihn zum Tausch zu zwingen. Je kürzer die Diagonale, desto leichter gelingt das. Als Verteidiger wählst du also die lange.</p>',
+          en: '<p>Bishop and pawn against a bishop of the same colour: if the defending king stands <b>in front of the pawn</b> on a square the bishop cannot reach, it is a draw. Nobody can drive him away.</p><p>If he is not in front, the defending <b>bishop</b> has to stop the pawn along a diagonal. The attacker tries to <b>block</b> that diagonal with his own bishop or to force a trade. The shorter the diagonal, the easier that is. So as the defender choose the long one.</p>',
+        },
+        bild: { fen: '3k4/8/2KP4/8/8/7b/4B3/8 b - - 0 1', felder: ['d8'] },
+        uebungen: [
+          { fen: 'K7/8/P7/8/k1B5/7b/8/8 w - - 0 1', ziel: 'gewinn', auftrag: { de: 'Versperre die Diagonale.', en: 'Block the diagonal.' } },
+          { fen: '3k4/B7/P1K5/8/8/8/8/4b3 b - - 0 1', ziel: 'remis' },
+          { fen: '8/8/8/5PB1/6K1/6b1/6k1/8 b - - 0 1', ziel: 'remis' },
+        ],
+      },
+      {
         id: 'figur-springer-bauer',
         titel: { de: 'Springer gegen Bauer', en: 'Knight against pawn' },
         bis: 'umwandlung',
@@ -411,6 +519,21 @@ export const KAPITEL: Kapitel[] = [
         uebungen: [
           { fen: 'k7/2b5/2K5/8/8/8/8/7R b - - 0 1', ziel: 'remis', auftrag: { de: 'Turm gegen Läufer – du sitzt in der richtigen Ecke.', en: 'Rook against bishop – you are in the right corner.' } },
           { fen: '8/8/8/8/3k4/8/3n4/4K2R b - - 0 1', ziel: 'remis', auftrag: { de: 'Turm gegen Springer.', en: 'Rook against knight.' } },
+        ],
+      },
+      {
+        id: 'figur-turm-laeufer',
+        titel: { de: 'Turm und Läufer gegen Turm', en: 'Rook and bishop against rook' },
+        bis: 'umwandlung',
+        prinzip: {
+          de: '<p>In der Theorie ist es remis, in der Praxis geht es oft verloren. Gefährlich ist der <b>Rand</b>: Stehen sich die Könige dort direkt gegenüber und der Läufer dazwischen, droht Matt.</p><p>Zwei Methoden halten:</p><ul><li><b>Fesselung:</b> Dein Turm fesselt den Läufer von hinten an seinen König, dein König steht auf der anderen Seite. Der Angreifer kommt so nicht voran.</li><li><b>Zweite Reihe:</b> König und Turm stehen auf der vorletzten Reihe, mit etwas Abstand zueinander.</li></ul><p>Bleib mit dem König möglichst in der Mitte und gib Schach, sobald Matt droht.</p>',
+          en: '<p>In theory it is a draw, in practice it is often lost. The <b>edge</b> is dangerous: if the kings face each other there with the bishop in between, mate threatens.</p><p>Two methods hold:</p><ul><li><b>The pin:</b> your rook pins the bishop to its king from behind, your king stands on the other side. The attacker makes no progress that way.</li><li><b>Second rank:</b> king and rook stand on the second-last rank, with some distance between them.</li></ul><p>Keep your king in the centre if you can and give check as soon as mate threatens.</p>',
+        },
+        bild: { fen: '8/4k3/8/4K3/4B3/8/R7/4r3 b - - 0 1', pfeile: ['e1e4'], felder: ['e7'] },
+        uebungen: [
+          { fen: '8/4k3/8/4K3/4B3/8/R7/4r3 b - - 0 1', ziel: 'remis', auftrag: { de: 'Der Läufer ist gefesselt. Lass es dabei.', en: 'The bishop is pinned. Keep it that way.' } },
+          { fen: '8/2K5/k7/3B4/8/4r3/8/6R1 b - - 0 1', ziel: 'remis' },
+          { fen: '1k6/8/1K6/8/1B6/8/2R5/7r b - - 0 1', ziel: 'remis', auftrag: { de: 'Matt droht. Nur ein Zug hält.', en: 'Mate threatens. Only one move holds.' } },
         ],
       },
     ],

@@ -739,6 +739,52 @@ const ABLAEUFE = {
     soll((await drin.locator('select').count()) === 3 && (await drin.locator('input[type=file]').count()) === 1, 'Endspiele: Filter oder Import fehlen');
     return p;
   },
+  async 'Endspiele: Gewonnen oder remis, neue Stellung, Wiederholung'() {
+    // nachgebaute Tablebase: Jeder Zug hält das Ergebnis
+    const netz = (u) => {
+      if (u.hostname !== 'tablebase.lichess.ovh') return;
+      const fen = u.searchParams.get('fen');
+      const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+      const moves = [];
+      for (const [from, ziele] of pos.allDests()) for (const to of ziele) moves.push({ uci: makeUci({ from, to }), category: 'draw' });
+      return { category: 'draw', dtm: null, moves };
+    };
+    const p = await seite({ netz, ls: { 'eq-sek': '0' } });
+    await gehe(p, 'trainer/endgames');
+    await p.getByRole('tab', { name: 'Gewonnen oder remis?' }).click();
+    soll((await p.evaluate(() => location.hash)) === '#trainer/endgames/quiz', 'Adresse der Blitzfrage');
+    await p.getByRole('button', { name: 'Runde beginnen' }).click();
+    for (let i = 1; i <= 10; i++) {
+      await p.getByText(`Frage ${i} von 10`).waitFor();
+      await p.keyboard.press(i % 2 ? 'g' : 'r');
+      await p.getByRole('button', { name: i < 10 ? 'Nächste Frage' : 'Ergebnis der Runde' }).waitFor();
+      if (i === 1) {
+        const vor = p.getByRole('button', { name: /Nächster Zug der Tablebase/ });
+        await vor.click();
+        await p.locator('.weg .letzt').waitFor();
+        await p.getByRole('button', { name: 'Selbst ausspielen' }).click();
+        await p.locator('.aufgabe-kasten').waitFor();
+        await p.goBack();
+        await p.getByText('Frage 1 von 10').waitFor();
+      }
+      await p.keyboard.press('Enter');
+    }
+    await p.getByText('von 10 richtig').waitFor();
+    const kv = (k) => p.evaluate((k) => new Promise((ok) => {
+      const r = indexedDB.open('horsey-analytics');
+      r.onsuccess = () => {
+        const g = r.result.transaction('kv').objectStore('kv').get(k);
+        g.onsuccess = () => (r.result.close(), ok(g.result));
+      };
+    }), k);
+    await bis(async () => Object.values((await kv('es-blitz')) ?? {}).reduce((a, x) => a + x.n, 0) === 10, 'Bilanz zählt nicht 10 Fragen');
+    // Neue Stellung in einer Lektion mit Gewinnziel: Die Tablebase sagt remis, also verpasst und zur Wiederholung gemerkt
+    await p.getByRole('tab', { name: 'Lektionen' }).click();
+    await p.locator('.lek', { hasText: 'Dame gegen Turm' }).click();
+    await p.locator('.prinzip').getByRole('button', { name: 'Neue Stellung' }).click();
+    await bis(async () => Object.keys((await kv('es-schule')) ?? {}).some((k) => k.startsWith('dame-turm#f:g:')), 'verpasste neue Stellung nicht gemerkt');
+    return p;
+  },
   async 'Maia: die Threads der ONNX-Runtime laden nicht die ganze App mit'() {
     const p = await seite();
     const name = readdirSync('dist/assets').find((n) => /^ort\..*\.js$/.test(n));

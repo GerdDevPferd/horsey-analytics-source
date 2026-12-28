@@ -62,7 +62,7 @@ export interface Bericht {
 export const berichtLeer = (): Bericht => ({ karten: 0, eintraege: 0, partien: 0, schluessel: [], dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] });
 
 const LISTEN: Record<string, Key> = {
-  tactics: 'ab.taktik', endgames: 'ab.endspiele', vorteil: 'ab.vorteil', 'es-schule': 'ab.lektionen', analyses: 'ab.analysen', trainingsplan: 'ab.plan', 'plan-log': 'ab.plan',
+  tactics: 'ab.taktik', endgames: 'ab.endspiele', vorteil: 'ab.vorteil', 'es-schule': 'ab.lektionen', 'es-blitz': 'ab.lektionen', analyses: 'ab.analysen', trainingsplan: 'ab.plan', 'plan-log': 'ab.plan',
   'stellungs-labels': 'ab.labels', critical: 'ab.stellungen', traps: 'ab.stellungen', weak: 'ab.stellungen', positions: 'ab.stellungen', rare: 'ab.stellungen',
   fazits: 'ab.fazits', prognose: 'ab.prognose', opponents: 'ab.gegner',
 };
@@ -271,7 +271,7 @@ function partienZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number, 
  *  Partien, zu denen nur eigene Stockfish-Werte kamen. Die rechnet das andere Gerät laufend nach, das ist keine Meldung wert. */
 export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unknown, number, number?] {
   if (lokal === undefined) return [fremd, 1];
-  if (k === 'es-schule' && istObj(lokal) && istObj(fremd)) return mapZusammen(lokal, fremd);
+  if ((k === 'es-schule' || k === 'es-blitz') && istObj(lokal) && istObj(fremd)) return mapZusammen(lokal, fremd);
   if ((k === 'tactics' || k === 'endgames' || k === 'vorteil') && istObj(lokal) && istObj(fremd)) {
     const out: Obj = { ...lokal };
     let n = 0;

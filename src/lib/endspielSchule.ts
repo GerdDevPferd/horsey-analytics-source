@@ -76,11 +76,34 @@ export function vermerke(d: FortschrittDaten, id: string, geschafft: boolean, st
   };
 }
 
-/** Übung zu einer Id (lektion#index) */
-export function finde(id: string): { k: Kapitel; l: Lektion; i: number } | null {
+// Neue Stellungen aus dem Vorrat (lib/endspielVorrat.ts): gezählt wird je Lektion unter „lektion#neu“. Nur was schiefging,
+// wird einzeln gemerkt („lektion#f:<g|r>:<Brett Zug>“) und kommt zur Wiederholung, bis es ohne Hilfe klappt.
+export const neuId = (l: Lektion) => l.id + '#neu';
+const fehlId = (l: Lektion, u: Uebung) => `${l.id}#f:${u.ziel === 'gewinn' ? 'g' : 'r'}:${u.fen.split(' ').slice(0, 2).join(' ')}`;
+
+export function vermerkeNeu(d: FortschrittDaten, l: Lektion, u: Uebung, geschafft: boolean, sterne: number): FortschrittDaten {
+  const z = vermerke(d, neuId(l), geschafft, sterne);
+  delete z[neuId(l)].faellig;
+  const id = fehlId(l, u);
+  if (!geschafft || d[id]) {
+    const box = d[id]?.box ?? 0;
+    z[id] = vermerke(d, id, geschafft, sterne)[id];
+    // beim ersten Mal nach dem Fehler: morgen noch einmal; klappt es dann ohne Hilfe, ist sie erledigt
+    if (box >= 1 && geschafft && sterne >= 3) delete z[id].faellig;
+  }
+  return z;
+}
+
+/** Übung zu einer Id: feste (lektion#index) oder einzeln gemerkte (lektion#f:…) */
+export function finde(id: string): { k: Kapitel; l: Lektion; i: number; u: Uebung } | null {
   const [lid, n] = id.split('#');
   for (const k of KAPITEL)
-    for (const l of k.lektionen) if (l.id === lid && l.uebungen[+n]) return { k, l, i: +n };
+    for (const l of k.lektionen) {
+      if (l.id !== lid) continue;
+      const f = /^f:([gr]):(.+)$/.exec(n);
+      if (f) return { k, l, i: -1, u: { fen: f[2] + ' - - 0 1', ziel: f[1] === 'g' ? 'gewinn' : 'remis' } };
+      if (l.uebungen[+n]) return { k, l, i: +n, u: l.uebungen[+n] };
+    }
   return null;
 }
 
@@ -94,7 +117,7 @@ export function faellige(d: FortschrittDaten, jetzt = Date.now()): string[] {
 
 /** nächste Fälligkeit in der Zukunft (für den Hinweis „nächste Wiederholung …“) */
 export function naechsteFaellig(d: FortschrittDaten, jetzt = Date.now()): number | null {
-  const z = Object.values(d).map((f) => f.faellig ?? 0).filter((x) => x > jetzt);
+  const z = Object.entries(d).filter(([id, f]) => (f.faellig ?? 0) > jetzt && finde(id)).map(([, f]) => f.faellig!);
   return z.length ? Math.min(...z) : null;
 }
 
@@ -132,8 +155,9 @@ export interface Lauf {
 
 const fromFen = (f: string) => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
 
-export function neuerLauf(l: Lektion, u: Uebung): Lauf {
-  const ich = u.fen.split(' ')[1] === 'b' ? 'b' : 'w';
+/** seite: wen du spielst, wenn nicht die Seite am Zug */
+export function neuerLauf(l: Lektion, u: Uebung, seite?: 'w' | 'b'): Lauf {
+  const ich = seite ?? (u.fen.split(' ')[1] === 'b' ? 'b' : 'w');
   return { start: u.fen, zuege: [], ich, ziel: u.ziel, bis: l.bis, hilfen: 0, zurueck: 0, ende: '', grund: '' };
 }
 

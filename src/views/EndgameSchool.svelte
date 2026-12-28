@@ -4,7 +4,7 @@
   const ansichtAktiv = istAktiv();
   // Trainer › Endspiele › Lektionen (Leon 13.12.): systematischer Endspielkurs. Links Kapitel und Lektionen mit Sternen,
   // Mitte Brett, rechts Prinzip und Übung. Gegner = Lichess-Tablebase (bis 7 Steine), sonst Stockfish.
-  import { onDestroy, type Snippet } from 'svelte';
+  import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
   import { normalizeMove } from 'chessops/chess';
   import { parseUci, makeUci } from 'chessops/util';
   import type { NormalMove, Role } from 'chessops/types';
@@ -21,9 +21,12 @@
   import { openInAnalysis } from '../lib/analysis';
   import { Engine } from '../lib/engine';
   import * as ES from '../lib/endgames';
+  import { schmal } from '../lib/handy.svelte';
   import * as S from '../lib/endspielSchule';
+  import * as VR from '../lib/endspielVorrat';
 
-  let { vorne, zuPartien }: { vorne?: Snippet; zuPartien?: (kapitel: string) => void } = $props();
+  /** auftrag: von außen gewählte Lektion, wahlweise mit einer Stellung zum Ausspielen (aus „Gewonnen oder remis?“) */
+  let { vorne, zuPartien, auftrag }: { vorne?: Snippet; zuPartien?: (kapitel: string) => void; auftrag?: { lektion: string; u?: S.Uebung; seite?: 'w' | 'b' } | null } = $props();
 
   const en = $derived(i18n.lang === 'en');
   const tx = (x: { de: string; en: string } | undefined) => (x ? (en ? x.en : x.de) : '');
@@ -66,17 +69,41 @@
   }
   function wdhStarte() {
     if (!wdh) return;
-    const f = S.finde(wdh[wdhPos]);
+    const id = wdh[wdhPos];
+    const f = S.finde(id);
     if (!f) return;
     lekId = f.l.id;
     dreh = false;
-    starte(f.i);
+    // schon einmal geschafft: das Thema wiederholen, nicht die auswendig gelernte Stellung
+    const neu = f.i >= 0 && (fort[id]?.box ?? 0) >= 1 && vorrat ? VR.neueUebung(vorrat, f.l.id, nNeu(f.l), f.u.ziel) : null;
+    spiele(neu ?? f.u, f.i, id);
+  }
+
+  // Neue Stellungen aus dem Vorrat
+  let vorrat = $state.raw<VR.Vorrat | null>(null);
+  VR.ladeVorrat().then((v) => (vorrat = v), () => {}); // offline ohne Vorrat bleiben die festen Stellungen
+  const nNeu = (l: S.Lektion) => fort[S.neuId(l)]?.geschafft ?? 0;
+  function neue() {
+    const u = vorrat && VR.neueUebung(vorrat, akt.l.id, nNeu(akt.l));
+    if (!u) return;
+    wdh = null;
+    dreh = false;
+    spiele(u, NEU, '');
   }
 
   const ALLE = S.KAPITEL.flatMap((k) => k.lektionen.map((l) => ({ k, l })));
   let lekId = $state(LS('lektion') && ALLE.some((x) => x.l.id === LS('lektion')) ? LS('lektion')! : ALLE[0].l.id);
   const akt = $derived(ALLE.find((x) => x.l.id === lekId) ?? ALLE[0]);
-  let uIdx = $state(-1); // -1 = Prinzip lesen
+  const gibtNeue = $derived(!!vorrat?.[akt.l.id]);
+  let wurzel = $state<HTMLElement>();
+  const LESEN = -1;
+  const NEU = -2;
+  /** Nummer der festen Übung, LESEN = Prinzip lesen, NEU = Stellung aus dem Vorrat (auch einzeln gemerkte) */
+  let uIdx = $state(LESEN);
+  let uebung = $state.raw<S.Uebung | null>(null);
+  /** worunter das Ergebnis vermerkt wird; '' = neue Stellung */
+  let merkId = '';
+  let seite: 'w' | 'b' | undefined;
   let lauf = $state.raw<S.Lauf | null>(null);
   let denkt = $state(false);
   let dreh = $state(false);
@@ -107,7 +134,8 @@
     wdh = null;
     lekId = id;
     LS('lektion', id);
-    uIdx = -1;
+    uIdx = LESEN;
+    uebung = null;
     lauf = null;
     lage = null;
     meldung = '';
@@ -115,15 +143,21 @@
     dreh = false;
   }
 
-  async function starte(i: number) {
-    const l = akt.l;
-    if (i < 0 || i >= l.uebungen.length) return;
-    uIdx = i;
+  function starte(i: number) {
+    const u = akt.l.uebungen[i];
+    if (u) return spiele(u, i, S.uebungId(akt.l, i));
+  }
+  const nochmal = () => uebung && spiele(uebung, uIdx, merkId, seite);
+  async function spiele(u: S.Uebung, i: number, id: string, fuer?: 'w' | 'b') {
+    uebung = u;
+    uIdx = i < 0 ? NEU : i;
+    merkId = id;
+    seite = fuer;
     meldung = '';
     zeich = { h: 0, shapes: [] };
     lage = null;
     denkt = false;
-    lauf = S.neuerLauf(l, l.uebungen[i]);
+    lauf = S.neuerLauf(akt.l, u, fuer);
     await nachZug();
   }
 
@@ -137,7 +171,9 @@
     if (r?.lage) lage = r;
     if (s.ende) {
       endeZeit = Date.now();
-      fort = S.vermerke(fort, S.uebungId(akt.l, uIdx), s.ende === 'geschafft', S.sterne(s));
+      const ok = s.ende === 'geschafft';
+      if (merkId && !merkId.includes('#f:')) fort = S.vermerke(fort, merkId, ok, S.sterne(s));
+      else if (uebung) fort = S.vermerkeNeu(fort, akt.l, uebung, ok, S.sterne(s));
       await S.speichereFortschritt(fort);
       return;
     }
@@ -214,12 +250,24 @@
       }
       return;
     }
-    const l = akt.l;
-    if (uIdx + 1 < l.uebungen.length) starte(uIdx + 1);
-    else {
-      const i = ALLE.findIndex((x) => x.l.id === l.id);
-      if (i + 1 < ALLE.length) waehle(ALLE[i + 1].l.id);
-    }
+    if (uIdx >= 0 && uIdx + 1 < akt.l.uebungen.length) starte(uIdx + 1);
+    else if (gibtNeue) neue();
+    else naechsteLektion();
+  }
+  const lekNr = $derived(ALLE.findIndex((x) => x.l.id === akt.l.id));
+  const naechsteLektion = () => lekNr + 1 < ALLE.length && waehle(ALLE[lekNr + 1].l.id);
+
+  if (untrack(() => auftrag)) {
+    const a = untrack(() => auftrag)!;
+    waehle(a.lektion);
+    if (a.u) spiele(a.u, NEU, '', a.seite);
+    // Lektion in der Liste zeigen; am Handy rollt der Text unter dem Brett zur Aufgabe
+    onMount(() => {
+      const e = wurzel?.querySelector<HTMLElement>('.lek.akt');
+      const l = e?.closest<HTMLElement>('.liste');
+      if (e && l) l.scrollTop = e.offsetTop - l.offsetTop - l.clientHeight / 2;
+      if (schmal.current) wurzel?.querySelector(a.u ? '.aufgabe-kasten' : '.prinzip')?.scrollIntoView({ block: 'start' });
+    });
   }
 
   async function zurAnalyse() {
@@ -237,17 +285,17 @@
       zurueck();
     } else if (a === 'esNochmal' && lauf) {
       e.preventDefault();
-      starte(uIdx);
+      nochmal();
     } else if (a === 'hinweis') {
       e.preventDefault();
       hinweis();
-    } else if ((a === 'weiter' || enter) && uIdx < 0) {
+    } else if ((a === 'weiter' || enter) && uIdx === LESEN) {
       e.preventDefault();
       starte(0);
     } else if ((a === 'weiter' || enter) && lauf?.ende && Date.now() - endeZeit > 700) {
       e.preventDefault();
       if (lauf.ende === 'geschafft') weiter();
-      else starte(uIdx);
+      else nochmal();
     } else if (a === 'drehen') dreh = !dreh;
     else if (a === 'analyse') zurAnalyse();
   }
@@ -275,7 +323,6 @@
     const m = lauf?.zuege.at(-1);
     return m ? [m.slice(0, 2), m.slice(2, 4)] : undefined;
   });
-  const uebung = $derived(uIdx >= 0 ? akt.l.uebungen[uIdx] : null);
   const GRUND = $derived<Record<string, string>>({
     matt: t('es.g.matt'),
     patt: t('es.g.patt'),
@@ -321,7 +368,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="ed">
+<div class="ed" bind:this={wurzel}>
   <!-- Leon 19.12.: Kopfzeile rechts neben dem Brett, damit das Brett oben steht wie in den anderen Trainer-Reitern -->
   <div class="kopf">
     {@render vorne?.()}
@@ -351,7 +398,7 @@
             {@const ls = S.lektionSterne(fort, l)}
             <button class="lek" class:akt={l.id === lekId} onclick={() => waehle(l.id)}>
               <span>{tx(l.titel)}</span>
-              <span class="st" class:voll={ls.fertig === l.uebungen.length} title={t('esk.fertigT', { n: ls.fertig, m: l.uebungen.length })}>{ls.fertig}/{l.uebungen.length} · ★ {ls.sterne}</span>
+              <span class="st" class:voll={ls.fertig === l.uebungen.length} title={t('esk.fertigT', { n: ls.fertig, m: l.uebungen.length }) + (nNeu(l) ? ' · ' + t('esk.neuT', { n: nNeu(l) }) : '')}>{nNeu(l) ? `+${nNeu(l)} · ` : ''}{ls.fertig}/{l.uebungen.length} · ★ {ls.sterne}</span>
             </button>
           {/each}
           {#if ausPartien[k.id] && zuPartien}
@@ -378,19 +425,23 @@
         <span class="klein">{tx(akt.k.titel)}</span>
         {#if akt.k.lichess}<a class="li" href={akt.k.lichess} target="_blank" rel="noopener" title={t('esk.lichessT')}><LichessLogo /> {t('esk.lichess')}</a>{/if}
       </div>
-      {#if uIdx < 0 && akt.k.lektionen[0].id === akt.l.id}<p class="einl">{tx(akt.k.einleitung)}</p>{/if}
+      {#if uIdx === LESEN && akt.k.lektionen[0].id === akt.l.id}<p class="einl">{tx(akt.k.einleitung)}</p>{/if}
       <div class="text">{@html tx(akt.l.prinzip)}</div>
-      {#if uIdx < 0}
-        <button class="primary" onclick={() => starte(0)}>{t('esk.ueben', { n: akt.l.uebungen.length })}</button>
+      {#if uIdx === LESEN}
+        <div class="es-ende">
+          <button class="primary" onclick={() => starte(0)}>{t('esk.ueben', { n: akt.l.uebungen.length })}</button>
+          {#if gibtNeue}<button title={t('esk.neueT')} onclick={neue}>{t('esk.neue')}</button>{/if}
+        </div>
       {/if}
     </div>
     {#if uebung && lauf}
-      <div class="kasten">
+      <div class="kasten aufgabe-kasten">
         <div class="uebungen">
           {#each akt.l.uebungen as _, i}
             {@const f = fort[S.uebungId(akt.l, i)]}
             <button class="u" class:akt={i === uIdx} disabled={!!wdh} class:ok={!!f?.geschafft} onclick={() => starte(i)} title={f?.geschafft ? '★'.repeat(f.sterne) : ''}>{i + 1}</button>
           {/each}
+          {#if gibtNeue}<button class="u" class:akt={uIdx === NEU} disabled={!!wdh} title={t('esk.neueT')} onclick={neue}>{t('esk.neue')}</button>{/if}
           {#if wdh}<span class="klein wdh-z">{t('esk.wdh')} {wdhPos + 1}/{wdh.length}</span>{/if}
           <span class="klein">{t('esk.ziel')}: <b>{uebung.ziel === 'gewinn' ? (akt.l.bis === 'matt' ? t('esk.zielMatt') : t('esk.zielGewinn')) : t('esk.zielRemis')}</b> · {t('es.du')} {lauf.ich === 'w' ? t('ed.white') : t('ed.black')}</span>
         </div>
@@ -402,11 +453,12 @@
         {#if lauf.ende}
           <div class="es-ende">
             {#if lauf.ende === 'geschafft'}
-              <button class="primary" onclick={weiter}>{wdh ? (wdhPos + 1 < wdh.length ? t('esk.naechste') : t('esk.wdhEnde')) : uIdx + 1 < akt.l.uebungen.length ? t('esk.naechste') : t('esk.naechsteL')}</button>
-              <button onclick={() => starte(uIdx)}>{t('es.nochmal')}</button>
+              <button class="primary" onclick={weiter}>{wdh ? (wdhPos + 1 < wdh.length ? t('esk.naechste') : t('esk.wdhEnde')) : uIdx >= 0 && uIdx + 1 < akt.l.uebungen.length ? t('esk.naechste') : gibtNeue ? t('esk.neue') : t('esk.naechsteL')}</button>
+              <button onclick={nochmal}>{t('es.nochmal')}</button>
+              {#if !wdh && gibtNeue && lekNr + 1 < ALLE.length && (uIdx < 0 || uIdx + 1 >= akt.l.uebungen.length)}<button onclick={naechsteLektion}>{t('esk.naechsteL')}</button>{/if}
             {:else}
               <button class="primary" onclick={zurueck} disabled={!lauf.zuege.length}>{t('esk.zurueckVersuch')}</button>
-              <button onclick={() => starte(uIdx)}>{t('es.nochmal')}</button>
+              <button onclick={nochmal}>{t('es.nochmal')}</button>
             {/if}
           </div>
         {/if}
@@ -414,7 +466,7 @@
       <div class="kasten sp-knoepfe">
         <button class="ikon" title={t('es.zurT')} aria-label={t('es.zurT')} disabled={!lauf.zuege.length || denkt} onclick={zurueck}><Icon name="undo" /></button>
         <button title={t('esk.hintT')} disabled={!!lauf.ende || !dran || denkt} onclick={hinweis}>{t('tr.hint')}</button>
-        <button title={t('es.nochmalT')} onclick={() => starte(uIdx)}>{t('es.nochmal')}</button>
+        <button title={t('es.nochmalT')} onclick={nochmal}>{t('es.nochmal')}</button>
         <button class="ikon" title={t('es.drehT')} aria-label={t('es.drehT')} onclick={() => (dreh = !dreh)}><Icon name="flip" /></button>
         <button class="ikon" title={t('es.anT')} aria-label={t('es.anT')} onclick={zurAnalyse}><Icon name="brett" /></button>
         <span class="klein">{t('esk.hilfen', { h: lauf.hilfen, z: lauf.zurueck })}</span>
