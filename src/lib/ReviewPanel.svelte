@@ -3,6 +3,7 @@
   // Partie-Review (Idee aus Ruru): Gewinnchance-Kurve, Genauigkeit je Seite, Ungenauigkeiten/Fehler/Patzer.
   import { onDestroy } from 'svelte';
   import { Engine } from './engine';
+  import { mitCloud } from './cloud';
   import type { Knoten } from './analysis';
   import * as R from './review';
   import { bewertungenSichern } from './durchSpeicher.svelte';
@@ -83,7 +84,7 @@
     const setzen = onaendern;
     const linie = N;
     let letzte: R.ReviewDaten | undefined;
-    await R.bewerten(N, review, sek, (...a) => eng!.evalOnce(...a), () => abbruch, (d, n, von) => {
+    await R.bewerten(N, review, sek, mitCloud((...a) => eng!.evalOnce(...a)), () => abbruch, (d, n, von) => {
       fortschritt = { n, von };
       pr.status(`${n}/${von}`);
       letzte = d;

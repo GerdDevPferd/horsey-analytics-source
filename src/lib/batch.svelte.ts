@@ -6,6 +6,7 @@ import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeFen, parseFen } from 'chessops/fen';
 import { Engine } from './engine';
+import { cloudBewertung, mitCloud } from './cloud';
 import { get, set } from './db';
 import { lichess } from './lichess.svelte';
 import { run, selectedReps } from './gamesRun.svelte';
@@ -106,6 +107,7 @@ async function rateGames_() {
   if (!todo.length) return;
   Object.assign(job, { busy: true, kind: 'rate', error: '', abort: false });
   const e = eng();
+  const ev = mitCloud((...a) => e.evalOnce(...a));
   await e.whenReady();
   let rest = todo.reduce((a, g) => a + openPlies(g).length, 0);
   try {
@@ -124,7 +126,7 @@ async function rateGames_() {
         let cp: number;
         if (pos.isCheckmate()) cp = pos.turn === 'white' ? -G.KAPPE : G.KAPPE;
         else if (pos.isEnd()) cp = 0;
-        else cp = G.clampCp((await e.evalOnce(makeFen(pos.toSetup()), rateMs())).cp);
+        else cp = G.clampCp((await ev(makeFen(pos.toSetup()), rateMs())).cp);
         lokal[ply] = cp;
         rest--;
       }
@@ -229,6 +231,7 @@ async function runPrognosis_(filter: ProgFilter, quelle: 'db' | 'sf' = 'db'): Pr
   if (!data || data.version !== P.VERSION) data = P.emptyData(key);
   if (data.filterKey !== key) Object.assign(data, { filterKey: key, stats: {} });
   const e = eng();
+  const ev = mitCloud((...a) => e.evalOnce(...a));
   await e.whenReady();
   const store = (d: P.ProgData) => set('prognose', d);
   try {
@@ -238,7 +241,7 @@ async function runPrognosis_(filter: ProgFilter, quelle: 'db' | 'sf' = 'db'): Pr
     data.reps = selectedReps().map((r) => r.name);
     await P.compute(games, run.index, data, {
       mitDb: quelle === 'db',
-      evalOnce: (fen, ms, moves) => e.evalOnce(fen, ms, moves),
+      evalOnce: ev,
       fetchStat: (fen, abbruch) => fetchStat(fen, filter, abbruch),
       progress: (phase, sf, req) => (job.text = t('pg.progress', { phase, sf, req })),
       aborted: () => job.abort,
@@ -266,6 +269,7 @@ async function runWeak_(reps: LoadedRep[], onSaved: (d: WK.WeakData) => void) {
   const d = await WK.loadWeak();
   const list = WK.todo(WK.basis(reps), d);
   const e = eng();
+  const ev = mitCloud((...a) => e.evalOnce(...a));
   await e.whenReady();
   let saved = Date.now();
   try {
@@ -279,9 +283,11 @@ async function runWeak_(reps: LoadedRep[], onSaved: (d: WK.WeakData) => void) {
         continue;
       }
       if (x.kind === 'e') {
-        d.enden[x.epd] = (await e.evalOnce(x.fen, WK.SL_MS)).cp;
+        d.enden[x.epd] = (await ev(x.fen, WK.SL_MS)).cp;
       } else {
-        const r = await e.evalOnce(x.fen, WK.SL_MS, undefined, 3);
+        // nur, wenn Lichess auch deine Züge bewertet hat: sonst verglichen sich Werte verschiedener Tiefe
+        const fertig = await cloudBewertung(x.fen, 5);
+        const r = fertig && x.moves!.every((u) => u in fertig.byMove) ? fertig : await e.evalOnce(x.fen, WK.SL_MS, undefined, 3);
         if (!r.best) continue;
         const rep: Record<string, number> = { ...r.byMove };
         const missing = x.moves!.filter((u) => !(u in rep));
@@ -318,6 +324,7 @@ async function runTraps_(reps: LoadedRep[], filterSig: string, onSaved: (d: FA.T
   if (d.filter !== filterSig) d = { filter: filterSig, stellungen: {} };
   const list = FA.todo(FA.oppPositions(reps), d);
   const e = eng();
+  const ev = mitCloud((...a) => e.evalOnce(...a));
   await e.whenReady();
   let saved = Date.now();
   let fertig = 0;
@@ -354,7 +361,7 @@ async function runTraps_(reps: LoadedRep[], filterSig: string, onSaved: (d: FA.T
             const nb = pos.clone();
             nb.play(parseUci(m.uci)!);
             let strafe = '';
-            if (!nb.isEnd()) strafe = (await e.evalOnce(makeFen(nb.toSetup()), FA.FA_MS)).best ?? '';
+            if (!nb.isEnd()) strafe = (await ev(makeFen(nb.toSetup()), FA.FA_MS)).best ?? '';
             const n = m.white + m.draws + m.black;
             const mine = (oppWhite ? m.black : m.white) + m.draws / 2;
             entry.zuege[m.uci] = { n, anteil: n / sum, cp, verlust: loss, punkte: mine / n, strafe };

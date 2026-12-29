@@ -36,7 +36,7 @@ privacy_en = f"""<h1>Privacy policy</h1>
 <h2>Services the app contacts</h2>
 <p>Only when you use a feature that needs them, your browser connects directly to:</p>
 <ul>
-<li><b>Lichess</b> (lichess.org): your public games, opening database, endgame tablebase, and the optional Lichess login. <a href="https://lichess.org/privacy">Privacy policy</a>.</li>
+<li><b>Lichess</b> (lichess.org): your public games, opening database, ready-made evaluations of positions, endgame tablebase, and the optional Lichess login. <a href="https://lichess.org/privacy">Privacy policy</a>.</li>
 <li><b>Chess.com</b>: your public games. <a href="https://www.chess.com/legal/privacy">Privacy policy</a>.</li>
 <li><b>Wikibooks</b> (Wikimedia): opening explanations. <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy">Privacy policy</a>.</li>
 <li><b>GitHub</b> (raw.githubusercontent.com): the list of opening names. <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">Privacy statement</a>.</li>

@@ -34,7 +34,7 @@ Source code: [GerdDevPferd/horsey-analytics-source](https://github.com/GerdDevPf
   Access API (Edge/Chrome). Before the first change of a session it saves a backup to `Web-Backups/`. In Firefox
   the files live in the browser's private storage instead (load PGNs, download all as ZIP).
 - Learning progress, games and cached database figures are stored in the browser (IndexedDB).
-- Network requests go only to Lichess (games, opening database, tablebase, login via OAuth with PKCE), Chess.com
+- Network requests go only to Lichess (games, opening database, ready-made evaluations, tablebase, login via OAuth with PKCE), Chess.com
   (games), Wikibooks (opening explanations), GitHub (opening names from lichess-org/chess-openings) and, once when
   Maia is switched on, Hugging Face (Maia 3 model). If you switch on the sync between PC and phone, Google
   (login and one file in the hidden app folder of your own Google Drive). A small Cloudflare function

@@ -44,6 +44,7 @@ const EINTRAEGE: Eintrag[] = [
   { key: 'endspiele', de: 'Endspiele', en: 'Endgames', qDe: 'Trainer › Endspiele „Suchen“', qEn: 'Trainer › Endgames “Search”', idb: ['endgames'], zs: true, laeuft: () => job.kind === 'endgames' },
   { key: 'vorteil', de: 'Vorteil verwerten', en: 'Conversion', qDe: 'Trainer › Vorteil verwerten (beim Öffnen und „Partien durchsuchen“)', qEn: 'Trainer › Conversion (on opening and “Search games”)', idb: ['vorteil'], zs: true, laeuft: () => job.kind === 'vorteil' },
   { key: 'explorer', de: 'Lichess-Datenbank-Zahlen', en: 'Lichess database figures', qDe: 'Lichess-Datenbank, bei jeder Abfrage', qEn: 'Lichess database, with every query', idb: ['ex|*'], zs: true, laeuft: () => job.busy || run.busy },
+  { key: 'cloud', de: 'Fertige Bewertungen von Lichess', en: 'Ready-made Lichess evaluations', qDe: 'Stockfish-Kasten und Berechnungen', qEn: 'Stockfish panel and calculations', idb: ['ce|*'], zs: true, laeuft: () => job.busy || run.busy },
   { key: 'schlecht', de: 'Schwache Stellungen', en: 'Weak positions', qDe: 'Repertoire › Stellungen › Schwache „Prüfen“', qEn: 'Repertoire › Positions › Weak “Check”', idb: ['weak'], zs: true, laeuft: () => job.kind === 'weak' },
   { key: 'fallen', de: 'Fallen', en: 'Traps', qDe: 'Repertoire › Stellungen › Fallen „Suchen“', qEn: 'Repertoire › Positions › Traps “Search”', idb: ['traps'], zs: true, laeuft: () => job.kind === 'traps' },
   { key: 'selten', de: 'Seltene Stellungen', en: 'Rare positions', qDe: 'Repertoire › Stellungen › Seltene „Berechnen“', qEn: 'Repertoire › Positions › Rare “Calculate”', idb: ['rare'], zs: false },
@@ -98,6 +99,8 @@ function umfang(key: string, d: D, en: boolean, anzahl: number, aeltester = 0): 
       const g = n(d, 'geloescht');
       return (en ? `${z(n(d, 'aufgaben'))} ${was} from ${z(n(d, 'partien'))} games` : `${z(n(d, 'aufgaben'))} ${was} aus ${z(n(d, 'partien'))} Partien`) + (g ? (en ? `, ${g} deleted` : `, ${g} gelöscht`) : '');
     }
+    case 'cloud':
+      return `${z(anzahl)} ` + (en ? 'positions' : 'Stellungen');
     case 'explorer':
       return `${z(anzahl)} ` + (en ? 'positions' : 'Stellungen') + (aeltester ? (en ? ` · oldest from ${datum(aeltester)}, kept 30 days` : ` · älteste vom ${datum(aeltester)}, gespeichert 30 Tage`) : '');
     case 'schlecht':
@@ -169,7 +172,7 @@ export async function zeilen(en: boolean): Promise<Zeile[]> {
     const gr = ks.length ? (groesse >= 1048576 ? `${(groesse / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(groesse / 1024))} KB`) : '';
     let um = '';
     try {
-      um = ks.length ? umfang(e.key, e.key === 'explorer' ? ({} as D) : d, en, ks.length, aeltester) : '';
+      um = ks.length ? umfang(e.key, e.key === 'explorer' || e.key === 'cloud' ? ({} as D) : d, en, ks.length, aeltester) : '';
     } catch {
       um = '';
     }
@@ -180,7 +183,7 @@ export async function zeilen(en: boolean): Promise<Zeile[]> {
       quelle: en ? e.qEn : e.qDe,
       stand,
       groesse: gr,
-      schluessel: e.key === 'explorer' && ks.length ? ['ex|…'] : ks,
+      schluessel: e.key === 'explorer' && ks.length ? ['ex|…'] : e.key === 'cloud' && ks.length ? ['ce|…'] : ks,
       vorhanden: ks.length > 0,
       zs: e.zs,
     });

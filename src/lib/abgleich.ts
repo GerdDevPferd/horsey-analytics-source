@@ -36,7 +36,7 @@ const NIE = new Set([
   // unterbrochener Lauf und Ergebnis des Generators: kämen sonst nach dem Löschen über Drive zurück
   'generator-lauf', 'generator-erg',
 ]);
-const NIE_PREFIX = ['edb', 'buch', 'bl-', 'ex|', 'wiki|', 'wiki-de|', 'zurückgesetzt|', 'sync-'];
+const NIE_PREFIX = ['edb', 'buch', 'bl-', 'ex|', 'ce|', 'wiki|', 'wiki-de|', 'zurückgesetzt|', 'sync-'];
 const mitnehmen = (k: string, v: unknown) => !NIE.has(k) && !NIE_PREFIX.some((p) => k.startsWith(p)) && speicherbar(v);
 
 export interface Paket {

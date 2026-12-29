@@ -25,6 +25,7 @@
   import type { Move } from 'chessops/types';
   import { formatScore, type EngineLine } from './engine';
   import { getEngine } from './engineStore';
+  import { cloudLinien, lohnt } from './cloud';
   import { t, zeigeSan, i18n } from './i18n.svelte';
   import { sfGrenze, opt, saveOptionen } from './options.svelte';
   import { anzeige, bedrohungRechnen, tablebase, type TbErgebnis } from './analyseAnzeige.svelte';
@@ -61,7 +62,7 @@
 
   let ready = $state(false);
   let zielJetzt = '';
-  const cacheKey = (f: string) => `${f}|${Math.max(1, Math.min(5, opt.sf_linien || 3))}`;
+  const cacheKey = (f: string) => `${f}|${Math.max(1, Math.min(5, opt.sf_linien || 3))}${opt.sf_cloud ? '|c' : ''}`;
   const engine = getEngine();
   const fen = $derived(makeFen(pos.toSetup()));
 
@@ -176,6 +177,26 @@
       } else if (lim.startsWith('d')) engine.analyse(f, +lim.slice(1));
       else if (lim.startsWith('t')) engine.analyse(f, 99, +lim.slice(1) * 1000);
       else engine.analyse(f);
+      if (!lohnt(f)) return;
+      // Fertige Bewertung von Lichess: Stockfish läuft sofort los und hört auf, sobald sie da und tief genug ist
+      const g = g0?.depth ?? (lim.startsWith('d') ? +lim.slice(1) : lim === 'frei' && !g0 ? 40 : 30);
+      const n = engine.multiPv;
+      let weg = false;
+      // beim schnellen Durchklicken nicht für jede Stellung fragen
+      const uhr = setTimeout(async () => {
+        const l = await cloudLinien(f, n, () => weg);
+        if (weg || !l) return;
+        const da = sfCache.get(cacheKey(f))?.lines;
+        if (da?.[0] && da[0].depth >= l[0].depth && da.length >= l.length) return;
+        lines = l;
+        const reicht = l[0].depth >= g;
+        merke(cacheKey(f), { lines: l, fertig: reicht ? zielJetzt : '' });
+        if (reicht) engine.stop();
+      }, 120);
+      return () => {
+        weg = true;
+        clearTimeout(uhr);
+      };
     } else engine.stop();
   });
 
@@ -236,7 +257,7 @@
   <header>
     <h2>{t('an.engine')}</h2>
     <label title={t('an.sfToggle')}><input type="checkbox" bind:checked={on} /></label>
-    {#if on && lines[0]}<span class="muted depth">{t('an.depth')} {lines[0].depth}</span>{/if}
+    {#if on && lines[0]}<span class="muted depth" title={lines[0].cloud ? t('an.cloudT') : undefined}>{lines[0].cloud ? 'Lichess · ' : ''}{t('an.depth')} {lines[0].depth}</span>{/if}
     <!-- Leon 20.12.: die kleinen Einstellungen hinter einem Zahnrad -->
     <span class="sf-menu">
       <Menu label={t('an.sfEinst')} oben ord={4} bind:open={einstOffen}>
@@ -253,6 +274,7 @@
               {#each [1, 2, 3, 4, 5] as n}<option value={n}>{t(n === 1 ? 'an.linie1' : 'an.linienN', { n })}</option>{/each}
             </select>
           </label>
+          <label title={t('op.cloudH')}><input type="checkbox" checked={opt.sf_cloud} onchange={() => saveOptionen({ ...opt, sf_cloud: !opt.sf_cloud })} /> {t('an.cloudL')}</label>
           <label title={t('an.wdlT')}><input type="checkbox" checked={!!opt.sf_wdl} onchange={() => saveOptionen({ ...opt, sf_wdl: !opt.sf_wdl })} /> {t('an.wdlL')}</label>
           <label title={t('an.praxisT')}><input type="checkbox" checked={praxisAn} onchange={praxisUmschalten} /> {t('an.praxis')}</label>
           <label title={t('an.drohT', { k: TB.zeige(TB.belegung('bedrohung'), i18n.lang === 'en') })}><input type="checkbox" bind:checked={anzeige.bedrohungAn} /> {t('an.droh')}</label>

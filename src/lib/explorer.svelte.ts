@@ -160,7 +160,7 @@ export async function datenbankAbfrage<T>(url: string, o: AbfrageOptionen = {}, 
     const da = await vorher?.();
     if (da) return da;
     taktMerken(TK.gefragt(takt(), Date.now()));
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${lichess.token}` }, signal: AbortSignal.timeout(20000) });
+    const res = await TK.einzeln(() => fetch(url, { headers: { Authorization: `Bearer ${lichess.token}` }, signal: AbortSignal.timeout(20000) }));
     if (res.status === 401) throw new NeedsLogin();
     if (res.status === 429) {
       taktMerken(TK.gebremst(takt(), Date.now()));

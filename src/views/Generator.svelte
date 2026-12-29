@@ -1,6 +1,7 @@
 <script lang="ts" module>
   import type * as G from '../lib/generator';
   import type { Engine as EngineT } from '../lib/engine';
+  import { mitCloud } from '../lib/cloud';
   import { get, set, del } from '../lib/db';
   // Lauf-Zustand auf Modulebene: bleibt erhalten, wenn das Werkzeug gewechselt wird (Leon 20.12.)
   let laeuft = $state('');
@@ -224,7 +225,7 @@
               const k = lauf.e.sfMs + '|' + fen.split(' ').slice(0, 4).join(' ');
               if (sfWerte![k] !== undefined) return Promise.resolve(sfWerte![k]);
               return rechne(async (ms) => {
-                const v = await engine!.evalOnce(fen, ms);
+                const v = await mitCloud((...a) => engine!.evalOnce(...a))(fen, ms);
                 const cp = Math.max(-1000, Math.min(1000, v.cp));
                 const w = 1 / (1 + Math.exp(-0.00368208 * cp));
                 sfWerte![k] = w;
@@ -242,7 +243,7 @@
         },
         sfBeste: engine
           ? async (fen, n) => {
-              const r = await rechne((ms) => engine!.evalOnce(fen, Math.max(300, ms * 2), undefined, n));
+              const r = await rechne((ms) => mitCloud((...a) => engine!.evalOnce(...a))(fen, Math.max(300, ms * 2), undefined, n));
               return r.lines.map((l) => l.u);
             }
           : undefined,

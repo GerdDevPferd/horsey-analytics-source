@@ -560,6 +560,10 @@
       <span class="feld"><input class="zahl" type="number" min="1" max={hwKerne} bind:value={f.threads} disabled={!multi} /></span>
     </div>
     <div class="zeile">
+      <span class="lab">{t('op.cloud')}<Help text={t('op.cloudH')} /></span>
+      <span class="feld"><label><input type="checkbox" bind:checked={f.sf_cloud} /> {t('op.ja')}</label></span>
+    </div>
+    <div class="zeile">
       <span class="lab">{t('op.modus')}<Help text={t('op.modusH')} /></span>
       <span class="feld"
         ><select bind:value={f.rb_bewertung_modus}><option value="zeit">{t('op.zeit')}</option><option value="tiefe">{t('op.tiefe')}</option></select></span

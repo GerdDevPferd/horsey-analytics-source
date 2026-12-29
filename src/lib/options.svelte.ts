@@ -25,6 +25,8 @@ export interface Optionen extends StartWahl {
   sf_linien: number;
   /** Stockfish: Gewinnwahrscheinlichkeit (Erwartung in %) neben der Bewertung zeigen */
   sf_wdl: boolean;
+  /** Stockfish: zuerst fertige Bewertungen von Lichess nehmen (lib/cloud.ts) */
+  sf_cloud: boolean;
   /** Repertoire: Pfeile bis Verlust (cp) – intern */
   ed_pfeile_cp: number;
   /** Partien-Check: Sekunden pro Stellung */
@@ -70,6 +72,7 @@ export const OPT_STANDARD: Optionen = {
   ed_pfeile: 3,
   sf_linien: 3,
   sf_wdl: false,
+  sf_cloud: true,
   ed_pfeile_cp: 50,
   lc_analyse_zeit: 1,
   lc_tempo: 'bullet,blitz,rapid,classical,correspondence',

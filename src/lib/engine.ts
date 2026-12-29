@@ -22,6 +22,8 @@ export interface EngineLine {
   /** Gewinn/Remis/Verlust in Promille aus Sicht von Weiß (UCI_ShowWDL) */
   wdl?: [number, number, number];
   pv: string[];
+  /** fertige Bewertung von Lichess (lib/cloud.ts), nicht hier gerechnet */
+  cloud?: boolean;
 }
 
 export interface EngineInfo {
@@ -254,7 +256,7 @@ export function linienErgebnis(plaetze: (EngineLine | undefined)[], jeZug: Map<s
   };
 }
 
-function toCp(l: EngineLine): number {
+export function toCp(l: EngineLine): number {
   // Matt in n: ±(10000 − n), damit kürzere Matts besser sind (wie score(mate_score=…) in python-chess)
   return l.mate !== undefined ? (l.mate >= 0 ? 10000 - l.mate : -10000 - l.mate) : (l.cp ?? 0);
 }

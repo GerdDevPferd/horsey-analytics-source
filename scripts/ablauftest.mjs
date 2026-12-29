@@ -1246,6 +1246,33 @@ const ABLAEUFE = {
     await p.locator('.tr-r .abw', { hasText: 'Kritische Stellungen' }).waitFor();
     return p;
   },
+  async 'Stockfish-Kasten: fertige Bewertung von Lichess, ohne sie rechnet Stockfish'() {
+    const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -';
+    const gefragt = [];
+    const netz = (u, r) => {
+      if (u.pathname !== '/api/cloud-eval') return null;
+      const fen = u.searchParams.get('fen');
+      gefragt.push(fen);
+      if (fen.startsWith(START)) return { fen, depth: 61, knodes: 1, pvs: [['e2e4 e7e5', 21], ['d2d4 d7d5', 20], ['g1f3 d7d5', 19], ['c2c4 e7e5', 12], ['b1c3 d7d5', 5]].map(([moves, cp]) => ({ moves, cp })) };
+      r.fulfill({ status: 404, json: { error: 'No cloud evaluation available for that position' }, headers: { 'access-control-allow-origin': '*' } });
+      return { haengt: true };
+    };
+    const p = await seite({ netz });
+    await gehe(p, '#analysis');
+    await p.waitForTimeout(500);
+    await p.getByRole('tab', { name: 'Stockfish' }).or(p.getByRole('button', { name: 'Stockfish', exact: true })).first().click();
+    const tiefe = p.locator('.depth:visible').first();
+    await bis(async () => /Lichess · Tiefe 61/.test(flach(await tiefe.textContent().catch(() => ''))), 'fertige Bewertung fehlt');
+    const zeile = p.locator('.panel ol li:visible').first();
+    soll(/\+0.21/.test(await zeile.innerText()), 'falscher Wert: ' + (await zeile.innerText()));
+    await p.waitForTimeout(1500);
+    soll(/Lichess · Tiefe 61/.test(flach(await tiefe.textContent())), 'Stockfish überschreibt die fertige Bewertung');
+    // nach dem Zug hat Lichess nichts: Stockfish rechnet
+    await zeile.locator('.score').click();
+    await bis(async () => { const x = flach(await tiefe.textContent().catch(() => '')); return /Tiefe \d+/.test(x) && !/Lichess/.test(x); }, 'Stockfish rechnet nicht');
+    await bis(() => gefragt.length === 2, 'Abfragen: ' + gefragt.length);
+    return p;
+  },
   async 'Prozesse: Abbrechen bei „Kritische Stellungen“ schließt das Fenster gleich, auch wenn Stockfish oder Lichess nicht mehr antworten'() {
     for (const stumm of ['stockfish', 'lichess', 'datenbank']) {
       const p = await seite({

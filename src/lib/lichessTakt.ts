@@ -46,3 +46,12 @@ export function gebremst(t: Takt, jetzt: number): Takt {
   // erst nach einer Stunde Ruhe wieder höher tasten
   return { grenze: Math.max(GRENZE_MIN, Math.min(t.grenze - 1, Math.floor(n * 0.9))), zeiten: t.zeiten, pauseBis: jetzt + PAUSE, geaendert: jetzt + 60 * 60_000 };
 }
+
+// Lichess bittet darum, immer nur eine Abfrage zur Zeit zu stellen. Datenbank und fertige Bewertungen (cloud.ts) laufen
+// darum nacheinander, auch wenn jede ihren eigenen Takt hat.
+let schloss: Promise<unknown> = Promise.resolve();
+export function einzeln<T>(f: () => Promise<T>): Promise<T> {
+  const p = schloss.then(f);
+  schloss = p.catch(() => {});
+  return p;
+}
