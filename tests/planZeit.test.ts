@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Besuche, MINDEST_SEK } from '../src/lib/plan.svelte';
+import { appAktiv, Besuche, MINDEST_SEK } from '../src/lib/plan.svelte';
 import { berichtLeer, nurPlan } from '../src/lib/abgleich';
 
 /** n Takte zu 5 s ab Sekunde ab; Eingabe zu festen Sekunden. Summe der gutgeschriebenen Sekunden */
@@ -40,4 +40,14 @@ it('nur Trainingsplan geändert: keine Meldung', () => {
   expect(nurPlan({ ...berichtLeer(), eintraege: 1, schluessel: ['plan-log'] })).toBe(true);
   expect(nurPlan({ ...berichtLeer(), eintraege: 2, schluessel: ['plan-log', 'games'] })).toBe(false);
   expect(nurPlan({ ...berichtLeer(), karten: 1, schluessel: ['plan-log'] })).toBe(false);
+});
+
+it('Zeit läuft nur bei aktiver App: anderes Fenster davor hält sie am PC an', () => {
+  const d = (visibilityState: DocumentVisibilityState, fokus: boolean) => ({ visibilityState, hasFocus: () => fokus });
+  expect(appAktiv(d('visible', true), true)).toBe(true);
+  expect(appAktiv(d('visible', false), true)).toBe(false);
+  expect(appAktiv(d('hidden', false), true)).toBe(false);
+  // Handy: nur die Sichtbarkeit zählt
+  expect(appAktiv(d('visible', false), false)).toBe(true);
+  expect(appAktiv(d('hidden', true), false)).toBe(false);
 });

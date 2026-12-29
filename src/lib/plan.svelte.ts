@@ -186,6 +186,11 @@ export class Besuche {
   }
 }
 const besuche = new Besuche();
+/** Leon 29.12.: Zeit läuft nur, solange die App das aktive Fenster ist; ein anderes Fenster davor hält sie an, auch wenn man die App noch sieht.
+ *  Auf Touch-Geräten zählt nur die Sichtbarkeit: dort meldet hasFocus nicht verlässlich, und Fenster nebeneinander sind die Ausnahme */
+export function appAktiv(d: Pick<Document, 'visibilityState' | 'hasFocus'> = document, maus = matchMedia('(hover: hover) and (pointer: fine)').matches): boolean {
+  return d.visibilityState === 'visible' && (!maus || d.hasFocus());
+}
 let letzteEingabe = Date.now();
 let gestartet = false;
 /** Messung starten (einmal, aus main.ts) */
@@ -196,7 +201,7 @@ export function zeitMessen() {
   for (const e of ['pointerdown', 'keydown', 'wheel']) addEventListener(e, merk, { passive: true, capture: true });
   planLaden();
   setInterval(() => {
-    if (!plan.geladen || !plan.p.an || document.visibilityState !== 'visible') return;
+    if (!plan.geladen || !plan.p.an || !appAktiv()) return;
     const art = artDerAnsicht(location.hash);
     if (!art) return;
     // beim Lesen bleibt man oft länger ohne Eingabe auf einer Seite

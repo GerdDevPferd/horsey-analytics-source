@@ -3532,6 +3532,41 @@ for (const [name, geraet] of [['iPhone', IPHONE], ['Android', ANDROID]])
     return p;
   };
 
+// Leon 29.12.: Die Zeit im Trainingsplan läuft nur, solange die App das aktive Fenster ist
+ABLAEUFE['Trainingsplan: anderes Fenster davor hält die Zeit an'] = async () => {
+  const d = new Date();
+  const heute = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const p = await seite({
+    kv: { trainingsplan: { an: true, uebertragen: false, buecher: [], seit: heute, zeit: 1, aufgaben: [{ id: 't', art: 'taktik', ziel: 60, zeitraum: 'tag', tage: [] }] } },
+    // Playwright meldet jede Seite als aktiv, deshalb hier umschaltbar
+    vorher: () => (document.hasFocus = () => !window.__davor),
+  });
+  await gehe(p, 'trainer/tactics');
+  await p.waitForTimeout(500);
+  await p.clock.install();
+  await p.reload();
+  await p.locator('.tabs').first().waitFor();
+  await p.clock.runFor(1000);
+  const sek = () => p.evaluate(() => new Promise((ok) => (indexedDB.open('horsey-analytics').onsuccess = (e) => (e.target.result.transaction('kv').objectStore('kv').get('plan-log').onsuccess = (x) => ok(Object.values(x.target.result ?? {})[0]?.['@taktik']?.sek ?? 0)))));
+  const lauf = async (n) => {
+    await p.clock.runFor(10000);
+    await p.keyboard.press('Shift'); // zählt nur mit einer Eingabe während des Besuchs
+    await p.clock.runFor((n - 10) * 1000);
+    await p.clock.runFor(4000); // Speichern wartet 3 s
+    await p.waitForTimeout(300);
+    return sek();
+  };
+  const an = await lauf(90);
+  soll(an >= 85, `aktive App: nur ${an} s gezählt`);
+  await p.evaluate(() => (window.__davor = true));
+  const davor = await lauf(90);
+  soll(davor - an <= 5, `Fenster davor: ${davor - an} s gezählt`);
+  await p.evaluate(() => (window.__davor = false));
+  const wieder = await lauf(60);
+  soll(wieder - davor >= 55, `wieder aktiv: nur ${wieder - davor} s gezählt`);
+  return p;
+};
+
 const nur = process.argv.slice(2).join(' ').toLowerCase();
 const fehler = [];
 let gut = 0;

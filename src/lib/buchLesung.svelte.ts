@@ -97,6 +97,8 @@ export class BuchLesung {
       const l = await this.diagramm(nr, b);
       aus.push({ ...b, brett: l.erg.boardFen, zug: l.zug, sicher: l.zugSicher, dreh: l.dreh, fen: l.fen, unsicher: l.erg.unsicher, klar: l.sicher });
     }
+    // Inzwischen anderswo gelesen oder von Hand geprüft: das gilt, sonst ginge die Prüfung verloren
+    if (this.#merk.seiten[nr]) return this.#merk.seiten[nr];
     this.#merk.seiten[nr] = aus;
     this.#speichern();
     return aus;
@@ -109,6 +111,8 @@ export class BuchLesung {
   /** Ein von Hand geprüftes oder umrahmtes Diagramm eintragen */
   async eintragen(nr: number, d: SeitenDiagramm, gelernt: boolean) {
     await this.#bereit;
+    // Seite noch nicht fertig gelesen: erst die übrigen Diagramme, sonst fehlten sie
+    if (!this.#merk.seiten[nr]) await this.diagrammeVon(nr).catch(() => null);
     const s = this.#merk.seiten;
     // Unsichere Diagramme anderer Seiten liest die App mit dem Gelernten noch einmal
     if (gelernt) for (const k of Object.keys(s)) if (+k !== nr && s[+k].some((x) => x.unsicher.length)) delete s[+k];
