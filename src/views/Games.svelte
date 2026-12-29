@@ -43,6 +43,7 @@
   import LcVerlauf from './LcVerlauf.svelte';
   import LcVolumen from './LcVolumen.svelte';
   import LcSpielzeiten from './LcSpielzeiten.svelte';
+  import LcSerien from './LcSerien.svelte';
   import Stats from './Stats.svelte';
   import Check from './Check.svelte';
   import Progress from './Progress.svelte';
@@ -584,6 +585,7 @@
     {:else if tab === 'zeit'}
       <div class="lc-pane"><LcZeit /></div>
       <div class="lc-pane"><LcSpielzeiten /></div>
+      <div class="lc-pane"><LcSerien /></div>
     {:else if tab === 'fazit'}
       <div class="lc-pane"><LcFazit /></div>
     {:else if tab === 'verlauf'}

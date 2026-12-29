@@ -3171,6 +3171,14 @@ ABLAEUFE['Zeit: Ergebnisse nach Uhrzeit und Wochentag, schlechte Uhrzeit fällt 
     if (process.env.BILDER) await sz.screenshot({ path: `${process.env.BILDER}/spielzeiten-${geraet === PC ? 'pc' : 'handy'}.png` });
     await sz.getByRole('button', { name: 'Tabelle' }).first().click();
     soll(/21–24 Uhr\s+120/.test(flach(await sz.locator('table').first().innerText())), 'Tabelle: ' + (await sz.locator('table').first().innerText()));
+    // Serien darunter; das Datum öffnet die Partie im Analysebrett
+    const sr = p.locator('.sr');
+    soll(/Aktuell .*Längste Siegesserie \d+ Siege in Folge .*Längste Niederlagenserie \d+ Niederlagen in Folge/.test(flach(await sr.innerText())), 'Serien: ' + flach(await sr.innerText()));
+    if (process.env.BILDER) await sr.screenshot({ path: `${process.env.BILDER}/serien-${geraet === PC ? 'pc' : 'handy'}.png` });
+    const erste = sr.locator('dd a').first();
+    const gegner = await erste.getAttribute('title');
+    await erste.click();
+    await p.locator('.tabs .tab.akt', { hasText: gegner }).waitFor();
     if (geraet === PC) soll(!p.fehler.length, p.fehler.join());
   }
   return p;
