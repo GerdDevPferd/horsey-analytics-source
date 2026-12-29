@@ -41,6 +41,7 @@ export const REITER: Ziel[] = [
   { k: 'rep.merger', in: 'nav.editor', icon: 'baum', hash: '#merger', profil: ['eroeffnungen'], auch: 'zusammenführen vergleichen merge' },
   { k: 'rep.derive', in: 'nav.editor', icon: 'baum', hash: '#derive', profil: ['eroeffnungen'], auch: 'aus partien from games' },
   { k: 'rep.opponent', in: 'nav.editor', icon: 'baum', hash: '#opponent', profil: ['eroeffnungen', 'vorbereiten'], auch: 'spielerseite spieler vorbereitung player page prepare' },
+  { k: 'vb.titel', in: 'rep.opponent', icon: 'baum', hash: '#opponent/preparation', profil: ['eroeffnungen', 'vorbereiten'], auch: 'vorbereiten üben turnier wettkampf prepare practise match' },
   { k: 'sp.eroeffnungen', in: 'rep.opponent', icon: 'baum', hash: '#opponent/openings', profil: ['eroeffnungen', 'vorbereiten'], auch: 'spieler player' },
   { k: 'sp.partien', in: 'rep.opponent', icon: 'baum', hash: '#opponent/games', profil: ['eroeffnungen', 'vorbereiten'], auch: 'spieler player' },
   { k: 'sp.explorer', in: 'rep.opponent', icon: 'baum', hash: '#opponent/explorer', profil: ['eroeffnungen', 'vorbereiten'], auch: 'zugbaum openingtree lücken gaps' },

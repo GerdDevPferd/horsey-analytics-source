@@ -49,6 +49,7 @@ const EINTRAEGE: Eintrag[] = [
   { key: 'selten', de: 'Seltene Stellungen', en: 'Rare positions', qDe: 'Repertoire › Stellungen › Seltene „Berechnen“', qEn: 'Repertoire › Positions › Rare “Calculate”', idb: ['rare'], zs: false },
   { key: 'ableiten', de: 'Abgeleitete Repertoires', en: 'Derived repertoires', qDe: 'Repertoire › Ableiten „Partien laden“', qEn: 'Repertoire › Derive “Load games”', idb: ['derive'], zs: false },
   { key: 'gegner', de: 'Gegner-Auswertungen', en: 'Opponent analyses', qDe: 'Repertoire › Gegner', qEn: 'Repertoire › Opponents', idb: ['opponents'], zs: false },
+  { key: 'vorbereitung', de: 'Vorbereitung auf Gegner', en: 'Opponent preparation', qDe: 'Repertoire › Gegner › Vorbereitung', qEn: 'Repertoire › Opponents › Preparation', idb: ['vorbereitung'], zs: false },
   { key: 'trainer', de: 'Lernstand im Trainer', en: 'Trainer progress', qDe: 'Trainer (jede Übung, Partien als Wiederholung)', qEn: 'Trainer (every exercise, games as repetition)', idb: ['trainer'], zs: false },
   { key: 'rc', de: 'Bericht „Repertoire prüfen“', en: 'Report “Check repertoire”', qDe: 'Repertoire › Prüfen', qEn: 'Repertoire › Check', idb: ['rc-verlauf', 'rc-zeit'], zs: false },
 ];
@@ -115,8 +116,8 @@ function umfang(key: string, d: D, en: boolean, anzahl: number, aeltester = 0): 
         .map(([k, v]) => `${v.name ?? k}: ${z((v.spiele ?? []).length)} ` + (en ? 'games' : 'Partien'))
         .join(', ');
     case 'gegner':
-      return Object.entries(d as Record<string, { name?: string }>)
-        .filter(([, v]) => v && typeof v === 'object')
+      return Object.entries(d as Record<string, { name?: string; weg?: boolean }>)
+        .filter(([, v]) => v && typeof v === 'object' && !v.weg)
         .map(([k, v]) => String(v.name ?? k))
         .join(', ');
     case 'trainer':

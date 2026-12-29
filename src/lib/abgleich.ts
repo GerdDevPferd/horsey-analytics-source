@@ -20,6 +20,7 @@ import { logZusammen, type Log } from './plan.svelte';
 import { t, type Key } from './i18n.svelte';
 import type { Grab as PartieGrab } from './games';
 import { geloeschtZusammen } from './partieGeloescht';
+import { zusammen as vorbZusammen } from './vorbereitung';
 import { labelsZusammen, type LabelDaten } from './labels.svelte';
 
 const FORMAT = 'horsey-analytics-paket';
@@ -316,6 +317,9 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
     return [out, n + g.weg - 2 * nurDrueben, nurBew + (g.anders ? 1 : 0)];
   }
   if (k === 'stellungs-labels' && istObj(lokal) && istObj(fremd)) return labelsZusammen(lokal as unknown as LabelDaten, fremd as unknown as LabelDaten);
+  // Spieler und Vorbereitungen: am PC vorbereiten, am Handy üben (Leon 29.12.)
+  if (k === 'opponents' && istObj(lokal) && istObj(fremd)) return mapZusammen(lokal, fremd);
+  if (k === 'vorbereitung' && istObj(lokal) && istObj(fremd)) return vorbZusammen(lokal as never, fremd as never);
   if (k === 'plan-log' && istObj(lokal) && istObj(fremd)) return logZusammen(lokal as Log, fremd as Log);
   if (k === 'analyses' && Array.isArray(lokal) && Array.isArray(fremd)) {
     const m = new Map((lokal as { id: string; zeit?: number }[]).map((x) => [x.id, x]));

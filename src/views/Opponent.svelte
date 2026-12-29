@@ -1,6 +1,7 @@
 <script lang="ts">
   // Editor › Gegner: Seite eines Spielers (Leon 29.12., vorher nur der Explorer aus seite_gegner im alten Programm).
-  // Hier stehen Laden, Auswahl und Kopf; die Unterseiten sind OppUeberblick, OppEroeffnungen, OppExplorer und OppPartien.
+  // Hier stehen Laden, Auswahl und Kopf; die Unterseiten sind OppUeberblick, OppEroeffnungen, OppExplorer,
+  // OppVorbereitung und OppPartien.
   import { onMount, untrack } from 'svelte';
   import { adresse } from '../lib/adressen';
   import { schritt } from '../lib/verlauf.svelte';
@@ -17,19 +18,22 @@
   import { ask } from '../lib/dialog.svelte';
   import * as D from '../lib/derive';
   import * as O from '../lib/opponent';
+  import * as V from '../lib/vorbereitung';
   import { tempi } from '../lib/spieler';
   import OppUeberblick from './OppUeberblick.svelte';
   import OppEroeffnungen from './OppEroeffnungen.svelte';
   import OppExplorer from './OppExplorer.svelte';
+  import OppVorbereitung from './OppVorbereitung.svelte';
   import OppPartien from './OppPartien.svelte';
 
-  const SEITEN = ['ueberblick', 'eroeffnungen', 'explorer', 'partien'] as const;
+  const SEITEN = ['ueberblick', 'eroeffnungen', 'explorer', 'vorbereitung', 'partien'] as const;
   type Seite = (typeof SEITEN)[number];
   const ausHash = (): Seite | null => {
     const [k, s] = adresse().slice(1).split('/');
     return k === 'opponent' && (SEITEN as readonly string[]).includes(s) ? (s as Seite) : null;
   };
   let seite = $state<Seite>(ausHash() ?? 'ueberblick');
+  const mitBrett = $derived(seite === 'explorer' || seite === 'vorbereitung');
   function go(s: Seite) {
     seite = s;
     schritt(`#opponent/${s}`);
@@ -109,7 +113,7 @@
         if (!a.spiele.length) throw new Error(t('gg.pgnKeine', { n: name }));
         pr.fertig(t('gg.pgnFertig', { n: a.spiele.length, d: pgnDatei }));
         accounts = { ...accounts, [D.kontoKey(a)]: a };
-        await O.saveOpponents(accounts);
+        await O.saveOpponent(D.kontoKey(a), a);
         s.sel = D.kontoKey(a);
         save();
         fertigGeladen();
@@ -131,7 +135,7 @@
       if (!a.spiele.length) throw new Error(t('ab.noGames'));
       if (a.fehlend) error = t('ab.fehlt', { m: a.fehlend.join(', ') });
       accounts = { ...accounts, [D.kontoKey(a)]: a };
-      await O.saveOpponents(accounts);
+      await O.saveOpponent(D.kontoKey(a), a);
       s.sel = D.kontoKey(a);
       save();
       fertigGeladen();
@@ -164,7 +168,8 @@
     if (!(await ask(t('gg.loeschenFrage', { n: nm })))) return;
     const { [k]: _, ...rest } = accounts;
     accounts = rest;
-    await O.saveOpponents(rest);
+    await O.deleteOpponent(k);
+    await V.loeschen(k);
     if (s.sel === k) {
       s.sel = '';
       weg = [];
@@ -232,7 +237,7 @@
     {#if error}<div class="fehler">{error}</div>{/if}
     {#if ganz && acc}
       <!-- am Handy braucht das Brett den Platz; der Name steht dort schon in der Auswahl darüber -->
-      {#if !(schmal.current && seite === 'explorer')}
+      {#if !(schmal.current && mitBrett)}
       <div class="wer">
         <h2>{ganz.name}</h2>
         <span class="klein">{ganz.spiele.length} {t('rp.games')}{#if zuletzt}{' · '}{t('sp.zuletzt', { d: datum(zuletzt * 1000) })}{/if}</span>
@@ -245,7 +250,7 @@
         {/if}
       </div>
       {/if}
-      {#if ohneDetails && seite !== 'explorer'}<p class="klein alt">{t('sp.ohneDetails')}</p>{/if}
+      {#if ohneDetails && !mitBrett}<p class="klein alt">{t('sp.ohneDetails')}</p>{/if}
       <div class="seiten" role="tablist">
         {#each SEITEN as x (x)}<button role="tab" use:inSicht={seite === x} aria-selected={seite === x} class:an={seite === x} data-sp={x} onclick={() => go(x)}>{t(('sp.' + x) as never)}</button>{/each}
       </div>
@@ -255,12 +260,14 @@
 
 {#if acc && seite === 'explorer'}
   <OppExplorer {acc} {idx} bind:s bind:farbe bind:weg {kopf} onsave={save} />
+{:else if acc && seite === 'vorbereitung'}
+  {#key s.sel}<OppVorbereitung konto={s.sel} {acc} {idx} bind:s bind:farbe {kopf} onsave={save} />{/key}
 {:else}
   {@render kopf()}
   {#if acc}
     {#key ganz}
       {#if seite === 'ueberblick'}
-        <OppUeberblick {acc} {tab} {tempoName} oeffne={zeigen} zuEroeffnungen={(f) => ((farbe = f), go('eroeffnungen'))} />
+        <OppUeberblick {acc} vorbereiten={() => go('vorbereitung')} {tab} {tempoName} oeffne={zeigen} zuEroeffnungen={(f) => ((farbe = f), go('eroeffnungen'))} />
       {:else if seite === 'eroeffnungen'}
         <OppEroeffnungen {acc} {tab} bind:farbe oeffne={zeigen} />
       {:else}

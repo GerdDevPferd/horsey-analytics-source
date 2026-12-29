@@ -3,7 +3,7 @@
 import { Chess, type Position } from 'chessops/chess';
 import { makeSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
-import { get, set } from './db';
+import { aendern, get, set } from './db';
 import { epd } from './trainer';
 import { rund, type Account, type DGame } from './derive';
 import type { RepIndex, Color } from './games';
@@ -20,11 +20,16 @@ export const OPP_MIN = 20;
 export const OPP_MAX = 1000;
 export const HALBWERTE = [1, 3, 6, 12, 24];
 
+type Gespeichert = Record<string, Account & { weg?: boolean }>;
 export async function loadOpponents(): Promise<Record<string, Account>> {
-  return (await get<Record<string, Account>>('opponents')) ?? {};
+  return Object.fromEntries(Object.entries((await get<Gespeichert>('opponents')) ?? {}).filter(([, a]) => !a.weg));
 }
-export async function saveOpponents(a: Record<string, Account>) {
-  await set('opponents', a);
+export async function saveOpponent(key: string, a: Account) {
+  await aendern<Gespeichert>('opponents', (alle) => ({ ...alle, [key]: a }));
+}
+/** Es bleibt ein Vermerk ohne Partien, damit der Abgleich mit einem anderen Gerät den Spieler nicht zurückholt. */
+export async function deleteOpponent(key: string) {
+  await aendern<Gespeichert>('opponents', (alle) => alle && { ...alle, [key]: { ...alle[key], zeit: Date.now(), spiele: [], weg: true } });
 }
 export async function loadOppSettings(): Promise<OppSettings> {
   return { ...OPP_DEFAULTS, ...((await get<Partial<OppSettings>>('opponent-settings')) ?? {}) };

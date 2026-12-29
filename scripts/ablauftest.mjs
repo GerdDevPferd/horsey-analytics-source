@@ -294,6 +294,8 @@ const ABLAEUFE = {
     const p = await rivalinLaden(g, { kv: { games: { partien: { ich1: eigene } }, 'lc-autostart': false } });
     const o = p.locator('.ansicht:not([hidden])');
     await o.getByText('Sicilian Defense').waitFor();
+    // die eigenen Partien kommen etwas später aus dem Speicher
+    await o.getByText(/Gegen dich/).first().waitFor();
     let text = flach(await o.innerText());
     // 5 + 4 Schwarzsiege, 8 Weißsiege aus 24 Partien
     soll(/71 % der Punkte aus 24 Partien/.test(text), 'Punkte: ' + text.slice(0, 400));
@@ -322,6 +324,56 @@ const ABLAEUFE = {
     soll((await o.getByLabel('Bedenkzeit').inputValue()) === 'rapid', 'Bedenkzeit nicht gemerkt');
     await o.locator('tbody tr').first().click();
     await bis(() => p.evaluate(() => location.hash.startsWith('#analysis')), 'Analyse öffnet nicht');
+    return p;
+  }])),
+  ...Object.fromEntries([['PC', PC], ['Handy', IPHONE]].map(([geraet, g]) => [`Gegner: Vorbereitung ${geraet}`, async () => {
+    const p = await rivalinLaden(g);
+    const o = p.locator('.ansicht:not([hidden])');
+    const ziehen = async (von, nach) => {
+      const b = await o.locator('cg-board').first().boundingBox();
+      const f = (q) => [b.x + (b.width * (q.charCodeAt(0) - 96.5)) / 8, b.y + (b.height * (8.5 - +q[1])) / 8];
+      await p.mouse.click(...f(von));
+      await p.mouse.click(...f(nach));
+    };
+    const steht = (re, was) => bis(async () => re.test(flach(await o.innerText())), was).catch(async () => soll(false, was + ': ' + flach(await o.innerText()).slice(0, 900)));
+    await o.getByRole('button', { name: 'Auf Rivalin vorbereiten' }).click();
+    soll((await p.evaluate(() => location.hash)) === '#opponent/preparation', 'Adresse');
+    // 1.e4, c5, d6, e5, Nc6 stehen im Repertoire; e6, cxd4 und a6 nicht, 1...d5 kam nur einmal vor
+    await steht(/0 ?von 5 Stellungen sitzen.*3 Lücken/, 'Plan');
+    await bildVon(p, `vb-plan-${geraet}`);
+    await o.locator('li button').first().click();
+    await steht(/Hier fehlt dir ein Zug/, 'Lücke');
+    await ziehen('d2', 'd4');
+    await steht(/d4 gilt jetzt gegen Rivalin/, 'Zug gesetzt');
+    await steht(/0 ?von 6 Stellungen sitzen/, 'Zug zählt');
+    await o.getByRole('button', { name: 'Rückgängig' }).click();
+    await steht(/0 ?von 5 Stellungen sitzen/, 'Rückgängig');
+    await ziehen('d2', 'd4');
+    await steht(/0 ?von 6 Stellungen sitzen/, 'Zug wieder da');
+    await bildVon(p, `vb-stellung-${geraet}`);
+    await o.getByRole('button', { name: 'Üben (6 offen)' }).click();
+    await steht(/Du beginnst/, 'erste Frage');
+    await bildVon(p, `vb-frage-${geraet}`);
+    await ziehen('d2', 'd4');
+    await steht(/Nicht dein Zug.*e4/, 'Fehler');
+    await bildVon(p, `vb-fehler-${geraet}`);
+    await o.getByRole('button', { name: 'Weiter' }).click();
+    const knopf = o.getByRole('button', { name: 'Lösung zeigen' });
+    // die falsche Stellung kommt nach drei anderen wieder
+    for (const [i, [frage, von, nach]] of [[/spielt c5/, 'g1', 'f3'], [/spielt e6/, 'd2', 'd4'], [/spielt d6/, 'd2', 'd4'], [/Du beginnst/, 'e2', 'e4'], [/spielt e5/, 'g1', 'f3'], [/spielt Sc6/, 'f1', 'b5']].entries()) {
+      await steht(frage, 'Frage ' + i);
+      await bis(() => knopf.isEnabled(), 'Züge davor hören nicht auf');
+      await p.waitForTimeout(350);
+      await ziehen(von, nach);
+      await steht(/Richtig/i, 'Antwort ' + i);
+    }
+    await steht(/6 ?Stellungen geübt, 1 Fehler/, 'Ende');
+    await bildVon(p, `vb-ende-${geraet}`);
+    await p.reload();
+    await steht(/6 ?von 6 Stellungen sitzen.*Alles wiederholen/, 'Übungsstand gemerkt');
+    soll(!/e6/.test(await datei(p, 'Weiß.pgn') ?? ''), 'Repertoire verändert');
+    await o.getByRole('button', { name: 'Du mit Schwarz' }).click();
+    await steht(/Rivalin spielt|1 Lücke|Züge von Rivalin/i, 'andere Farbe');
     return p;
   }])),
   async 'Willkommen: drei Schritte, Rundgang mit Beispiel, danach alles wieder weg'() {
