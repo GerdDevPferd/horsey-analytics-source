@@ -24,3 +24,21 @@ export async function weitergeben(f: File): Promise<'geteilt' | 'geladen' | 'abg
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   return 'geladen';
 }
+
+/** Link weitergeben: am Handy über das Teilen-Menü, sonst in die Zwischenablage */
+export async function linkWeitergeben(url: string): Promise<'geteilt' | 'kopiert' | 'abgebrochen' | 'fehler'> {
+  if (typeof navigator.share === 'function' && geraetName() === 'Handy') {
+    try {
+      await navigator.share({ url });
+      return 'geteilt';
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return 'abgebrochen';
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    return 'kopiert';
+  } catch {
+    return 'fehler';
+  }
+}

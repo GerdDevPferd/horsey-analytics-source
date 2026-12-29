@@ -57,6 +57,8 @@
   import { datenAendern, hinzufuegen, meineNamen, namenMerken } from '../lib/partienAendern';
   import { ucisVon, type Partie as DbPartie } from '../lib/eigeneDbs.svelte';
   import { adresse, url } from '../lib/adressen';
+  import { istLinie, linieAdresse, linieAus, type Linie } from '../lib/stellungsLink';
+  import { linkWeitergeben } from '../lib/weitergeben';
   import type { GameEntry } from '../lib/games';
   import { standLaden } from '../lib/durcharbeiten';
   import { fazitNachholen } from '../lib/fazitNachholen';
@@ -295,7 +297,22 @@
   }
   /** Ansicht offen und Tabs übernommen; vorher folgt das Öffnen der Ansicht selbst der Adresse */
   let drin = false;
-  /** #analysis/game-<id>/<Halbzug> und #analysis/games */
+  /** Geteilte Stellung (Leon 29.12.): eigener Tab, bei demselben Link nicht noch einer */
+  function linieZeigen(l: Linie) {
+    oeffnenOffen = false;
+    const knoten = A.lineKnoten(l.start, l.ucis);
+    const gleich = (x: A.Tab) => !x.id && !x.partie && x.knoten.length === knoten.length && x.knoten.every((n, i) => n?.f === knoten[i].f && n.u === knoten[i].u && n.p === knoten[i].p);
+    let i = tabs.findIndex(gleich);
+    if (i < 0) {
+      i = leererTab() ? ti : tabs.length;
+      tabs.splice(i, 1, { ...A.newTab(l.start), knoten });
+    }
+    tabs[i].dreh = l.dreh;
+    tabWahl(i);
+    waehle(knoten.length - 1);
+    if (matchMedia('(max-width: 700px)').matches) bereichSetzen('unten');
+  }
+  /** #analysis/game-<id>/<Halbzug>, #analysis/line-<Züge>/<Farbe> und #analysis/games */
   async function adresseFolgen() {
     if (!ready || !location.hash.startsWith('#analysis/')) return;
     const a = adresse();
@@ -304,6 +321,12 @@
     if (a === '#analysis/partien' || a === '#analysis/datenbanken') {
       teilSetzen(a === '#analysis/partien' ? 'partien' : 'weitere');
       oeffnenOffen = true;
+    }
+    if (istLinie(a)) {
+      const l = linieAus(a);
+      if (l) linieZeigen(l);
+      else meldung = t('an.linkKaputt');
+      return;
     }
     if (!ziel) return;
     const g = (await ensureLoaded().catch(() => null))?.partien[ziel.id];
@@ -860,6 +883,14 @@
     }
   }
 
+  async function linkTeilen() {
+    const h = linieAdresse({ start: N[0]!.f, ucis: linienZuege, dreh: tab.dreh });
+    if (!h) return;
+    const link = location.origin + location.pathname + h;
+    const r = await linkWeitergeben(link);
+    meldung = r === 'kopiert' ? t('an.linkKopiert') : r === 'fehler' ? link : '';
+  }
+
   // ---- Game Review: Labels (Buch, Bester, … Patzer) auf dem Brett und in der Zugliste (Leon 15.12.)
   let buchTab = $state<Record<string, string> | null>(null);
   $effect(() => {
@@ -1063,6 +1094,7 @@
             <button class="m-b" title={t('sa.titelT')} onclick={() => { optOffen = false; aufbauOffen = true; }}><Icon name="aufbau" size={15} /> {t('sa.titel')}</button>
             <button class="m-b" title={t('an.pgnFenT')} onclick={() => { optOffen = false; pgnOffen = !pgnOffen; }}><Icon name="import" size={15} /> {t('an.importKurz')}</button>
             <button class="m-b" title={t('ax.exportT')} onclick={() => { optOffen = false; exportArt = 'pgn'; }}><Icon name="export" size={15} /> {t('an.expPgn')}</button>
+            <button class="m-b" title={t('an.linkT')} onclick={() => { optOffen = false; void linkTeilen(); }}><Icon name="teilen" size={15} /> {t('an.link')}</button>
             <button class="m-b" onclick={() => { optOffen = false; fenKopieren(); }}><Icon name="copy" size={15} /> {t('an.fenKopieren')}</button>
             <button class="m-b" title={t('ax.pdfT')} onclick={() => { optOffen = false; exportArt = 'pdf'; }}><Icon name="printer" size={15} /> {t('an.expPdf')}</button>
           </Menu>

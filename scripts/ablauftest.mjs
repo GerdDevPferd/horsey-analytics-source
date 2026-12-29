@@ -1151,7 +1151,7 @@ const ABLAEUFE = {
       await p.locator('.am-inhalt .m-b', { hasText: name }).click();
     };
     await menue.click();
-    soll((await p.locator('.am-inhalt .m-b').count()) === 6, 'nicht alle Einträge da');
+    soll((await p.locator('.am-inhalt .m-b').count()) === 7, 'nicht alle Einträge da'); // seit 29.12. mit „Link zur Stellung teilen“
     await menue.click();
     await wahl('PGN oder FEN importieren');
     await p.locator('main textarea').first().fill('1. d4 d5 2. c4 *');
@@ -2867,6 +2867,56 @@ ABLAEUFE['Eigene Partien: suchen, filtern, öffnen, gespielte Züge fest, Varian
     await p.context().close();
   }
   return seite();
+};
+
+// Leon 29.12.: Stellung samt Zugfolge als Link, auch für Leute, die die App noch nie offen hatten
+ABLAEUFE['Stellung teilen: Link mit Zugfolge, Empfänger sieht sofort die Stellung'] = async () => {
+  const p = await seite();
+  await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await gehe(p, 'analysis');
+  const ziehen = async (q, ...zuege) => {
+    for (const z of zuege) {
+      const b = await q.locator('main cg-board:visible').first().boundingBox();
+      const s = b.width / 8;
+      for (const f of [z.slice(0, 2), z.slice(2)]) await q.mouse.click(b.x + (f.charCodeAt(0) - 97 + 0.5) * s, b.y + (8.5 - +f[1]) * s);
+      await q.waitForTimeout(150);
+    }
+  };
+  await ziehen(p, 'e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'f8c5', 'e1g1');
+  await p.locator('.am-knopf').click();
+  await p.getByRole('button', { name: 'Link zur Stellung teilen' }).click();
+  await p.getByText('Link kopiert.').waitFor();
+  const link = await p.evaluate(() => navigator.clipboard.readText());
+  soll(/#analysis\/line-[\w-]+\/w$/.test(link) && link.startsWith(url), 'Link: ' + link);
+  // derselbe Link in der eigenen App: kein zweiter Tab
+  await gehe(p, link.split('#')[1]);
+  await bis(() => p.evaluate(() => location.hash === '#analysis'), 'Adresse bleibt stehen');
+  soll((await p.locator('.tabs .tab').count()) === 1, 'derselbe Link öffnet einen zweiten Tab');
+  // abgeschnitten: Hinweis, Stellung bleibt
+  await gehe(p, link.split('#')[1].slice(0, -2));
+  await p.getByText('Dieser Link ist unvollständig').waitFor();
+  for (const [name, geraet] of [['pc', PC], ['handy', IPHONE]]) {
+    const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: 'block' });
+    await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => r.abort());
+    const q = await ctx.newPage();
+    q.setDefaultTimeout(15000);
+    const f = [];
+    q.on('pageerror', (e) => f.push(e.message));
+    await q.goto(link.replace('/w', '/b'));
+    await bis(async () => /O-O|0-0/.test(await q.locator('.baum .akt').first().innerText().catch(() => '')), name + ': Stellung aus dem Link fehlt');
+    soll((await q.locator('.karte').count()) === 0, name + ': Willkommen verdeckt die geteilte Stellung');
+    soll(await q.locator('main .cg-wrap.orientation-black').first().isVisible(), name + ': Brett nicht gedreht');
+    soll((await q.locator('.tabs .tab').count()) === 1, name + ': leerer Tab bleibt daneben stehen');
+    soll((await q.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, name + ': Seite ist zu breit');
+    if (process.env.BILDER) await q.screenshot({ path: `${process.env.BILDER}/link-${name}.png` });
+    // die Startseite bietet danach den Einstieg an
+    await q.evaluate(() => (location.hash = 'start'));
+    await q.locator('.einstieg form').first().waitFor();
+    if (process.env.BILDER) await q.screenshot({ path: `${process.env.BILDER}/link-start-${name}.png` });
+    soll(!f.length, f.join());
+    await ctx.close();
+  }
+  return p;
 };
 
 // Leon 28.12.: Datenbankverwaltung – Turnierpartien per PGN und von Hand, Filter, Löschen mit Papierkorb, weitere Datenbanken
