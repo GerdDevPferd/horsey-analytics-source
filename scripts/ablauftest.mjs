@@ -2530,7 +2530,9 @@ const ABLAEUFE = {
     for (const [i, o] of orte.entries()) {
       await bis(async () => ((await blatt.boundingBox())?.width ?? 0) > 800 && !(await p.locator('.zeichnet').count()), 'Seite nicht gezeichnet');
       const f = (await blatt.boundingBox()).width / 816;
-      await blatt.dblclick({ position: { x: (o.x + 30) * f, y: (o.y + 170) * f } });
+      await p.locator('.seite').first().evaluate((e, y) => (e.scrollTop = y), o.y * f - 100);
+      const r = await blatt.boundingBox();
+      await p.mouse.dblclick(r.x + (o.x + 30) * f, r.y + (o.y + 170) * f);
       const { fen: soll1, zug, rochade = '-', sofort, unten = 'w' } = faelle[i];
       const aufbau = p.getByRole('button', { name: 'Stellung aufbauen' });
       if (sofort) {
@@ -2563,10 +2565,13 @@ const ABLAEUFE = {
     const blatt = p.locator('.blatt canvas');
     await blatt.waitFor();
     await bis(async () => ((await blatt.boundingBox())?.width ?? 0) > 500 && !(await p.locator('.zeichnet').count()), 'Seite nicht gezeichnet');
-    const diagramm = async () => {
+    const klick = async () => {
       await bis(async () => !(await p.locator('.zeichnet').count()), 'Seite nicht gezeichnet');
       const b = await blatt.boundingBox();
-      await blatt.dblclick({ position: { x: b.width / 2, y: (b.width / 816) * 300 } });
+      await p.mouse.dblclick(b.x + b.width / 2, b.y + (b.width / 816) * 300);
+    };
+    const diagramm = async () => {
+      await klick();
       await p.locator('.neben .dlg').waitFor();
       await p.locator('.neben .fen').fill('4k3/8/8/8/8/8/4P3/4K3 w - - 0 1');
       await p.locator('.neben .fen').press('Enter');
@@ -2616,14 +2621,130 @@ const ABLAEUFE = {
     soll((await nr.inputValue()) === '1' && (await aktiv()) !== vorher, '→ geht nach Klick aufs Brett nicht durch die Züge');
     // schließen und dasselbe Diagramm wieder öffnen: die Züge sind noch da
     await p.locator('.bb').getByRole('button', { name: /^Brett schließen/ }).click();
-    await diagramm();
-    await p.getByRole('button', { name: 'Neben dem Buch öffnen' }).click();
+    // und die App fragt nicht noch einmal, die geprüfte Stellung ist gemerkt
+    await p.locator('.dia').waitFor();
+    await klick();
+    await p.locator('.bb').waitFor();
     soll((await zuege()) === erwartet, 'Züge nicht gespeichert: ' + (await zuege()));
     await p.locator('.am-knopf').click();
     await p.locator('.am-inhalt .am-p', { hasText: 'Im Analysebrett öffnen' }).click();
     await bis(async () => /e4/.test(await p.locator('.an .baum').innerText().catch(() => '')) && /e3/.test(await p.locator('.an .baum').innerText()), 'Züge nicht in der Analyse');
     return p;
   },
+};
+
+/** Buchseiten zum Testen: Partie mit Variante, Diagramm mit Zügen, Fortsetzung auf Seite 2 */
+async function testbuch() {
+  const css = readFileSync(new URL('../public/pieces/merida.css', import.meta.url), 'utf8');
+  const rolle = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+  const brett = (fen) =>
+    `<div class="b cg-wrap">${[...fen.replace(/\//g, '').replace(/\d/g, (d) => '.'.repeat(+d))].map((x, i) => `<i style="background:${(i + (i >> 3)) % 2 ? '#ccc' : '#fff'}">${x === '.' ? '' : `<piece class="${rolle[x.toLowerCase()]} ${x < 'a' ? 'white' : 'black'}"></piece>`}</i>`).join('')}</div>`;
+  const q = await browser.newPage({ viewport: { width: 816, height: 1056 } });
+  await q.setContent(`<style>${css} body{margin:60px;font:15px/1.5 serif} .b{width:240px;height:240px;border:1px solid #000;display:grid;grid-template-columns:repeat(8,30px);margin:20px 0} i{height:30px} piece{display:block;width:30px;height:30px;background-size:cover}</style>
+    <h2>Spanish Game</h2><p><b>1.e4 e5 2.Nf3 Nc6 3.Bb5 a6</b></p><p>Black may also play 3...Nf6 4.0-0 Nxe4 at once.</p><p><b>4.Ba4 Nf6 5.0-0 Be7</b></p>
+    <p>White to move</p>${brett('6k1/5ppp/8/8/8/8/r4PPP/1R4K1')}<p>1.Rb8# ends the game.</p>
+    <p style="break-before:page"><b>6.Re1 b5 7.Bb3 d6</b></p>`);
+  const buffer = await q.pdf({ printBackground: true, width: '816px', height: '1056px' });
+  await q.close();
+  return { name: 'Testbuch.pdf', mimeType: 'application/pdf', buffer };
+}
+const buchBrett = (p) => p.locator('.bb .z.akt').innerText().then((x) => flach(x).trim(), () => '');
+
+ABLAEUFE['Buch: Züge und Diagramme antippen, eigene Züge bleiben, PGN'] = async () => {
+  const buch = await testbuch();
+  const p = await seite();
+  await gehe(p, 'trainer/books');
+  await p.locator('.liste input[type=file]').setInputFiles(buch);
+  await p.locator('.dia').waitFor();
+  await bis(async () => (await p.locator('.blatt .zug').count()) === 14 && !(await p.locator('.blatt .liest').count()), 'Züge nicht gefunden');
+  const zug = (n) => p.locator('.blatt .zug').nth(n);
+  await zug(4).click();
+  soll((await buchBrett(p)) === '3.Lb5' && (await zug(4).getAttribute('class')).includes('akt'), 'Zug nicht auf dem Brett: ' + (await buchBrett(p)));
+  // Pfeile gehen durch das Buch, die Markierung geht mit
+  await p.keyboard.press('ArrowRight');
+  soll((await buchBrett(p)) === 'a6' && (await zug(5).getAttribute('class')).includes('akt'), 'Markierung folgt dem Brett nicht');
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-zuege.png` });
+  // eigener Zug, dann ein anderer Zug im Buch: beides steht in der Liste
+  await p.locator('.bb .brett-tasten').fill('b5c6');
+  await bis(async () => (await buchBrett(p)) === '4.Lxc6', 'eigener Zug fehlt');
+  await p.locator('.bb .brett-tasten').blur();
+  await zug(8).click();
+  soll((await buchBrett(p)) === 'Sxe4' && /Lxc6/.test(await p.locator('.bb .zuege').innerText()), 'eigener Zug verloren');
+  // Diagramm mit Zügen: Lösung kommt mit
+  await p.locator('.dia').click();
+  await bis(async () => /1\.\s*Tb8#/.test(flach(await p.locator('.bb .zuege').innerText())), 'Diagramm ohne Buchzug');
+  soll(!(await p.locator('.neben .dlg').count()), 'fragt trotz sicherer Stellung nach');
+  // nächste Seite führt die Partie weiter
+  await zug(12).click();
+  await p.keyboard.press('PageDown');
+  await bis(async () => (await p.locator('.blatt .zug').count()) === 4, 'Seite 2 nicht gelesen');
+  soll((await buchBrett(p)) === 'Le7', 'Brett springt beim Blättern: ' + (await buchBrett(p)));
+  await p.keyboard.press('ArrowRight');
+  soll((await buchBrett(p)) === '6.Te1', 'Seite 2 führt nicht weiter: ' + (await buchBrett(p)));
+  // PGN des ganzen Buchs
+  await p.locator('.am-knopf').click();
+  const laden = p.waitForEvent('download');
+  await p.locator('.am-inhalt .am-p', { hasText: 'Alle Diagramme' }).click();
+  const pgn = readFileSync(await (await laden).path(), 'utf8');
+  soll(pgn.includes('[FEN "6k1/5ppp/8/8/8/8/r4PPP/1R4K1 w - - 0 1"]') && pgn.includes('[White "Seite 1"]') && pgn.includes('1. Rb8#'), 'PGN falsch: ' + pgn);
+  // schließen und neu laden: der eigene Zug ist noch da
+  await p.reload();
+  await gehe(p, 'trainer/books');
+  await p.locator('.liste .link').click();
+  await p.locator('.bb').waitFor();
+  soll(/Lxc6/.test(await p.locator('.bb .zuege').innerText()), 'eigener Zug nach dem Neuladen weg');
+  return p;
+};
+ABLAEUFE['Buch: Züge erraten'] = async () => {
+  const buch = await testbuch();
+  const p = await seite();
+  await gehe(p, 'trainer/books');
+  await p.locator('.liste input[type=file]').setInputFiles(buch);
+  await p.locator('.dia').waitFor();
+  await bis(async () => (await p.locator('.blatt .zug').count()) === 14 && !(await p.locator('.blatt .liest').count()), 'Züge nicht gefunden');
+  await p.locator('.blatt .zug').nth(3).click();
+  await p.getByRole('button', { name: 'Züge erraten' }).click();
+  const zu = () => p.locator('.blatt .zug.zu').count();
+  soll((await zu()) === 10 && !/Lb5/.test(await p.locator('.bb .zuege').innerText()), 'Buchzüge nicht verdeckt: ' + (await zu()));
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-raten.png` });
+  const spiele = async (z) => {
+    await p.locator('.bb .brett-tasten').fill(z);
+    await p.waitForTimeout(150);
+  };
+  await spiele('f1c4');
+  soll(/Lc4 spielt das Buch hier nicht/.test(await p.locator('.raten').innerText()) && (await buchBrett(p)) === 'Sc6', 'falscher Zug nicht erkannt');
+  soll(await p.locator('.bb cg-board piece.white.bishop').count() === 2 && (await p.locator('.bb cg-board').evaluate((b) => [...b.querySelectorAll('piece.white.bishop')].some((x) => x.cgKey === 'f1'))), 'Figur springt nicht zurück');
+  await spiele('f1b5');
+  // Schwarz antwortet von selbst
+  await bis(async () => (await buchBrett(p)) === 'a6', 'das Buch antwortet nicht');
+  soll(/0 von 1/.test(await p.locator('.raten').innerText()), 'Zählung falsch');
+  await spiele('b5a4');
+  await bis(async () => (await buchBrett(p)) === 'Sf6', 'das Buch antwortet nicht');
+  await p.getByRole('button', { name: 'Tipp', exact: true }).click();
+  await p.getByRole('button', { name: 'Zug zeigen' }).click();
+  await bis(async () => /Hier enden die Buchzüge/.test(await p.locator('.raten').innerText()), 'Ende fehlt');
+  soll(/1 von 3 auf Anhieb/.test(await p.locator('.raten').innerText()), 'Ergebnis falsch: ' + (await p.locator('.raten').innerText()));
+  await p.getByRole('button', { name: 'Beenden' }).click();
+  soll((await zu()) === 0, 'Züge bleiben verdeckt');
+  return p;
+};
+ABLAEUFE['Buch: am Handy antippen und umrahmen'] = async () => {
+  const buch = await testbuch();
+  const p = await seite({ geraet: IPHONE });
+  await gehe(p, 'trainer/books');
+  await p.locator('.liste input[type=file]').setInputFiles(buch);
+  await p.locator('.dia').waitFor();
+  await p.locator('.blatt .zug').nth(4).tap();
+  await bis(async () => (await buchBrett(p)) === '3.Lb5', 'Zug nicht auf dem Brett');
+  await p.waitForTimeout(300);
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-handy.png` });
+  const m = await p.evaluate(() => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    return { zug: r('.zug.akt').bottom, seite: r('.seite').bottom, knopf: r('.bb .reihe').bottom, h: innerHeight, quer: document.documentElement.scrollWidth - innerWidth, rollt: getComputedStyle(document.querySelector('.blatt')).touchAction };
+  });
+  soll(m.zug <= m.seite + 1 && m.knopf < m.h, 'Zug oder Zugknöpfe nicht im Bild: ' + JSON.stringify(m));
+  soll(m.quer <= 0 && m.rollt === 'manipulation', 'Seite lässt sich nicht schieben: ' + JSON.stringify(m));
+  return p;
 };
 
 ABLAEUFE['Feedback: senden, Fehler, ohne Netzdienst'] = async () => {

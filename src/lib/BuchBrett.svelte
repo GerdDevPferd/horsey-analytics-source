@@ -4,6 +4,19 @@
   export interface BuchStand extends Baum {
     dreh: boolean;
     seite: number;
+    /** Nummer des ersten Zugs im Buch, wenn das Diagramm mitten in der Partie steht */
+    ab?: number;
+  }
+  /** „Züge erraten“ läuft */
+  export interface Raten {
+    /** diese Seite rät, die andere spielt das Buch */
+    seite: 'w' | 'b';
+    richtig: number;
+    gesamt: number;
+    /** beim aktuellen Zug schon danebengelegen oder Hilfe geholt */
+    geholfen: boolean;
+    tipp: boolean;
+    text: string;
   }
 </script>
 
@@ -22,6 +35,7 @@
   import * as TB from './tasten.svelte';
   import * as A from './analysis';
   import * as Z from './zugbaum';
+  import { buchzug, type Brettknoten } from './buchBaum';
 
   interface Props {
     stand: BuchStand;
@@ -31,14 +45,21 @@
     onzu: () => void;
     /** false: die Tasten gehören gerade dem Buch */
     tasten?: boolean;
+    raten?: Raten | null;
   }
-  let { stand = $bindable(), onaendern, onanalyse, onaufbauen, onzu, tasten = true }: Props = $props();
+  let { stand = $bindable(), raten = $bindable(null), onaendern, onanalyse, onaufbauen, onzu, tasten = true }: Props = $props();
   const ansichtAktiv = istAktiv();
   let eingabe = $state<HTMLDivElement | null>(null);
 
   const N = $derived(stand.knoten);
   const node = $derived(N[stand.akt]!);
-  const pos = $derived.by((): Position => Chess.fromSetup(parseFen(node.f).unwrap()).unwrap());
+  let versuche = $state(0);
+  const pos = $derived.by((): Position => {
+    // nach einem falschen Zug beim Raten springt die Figur zurück
+    void versuche;
+    return stellung(node.f);
+  });
+  const stellung = (f: string): Position => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
   const lastMove = $derived<[string, string] | undefined>(node.u ? [node.u.slice(0, 2), node.u.slice(2, 4)] : undefined);
   const zeichnung = $derived(A.zeichnungVonText(node.a) as DrawShape[]);
   function zeichnen(s: DrawShape[]) {
@@ -53,18 +74,53 @@
     f();
     onaendern();
   }
-  const waehle = (id: number | undefined) => id !== undefined && tun(() => (stand.akt = id));
+  const waehle = (id: number | undefined) => id !== undefined && !raten && tun(() => (stand.akt = id));
   function ziehen(orig: string, dest: string, promotion?: Role) {
-    tun(() => Z.spielen(stand, orig + dest + (promotion ? (promotion === 'knight' ? 'n' : promotion[0]) : '')));
+    const u = orig + dest + (promotion ? (promotion === 'knight' ? 'n' : promotion[0]) : '');
+    if (raten) return rate(u);
+    tun(() => Z.spielen(stand, u));
   }
+
+  // ---- Züge erraten: das Buch verdeckt die Fortsetzung, der Leser findet sie
+  const naechster = $derived(buchzug(stand));
+  function ratenStart() {
+    raten = { seite: node.f.split(' ')[1] as 'w' | 'b', richtig: 0, gesamt: 0, geholfen: false, tipp: false, text: '' };
+  }
+  function weiter(text: string) {
+    if (!raten || naechster === undefined) return;
+    raten = { ...raten, gesamt: raten.gesamt + 1, richtig: raten.richtig + (raten.geholfen ? 0 : 1), geholfen: false, tipp: false, text };
+    tun(() => (stand.akt = naechster));
+  }
+  // die andere Seite antwortet mit dem Buchzug
+  $effect(() => {
+    if (!raten || naechster === undefined || pos.turn[0] === raten.seite) return;
+    const id = naechster;
+    const uhr = setTimeout(() => tun(() => (stand.akt = id)), 450);
+    return () => clearTimeout(uhr);
+  });
+  function rate(uci: string) {
+    const r = A.playUci(node.f, uci);
+    if (!raten || !r || naechster === undefined || pos.turn[0] !== raten.seite) return void versuche++;
+    if (N[naechster]!.u === r.u) return weiter(t('bu.ratenGut'));
+    versuche++;
+    const auch = node.k.some((c) => N[c]!.u === r.u && ((N[c] as Brettknoten).b || (N[c] as Brettknoten).m));
+    raten = { ...raten, geholfen: raten.geholfen || !auch, text: t(auch ? 'bu.ratenVariante' : 'bu.ratenFalsch', { zug: zeigeSan(r.s) }) };
+  }
+  const tipp = $derived<DrawShape[]>(raten?.tipp && naechster !== undefined ? [{ orig: N[naechster]!.u!.slice(0, 2) as DrawShape['orig'], brush: 'green' }] : []);
+  /** beim Raten nur die Züge bis hierher */
+  const pfad = $derived.by(() => {
+    const aus: number[] = [];
+    for (let i = stand.akt; N[i]?.u; i = N[i]!.p!) aus.unshift(i);
+    return aus;
+  });
   const AKTION: Record<string, () => unknown> = {
     anfang: () => waehle(0),
     zurueck: () => waehle(node.p),
     vor: () => waehle(node.k[0]),
     ende: () => waehle(Z.linienEnde(stand)),
     drehen: () => tun(() => (stand.dreh = !stand.dreh)),
-    rueckgaengig: () => tun(() => Z.rueckgaengig(stand)),
-    loeschen: () => tun(() => Z.loeschen(stand)),
+    rueckgaengig: () => raten || tun(() => Z.rueckgaengig(stand)),
+    loeschen: () => raten || tun(() => Z.loeschen(stand)),
   };
   function taste(e: KeyboardEvent) {
     if (!tasten || !ansichtAktiv() || tippt(e.target)) return;
@@ -84,17 +140,17 @@
     if (r.top < l.top) liste.scrollTop -= l.top - r.top + 4;
     else if (r.bottom > l.bottom) liste.scrollTop += r.bottom - l.bottom + 4;
   });
-  const nr = (f: string) => f.split(' ')[5] + (f.split(' ')[1] === 'w' ? '.' : '…');
+  const nr = (f: string) => +f.split(' ')[5] + (stand.ab ?? 1) - 1 + (f.split(' ')[1] === 'w' ? '.' : '…');
   anmelden({
     titel: () => t('mn.brett'),
     ord: 1,
     punkte: () => [
       { icon: 'flip', text: t('nk.drehen'), taste: 'drehen', tun: AKTION.drehen },
-      { icon: 'first', text: t('nk.anfang'), taste: 'anfang', aus: !stand.akt, tun: AKTION.anfang },
-      { icon: 'last', text: t('nk.ende'), taste: 'ende', aus: !node.k.length, tun: AKTION.ende },
+      { icon: 'first', text: t('nk.anfang'), taste: 'anfang', aus: !stand.akt || !!raten, tun: AKTION.anfang },
+      { icon: 'last', text: t('nk.ende'), taste: 'ende', aus: !node.k.length || !!raten, tun: AKTION.ende },
       { icon: 'undo', text: t('nk.undo'), taste: 'rueckgaengig', titel: t('an.undo'), tun: AKTION.rueckgaengig },
-      { icon: 'main', text: t('an.main'), titel: t('an.mainT'), aus: !stand.akt, tun: () => tun(() => Z.zurHauptlinie(stand)) },
-      { icon: 'del', text: t('nk.loeschen'), taste: 'loeschen', aus: !stand.akt, tun: AKTION.loeschen },
+      { icon: 'main', text: t('an.main'), titel: t('an.mainT'), aus: !stand.akt || !!raten, tun: () => tun(() => Z.zurHauptlinie(stand)) },
+      { icon: 'del', text: t('nk.loeschen'), taste: 'loeschen', aus: !stand.akt || !!raten, tun: AKTION.loeschen },
       { icon: 'brett', text: t('nk.analyseT'), titel: t('bu.inAnalyse'), tun: onanalyse },
     ],
   });
@@ -122,23 +178,37 @@
 {/snippet}
 
 <div class="bb">
-  <div class="brett"><Board {pos} orientation={stand.dreh ? 'black' : 'white'} {lastMove} onmove={ziehen} inputZiel={eingabe} griff={false} {zeichnung} onzeichnung={zeichnen} /></div>
+  <div class="brett"><Board {pos} orientation={stand.dreh ? 'black' : 'white'} {lastMove} onmove={ziehen} inputZiel={eingabe} griff={false} {zeichnung} shapes={tipp} onzeichnung={zeichnen} /></div>
   <!-- Leon 24.12.: wie unter den anderen Brettern nur zurück, vor, drehen; der Rest steht im Menü ⚙︎ oben rechts -->
   <div class="reihe">
-    {@render knopf('zurueck', 'prev', t('an.prev'), !stand.akt)}
-    {@render knopf('vor', 'next', t('an.next'), !node.k.length)}
+    {@render knopf('zurueck', 'prev', t('an.prev'), !stand.akt || !!raten)}
+    {@render knopf('vor', 'next', t('an.next'), !node.k.length || !!raten)}
     {@render knopf('drehen', 'flip', t('an.flipT'))}
     <div class="eingabe" bind:this={eingabe}></div>
     <span class="muted seite">{t('bu.s')} {stand.seite}</span>
     <button class="ik" title={t('bu.brettZu')} aria-label={t('bu.brettZu')} onclick={onzu}>×</button>
   </div>
   <!-- Leon 28.12.: das Diagramm landet ohne Nachfrage hier, deshalb beide Wege weiter direkt am Brett -->
-  <div class="wege">
-    <button onclick={onaufbauen}>{t('sa.titel')}</button>
-    <button onclick={onanalyse}>{t('bu.inAnalyse')}</button>
-  </div>
+  {#if raten}
+    <div class="raten" aria-live="polite">
+      <div>{raten.text} {#if naechster === undefined}{t('bu.ratenEnde')}{:else if pos.turn[0] === raten.seite}{t(raten.seite === 'w' ? 'bu.ratenW' : 'bu.ratenS')}{/if}</div>
+      {#if raten.gesamt}<div class="muted">{t('bu.ratenStand', { x: raten.richtig, y: raten.gesamt })}</div>{/if}
+    </div>
+    <div class="wege">
+      <button disabled={naechster === undefined || raten.tipp || pos.turn[0] !== raten.seite} onclick={() => raten && (raten = { ...raten, tipp: true, geholfen: true })}>{t('bu.ratenTipp')}</button>
+      <button disabled={naechster === undefined || pos.turn[0] !== raten.seite} onclick={() => { raten!.geholfen = true; weiter(''); }}>{t('bu.ratenLoesung')}</button>
+      <button onclick={() => (raten = null)}>{t('bu.ratenAus')}</button>
+    </div>
+  {:else}
+    <div class="wege">
+      {#if naechster !== undefined}<button title={t('bu.ratenT')} onclick={ratenStart}>{t('bu.raten')}</button>{/if}
+      <button onclick={onaufbauen}>{t('sa.titel')}</button>
+      <button onclick={onanalyse}>{t('bu.inAnalyse')}</button>
+    </div>
+  {/if}
   <div class="zuege" bind:this={liste}>
-    {#if N[0]!.k.length}{@render linie(0, true)}{:else}<span class="muted">{t('bu.brettLeer')}</span>{/if}
+    {#if raten}{#each pfad as id, i (id)}{@render zug(id, !i)}{/each}
+    {:else if N[0]!.k.length}{@render linie(0, true)}{:else}<span class="muted">{t('bu.brettLeer')}</span>{/if}
   </div>
 </div>
 
@@ -192,6 +262,9 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+  }
+  .raten {
+    font-size: 14px;
   }
   .z {
     border: none;
