@@ -61,6 +61,7 @@
   import { eigeneZuege } from '../lib/eigene';
   import { rareCuts, type RareResult } from '../lib/rare';
   import { buildIndex, loadGames, checkGame, type RepIndex } from '../lib/games';
+  import { wunschAbholen, wunschOffen } from '../lib/startHeld';
   import { trSettings, saveTrSettings, istHandy } from '../lib/trainerSettings.svelte';
 
   type Modus = 'wiederholen' | 'taktik' | 'kritisch' | 'fallen' | 'blunder' | 'besser' | 'woodpecker' | 'buch' | 'endspiele' | 'verwerten' | 'spielen' | 'plan' | 'fortschritt';
@@ -165,7 +166,16 @@
   // Reiter bleibt im Speicher: nach Änderungen am Repertoire (Editor, Merger …) beim Zurückkommen neu aufbauen
   let gebautBei = -1;
   beiWechsel(() => {
-    if (folder.status !== 'ready' || gebautBei === dateiStand.n) return;
+    if (folder.status !== 'ready') return;
+    if (gebautBei === dateiStand.n) {
+      // von der Startseite kommt eine bestimmte Stellung; beim Neuaufbau holt naechste() sie von selbst
+      if (modus === 'wiederholen' && geladen && wunschOffen()) {
+        anim++;
+        laeuft = false;
+        naechste();
+      }
+      return;
+    }
     if (ARTEN.includes(modus)) rebuild();
     else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData()), (gebautBei = dateiStand.n)));
   });
@@ -350,7 +360,9 @@
     if (modus === 'wiederholen') await partienEinarbeiten();
     const alle = modus === 'wiederholen' ? TR.queue(data, cards, trSettings.newPerDay) : TR.queueAll(data, cards);
     const liste = alle.filter((k) => k !== skip);
-    const k = (liste.length ? liste : alle)[0];
+    // Startseite: mit der Stellung anfangen, die dort auf dem Brett stand (auch wenn sie nicht fällig ist)
+    const wunsch = modus === 'wiederholen' ? wunschAbholen() : '';
+    const k = cards.has(wunsch) ? wunsch : (liste.length ? liste : alle)[0];
     fertig = false;
     offen = false;
     zweiter = false;

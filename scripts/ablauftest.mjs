@@ -387,7 +387,7 @@ const ABLAEUFE = {
     for (const geraet of [IPHONE, PC]) for (const neu of [true, false]) {
       if (p) await p.context().close();
       p = await seite({ geraet, kv: neu ? { 'repertoire-intern': 'Leer' } : {} });
-      const aufruf = p.locator('.fb-aufruf:visible');
+      const aufruf = p.locator('.fb-aufruf:visible, .fb-zeile:visible');
       await aufruf.waitFor();
       soll((await aufruf.count()) === 1, 'Aufruf nicht genau einmal sichtbar');
       await aufruf.click();
@@ -1119,7 +1119,7 @@ const ABLAEUFE = {
     return p;
   },
   async 'Startseite: Spalten und Inhalte wählen, Reihenfolge ändern'() {
-    const p = await seite();
+    const p = await seite({ kv: { optionen: { start_ansicht: 'spalten' } } });
     const spalten = async () => (await p.locator('.spalten > .sp').evaluateAll((l) => l.map((x) => x.querySelector('.kopf')?.textContent.trim().split(/\s{2,}/)[0] ?? 'daten'))).join();
     const wird = (soll) => bis(async () => (await spalten()) === soll, `Spalten sollten ${soll} sein`);
     const foto = async (name) => process.env.FOTOS && (await p.waitForTimeout(500), await p.screenshot({ path: `${process.env.FOTOS}/${name}.png` }));
@@ -1129,7 +1129,7 @@ const ABLAEUFE = {
     // über das Menü ⚙︎ zur Einstellung
     const oeffnen = async () => {
       await p.locator('.am-knopf').click();
-      await p.locator('.am-inhalt').getByText('Spalten der Startseite wählen').click();
+      await p.locator('.am-inhalt').getByText('Startseite anpassen').click();
       await p.locator('#op-startseite').waitFor();
     };
     const haken = (name) => p.locator('#op-startseite').getByRole('checkbox', { name, exact: true });
@@ -1161,7 +1161,7 @@ const ABLAEUFE = {
     await haken('Repertoire').uncheck();
     await zurueck();
     // alles aus: Weg zurück steht auf der Seite
-    await p.locator('.sw').getByRole('button', { name: 'Spalten der Startseite wählen' }).click();
+    await p.locator('.sw').getByRole('button', { name: 'Startseite anpassen' }).click();
     for (const x of ['Rating und Daten', 'Auswertung', 'Trainer', 'Repertoire']) await haken(x).check();
     soll((await haken('Rating').isChecked()) && !(await haken('Neue Stellungen').isChecked()), 'Inhalte nicht wie erwartet');
     await zurueck();
@@ -1174,6 +1174,53 @@ const ABLAEUFE = {
       await foto('handy-' + x);
       soll(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), x + ' ist am Handy zu breit');
     }
+    return p;
+  },
+  async 'Startseite: eine Hauptsache, Zeilen klappen auf, zurück zu den Spalten'() {
+    let p;
+    const partie = { id: 'abw', link: '', plattform: 'chesscom', tempo: 'Blitz', zeit_ms: Date.now() - 3600000, farbe: 'white', gegner: 'Gegner', ergebnis: '0-1', moves: 'e4 e5 Nf3 Nc6 d4', eigeneElo: 1500, gegnerElo: 1500 };
+    for (const geraet of [IPHONE, PC]) {
+      if (p) await p.context().close();
+      p = await seite({ geraet, kv: { games: { partien: { abw: partie } }, 'chesscom-name': 'Test', 'lc-autostart': false } });
+      const foto = async (n) => process.env.FOTOS && (await p.waitForTimeout(500), await p.screenshot({ path: `${process.env.FOTOS}/zeilen-${geraet === PC ? 'pc' : 'handy'}-${n}.png` }));
+      await gehe(p, 'start');
+      // nichts fällig: die letzte Abweichung mit dem gespielten und dem richtigen Zug
+      await bis(async () => /anders gespielt|Repertoire/.test(await p.locator('.hkopf').innerText()) && (await p.locator('.hsatz .schlecht').innerText()) === 'd4', 'Abweichung steht nicht oben');
+      await foto('abweichung');
+      const soll1 = (await p.locator('.hsatz .gut').innerText()).trim();
+      soll((await p.locator('.hbrett svg line, .hbrett svg path, .hbrett svg polygon').count()) > 0, 'keine Pfeile auf dem Brett');
+      // jede Zeile klappt auf und bleibt es nach dem Neuladen
+      const zeilen = p.locator('.klapp button.kz');
+      soll((await zeilen.count()) === 5, 'nicht fünf Zeilen: ' + (await zeilen.allInnerTexts()).join());
+      for (const z of await zeilen.all()) await z.click();
+      soll((await p.locator('.kz-inhalt').count()) === 5, 'nicht alle Zeilen offen');
+      soll(/Gegner/.test(await p.locator('[data-zeile=games]').innerText()), 'Partien fehlen');
+      soll(/Sicherung/.test(await p.locator('[data-zeile=daten]').innerText()), 'Sicherungen fehlen');
+      await foto('offen');
+      soll(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'zu breit');
+      await p.reload();
+      await bis(async () => (await p.locator('.kz-inhalt').count()) === 5, 'Zeilen nach dem Neuladen zu');
+      // der Knopf führt zu genau dieser Stellung im Trainer, dort hat der Bereich seine Farbe
+      await p.locator('.gross').click();
+      // erst wenn die Züge davor abgelaufen sind, nimmt der Knopf den Klick an
+      const loesung = p.locator('.tr-r').getByRole('button', { name: 'Lösung zeigen' });
+      await loesung.waitFor();
+      await bis(async () => (await p.locator('.tr').innerText()).includes(soll1) || (await loesung.click({ timeout: 500 }).catch(() => {}), false), 'Trainer zeigt eine andere Stellung');
+      soll(await p.evaluate(() => document.documentElement.dataset.bereich === 'trainer'), 'Farbe des Bereichs fehlt');
+    }
+    const akzent = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+    await gehe(p, 'games');
+    soll((await akzent()) === '#6d4fc2', 'Auswertung ohne eigene Farbe');
+    // Optionen: bisherige Spalten und eine Farbe für alles
+    await p.evaluate(() => localStorage.setItem('op-gruppe', 'dar'));
+    await gehe(p, 'settings');
+    await p.locator('.st-ansicht').selectOption('spalten');
+    await p.locator('.zeile', { hasText: 'Eigene Farbe je Bereich' }).getByRole('checkbox').uncheck();
+    await bis(() => p.locator('.einst').getByText('Gespeichert').first().isVisible(), 'nicht gespeichert');
+    await gehe(p, 'games');
+    soll((await akzent()) === '#3b6ea5', 'eigene Farben trotz Abwahl');
+    await gehe(p, 'start');
+    await bis(async () => (await p.locator('.spalten > .sp').count()) === 4 && !(await p.locator('.hkopf').count()), 'bisherige Spalten fehlen');
     return p;
   },
   async 'Trainer: während der Aufgabe nur die Hauptsache, der Rest im Menü ⚙︎'() {
@@ -1221,6 +1268,7 @@ const ABLAEUFE = {
     const heute = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const frei = (id, titel) => ({ id, art: 'frei', titel, haken: true, ziel: 1, zeitraum: 'tag', tage: [] });
     const p = await seite({
+      ls: { 'start-zeilen': 'trainer' },
       kv: {
         trainingsplan: { an: true, uebertragen: false, buecher: [], seit: heute, zeit: 1, aufgaben: [frei('a', 'Lesen'), frei('b', 'Partie ansehen')] },
         'trainer-settings': { newPerDay: 0 },
@@ -2326,6 +2374,7 @@ const ABLAEUFE = {
     await gleicheAb(pc, drive);
     soll(!(await pc.locator('.sync-meldung').count()), 'Meldung trotz bloßer Übungszeit');
     await gehe(pc, 'start');
+    await pc.locator('[data-zeile=trainer] .kz').click();
     await bis(async () => /12/.test(await pc.locator('.ph li', { hasText: 'Taktik üben' }).innerText()), 'Zeit vom Handy fehlt ohne Neuladen');
     await gehe(pc, 'log');
     soll(/vom Gerät „Handy“.*Trainingsplan/.test(await pc.locator('main').innerText()), 'Protokoll nennt die Herkunft nicht');
@@ -2352,7 +2401,7 @@ const ABLAEUFE = {
     const aufgaben = [aufgabe('t', { art: 'taktik', titel: 'Taktik üben' }), aufgabe('f', { art: 'frei', haken: true, titel: 'Lesen' })];
     // beide Häkchen stammen von vor der Umstellung und liegen auf beiden Geräten
     const kv = { ...lernDaten('a'), trainingsplan: { an: true, uebertragen: false, buecher: [], seit: heute, zeit: 1, aufgaben }, 'plan-log': { [heute]: { t: { fertig: true }, f: { fertig: true } } } };
-    const p = await seite({ drive, ls: DRIVE_LS, kv });
+    const p = await seite({ drive, ls: { ...DRIVE_LS, 'start-zeilen': 'trainer' }, kv });
     const haken = (n) => p.locator('.ph li', { hasText: n }).locator('input[type=checkbox]');
     const stand = async (soll_, wann) => {
       for (const n of ['Taktik üben', 'Lesen']) await bis(async () => (await haken(n).isChecked()) === soll_, `${n} ${wann}`, 5000);

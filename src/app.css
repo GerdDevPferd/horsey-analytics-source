@@ -262,6 +262,56 @@
   --nav-text: #8b8b8b;
   --nav-active: #e0e0e0;
 }
+/* Leon 29.12.: eine eigene Farbe je Bereich, unabhängig vom Farbschema. Gilt im geöffneten Bereich (data-bereich am <html>)
+   und für einzelne Elemente, die dorthin führen. Aus: Optionen › Darstellung (Klasse „eine-farbe“); „Kontrast“ bleibt einfarbig. */
+:root:not(.dark):not(.eine-farbe):not([data-schema='kontrast'])[data-bereich='trainer'],
+:root:not(.dark):not(.eine-farbe):not([data-schema='kontrast']) [data-bereich='trainer'] {
+  --accent: #3b6ea5;
+  --accent-soft: #dde8f3;
+  --accent-text: #fff;
+}
+:root:not(.dark):not(.eine-farbe):not([data-schema='kontrast'])[data-bereich='editor'],
+:root:not(.dark):not(.eine-farbe):not([data-schema='kontrast']) [data-bereich='editor'] {
+  --accent: #2a7549;
+  --accent-soft: #d9ecdf;
+  --accent-text: #fff;
+}
+:root:not(.dark):not(.eine-farbe):not([data-schema='kontrast'])[data-bereich='games'],
+:root:not(.dark):not(.eine-farbe):not([data-schema='kontrast']) [data-bereich='games'] {
+  --accent: #6d4fc2;
+  --accent-soft: #e7e1f7;
+  --accent-text: #fff;
+}
+:root:not(.dark):not(.eine-farbe):not([data-schema='kontrast'])[data-bereich='analysis'],
+:root:not(.dark):not(.eine-farbe):not([data-schema='kontrast']) [data-bereich='analysis'] {
+  --accent: #9a5310;
+  --accent-soft: #f6e4cd;
+  --accent-text: #fff;
+}
+:root.dark:not(.eine-farbe):not([data-schema='kontrast'])[data-bereich='trainer'],
+:root.dark:not(.eine-farbe):not([data-schema='kontrast']) [data-bereich='trainer'] {
+  --accent: #7aa7d6;
+  --accent-soft: #2b3b4d;
+  --accent-text: #161616;
+}
+:root.dark:not(.eine-farbe):not([data-schema='kontrast'])[data-bereich='editor'],
+:root.dark:not(.eine-farbe):not([data-schema='kontrast']) [data-bereich='editor'] {
+  --accent: #6fcf97;
+  --accent-soft: #24402f;
+  --accent-text: #161616;
+}
+:root.dark:not(.eine-farbe):not([data-schema='kontrast'])[data-bereich='games'],
+:root.dark:not(.eine-farbe):not([data-schema='kontrast']) [data-bereich='games'] {
+  --accent: #b39dfa;
+  --accent-soft: #3a3157;
+  --accent-text: #161616;
+}
+:root.dark:not(.eine-farbe):not([data-schema='kontrast'])[data-bereich='analysis'],
+:root.dark:not(.eine-farbe):not([data-schema='kontrast']) [data-bereich='analysis'] {
+  --accent: #e0a562;
+  --accent-soft: #46341c;
+  --accent-text: #161616;
+}
 * {
   box-sizing: border-box;
 }

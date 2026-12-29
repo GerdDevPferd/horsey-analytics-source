@@ -120,6 +120,12 @@
   let mehrOffen = $state(false);
   let mehrEl = $state<HTMLElement>();
 
+  // Leon 29.12.: eigene Farbe je Bereich (app.css, [data-bereich]); auch Dialoge und Menüs folgen dem offenen Bereich
+  $effect.pre(() => {
+    if (!druck && views.includes(view)) document.documentElement.dataset.bereich = view;
+    else delete document.documentElement.dataset.bereich;
+  });
+
   function goTo(v: View) {
     if (v === view) {
       // Leon 19.12.: nochmal auf denselben Reiter (oder dasselbe Tastenkürzel) → erster Tab des Reiters
@@ -177,7 +183,7 @@
     </button>
     {#if istBeispiel}<a class="beta demo" href="#start" title={t('bs.demoT')}>Demo</a>{:else}<a class="beta" href="#help/about" title={t('app.betaT')}>Beta</a>{/if}
     {#each views as v, i (v)}
-      <button class="nav" data-nav={v} class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`} aria-label={labels[v]()}>
+      <button class="nav" data-nav={v} data-bereich={v} class:active={view === v} onclick={() => goTo(v)} title={`${labels[v]()} (${TB.zeige(TB.belegung('nav' + (i + 1)), i18n.lang === 'en')})`} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={22} stroke={1.75} />
         <span class="name">{labels[v]()}</span>
       </button>

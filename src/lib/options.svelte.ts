@@ -7,6 +7,10 @@ import { tempoVon } from './lc';
 import type { StartWahl } from './startseite';
 
 export interface Optionen extends StartWahl {
+  /** Startseite (Leon 29.12.): eine Hauptsache mit Zeilen zum Aufklappen oder die Spalten von früher */
+  start_ansicht: 'zeilen' | 'spalten';
+  /** eigene Farbe je Bereich (Trainer, Repertoire, Auswertung, Analyse); aus = Farbe des Farbschemas */
+  bereichsfarben: boolean;
   /** Startseite: Zahl der letzten Partien (Spalten: lib/startseite.ts) */
   start_partien: number;
   /** Stockfish: CPU-Kerne (0 = automatisch) */
@@ -54,6 +58,8 @@ export interface Optionen extends StartWahl {
 }
 
 export const OPT_STANDARD: Optionen = {
+  start_ansicht: 'zeilen',
+  bereichsfarben: true,
   start_folge: [],
   start_aus: [],
   start_partien: 8,
@@ -106,6 +112,7 @@ function anwenden() {
   for (const k of [...c]) if (k.startsWith('brett-') || k.startsWith('fig-')) c.remove(k);
   c.add('brett-' + opt.brett, 'fig-' + opt.figuren);
   c.toggle('unsicher-aus', opt.unsicher === 'aus');
+  c.toggle('eine-farbe', !opt.bereichsfarben);
   ladeFiguren(opt.figuren);
   setzeSchema(opt.schema);
 }

@@ -722,9 +722,18 @@
         {/each}
       </span>
     </div>
+    <div class="zeile">
+      <span class="lab">{t('op.bereich')}<Help text={t('op.bereichH')} /></span>
+      <span class="feld"><label><input type="checkbox" bind:checked={f.bereichsfarben} /> {t('op.ja')}</label></span>
+    </div>
     <div class="zeile" id="op-startseite">
       <span class="lab">{t('op.start')}<Help text={t('op.startH')} /></span>
-      <ul class="feld spalte st-liste">
+      <div class="feld spalte">
+      <select class="st-ansicht" bind:value={f.start_ansicht} aria-label={t('op.stAnsicht')}>
+        <option value="zeilen">{t('op.stZeilen')}</option>
+        <option value="spalten">{t('op.stSpalten')}</option>
+      </select>
+      <ul class="st-liste">
         {#each SS.folge(f) as s, i (s)}
           {@const an = SS.spalteAn(f, s)}
           {@const name = t(START_NAMEN[s])}
@@ -745,6 +754,7 @@
           </li>
         {/each}
       </ul>
+      </div>
     </div>
     <div class="zeile">
       <span class="lab">{t('op.pferd')}<Help text={t('op.pferdH')} /></span>
@@ -1159,6 +1169,10 @@
     .feld input[type='file'] {
       max-width: 100%;
     }
+  }
+  .st-ansicht {
+    align-self: flex-start;
+    max-width: 100%;
   }
   .st-liste {
     list-style: none;
