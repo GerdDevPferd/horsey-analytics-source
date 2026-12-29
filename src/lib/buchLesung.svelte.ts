@@ -38,6 +38,12 @@ const FASSUNG = 1;
 /** so viele Seiten zurück sucht die App nach dem Anfang der Partie */
 const ZURUECK = 8;
 
+/** Diagramm in die Liste einer Seite setzen, an die Stelle eines schon erkannten am selben Ort */
+export function einsetzen(liste: SeitenDiagramm[], d: SeitenDiagramm): SeitenDiagramm[] {
+  const i = liste.findIndex((x) => Math.abs(x.x + x.w / 2 - d.x - d.w / 2) < x.w / 2 && Math.abs(x.y + x.h / 2 - d.y - d.h / 2) < x.h / 2);
+  return i < 0 ? [...liste, d] : liste.map((x, j) => (j === i ? d : x));
+}
+
 export class BuchLesung {
   /** Diagramme der offenen Seite */
   diagramme = $state.raw<SeitenDiagramm[]>([]);
@@ -97,12 +103,12 @@ export class BuchLesung {
       const l = await this.diagramm(nr, b);
       aus.push({ ...b, brett: l.erg.boardFen, zug: l.zug, sicher: l.zugSicher, dreh: l.dreh, fen: l.fen, unsicher: l.erg.unsicher, klar: l.sicher });
     }
-    // Inzwischen anderswo gelesen oder von Hand geprüft: das gilt, sonst ginge die Prüfung verloren
-    if (this.#merk.seiten[nr]) return this.#merk.seiten[nr];
-    this.#merk.seiten[nr] = aus;
+    // Was du inzwischen von Hand geprüft hast, gilt; das Lesen dauert länger als ein Klick
+    this.#merk.seiten[nr] ??= (this.#vonHand.get(nr) ?? []).reduce(einsetzen, aus);
     this.#speichern();
-    return aus;
+    return this.#merk.seiten[nr];
   }
+  #vonHand = new Map<number, SeitenDiagramm[]>();
   #uhr: ReturnType<typeof setTimeout> | undefined;
   #speichern() {
     clearTimeout(this.#uhr);
@@ -110,17 +116,14 @@ export class BuchLesung {
   }
   /** Ein von Hand geprüftes oder umrahmtes Diagramm eintragen */
   async eintragen(nr: number, d: SeitenDiagramm, gelernt: boolean) {
+    this.#vonHand.set(nr, einsetzen(this.#vonHand.get(nr) ?? [], d));
     await this.#bereit;
-    // Seite noch nicht fertig gelesen: erst die übrigen Diagramme, sonst fehlten sie
-    if (!this.#merk.seiten[nr]) await this.diagrammeVon(nr).catch(() => null);
     const s = this.#merk.seiten;
     // Unsichere Diagramme anderer Seiten liest die App mit dem Gelernten noch einmal
     if (gelernt) for (const k of Object.keys(s)) if (+k !== nr && s[+k].some((x) => x.unsicher.length)) delete s[+k];
-    const liste = [...(s[nr] ?? [])];
-    const i = liste.findIndex((x) => Math.abs(x.x + x.w / 2 - d.x - d.w / 2) < x.w / 2 && Math.abs(x.y + x.h / 2 - d.y - d.h / 2) < x.h / 2);
-    if (i < 0) liste.push(d);
-    else liste[i] = d;
-    s[nr] = liste;
+    // noch nicht gelesene Seite: ganz lesen, sonst fehlten ihre anderen Diagramme
+    if (s[nr]) s[nr] = einsetzen(s[nr], d);
+    else await this.diagrammeVon(nr);
     this.#speichern();
     if (this.seite === nr) await this.lesen(nr);
   }

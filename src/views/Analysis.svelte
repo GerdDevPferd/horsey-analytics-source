@@ -506,6 +506,7 @@
     (tab.neu ??= []).push(id);
     tab.akt = id;
     hover = null;
+    meldung = '';
     geaendert();
   }
   function onBoardMove(orig: string, dest: string, promotion?: Role) {
@@ -532,20 +533,26 @@
       meldung = t('ep.festT');
       return;
     }
+    // akt springt auf 0, sobald es den Zug nicht mehr gibt: vorher festhalten
+    const id = akt;
     const p = node.p!;
-    const st = [akt];
+    const st = [id];
     while (st.length) {
       const x = st.pop()!;
       if (!N[x]) continue;
       st.push(...N[x]!.k);
       N[x] = null;
     }
-    N[p]!.k = N[p]!.k.filter((c) => c !== akt);
+    N[p]!.k = N[p]!.k.filter((c) => c !== id);
     tab.akt = p;
+    meldung = '';
     geaendert();
   }
+  /** Eigene Partie: Eine Variante kommt nie vor die gespielten Züge */
+  const nichtHoeher = () => (fest.size && !fest.has(akt) ? t('ep.hochT') : '');
   function zurHauptlinie() {
     let c = akt;
+    let anders = false;
     while (c) {
       const p = N[c]!.p!;
       const k = N[p]!.k;
@@ -554,10 +561,12 @@
       if (i > nach) {
         k.splice(i, 1);
         k.splice(nach, 0, c);
+        anders = true;
       }
       c = p;
     }
-    geaendert();
+    meldung = nichtHoeher();
+    if (anders) geaendert();
   }
   function hochstufen() {
     let c = akt;
@@ -568,11 +577,13 @@
       if (i > PD.vorderster(k, i, fest)) {
         k.splice(i, 1);
         k.splice(i - 1, 0, c);
+        meldung = '';
         geaendert();
-        break;
+        return;
       }
       c = p;
     }
+    meldung = nichtHoeher();
   }
 
   // ---------------- Tabs
@@ -993,14 +1004,18 @@
       clearTimeout(tm);
     };
   });
+  /** Für die Notation: Beim Löschen rechnet Svelte einen Zug noch einmal, bevor er aus der Anzeige verschwindet. Ohne
+   *  Ersatz bräche das Zeichnen dort ab, und der gelöschte Zug bliebe markiert stehen (Leon 29.12.). */
+  const WEG: A.Knoten = { f: A.START, k: [] };
+  const knoten = (id: number): A.Knoten => N[id] ?? WEG;
   const linienZuege = $derived(A.wegIds(N, akt).map((x) => N[x]!.u!));
 </script>
 
 <svelte:window onkeydown={onKey} onhashchange={() => drin && adresseFolgen()} />
 
 {#snippet zug(id: number, mitNr: boolean)}
-  {@const n = N[id]!}
-  {@const p = N[n.p!]!}
+  {@const n = knoten(id)}
+  {@const p = knoten(n.p ?? 0)}
   {@const w = p.f.split(' ')[1] === 'w'}
   {@const l = listenLabel(id)}
   <button class="z" class:akt={id === akt} style:color={l && l !== 'buch' && id !== akt ? RV.LABEL_FARBE[l] : null} onclick={() => waehle(id)}>{#if mitNr || w}<span class="nr">{zugNr(p.f, w)}</span>{/if}{zeigeSan(n.s ?? '')}{@render glyphe(l)}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}</button>{@render bewertung(id)}{' '}{@render texte(id)}
@@ -1010,7 +1025,7 @@
 
 {#snippet texte(id: number)}
   {@const r = zeigRegel ? tab.regel?.z[id] : undefined}
-  {#if zeigKom && N[id]!.c}<span class="kom">{N[id]!.c}</span>{' '}{/if}
+  {#if zeigKom && knoten(id).c}<span class="kom">{knoten(id).c}</span>{' '}{/if}
   {#if r}<span class="rb {r.art}"><Icon name="robot" size={13} />{RR.notizText(r, i18n.lang)}</span>{' '}{/if}
 {/snippet}
 
@@ -1018,7 +1033,7 @@
 
 {#snippet zelle(id: number | null)}
   {#if id === null}<span class="nt-z leer">…</span>{:else}
-    {@const n = N[id]!}
+    {@const n = knoten(id)}
     {@const l = listenLabel(id)}
     <button class="nt-z" class:akt={id === akt} style:color={l && l !== 'buch' && id !== akt ? RV.LABEL_FARBE[l] : null} onclick={() => waehle(id)}>{zeigeSan(n.s ?? '')}{@render glyphe(l)}{#if n.d}<span class="dia-m" title={t('ak.dia')}>▦</span>{/if}{@render bewertung(id)}</button>
   {/if}
@@ -1030,7 +1045,7 @@
 {/snippet}
 
 {#snippet linie(id: number, erste: boolean)}
-  {@const k = N[id]!.k}
+  {@const k = knoten(id).k}
   {#if k.length}
     {@render zug(k[0], erste)}
     {#each k.slice(1) as v (v)}

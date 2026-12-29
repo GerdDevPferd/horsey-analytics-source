@@ -127,9 +127,14 @@ export const START = INITIAL_FEN;
 
 export const newTab = (fen = START): Tab => ({ name: '', id: '', knoten: [{ f: fen, k: [] }], akt: 0, dreh: false, geaendert: false });
 
+/** Vom 25. bis 29.12. blieb beim Löschen die Nummer des Zugs beim Vorgänger stehen: solche Verweise ins Leere entfernen */
+export function ohneTote<T extends { knoten: (Knoten | null)[] }>(x: T): T {
+  for (const n of x.knoten) if (n?.k.some((c) => !x.knoten[c])) n.k = n.k.filter((c) => x.knoten[c]);
+  return x;
+}
 export async function loadTabs(): Promise<{ tabs: Tab[]; aktiv: number }> {
   const d = await get<{ tabs: Tab[]; aktiv: number }>('an-tabs');
-  const tabs = (d?.tabs ?? []).filter((t) => t?.knoten?.length);
+  const tabs = (d?.tabs ?? []).filter((t) => t?.knoten?.length).map(ohneTote);
   if (!d) {
     // frühere Web-Fassung: eine einzige Linie unter „analysis“
     const alt = await get<{ startFen: string; moves: string[]; cursor: number }>('analysis');
@@ -149,7 +154,7 @@ function $stateSnapshotSafe<T>(x: T): T {
 }
 
 export async function loadSaved(): Promise<Saved[]> {
-  return (await get<Saved[]>('analyses')) ?? [];
+  return ((await get<Saved[]>('analyses')) ?? []).map(ohneTote);
 }
 export const storeSaved = (l: Saved[]) => set('analyses', $stateSnapshotSafe(l));
 
@@ -241,7 +246,7 @@ export function kompakt(N: (Knoten | null)[], akt: number): { knoten: Knoten[]; 
   });
   return {
     knoten: neu.map((n) => {
-      const x: Knoten = { f: n.f, k: n.k.map((c) => map[c]) };
+      const x: Knoten = { f: n.f, k: n.k.flatMap((c) => map[c] ?? []) };
       if (n.u) {
         x.u = n.u;
         x.s = n.s;

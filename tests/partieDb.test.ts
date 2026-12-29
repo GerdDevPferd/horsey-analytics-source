@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => {
   Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }) });
 });
-import { lineKnoten, START } from '../src/lib/analysis';
+import { kompakt, lineKnoten, ohneTote, START, type Knoten } from '../src/lib/analysis';
 import { nachspielen } from '../src/lib/durcharbeiten';
 import type { GameEntry } from '../src/lib/games';
 import * as PD from '../src/lib/partieDb';
@@ -70,5 +70,18 @@ describe('Datenbank der eigenen Partien', () => {
     await search([partie({ id: 'neu', moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6' }), partie({ id: 'fertig', moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O Nf6', evals: Array(8).fill(0) })], d, deps);
     expect([ganz, einzeln]).toEqual([1, 0]);
     expect(Object.keys(d.partien).sort()).toEqual(['fertig', 'neu']);
+  });
+});
+
+describe('Verweise auf gelöschte Züge', () => {
+  it('verschwinden beim Laden und beim Verdichten', () => {
+    const N = lineKnoten(START, ['e2e4', 'e7e5']) as (Knoten | null)[];
+    N[1]!.k.push(3); // gelöscht, Nummer blieb stehen
+    N[3] = null;
+    expect(kompakt(N, 1).knoten[1].k).toEqual([2]);
+    N[0]!.k.push(undefined as never, null as never); // so kam es nach dem Speichern an
+    const x = ohneTote({ knoten: N });
+    expect(x.knoten[0]!.k).toEqual([1]);
+    expect(x.knoten[1]!.k).toEqual([2]);
   });
 });

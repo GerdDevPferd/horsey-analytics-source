@@ -3170,6 +3170,25 @@ ABLAEUFE['Eigene Partien: suchen, filtern, öffnen, gespielte Züge fest, Varian
     soll(a.knoten[2].k.length === 2, 'eigene Variante fehlt in der gespeicherten Fassung');
     soll(!(await p.getByRole('button', { name: 'Löschen' }).isDisabled()), 'eigene Variante lässt sich nicht löschen');
     await bild('4-variante');
+    const text = p.getByText(/bleiben die gespielten Züge die Hauptvariante/);
+    await text.waitFor(); // Meldung nach „Zur Hauptlinie“
+    await aktiv.click();
+    await text.waitFor({ state: 'detached' });
+    await p.getByRole('button', { name: 'Hochstufen' }).click();
+    await text.waitFor();
+    // Leon 29.12.: Nebenvariante mit Entf löschen; danach ist nur der gespielte Zug davor markiert
+    await figurZug('a7', 'a6');
+    await bis(async () => /a6/.test(await aktiv.innerText()), 'zweiter Zug der Variante fehlt');
+    await p.keyboard.press('ArrowLeft');
+    await bis(async () => /c4/.test(await aktiv.innerText()), 'nicht am Anfang der Variante');
+    await p.keyboard.press('Delete');
+    await bis(async () => (await p.locator('.baum .akt').allInnerTexts()).join() === 'e5', 'nach dem Löschen falsch markiert');
+    soll((await p.locator('.baum .var').count()) === 0, 'gelöschte Variante steht noch da');
+    soll((await p.getByText(/lassen sich nicht löschen/).count()) === 0, 'falsche Meldung beim Löschen der Variante');
+    await bis(async () => (await analysen())[0].knoten.length === 15, 'gelöschte Variante noch gespeichert');
+    soll((await analysen())[0].knoten.every((n) => n.k.every((c) => c > 0)), 'Verweis auf gelöschten Zug gespeichert');
+    await p.keyboard.press('Delete');
+    await p.getByText(/lassen sich nicht löschen/).waitFor();
 
     // Review aus den fertigen Werten: ohne Durchlauf
     await p.locator('[data-reiter="engine"]:visible').click();
