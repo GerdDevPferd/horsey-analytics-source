@@ -15,6 +15,10 @@
   import { eigeneZuege, EIGENE_MAX_PLY } from './eigene';
   import { eroeffnungsTabelle } from './eroeffnungsTabelle';
   import { epd } from './trainer';
+  import { opt, saveOptionen } from './options.svelte';
+  import { quoten, type Quote } from './fehlerquote';
+  import { schlaf } from './takt.svelte';
+  import { istAktiv } from './ansicht.svelte';
 
   interface Props {
     pos: Position;
@@ -158,6 +162,31 @@
     };
   });
 
+  // Fehlerquote (Leon 29.12.): kommt nach und nach, sobald die Stellung kurz steht
+  const ansichtAktiv = istAktiv();
+  let kasten = $state<HTMLElement>();
+  let fehler = $state<Record<string, Quote | null>>({});
+  $effect(() => {
+    const r = result;
+    const f = fen;
+    fehler = {};
+    if (!r || eigen || nurMuster || !opt.ex_fehler || !ansichtAktiv()) return;
+    let weg = false;
+    const uhr = setTimeout(async () => {
+      // am Handy zugeklappt: erst fragen, wenn die Tabelle zu sehen ist
+      while (!kasten?.offsetParent) {
+        await schlaf(500);
+        if (weg) return;
+      }
+      quoten(f, r, () => weg, (u, q) => (fehler = { ...fehler, [u]: q })).catch(() => {}); // z. B. Lichess bremst: dann fehlen die Zahlen
+    }, 700);
+    return () => {
+      weg = true;
+      clearTimeout(uhr);
+    };
+  });
+  const fehlerT = (q: Quote) => t('ex.fehlerZ', { p: Math.round(q.q * 100), n: fmt(q.n) }) + (q.zug ? ' ' + t('ex.fehlerH', { zug: zeigeSan(q.zug), p: Math.round(q.anteil! * 100) }) : '');
+
   function toggle<T>(list: T[], v: T): T[] {
     return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
   }
@@ -173,7 +202,7 @@
   };
 </script>
 
-<section class="panel">
+<section class="panel" bind:this={kasten}>
   <header>
     {#if quelleFest}
       <h2>{quelleFest === 'm' ? t('ex.meine') : quelleFest === 'muster' ? t('ex.muster') : t('ex.title')}</h2>
@@ -213,6 +242,9 @@
           {/each}
         </div>
       {/if}
+      <div>
+        <label title={t('ex.fehlerT')}><input type="checkbox" checked={opt.ex_fehler} onchange={() => saveOptionen({ ...opt, ex_fehler: !opt.ex_fehler })} /> {t('ex.fehlerL')}</label>
+      </div>
     </div>
   {/if}
 
@@ -251,6 +283,8 @@
       <table>
         {#if eigen}
           <thead><tr><th></th><th></th><th></th><th class="num" title={t('ex.perfK')}>{t('ex.perf')}</th><th class="num" title={t('ex.zuletztT')}>{t('ex.zuletzt')}</th><th></th></tr></thead>
+        {:else if opt.ex_fehler}
+          <thead><tr><th></th><th></th><th></th><th class="num" title={t('ex.fehlerT')}>{t('ex.fehler')}</th><th></th></tr></thead>
         {/if}
         <tbody>
           {#each result.moves as m (m.uci)}
@@ -262,6 +296,9 @@
               {#if eigen}
                 <td class="num perf" title={m.perf ? t('ex.perfT', { p: m.perf, g: m.gegnerSchnitt ?? '–' }) : ''}>{m.perf ?? '–'}</td>
                 <td class="num zul" title={t('ex.zuletztT')}>{m.zuletzt ? kurzDatum(m.zuletzt) : ''}</td>
+              {:else if opt.ex_fehler}
+                {@const q = fehler[m.uci]}
+                <td class="num fq" class:viel={q && q.q >= 0.2} title={q ? fehlerT(q) : ''}>{q ? Math.round(q.q * 100) + '%' : ''}</td>
               {/if}
               <td class="bar">
                 <div class="wdl" title={`${pct(m.white, n)} / ${pct(m.draws, n)} / ${pct(m.black, n)}`}>
@@ -348,6 +385,13 @@
     color: var(--muted);
     padding: 0 4px 2px;
   }
+  .fq {
+    width: 44px;
+  }
+  .fq.viel {
+    color: var(--accent);
+    font-weight: 600;
+  }
   .perf,
   .zul {
     font-size: 12px;
@@ -408,6 +452,7 @@
       padding-left: 2px;
       padding-right: 2px;
     }
+    .fq,
     .perf,
     .zul {
       display: none;

@@ -10,7 +10,7 @@ const FORMAT = 'horsey-analytics-sicherung';
 const NIE = new Set(['lichess-token']);
 /** Anmeldung bei Google (drive.svelte.ts): Zugangsdaten gehören in keine Datei, die man weitergibt */
 const NIE_LS = ['drive-token', 'drive-refresh'];
-const istCache = (k: string) => k.startsWith('ex|') || k.startsWith('ce|') || k.startsWith('wiki|');
+const istCache = (k: string) => k.startsWith('ex|') || k.startsWith('ce|') || k.startsWith('fq|') || k.startsWith('wiki|');
 
 // JSON kann keine Map/Set/Date – als markierte Objekte ablegen
 export function ersetzer(_k: string, v: unknown): unknown {

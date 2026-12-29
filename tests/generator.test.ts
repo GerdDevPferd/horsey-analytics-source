@@ -166,3 +166,26 @@ describe('alte Einstellungen', () => {
     expect(einstMigrieren(e)).toEqual(e);
   });
 });
+
+describe('„schwer für den Gegner“', () => {
+  const explore = datenbank({ '': [['e4', 50000, 0.52], ['d4', 50000, 0.52]] });
+  const basis = { modus: 'abdeckung', tiefe: 1, minGewinn: 0 } as const;
+  const lauf = async (genau: number, antworten: (fen: string) => { n: number; beste: string } | null) => {
+    const gefragt: string[] = [];
+    const r = await erzeugen(einst({ ...basis, gewichte: { ...STD.gewichte, genau } }), { explore, sf: async () => 0.5, guteAntworten: async (f) => (gefragt.push(f), antworten(f)) });
+    return { zug: r.wurzel.kinder[0], gefragt };
+  };
+  const nachD4 = (fen: string) => fen.includes('/3P4/');
+  it('bevorzugt den Zug, nach dem nur eine Antwort gut ist', async () => {
+    const r = await lauf(2, (f) => ({ n: nachD4(f) ? 1 : 5, beste: 'a7a6' }));
+    expect(r.zug.san).toBe('d4');
+    expect(r.zug.info?.gut).toBe(1);
+  });
+  it('gibt keine Punkte, wenn die gute Antwort nur das Schlagen der gezogenen Figur ist', async () => {
+    const r = await lauf(2, (f) => (nachD4(f) ? { n: 1, beste: 'c5d4' } : { n: 3, beste: 'a7a6' }));
+    expect(r.zug.san).toBe('e4');
+  });
+  it('fragt mit Gewicht 0 nicht nach', async () => {
+    expect((await lauf(0, () => null)).gefragt).toEqual([]);
+  });
+});

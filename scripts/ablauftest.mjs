@@ -1273,6 +1273,45 @@ const ABLAEUFE = {
     await bis(() => gefragt.length === 2, 'Abfragen: ' + gefragt.length);
     return p;
   },
+  async 'Datenbank: Fehlerquote je Zug erscheint nach und nach und lässt sich im Filter abschalten'() {
+    for (const geraet of [PC, IPHONE]) {
+      // nach 1. e4 e5 und 1. d4 d5 gibt es fertige Bewertungen: die zweithäufigste Antwort (30 %) ist dort ein Fehler
+      const netz = (u, r) => {
+        if (u.pathname !== '/api/cloud-eval') return null;
+        const fen = u.searchParams.get('fen');
+        const m = datenbank(fen).moves;
+        const seite = fen.split(' ')[1] === 'w' ? 1 : -1;
+        return { fen, depth: 50, pvs: [0, 2, 1].map((i, k) => ({ moves: m[i].uci, cp: [20, 10, -200][k] * seite })).concat([{ moves: 'a7a5', cp: -250 * seite }, { moves: 'h7h5', cp: -260 * seite }].filter(() => seite === -1)) };
+      };
+      const p = await seite({ geraet, netz });
+      await gehe(p, '#analysis');
+      const zellen = p.locator('td.fq:visible');
+      if (geraet !== PC) await p.getByText('Züge', { exact: true }).first().click(); // am Handy zugeklappt
+      await bis(async () => (await zellen.allInnerTexts()).filter((x) => x === '30%').length === 3, 'Quoten: ' + (await zellen.allInnerTexts()).join('|'));
+      soll(/In 30 % der Partien folgt sofort ein Fehler/.test(await zellen.first().getAttribute('title')), 'Erklärung fehlt');
+      soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'Seite breiter als der Schirm');
+      await zellen.last().scrollIntoViewIfNeeded();
+      if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/fehlerquote-${geraet === PC ? 'pc' : 'handy'}.png` });
+      await p.getByRole('button', { name: 'Filter ▾' }).first().click();
+      await p.getByLabel('Fehlerquote je Zug').uncheck();
+      await bis(async () => (await zellen.count()) === 0, 'Spalte bleibt stehen');
+      if (geraet === PC) await p.context().close();
+      else return p;
+    }
+  },
+  async 'Generator: Gewicht „schwer für den Gegner“ rechnet und steht in den Kommentaren'() {
+    const p = await seite({ kv: generator({ anzahl: 2 }) });
+    await gehe(p, 'generator');
+    await p.locator('.gen summary').first().click();
+    const regler = p.getByLabel('schwer für den Gegner');
+    soll((await regler.inputValue()) === '0', 'Gewicht ist nicht von Anfang an 0');
+    await regler.fill('2');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/generator.png` });
+    await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
+    await p.locator('.erg pre').waitFor({ timeout: 60000 });
+    soll(/gute Antworten: \d/.test(await p.locator('.erg pre').innerText()), 'Zahl der guten Antworten fehlt: ' + (await p.locator('.erg pre').innerText()));
+    return p;
+  },
   async 'Prozesse: Abbrechen bei „Kritische Stellungen“ schließt das Fenster gleich, auch wenn Stockfish oder Lichess nicht mehr antworten'() {
     for (const stumm of ['stockfish', 'lichess', 'datenbank']) {
       const p = await seite({

@@ -22,6 +22,8 @@ export interface Gewichte {
   selten: number;
   /** Gegner hat danach wenige sinnvolle Antworten (wenig Theorie) */
   wenigTheorie: number;
+  /** Gegner hat danach nur wenige gute Antworten laut Stockfish (Leon 29.12.), Rechnung wie „Praktisch“ in praxis.ts */
+  genau: number;
   /** wie stark der gewünschte Stil (Einst.stilZiel) zählt */
   stil: number;
   /** führt in eine Stellung, die schon im Repertoire/Baum steht */
@@ -75,10 +77,10 @@ export interface Einst {
 export type StilZiel = '' | 'offen' | 'halboffen' | 'geschlossen';
 
 export const VORGABEN: Record<string, Partial<Gewichte>> = {
-  solide: { ausbeute: 1, stockfish: 2, praxis: 1.5, selten: 0, wenigTheorie: 0.5, transposition: 0.5 },
-  praktisch: { ausbeute: 2.5, stockfish: 1, praxis: 0.5, selten: 0, wenigTheorie: 0.5, transposition: 0.5 },
-  ueberraschung: { ausbeute: 1.5, stockfish: 1, praxis: 0, selten: 2, wenigTheorie: 0, transposition: 0 },
-  wenigTheorie: { ausbeute: 1, stockfish: 1, praxis: 0.5, selten: 0, wenigTheorie: 2.5, transposition: 1.5 },
+  solide: { ausbeute: 1, stockfish: 2, praxis: 1.5, selten: 0, wenigTheorie: 0.5, genau: 0, transposition: 0.5 },
+  praktisch: { ausbeute: 2.5, stockfish: 1, praxis: 0.5, selten: 0, wenigTheorie: 0.5, genau: 0, transposition: 0.5 },
+  ueberraschung: { ausbeute: 1.5, stockfish: 1, praxis: 0, selten: 2, wenigTheorie: 0, genau: 0, transposition: 0 },
+  wenigTheorie: { ausbeute: 1, stockfish: 1, praxis: 0.5, selten: 0, wenigTheorie: 2.5, genau: 0, transposition: 1.5 },
 };
 
 export const STD: Einst = {
@@ -99,7 +101,7 @@ export const STD: Einst = {
   gruendlich: false,
   maxStellungen: 1000,
   stilZiel: '',
-  gewichte: { ausbeute: 1, stockfish: 2, praxis: 1.5, selten: 0, wenigTheorie: 0.5, stil: 0, transposition: 0.5 },
+  gewichte: { ausbeute: 1, stockfish: 2, praxis: 1.5, selten: 0, wenigTheorie: 0.5, genau: 0, stil: 0, transposition: 0.5 },
   v: 2,
 };
 
@@ -109,7 +111,7 @@ export interface GKnoten {
   eigen: boolean;
   kinder: GKnoten[];
   /** eigener Zug: Begründung; Gegnerzug: Anteil in % */
-  info?: { ausbeute?: number; sf?: number; anteil?: number; n?: number; wert?: number; trans?: boolean; maia?: boolean };
+  info?: { ausbeute?: number; sf?: number; gut?: number; anteil?: number; n?: number; wert?: number; trans?: boolean; maia?: boolean };
 }
 
 export interface Abhaengig {
@@ -127,6 +129,8 @@ export interface Abhaengig {
   maia?: (fen: string) => Promise<{ zuege: { uci: string; p: number }[]; wdl: [number, number, number] }>;
   /** Stockfish: die n besten Züge (UCI) für die Seite am Zug */
   sfBeste?: (fen: string, n: number) => Promise<string[]>;
+  /** wie viele gute Antworten hat die Seite am Zug (1–5, 5 = fünf oder mehr), und welche ist die beste (UCI)? */
+  guteAntworten?: (fen: string) => Promise<{ n: number; beste: string } | null>;
   /** Stellungen (EPD), die schon im Repertoire dieser Farbe stehen */
   bekannt?: Set<string>;
 }
@@ -171,6 +175,9 @@ export function halboffenheit(p: Position): number {
   }
   return Math.min(1, halb / 2) * (1 - 0.6 * offenheit(p));
 }
+
+/** eine gute Antwort = 1, fünf oder mehr = 0; unbekannt = 0,5 */
+export const genauWert = (n: number | null) => (n === null ? 0.5 : 1 - (Math.min(5, Math.max(1, n)) - 1) / 4);
 
 /** wie gut passt die Stellung zum gewünschten Stil (0..1) */
 export function stilWert(p: Position, ziel: StilZiel): number {
@@ -257,6 +264,11 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
   const sfBeste = (p: Position, n: number) => {
     pruefen();
     return einmal(besteCache, `${n}|${epd(p)}`, () => d.sfBeste!(fenVon(p), n));
+  };
+  const gutCache = new Map<string, Promise<{ n: number; beste: string } | null>>();
+  const guteAntworten = (p: Position) => {
+    pruefen();
+    return einmal(gutCache, epd(p), () => d.guteAntworten!(fenVon(p)));
   };
   const imBaum = new Set<string>(d.bekannt ?? []);
   // Gegnerzüge mit Wahrscheinlichkeit: aus der Datenbank (Anteil der Partien) oder von Maia (Leon 21.12.)
@@ -407,7 +419,8 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
 
   async function bewerten(engere: Kandidat[], mitSf: boolean): Promise<Kandidat[]> {
     const stilW = e.stilZiel ? w.stil : 0;
-    const sumW = w.ausbeute + w.stockfish + w.praxis + w.selten + w.wenigTheorie + stilW + w.transposition || 1;
+    const genauW = d.guteAntworten && e.sfMs ? w.genau : 0;
+    const sumW = w.ausbeute + w.stockfish + w.praxis + w.selten + w.wenigTheorie + genauW + stilW + w.transposition || 1;
     for (const k of engere) {
       const s = mitSf ? await sf(k.nach) : null;
       if (s !== null) k.info.sf = s;
@@ -420,21 +433,32 @@ export async function erzeugen(e: Einst, d: Abhaengig): Promise<Ergebnis> {
         wert += w.transposition;
         k.info.trans = true;
       }
-      if (w.wenigTheorie && !mitSf) wert += w.wenigTheorie * 0.5;
+      // in der Vorausschau nicht gefragt: neutral
+      if (!mitSf) wert += (w.wenigTheorie + genauW) * 0.5;
       k.lokal = wert / sumW;
     }
     const absteigend = (a: Kandidat, b: Kandidat) => b.lokal - a.lokal;
     const ks = ueberUntergrenze(engere).sort(absteigend);
-    if (!w.wenigTheorie || !mitSf) return ks.slice(0, e.kandidaten);
+    if ((!w.wenigTheorie && !genauW) || !mitSf) return ks.slice(0, e.kandidaten);
     // Leon 22.12. („15 Minuten für 32 Züge“): „wenig Theorie“ kostet je Kandidat eine Datenbank-Abfrage. Gefragt wird
     // darum nur noch für Kandidaten, die den besten damit noch einholen können.
-    const hoechstens = w.wenigTheorie / sumW;
+    // Dasselbe gilt für „schwer für den Gegner“ (eine Stockfish-Rechnung je Kandidat).
+    const hoechstens = (w.wenigTheorie + genauW) / sumW;
     const out: Kandidat[] = [];
     let bester = -Infinity;
     for (const k of ks) {
       if (!e.gruendlich && (out.length >= e.kandidaten || k.lokal + hoechstens < bester - vorsprung / 2)) break;
-      const g = await gegnerVerteilung(k.nach);
-      k.lokal += hoechstens * (g.length ? g[0].anteil : 0.5);
+      if (w.wenigTheorie) {
+        const g = await gegnerVerteilung(k.nach);
+        k.lokal += (w.wenigTheorie / sumW) * (g.length ? g[0].anteil : 0.5);
+      }
+      if (genauW) {
+        const r = k.nach.isEnd() ? null : await guteAntworten(k.nach);
+        if (r) k.info.gut = r.n;
+        // die eben gezogene Figur zu schlagen findet jeder: das ist keine schwere Antwort
+        const leicht = !!r && r.beste.slice(2, 4) === k.uci.slice(2, 4);
+        k.lokal += (genauW / sumW) * (leicht ? 0 : genauWert(r?.n ?? null));
+      }
       bester = Math.max(bester, k.lokal);
       out.push(k);
     }
@@ -734,6 +758,7 @@ export function kommentarText(k: GKnoten, en = false): string {
   if (i.ausbeute !== undefined) teile.push(`${en ? 'score' : 'Ausbeute'} ${Math.round(i.ausbeute * 100)}%`);
   if (i.sf !== undefined) teile.push(`SF ${Math.round(i.sf * 100)}%`);
   if (i.anteil !== undefined) teile.push(`${en ? 'played' : 'gespielt'} ${Math.round(i.anteil * 100)}%`);
+  if (i.gut !== undefined) teile.push(en ? `good replies: ${i.gut >= 5 ? '5+' : i.gut}` : `gute Antworten: ${i.gut >= 5 ? '5+' : i.gut}`);
   if (i.trans) teile.push(en ? 'transposes' : 'Zugumstellung');
   if (i.maia) teile.push(en ? 'Maia estimate' : 'Maia-Schätzung');
   return teile.join(', ');

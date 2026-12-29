@@ -116,6 +116,12 @@ export const lichessStau = () => {
   const jetzt = Date.now();
   return { wartend: schlange.length + unterwegs, pause: TK.warten(takt(), jetzt, false) > 2000 };
 };
+/** Ist noch mindestens die halbe Minute an Abfragen frei? (Fehlerquoten halten sich zurück) */
+export const datenbankFrei = () => {
+  const jetzt = Date.now();
+  const t = takt();
+  return t.pauseBis <= jetzt && t.zeiten.filter((z) => z > jetzt - TK.FENSTER).length < t.grenze / 2;
+};
 async function pumpe() {
   if (pumpt) return;
   pumpt = true;

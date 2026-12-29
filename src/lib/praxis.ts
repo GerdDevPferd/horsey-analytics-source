@@ -21,6 +21,13 @@ export interface PraxisErgebnis {
   legal: number;
 }
 
+/** Zahl der guten Antworten aus den Linien der Seite am Zug (Bewertungen aus Sicht von Weiß) */
+export function guteZahl(lines: { cp: number }[], weiss: boolean): number {
+  const sicht = (cp: number) => (weiss ? punkte(cp) : 1 - punkte(cp));
+  const best = lines.length ? sicht(lines[0].cp) : 0;
+  return lines.filter((l) => best - sicht(l.cp) <= ANTWORT_VERLUST).length;
+}
+
 let eng: Engine | null = null;
 let lauf = 0;
 const CACHE = new Map<string, PraxisErgebnis>();
@@ -63,10 +70,7 @@ export async function praxisRechnen(fen: string, zuege: string[], onErgebnis: (u
       const r = await eng.evalOnce(makeFen(pos.toSetup()), ms, undefined, Math.min(5, legal));
       if (n !== lauf) return;
       // Sicht des Gegners (er ist jetzt am Zug)
-      const gWeiss = pos.turn === 'white';
-      const sicht = (cp: number) => (gWeiss ? punkte(cp) : 1 - punkte(cp));
-      const best = r.lines.length ? sicht(r.lines[0].cp) : 0;
-      gut = r.lines.filter((l) => best - sicht(l.cp) <= ANTWORT_VERLUST).length;
+      gut = guteZahl(r.lines, pos.turn === 'white');
     }
     const e = { gut, legal };
     CACHE.set(k, e);

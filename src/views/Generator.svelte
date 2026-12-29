@@ -2,6 +2,7 @@
   import type * as G from '../lib/generator';
   import type { Engine as EngineT } from '../lib/engine';
   import { mitCloud } from '../lib/cloud';
+  import { guteZahl } from '../lib/praxis';
   import { get, set, del } from '../lib/db';
   // Lauf-Zustand auf Modulebene: bleibt erhalten, wenn das Werkzeug gewechselt wird (Leon 20.12.)
   let laeuft = $state('');
@@ -195,7 +196,7 @@
         lauf.ziel === 'ergaenzen'
           ? alle.filter((r) => lauf.gewaehlt!.includes(r.file.path)).map((rep) => ({ rep, e: { ...lauf.e, farbe: rbFarbe(rep) } }))
           : [{ e: lauf.e }];
-      if (lauf.e.sfMs && (lauf.e.gewichte.stockfish || lauf.e.minGewinn)) engine ??= new Engine();
+      if (lauf.e.sfMs && (lauf.e.gewichte.stockfish || lauf.e.gewichte.genau || lauf.e.minGewinn)) engine ??= new Engine();
       const f = lauf.filter;
       // Spielstärke für Maia: gewählte Maia-Stärke, sonst Mitte der Rating-Gruppen im Filter (Gruppe 1600 = 1600–1799)
       const rs = f.ratings.filter((x) => x > 0);
@@ -245,6 +246,17 @@
           ? async (fen, n) => {
               const r = await rechne((ms) => mitCloud((...a) => engine!.evalOnce(...a))(fen, Math.max(300, ms * 2), undefined, n));
               return r.lines.map((l) => l.u);
+            }
+          : undefined,
+        guteAntworten: engine
+          ? async (fen) => {
+              const r = await rechne((ms) => mitCloud((...a) => engine!.evalOnce(...a))(fen, Math.max(300, ms * 2), undefined, 5));
+              if (!r.best) return null;
+              const n = guteZahl(r.lines, fen.split(' ')[1] !== 'b');
+              // alle legalen Züge sind gut (z. B. der einzige nach einem Schach): dann kann der Gegner nichts falsch machen
+              const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+              const legal = [...pos.allDests().values()].reduce((s, d) => s + d.size(), 0);
+              return { n: n >= legal ? 5 : n, beste: r.best };
             }
           : undefined,
         fortschritt: (txt) => {
@@ -309,7 +321,7 @@
   }
 
   const prozent = (x: number) => (x >= 0.1 ? Math.round(x * 100) : (x * 100).toPrecision(2)).toString().replace('.', t('rv.komma'));
-  const KRIT: (keyof G.Gewichte)[] = ['ausbeute', 'stockfish', 'praxis', 'selten', 'wenigTheorie', 'transposition', 'stil'];
+  const KRIT: (keyof G.Gewichte)[] = ['ausbeute', 'stockfish', 'praxis', 'selten', 'wenigTheorie', 'genau', 'transposition', 'stil'];
 </script>
 
 <div class="gen">
