@@ -906,7 +906,10 @@ const ABLAEUFE = {
       const fen = u.searchParams.get('fen');
       const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
       const moves = [];
-      for (const [from, ziele] of pos.allDests()) for (const to of ziele) moves.push({ uci: makeUci({ from, to }), category: 'draw' });
+      for (const [from, ziele] of pos.allDests()) for (const to of ziele) {
+        const promotion = pos.board.getRole(from) === 'pawn' && (to < 8 || to >= 56) ? 'queen' : undefined;
+        moves.push({ uci: makeUci({ from, to, promotion }), category: 'draw' });
+      }
       return { category: 'draw', dtm: null, moves };
     };
     const p = await seite({ netz, ls: { 'eq-sek': '0' } });
@@ -2967,6 +2970,38 @@ ABLAEUFE['Stellung teilen: Link mit Zugfolge, Empfänger sieht sofort die Stellu
     if (process.env.BILDER) await q.screenshot({ path: `${process.env.BILDER}/link-start-${name}.png` });
     soll(!f.length, f.join());
     await ctx.close();
+  }
+  return p;
+};
+
+// Leon 29.12.: Auswertung › Zeit, Ergebnisse nach Uhrzeit und Wochentag (Ortszeit), auch ohne Uhrzeiten der Züge
+ABLAEUFE['Zeit: Ergebnisse nach Uhrzeit und Wochentag, schlechte Uhrzeit fällt auf'] = async () => {
+  const partien = {};
+  let z = 7;
+  for (let i = 0; i < 480; i++) {
+    z = (z * 48271) % 2147483647;
+    const [tag, stunde] = [i >> 2, [10, 15, 19, 22][i % 4]];
+    // Winterzeit in Berlin: eine Stunde vor UTC
+    const zeit_ms = Date.UTC(2026, 0, 5 + (tag % 80), stunde - 1, tag >= 80 ? 30 : 0);
+    partien['z' + i] = { id: 'z' + i, link: 'https://lichess.org/z' + i, zeit_ms, farbe: 'white', gegner: 'G' + i, gegnerElo: 1500, eigeneElo: 1500, ergebnis: z / 2147483647 < (stunde === 22 ? 0.2 : 0.55) ? '1-0' : i % 9 ? '0-1' : '1/2-1/2', tempo: 'Blitz', plattform: 'lichess', moves: 'e4 e5', evals: null, uhr: null, tc: '180+0' };
+  }
+  let p;
+  for (const geraet of [PC, IPHONE]) {
+    await p?.context().close();
+    p = await seite({ geraet: { ...geraet, timezoneId: 'Europe/Berlin' }, kv: { games: { partien, letzte_partie_ms: Date.UTC(2026, 3, 1) }, 'lichess-name': 'Test', 'lc-autostart': false } });
+    await gehe(p, 'games/tab-time');
+    const sz = p.locator('.sz');
+    await sz.getByText('Wann du spielst').waitFor();
+    const satz = flach(await sz.locator('.satz').innerText());
+    soll(/^21–24 Uhr: \d+ Punkte je 100 Partien weniger als sonst$/.test(satz), 'Aussage: ' + satz);
+    soll((await sz.locator('.gt').first().locator('.zeile').count()) === 4, 'Uhrzeiten stimmen nicht');
+    soll((await sz.locator('.gt').nth(1).locator('.zeile').first().innerText()).startsWith('Montag'), 'Woche beginnt nicht am Montag');
+    await sz.scrollIntoViewIfNeeded();
+    soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'Seite ist zu breit');
+    if (process.env.BILDER) await sz.screenshot({ path: `${process.env.BILDER}/spielzeiten-${geraet === PC ? 'pc' : 'handy'}.png` });
+    await sz.getByRole('button', { name: 'Tabelle' }).first().click();
+    soll(/21–24 Uhr\s+120/.test(flach(await sz.locator('table').first().innerText())), 'Tabelle: ' + (await sz.locator('table').first().innerText()));
+    if (geraet === PC) soll(!p.fehler.length, p.fehler.join());
   }
   return p;
 };

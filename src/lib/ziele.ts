@@ -49,7 +49,7 @@ export const REITER: Ziel[] = [
   { k: 'gm.tabUeberT', in: 'nav.games', icon: 'games', hash: '#games/tab-overview', profil: ['eroeffnungen', 'lernen', 'vorbereiten'], auch: 'überblick zusammenfassung fortschritt trend stärken schwächen overview summary progress strengths weaknesses' },
   { k: 'gm.tabFehler', in: 'nav.games', icon: 'games', hash: '#games/tab-mistakes', profil: ['eroeffnungen', 'lernen', 'vorbereiten'], auch: 'fehlerkarte heatmap' },
   { k: 'gm.tabPhasenT', in: 'nav.games', icon: 'games', hash: '#games/tab-phases', profil: ['eroeffnungen', 'lernen', 'vorbereiten'], auch: 'eröffnung mittelspiel endspiel gewinnchance kurve opening middlegame endgame winning chance' },
-  { k: 'gm.tabZeitT', in: 'nav.games', icon: 'games', hash: '#games/tab-time', profil: ['eroeffnungen', 'lernen', 'vorbereiten'], auch: 'uhr bedenkzeit zeitnot clock' },
+  { k: 'gm.tabZeitT', in: 'nav.games', icon: 'games', hash: '#games/tab-time', profil: ['eroeffnungen', 'lernen', 'vorbereiten'], auch: 'uhr bedenkzeit zeitnot clock wochentag tageszeit weekday' },
   { k: 'gm.tabFazitT', in: 'nav.games', icon: 'games', hash: '#games/tab-takeaways', profil: ['eroeffnungen', 'lernen', 'vorbereiten'] },
   { k: 'gm.tabNovT', in: 'nav.games', icon: 'games', hash: '#games/tab-novelties', profil: ['eroeffnungen'] },
   { k: 'gm.tabStellErT', in: 'nav.games', icon: 'games', hash: '#games/tab-positions', profil: ['eroeffnungen', 'vorbereiten'] },
