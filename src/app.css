@@ -974,6 +974,10 @@ main .titelzeile.titelzeile:not([hidden]) {
   .ansicht:has(> .tr > :is(.tr-m, .brett)) {
     --drum: 290px;
   }
+  /* Spielerseite: über dem Brett steht noch die Auswahl des Spielers */
+  .ansicht:has(> .tr.gx > .tr-m) {
+    --drum: 400px;
+  }
   .ansicht:has(> .wz):has(> .ed:not(.rollt), > .ss) {
     --drum: 370px;
   }
@@ -1063,9 +1067,8 @@ main .titelzeile.titelzeile:not([hidden]) {
   .ansicht > :is(.wz, .unterreiter) > button {
     flex: none;
   }
-  /* viel über dem Brett (Merger, Gegner): Die Seite rollt, das Brett bleibt oben stehen */
-  .ansicht > .ed.rollt > .mitte,
-  .gx > .mitte {
+  /* viel über dem Brett (Merger): Die Seite rollt, das Brett bleibt oben stehen */
+  .ansicht > .ed.rollt > .mitte {
     position: sticky;
     top: 0;
     z-index: 5;

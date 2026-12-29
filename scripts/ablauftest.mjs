@@ -265,7 +265,65 @@ async function gleicheAb(p, drive) {
   await p.waitForTimeout(500);
 }
 
+/** Partien eines erfundenen Lichess-Spielers „Rivalin“ (Spielerseite, Vorbereitung) */
+const RIVALIN = [
+  // [wie oft, Rivalin hat Weiß, Züge, Sieger]
+  [6, false, 'e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6', 'white'],
+  [4, false, 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6', 'black'],
+  [5, false, 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6', 'black'],
+  [1, false, 'e4 d5 exd5 Qxd5', 'white'],
+  [8, true, 'd4 d5 c4 e6 Nc3 Nf6', 'white'],
+].flatMap(([n, weiss, moves, winner]) => Array(n).fill({ weiss, moves, winner })).map(({ weiss, moves, winner }, i) => {
+  const [ich, er] = [{ user: { name: 'Rivalin' }, rating: 1700 + i }, { user: { name: i % 3 ? 'gast' + i : 'Stammgast' }, rating: 1600 }];
+  return JSON.stringify({ id: 'riv' + i, variant: 'standard', speed: i % 4 ? 'blitz' : 'rapid', createdAt: Date.now() - (i + 1) * 5 * 86400000, status: 'resign', winner, players: { white: weiss ? ich : er, black: weiss ? er : ich }, moves });
+});
+const RIVALIN_NETZ = (u) => (u.pathname === '/api/games/user/Rivalin' ? { text: RIVALIN.join('\n') + '\n' } : u.pathname.endsWith('.tsv') ? { text: 'eco\tname\tpgn\nB20\tSicilian Defense\t1. e4 c5\nB40\tSicilian Defense: French Variation\t1. e4 c5 2. Nf3 e6\nC60\tRuy Lopez\t1. e4 e5 2. Nf3 Nc6 3. Bb5\nD06\tQueen\'s Gambit\t1. d4 d5 2. c4\nB01\tScandinavian Defense\t1. e4 d5\n' } : null);
+async function rivalinLaden(geraet, mehr = {}) {
+  const p = await seite({ geraet, netz: RIVALIN_NETZ, ...mehr });
+  await gehe(p, '#opponent');
+  await p.locator('.neu .name').fill('Rivalin');
+  await p.locator('.neu .primary').click();
+  await p.locator('.wer h2', { hasText: 'Rivalin' }).waitFor();
+  return p;
+}
+const bildVon = async (p, n) => process.env.BILDER && (await p.screenshot({ path: `${process.env.BILDER}/${n}.png` }));
+
 const ABLAEUFE = {
+  ...Object.fromEntries([['PC', PC], ['Handy', IPHONE]].map(([geraet, g]) => [`Gegner: Spielerseite ${geraet}`, async () => {
+    const eigene = { id: 'ich1', link: 'https://lichess.org/ich1', zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: 'rivalin', ergebnis: '1-0', tempo: 'Blitz', plattform: 'lichess', moves: 'e4 c5' };
+    const p = await rivalinLaden(g, { kv: { games: { partien: { ich1: eigene } }, 'lc-autostart': false } });
+    const o = p.locator('.ansicht:not([hidden])');
+    await o.getByText('Sicilian Defense').waitFor();
+    let text = flach(await o.innerText());
+    // 5 + 4 Schwarzsiege, 8 Weißsiege aus 24 Partien
+    soll(/71 % der Punkte aus 24 Partien/.test(text), 'Punkte: ' + text.slice(0, 400));
+    soll(/Gegen dich 1× gespielt.*100 %.*05\.11\.2026 gewonnen/i.test(text), 'eigene Partien fehlen: ' + text.slice(0, 700));
+    soll(/Stammgast/.test(text) && !/gast1\b/.test(text), 'häufigste Gegner');
+    await bildVon(p, `sp-ueberblick-${geraet}`);
+    await o.locator('[data-sp="eroeffnungen"]').click();
+    soll((await p.evaluate(() => location.hash)) === '#opponent/openings', 'Adresse');
+    await o.getByRole('button', { name: 'Rivalin mit Schwarz' }).click();
+    const zeilen = o.locator('tbody tr');
+    soll((await zeilen.count()) === 3 && /Sicilian Defense.*1\. ?e4 c5.*10/.test(flach(await zeilen.first().innerText())), 'Eröffnungen: ' + flach(await zeilen.first().innerText()));
+    await bildVon(p, `sp-eroeffnungen-${geraet}`);
+    await zeilen.first().click();
+    await bis(async () => /e6/.test(await o.locator('table.db').innerText().catch(() => '')) || /Sf3/.test(await o.locator('table.db').innerText().catch(() => '')), 'Explorer zeigt die Stellung nicht');
+    await bildVon(p, `sp-explorer-${geraet}`);
+    await o.locator('[data-sp="partien"]').click();
+    soll((await o.locator('tbody tr').count()) === 24, 'Partien');
+    soll((await o.locator('tbody a').first().getAttribute('href')) === 'https://lichess.org/riv0/black', 'Link zur Partie');
+    await o.locator('input[type=search]').fill('ruy');
+    await bis(async () => (await o.locator('tbody tr').count()) === 5, 'Suche nach der Eröffnung');
+    await bildVon(p, `sp-partien-${geraet}`);
+    await o.getByLabel('Bedenkzeit').selectOption('rapid');
+    await bis(async () => (await o.locator('tbody tr').count()) === 1, 'Bedenkzeit filtert nicht');
+    await p.reload();
+    await o.locator('tbody tr').first().waitFor();
+    soll((await o.getByLabel('Bedenkzeit').inputValue()) === 'rapid', 'Bedenkzeit nicht gemerkt');
+    await o.locator('tbody tr').first().click();
+    await bis(() => p.evaluate(() => location.hash.startsWith('#analysis')), 'Analyse öffnet nicht');
+    return p;
+  }])),
   async 'Willkommen: drei Schritte, Rundgang mit Beispiel, danach alles wieder weg'() {
     return rundgang(PC, 'de-DE');
   },

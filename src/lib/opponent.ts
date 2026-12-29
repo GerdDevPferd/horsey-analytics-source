@@ -13,8 +13,9 @@ export interface OppSettings {
   anzahl: number;
   gewichtet: boolean; // gg_gewichtet
   halbwert: number; // gg_halbwert, Monate
+  tempo: string; // Bedenkzeit der Spielerseite, leer = alle
 }
-export const OPP_DEFAULTS: OppSettings = { sel: '', anzahl: 200, gewichtet: false, halbwert: 6 };
+export const OPP_DEFAULTS: OppSettings = { sel: '', anzahl: 200, gewichtet: false, halbwert: 6, tempo: '' };
 export const OPP_MIN = 20;
 export const OPP_MAX = 1000;
 export const HALBWERTE = [1, 3, 6, 12, 24];

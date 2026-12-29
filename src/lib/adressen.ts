@@ -15,6 +15,7 @@ export const TEILE: Record<string, Record<string, string>> = {
     buch: 'books', endspiele: 'endgames', verwerten: 'conversion', spielen: 'play', fortschritt: 'progress',
   },
   positions: { neu: 'new', selten: 'rare', schwach: 'weak', fallen: 'traps' },
+  opponent: { ueberblick: 'overview', eroeffnungen: 'openings', partien: 'games', explorer: 'explorer' },
   log: { daten: 'data' },
   analysis: { partien: 'games', datenbanken: 'databases' },
   games: {

@@ -16,6 +16,16 @@ export interface DGame {
   z: string[]; // UCI, höchstens 60 Halbzüge
   t: number | null; // Sekunden
   e: number | null; // Punkte aus Sicht des Kontos
+  // nur für die Spielerseite geladen (details = true):
+  /** Gegner */
+  g?: string;
+  /** Wertung des Kontos und des Gegners */
+  r?: number;
+  gr?: number;
+  /** Bedenkzeit wie TEMPI */
+  c?: string;
+  /** Kennung bei Lichess bzw. „live/123“ bei Chess.com */
+  id?: string;
 }
 export interface Account {
   name: string;
@@ -66,6 +76,7 @@ export async function fetchAccount(
   signal: AbortSignal,
   onProgress: (n: number) => void,
   onSave: (a: Account) => Promise<void>,
+  details = false,
 ): Promise<Account> {
   if (!/^[A-Za-z0-9_-]{2,30}$/.test(name)) throw new Error('name');
   const params = new URLSearchParams({ max: String(Math.min(MAX_GAMES, q.anzahl)), moves: 'true', clocks: 'false', evals: 'false', opening: 'false', pgnInJson: 'false' });
@@ -85,7 +96,7 @@ export async function fetchAccount(
   try {
     for await (const raw of ndjson(res)) {
       read++;
-      const g = raw as { variant: string; initialFen?: string; players: { white: { user?: { name: string } }; black: { user?: { name: string } } }; moves: string; winner?: string; status: string; createdAt: number };
+      const g = raw as { id: string; speed?: string; variant: string; initialFen?: string; players: Record<'white' | 'black', { user?: { name: string }; rating?: number; aiLevel?: number }>; moves: string; winner?: string; status: string; createdAt: number };
       if (read % 50 === 0) onProgress(read);
       if (read % 500 === 0) await onSave(acc);
       if (g.variant !== 'standard' || g.initialFen) continue;
@@ -102,7 +113,9 @@ export async function fetchAccount(
       if (!z.length) continue;
       // wie der Result-Tag: Sieger 1/0, sonst bei beendeten Partien remis
       const r = g.winner === 'white' ? 1 : g.winner === 'black' ? 0 : ['created', 'started', 'aborted', 'noStart', 'unknownFinish'].includes(g.status) ? null : 0.5;
-      acc.spiele.push({ w, z, t: Math.round(g.createdAt / 1000), e: r === null ? null : w ? r : 1 - r });
+      const er = g.players[w ? 'black' : 'white'];
+      const mehr = details ? { g: er.user?.name ?? (er.aiLevel ? `Stockfish ${er.aiLevel}` : ''), r: g.players[w ? 'white' : 'black'].rating, gr: er.rating, c: g.speed, id: g.id } : {};
+      acc.spiele.push({ w, z, t: Math.round(g.createdAt / 1000), e: r === null ? null : w ? r : 1 - r, ...mehr });
     }
     acc.fertig = true;
   } catch (e) {
@@ -121,6 +134,7 @@ export async function fetchAccountChesscom(
   signal: AbortSignal,
   onProgress: (n: number) => void,
   onSave: (a: Account) => Promise<void>,
+  details = false,
 ): Promise<Account> {
   if (!/^[A-Za-z0-9_-]{2,30}$/.test(name)) throw new Error('name');
   const base = `https://api.chess.com/pub/player/${encodeURIComponent(name.toLowerCase())}`;
@@ -178,7 +192,9 @@ export async function fetchAccountChesscom(
         const eig = w ? g.white?.result : g.black?.result;
         const remis = ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'];
         const e = eig === 'win' ? 1 : remis.includes(eig) ? 0.5 : 0;
-        acc.spiele.push({ w, z, t: Math.round(t / 1000), e });
+        const [ich, er] = w ? [g.white, g.black] : [g.black, g.white];
+        const mehr = details ? { g: er?.username ?? '', r: ich?.rating, gr: er?.rating, c: KLASSE[g.time_class], id: /(?:live|daily)\/\d+/.exec(g.url ?? '')?.[0] } : {};
+        acc.spiele.push({ w, z, t: Math.round(t / 1000), e, ...mehr });
       }
       onProgress(acc.spiele.length);
       await onSave(acc);
@@ -363,7 +379,11 @@ export function accountAusPgn(text: string, name?: string): Account {
     const r = res === '1-0' ? 1 : res === '0-1' ? 0 : res === '1/2-1/2' ? 0.5 : null;
     const dm = /^(\d{4})\.(\d{2})\.(\d{2})/.exec(g.headers.get('UTCDate') ?? g.headers.get('Date') ?? '');
     const ts = dm ? Date.UTC(+dm[1], +dm[2] - 1, +dm[3]) / 1000 : null;
-    acc.spiele.push({ w: weiss, z, t: ts && Number.isFinite(ts) ? ts : null, e: r === null ? null : weiss ? r : 1 - r });
+    const zahl = (k: string) => +(g.headers.get(k) ?? '') || undefined;
+    acc.spiele.push({
+      w: weiss, z, t: ts && Number.isFinite(ts) ? ts : null, e: r === null ? null : weiss ? r : 1 - r,
+      g: (g.headers.get(weiss ? 'Black' : 'White') ?? '').replace(/^\?$/, ''), r: zahl(weiss ? 'WhiteElo' : 'BlackElo'), gr: zahl(weiss ? 'BlackElo' : 'WhiteElo'),
+    });
   }
   acc.quelle.anzahl = acc.spiele.length;
   return acc;
