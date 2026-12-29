@@ -38,6 +38,8 @@ export const folder = $state({
   name: '',
   status: 'none' as 'none' | 'needs-permission' | 'ready',
   files: [] as RepFile[],
+  /** erster Blick nach dem Start ist fertig; vorher heißt „none“ noch nichts */
+  gelesen: false,
 });
 
 /** zählt jede Änderung an Repertoire-Dateien (Schreiben, neu einlesen) – Reiter im Speicher laden danach neu */
@@ -47,6 +49,13 @@ let dir: FileSystemDirectoryHandle | null = null;
 const BACKUP_DIR = 'Web-Backups';
 
 export async function initFolder() {
+  try {
+    await ordnerOeffnen();
+  } finally {
+    folder.gelesen = true;
+  }
+}
+async function ordnerOeffnen() {
   if (!PICKER) {
     if (OPFS && (await get<boolean | string>('repertoire-intern'))) await internAn();
     return;

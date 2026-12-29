@@ -21,6 +21,8 @@
   import type { Key } from '@lichess-org/chessground/types';
   import Board from '../lib/Board.svelte';
   import Menu from '../lib/Menu.svelte';
+  import { MediaQuery } from 'svelte/reactivity';
+  import { istAktiv } from '../lib/ansicht.svelte';
   import Help from '../lib/Help.svelte';
   import { t, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
@@ -114,6 +116,13 @@
 
   let ccUser = $state('');
   let optOpen = $state(false);
+  // Leon 29.12.: Am PC stehen Filter und Prüfen immer sichtbar rechts, am Handy bleibt alles im Menü ⚙︎.
+  // Ohne die Berichte über das Repertoire selbst: Für sie gelten die Partienfilter nicht.
+  const breit = new MediaQuery('min-width: 1200px');
+  const aktiv = istAktiv();
+  const seitlich = $derived(breit.current && !['prog', 'stats', 'check'].includes(tab));
+  /** Filterfelder sind zu sehen: Werte (neu) aus den gespeicherten Einstellungen füllen */
+  const filterOffen = $derived(optOpen || (seitlich && aktiv()));
 
   // Filter der Partienliste (Einfach: nur eigene und gegnerische Abweichungen vom Repertoire)
   const EINFACH_ZEIGT = ['abweichung', 'neuerung'];
@@ -182,7 +191,7 @@
   const allReps = $derived(run.reps);
   let repSel = $state<string[]>([]);
   $effect(() => {
-    if (optOpen) repSel = run.lc.repertoires.length ? [...run.lc.repertoires] : allReps.map((r) => r.file.path);
+    if (filterOffen) repSel = run.lc.repertoires.length ? [...run.lc.repertoires] : allReps.map((r) => r.file.path);
   });
   const repLabel = $derived.by(() => {
     const sel = run.lc.repertoires.filter((p) => allReps.some((r) => r.file.path === p));
@@ -191,7 +200,7 @@
   let zrVon = $state('');
   let zrBis = $state('');
   $effect(() => {
-    if (optOpen) {
+    if (filterOffen) {
       zrVon = run.lc.von;
       zrBis = run.lc.bis;
     }
@@ -256,14 +265,14 @@
   const kontenShort = $derived(kontenSel.length ? ': ' + konten.filter(([k]) => kontenSel.includes(k)).map(([k, n]) => (k === 'eigen' ? n : n.replace(/^\S+ /, ''))).join(', ') : '');
   let ktSel = $state<string[]>([]);
   $effect(() => {
-    if (optOpen) void kontenLaden().then(() => (ktSel = kontenSel.length ? [...kontenSel] : konten.map(([k]) => k)));
+    if (filterOffen) void kontenLaden().then(() => (ktSel = kontenSel.length ? [...kontenSel] : konten.map(([k]) => k)));
   });
 
   // Gegner-Rating ▾ (Openingtree, Leon 13.12.): gilt für alle Berichte, die Startseite und die Lücken
   let rtVon = $state<number | null>(null);
   let rtBis = $state<number | null>(null);
   $effect(() => {
-    if (optOpen) {
+    if (filterOffen) {
       rtVon = run.lc.ratingVon || null;
       rtBis = run.lc.ratingBis || null;
     }
@@ -277,6 +286,18 @@
     rtVon = v || null;
     rtBis = b || null;
   }
+
+  /** Filter rechts: etwas ausgewählt, das noch nicht gilt */
+  const geaendert = $derived.by(() => {
+    const gleich = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+    const alle = allReps.map((r) => r.file.path);
+    if (!gleich(repSel, run.lc.repertoires.length ? run.lc.repertoires : alle)) return true;
+    if (zrVon !== run.lc.von || zrBis !== run.lc.bis) return true;
+    if (!voll) return false;
+    if ((rtVon || 0) !== (run.lc.ratingVon || 0) || (rtBis || 0) !== (run.lc.ratingBis || 0)) return true;
+    return konten.length > 1 && !gleich(ktSel, kontenSel.length ? kontenSel : konten.map(([k]) => k));
+  });
+  const ungueltig = $derived((!!allReps.length && !repSel.length) || (konten.length > 1 && !ktSel.length));
 
   onMount(async () => {
     void kontenLaden();
@@ -453,21 +474,21 @@
 
 <svelte:window onhashchange={hashSprung} />
 
-{#if folder.status === 'none'}
-  <KeinOrdner bereich="games" />
-{:else if folder.status === 'needs-permission'}
-  <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
-{:else}
-  <div class="leiste titelzeile">
-    <!-- Leon 15.12.: Prüfen ist ein Haken-Knopf, alle Einstellungen hinter dem Zahnrad -->
-    <button class="primary ik pruefen" onclick={check} disabled={working} title={t('gm.check') + ': ' + t('gm.checkT')} aria-label={t('gm.check')}><Icon name="check" size={18} stroke={2.4} /></button>
-    <Menu label={t('gm.options')} oben bind:open={optOpen}>
+{#snippet standText()}
+      {#if working}
+        {run.progress}{run.progress && B.job.kind === 'rate' ? ' · ' : ''}{B.job.kind === 'rate' ? B.job.text : ''}
+      {:else if lauf}
+        {t('gm.lastRun', { d: fmtDate(lauf.zeit), n: lauf.neu })}{lauf.geaendert ? t('gm.changedN', { n: lauf.geaendert }) : ''}
+      {/if}
+{/snippet}
+{#snippet zfFilter()}
       <!-- Leon 19.12.: Zugfolgen-Filter (Move order) im Optionen-Knopf statt daneben -->
       <div class="zf-zeile">
         <input type="search" class="zf" bind:value={zf} placeholder={t('gm.zf')} title={t('gm.zfT')} oninput={() => zf && showTab('partien')} />
         {#if zfCount !== null}<span class="small muted">{t('gm.count', { n: zfCount })}</span>{/if}
       </div>
-      <div class="opt-raster">
+{/snippet}
+{#snippet repFilter()}
         <div class="opt-sp">
           <b class="small">{t('gm.reps', { x: repLabel })}</b>
           {#each [['white', t('ed.white')], ['black', t('ed.black')]] as [c, title]}
@@ -485,6 +506,8 @@
             <a href="#games" onclick={(e) => { e.preventDefault(); repSel = []; }}>{t('gm.none2')}</a>
           </span>
         </div>
+{/snippet}
+{#snippet partienFilter()}
         <div class="opt-sp">
           <b class="small" title={t('gm.periodT')}>{t('gm.period') + zrShort}</b>
           <div class="zeile" title={t('gm.emptyNoLimit')}>
@@ -517,35 +540,65 @@
             {/each}
           {/if}
         </div>
-        {#if voll}
-          <div class="opt-sp">
-            <b class="small">{t('gm.options')}</b>
-            <label><input type="checkbox" bind:checked={run.lc.ohneStockfish} /> {t('gm.optNoSf')}</label>
-            <label><input type="checkbox" bind:checked={run.lc.bewertungenNeu} /> {t('gm.optEvalsNew')}</label>
-            <label><input type="checkbox" bind:checked={run.lc.offline} /> {t('gm.optOffline')}</label>
-            <b class="small abst" title={t('gm.bewEinheitT')}>{t('gm.bewEinheit')}</b>
-            <label><input type="radio" name="bew_einheit" value="gewinn" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewChance')}</label>
-            <label><input type="radio" name="bew_einheit" value="cp" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewCp')}</label>
-            <b class="small abst">{t('gm.bewMass')}</b>
-            <label><input type="radio" name="bew_mass" value="mittel" bind:group={run.lc.bewMass} onchange={saveLc} /> {t('lb.mean')}</label>
-            <label><input type="radio" name="bew_mass" value="median" bind:group={run.lc.bewMass} onchange={saveLc} /> Median</label>
-          </div>
-        {/if}
-      </div>
-      <div class="opt-fuss"><button class="primary" onclick={uebernehmen} disabled={(!!allReps.length && !repSel.length) || (konten.length > 1 && !ktSel.length)} title={t('gm.applyT')}>{t('gm.apply')}</button></div>
-    </Menu>
+{/snippet}
+<!-- Leon 29.12.: am PC rechts neben jeder Auswertung -->
+{#snippet filterLeiste()}
+  <aside class="seitlich" aria-label={t('gm.filter')}>
+    <button class="primary pruefen gross" onclick={check} disabled={working} title={t('gm.checkT')}><Icon name="check" size={20} stroke={2.4} /> {t('gm.pruefenLang')}</button>
+    <div class="stand-z">
+      <span class="small muted" title={t('gm.title', { name: user || '–' })}>{@render standText()}</span>
+      <Help text={t('gm.help')} />
+    </div>
+    {#if working}<button class="warn" onclick={abort} title={t('gm.cancelT')}>{t('gm.cancel')}</button>{/if}
+    {@render partienFilter()}
+    {@render repFilter()}
+    {@render zfFilter()}
+    {#if geaendert}<div class="opt-fuss"><button class="primary" onclick={uebernehmen} disabled={ungueltig || working} title={t('gm.applyT')}>{t('gm.apply')}</button></div>{/if}
+  </aside>
+{/snippet}
+
+{#if folder.status === 'none'}
+  <KeinOrdner bereich="games" />
+{:else if folder.status === 'needs-permission'}
+  <div class="panel narrow"><button class="primary" onclick={regrant}>{t('ed.regrant', { name: folder.name })}</button></div>
+{:else}
+  <Menu label={t('gm.options')} oben bind:open={optOpen}>
+    {#if !seitlich}{@render zfFilter()}{/if}
+    <div class="opt-raster">
+      {#if !seitlich}
+        {@render repFilter()}
+        {@render partienFilter()}
+      {/if}
+      {#if voll}
+        <div class="opt-sp">
+          <b class="small">{t('gm.options')}</b>
+          <label><input type="checkbox" bind:checked={run.lc.ohneStockfish} /> {t('gm.optNoSf')}</label>
+          <label><input type="checkbox" bind:checked={run.lc.bewertungenNeu} /> {t('gm.optEvalsNew')}</label>
+          <label><input type="checkbox" bind:checked={run.lc.offline} /> {t('gm.optOffline')}</label>
+          <b class="small abst" title={t('gm.bewEinheitT')}>{t('gm.bewEinheit')}</b>
+          <label><input type="radio" name="bew_einheit" value="gewinn" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewChance')}</label>
+          <label><input type="radio" name="bew_einheit" value="cp" bind:group={run.lc.bewEinheit} onchange={saveLc} /> {t('gm.bewCp')}</label>
+          <b class="small abst">{t('gm.bewMass')}</b>
+          <label><input type="radio" name="bew_mass" value="mittel" bind:group={run.lc.bewMass} onchange={saveLc} /> {t('lb.mean')}</label>
+          <label><input type="radio" name="bew_mass" value="median" bind:group={run.lc.bewMass} onchange={saveLc} /> Median</label>
+        </div>
+      {/if}
+    </div>
+    <div class="opt-fuss"><button class="primary" onclick={uebernehmen} disabled={ungueltig} title={t('gm.applyT')}>{t('gm.apply')}</button></div>
+  </Menu>
+  {#if !seitlich}
+  <div class="leiste titelzeile">
+    <!-- Leon 15.12.: Prüfen ist ein Haken-Knopf, alle Einstellungen hinter dem Zahnrad -->
+    <button class="primary ik pruefen" onclick={check} disabled={working} title={t('gm.check') + ': ' + t('gm.checkT')} aria-label={t('gm.check')}><Icon name="check" size={18} stroke={2.4} /></button>
     {#if working}<button class="warn" onclick={abort} title={t('gm.cancelT')}>{t('gm.cancel')}</button>{/if}
     {#if zf}<button class="zf-chip small" title={t('gm.zfT')} onclick={() => (zf = '')}>{zf} · {t('gm.count', { n: zfCount ?? 0 })} ✕</button>{/if}
     <!-- Stand des letzten Laufs bzw. Fortschritt rechts in derselben Zeile statt eigener Zeilen (Leon 13.12.) -->
     <span class="stand" title={t('gm.title', { name: user || '–' })}>
-      {#if working}
-        {run.progress}{run.progress && B.job.kind === 'rate' ? ' · ' : ''}{B.job.kind === 'rate' ? B.job.text : ''}
-      {:else if lauf}
-        {t('gm.lastRun', { d: fmtDate(lauf.zeit), n: lauf.neu })}{lauf.geaendert ? t('gm.changedN', { n: lauf.geaendert }) : ''}
-      {/if}
+      {@render standText()}
     </span>
     <Help text={t('gm.help')} />
   </div>
+  {/if}
   {#if run.error || B.job.error}
     <div class="log small">
       {#if run.error}<span class="error">{run.error}</span>{/if}
@@ -563,6 +616,8 @@
       {/key}
     </div>
 
+    <div class="flaeche" class:mit={seitlich}>
+    <div class="inhalt">
     {#if tab === 'prog'}
       <div class="lc-pane"><Prognose /></div>
     {:else if tab === 'neu'}
@@ -704,6 +759,9 @@
       {/each}
       {#if filtered.length > limit}<div class="sentinel" use:more></div>{/if}
     {/if}
+    </div>
+    {#if seitlich}{@render filterLeiste()}{/if}
+    </div>
   </div>
 {/if}
 
@@ -757,13 +815,91 @@
   .small {
     font-size: 12px;
   }
-  .bericht > .leit {
+  .inhalt > .leit {
     margin-top: 16px;
   }
   .bericht {
     /* breiter, damit die Statistik-Tabellen ohne Querscrollen passen */
     max-width: 1400px;
     margin: 0 auto;
+  }
+  /* Leon 29.12.: PC mit Filterleiste rechts */
+  .flaeche.mit {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 232px;
+    column-gap: 32px;
+    align-items: start;
+  }
+  .flaeche.mit :global(.bericht-tab th) {
+    white-space: normal;
+    vertical-align: bottom;
+  }
+  .inhalt {
+    min-width: 0;
+  }
+  .seitlich {
+    position: sticky;
+    top: calc(var(--tb-h) + 8px);
+    max-height: calc(100vh - var(--tb-h) - 16px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    box-sizing: border-box;
+    margin-top: 16px;
+    padding: 0 4px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .seitlich :global(.opt-sp) {
+    min-width: 0;
+  }
+  .seitlich .opt-sp > label,
+  .seitlich .opt-sp > span {
+    overflow-wrap: anywhere;
+  }
+  .seitlich .opt-sp > .zeile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 8px;
+  }
+  .seitlich .opt-sp > .zeile input {
+    width: 100% !important;
+  }
+  .seitlich .zf-zeile {
+    flex-wrap: wrap;
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+  .seitlich .zf {
+    width: 100%;
+    flex: none;
+  }
+  .seitlich .opt-fuss {
+    bottom: 0;
+    margin: 0;
+    background: var(--bg);
+  }
+  .seitlich .opt-fuss button {
+    width: 100%;
+  }
+  .seitlich .gross {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex: none;
+    min-height: 48px;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .stand-z {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
   }
   .lc-tabs {
     margin: 8px 0 0;

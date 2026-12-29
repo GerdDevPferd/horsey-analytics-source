@@ -436,6 +436,8 @@ const ABLAEUFE = {
     await gehe(p, 'help/start');
     await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: 'Mit Beispiel ausprobieren' }).click()]);
     await p.locator('.bsp').waitFor();
+    await bis(async () => /Stellungen fällig/.test(await p.locator('main').innerText()), 'Lernstand des Beispiels fehlt');
+    await p.locator('[data-zeile=games] .kz').click();
     await bis(async () => /Beispielgegner/.test(await p.locator('main').innerText()), 'keine Beispielpartien');
     // das Zahnrad „Prüfen“ darf im Beispiel nichts laden wollen
     await gehe(p, 'games/tab-list');
@@ -1533,6 +1535,28 @@ const ABLAEUFE = {
       soll(h[0] < h[1] * 1.6 && h[2] <= 0 && h[3] === 14, `Reiter nicht in einer Zeile (${breite} px): ${h}`);
       if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/auswertung-${breite}${en ? '-en' : ''}.png` });
     }
+    // PC: Filter und Prüfen stehen rechts neben jeder Auswertung, nur nicht bei den Berichten über das Repertoire selbst
+    const seite_ = p.locator('.seitlich');
+    soll((await seite_.locator('.pruefen').isVisible()) && !(await seite_.getByRole('button', { name: 'Apply' }).count()), 'Filter rechts falsch');
+    await seite_.locator('input[type=number]').first().fill('1800');
+    await seite_.getByRole('button', { name: 'Apply' }).click();
+    await bis(async () => (await p.locator('.partie').count()) === 2 && !(await seite_.getByRole('button', { name: 'Apply' }).count()), 'Rating rechts wirkt nicht');
+    for (const breite of [1200, 1366]) {
+      await p.setViewportSize({ width: breite, height: 690 });
+      for (const k of await p.locator('.lc-tabs button[data-tab]').evaluateAll((l) => l.map((x) => x.dataset.tab))) {
+        await p.locator(`.lc-tabs button[data-tab=${k}]`).click();
+        await p.waitForTimeout(150);
+        soll((await seite_.count()) === (['prog', 'stats', 'check'].includes(k) ? 0 : 1), k + ': Filterleiste');
+        if (await seite_.count()) soll(await p.evaluate(() => { const r = document.querySelector('.inhalt').getBoundingClientRect().right + 2; return ![...document.querySelectorAll('.inhalt *')].some((e) => e.getBoundingClientRect().right > r); }), `${k} ragt in die Filter (${breite} px)`);
+      }
+    }
+    await p.locator('.lc-tabs button[data-tab=partien]').click();
+    await seite_.locator('input[type=number]').first().fill('');
+    await seite_.getByRole('button', { name: 'Apply' }).click();
+    await bis(async () => (await p.locator('.partie').count()) === 3, 'Rating rechts bleibt');
+    // schmaler: alles im Menü ⚙︎
+    await p.setViewportSize({ width: 1100, height: 690 });
+    soll(!(await seite_.count()), 'Filterleiste trotz schmalem Fenster');
     await p.locator('.am-knopf').click();
     const m = p.locator('.am-inhalt');
     soll((await m.getByRole('button', { name: 'Apply' }).count()) === 1, 'nicht genau ein Übernehmen');
@@ -2221,13 +2245,13 @@ const ABLAEUFE = {
     const von = new Date(jetzt - 100 * tag).toISOString().slice(0, 7);
     const p = await seite({ netz, kv: { 'lichess-name': 'Test', 'chesscom-name': 'TestCC', 'lc-autostart': false, 'lc-settings': { von, ohneStockfish: true }, games: { partien: alt, letzte_partie_ms: li[2].createdAt, letzte_cc_ms: cc[2].end_time * 1000, aeltestes_ms: 1 } } });
     await gehe(p, 'games');
-    const pruefen = () => p.getByRole('button', { name: 'Prüfen', exact: true }).first().click();
+    const pruefen = () => p.locator('.pruefen:visible').first().click();
     await pruefen();
     const ab = new Date(von + '-01T00:00').getTime();
     const sollIds = [...li.filter((g) => g.createdAt >= ab).map((g) => g.id), ...cc.filter((g) => g.end_time * 1000 >= ab).map((_, i) => 'cc-' + i)].sort().join();
     await bis(async () => (await profilDaten(p, 'standard')).partien.sort().join() === sollIds, 'nicht alle Partien da', 30000);
     // der nächste Lauf fragt nur noch nach Neuem
-    await bis(async () => p.getByRole('button', { name: 'Prüfen', exact: true }).first().isEnabled(), 'Lauf endet nicht');
+    await bis(async () => p.locator('.pruefen:visible').first().isEnabled(), 'Lauf endet nicht');
     await p.waitForTimeout(500);
     gefragt.length = 0;
     await pruefen();
@@ -2436,7 +2460,7 @@ const ABLAEUFE = {
     };
     await bis(async () => /✓ Partien prüfen/.test(await protokoll()), 'kein Check beim Start', 30000);
     await gehe(p, 'games');
-    const knopf = p.getByRole('button', { name: 'Prüfen', exact: true }).first();
+    const knopf = p.locator('.pruefen:visible').first();
     await bis(() => knopf.isEnabled(), 'Lauf endet nicht', 60000);
     await knopf.click();
     await bis(async () => (await protokoll()).split('✓ Partien prüfen').length === 3, 'zweiter Check fehlt', 30000);
@@ -2905,7 +2929,7 @@ ABLAEUFE['Neue Fassung: Hinweis während eines Laufs, sofort neu laden, Lauf mac
   await p.reload();
   await bis(() => p.evaluate(() => !!navigator.serviceWorker.controller), 'Service Worker übernimmt nicht');
   await gehe(p, 'games');
-  await p.getByRole('button', { name: 'Prüfen', exact: true }).first().click();
+  await p.locator('.pruefen:visible').first().click();
   await p.locator('.schwebend').waitFor();
   await p.evaluate(() => (window.marke = 1));
   // Rückkehr zur App nach längerer Zeit: sucht selbst nach einer neuen Fassung

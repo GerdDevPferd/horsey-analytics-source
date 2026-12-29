@@ -142,7 +142,7 @@
     jetzt = Date.now();
   });
   let einstiegBenutzt = $state(false);
-  const einstiegAn = $derived(einstiegBenutzt || (!folder.files.length && folder.status !== 'needs-permission' && folder.supported));
+  const einstiegAn = $derived(einstiegBenutzt || (folder.gelesen && !folder.files.length && folder.status !== 'needs-permission' && folder.supported));
   $effect(() => {
     if (folder.status === 'ready') {
       void folder.files.length;
@@ -242,7 +242,7 @@
   // Ganz am Anfang führt der Einstieg; dort bleiben die Spalten mit ihren Erklärungen
   const zeilenAnsicht = $derived(opt.start_ansicht !== 'spalten' && !einstiegAn);
   const index = $derived(run.index ?? (reps.length ? G.buildIndex(reps) : null));
-  const heldFertig = $derived(bereit && (repsDa || folder.status !== 'ready'));
+  const heldFertig = $derived(bereit && folder.gelesen && (repsDa || folder.status !== 'ready'));
   const held = $derived.by(() => {
     if (!zeilenAnsicht || !heldFertig) return null;
     void jetzt;
@@ -595,7 +595,7 @@
 <!-- Aufgeräumte Ansicht (Leon 29.12.): oben eine Hauptsache mit Brett und Knopf -->
 {#snippet heldBrett()}
   {#if !heldFertig}
-    <div class="hbrett leer" aria-hidden="true"></div>
+    <div class="hbrett leer" class:unsichtbar={!folder.gelesen} aria-hidden="true"></div>
   {:else if held && held.art !== 'luecken' && heldText}
     <a class="hbrett" href={heldText.ziel} onclick={heldLos} aria-label={heldWeg ? t('sh.brett', { z: heldWeg }) : heldText.knopf}>
       <MiniBrett pos={held.pos} orientation={held.farbe} pfeile={held.art === 'abweichung' ? held.pfeile : []} />
@@ -1387,6 +1387,9 @@
   .hbrett.leer {
     background: var(--line);
     opacity: 0.5;
+  }
+  .hbrett.unsichtbar {
+    visibility: hidden;
   }
   .hbrett:focus-visible {
     outline: 3px solid var(--accent);

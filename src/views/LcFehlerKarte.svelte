@@ -308,7 +308,7 @@
   tr.hover td {
     background: var(--accent-soft);
   }
-  @media (max-width: 1100px) {
+  @media (max-width: 1500px) { /* bis hier mit Filterleiste daneben (Games) zu schmal für drei Spalten */
     .fk {
       grid-template-columns: auto minmax(200px, 1fr);
     }
