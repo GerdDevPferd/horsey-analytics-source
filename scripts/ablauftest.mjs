@@ -1601,22 +1601,31 @@ const ABLAEUFE = {
     await seite_.locator('input[type=number]').first().fill('');
     await seite_.getByRole('button', { name: 'Apply' }).click();
     await bis(async () => (await p.locator('.partie').count()) === 3, 'Rating rechts bleibt');
-    // eingeklappt: Prüfen ist nur noch ein Haken in der Reiterzeile, der Bericht hat die ganze Breite, auch nach dem Neuladen
+    // eingeklappt: Prüfen ist nur noch ein Haken rechts neben der Hauptaussage, der Bericht hat die ganze Breite, auch nach dem Neuladen
     const breite_ = () => p.locator('.inhalt').evaluate((e) => e.clientWidth);
     const vorher_ = await breite_();
     await p.getByRole('button', { name: 'Filters', exact: true }).click();
     await bis(async () => !(await seite_.count()) && (await breite_()) > vorher_ + 200, 'Filter klappen nicht ein');
     await p.reload();
     await p.locator('.partie').first().waitFor();
-    soll(!(await seite_.count()) && (await p.locator('.rechts .pruefen').innerText()).trim() === '', 'eingeklappt nicht gemerkt oder kein Haken');
+    soll(!(await seite_.count()) && (await p.locator('.eck .pruefen').innerText()).trim() === '', 'eingeklappt nicht gemerkt oder kein Haken');
     for (const k of await p.locator('.lc-tabs button[data-tab]').evaluateAll((l) => l.map((x) => x.dataset.tab))) {
       await p.locator(`.lc-tabs button[data-tab=${k}]`).click();
       await p.waitForTimeout(150);
+      // Haken: unter der Kopfleiste ganz rechts, nichts liegt darunter, der Bericht rutscht nicht nach unten
+      const e_ = await p.evaluate(() => {
+        const box = (s) => document.querySelector(s).getBoundingClientRect();
+        const i = box('.inhalt'), e = box('.eck'), l = box('.lc-tabs');
+        const drunter = [...document.querySelectorAll('.inhalt button, .inhalt b, .inhalt span, .inhalt select, .inhalt input, .inhalt svg, .inhalt td, .inhalt th')].filter((x) => !x.closest('.eck') && x.checkVisibility()).filter((x) => { const r = x.getBoundingClientRect(); return r.width && r.right > e.left && r.left < e.right && r.bottom > e.top && r.top < e.bottom; }).map((x) => x.outerHTML.slice(0, 80));
+        const texte = [...document.querySelectorAll('.inhalt .lc-pane > *, .inhalt > .leit')].filter((x) => x.checkVisibility()).map((x) => x.getBoundingClientRect().top);
+        return { unter: e.top >= l.bottom, rechts: Math.abs(e.right - i.right) < 2, drunter, start: Math.min(...texte) - i.top };
+      });
+      soll(e_.unter && e_.rechts && !e_.drunter.length && e_.start < 24, `${k}: Haken sitzt falsch: ${JSON.stringify(e_)}`);
       if (['prog', 'stats', 'check'].includes(k)) continue;
       soll(await p.evaluate(() => { const r = document.querySelector('.inhalt').getBoundingClientRect().right + 2; return ![...document.querySelectorAll('.inhalt *')].some((e) => e.getBoundingClientRect().right > r); }), `${k} ragt eingeklappt heraus`);
     }
     // Reiter so weit oben wie im Repertoire, in der installierten App in der Titelleiste und in einer Zeile
-    const lage = () => p.evaluate(() => { const e = [...document.querySelectorAll('main .reiterleiste')].find((x) => x.checkVisibility()); const r = e.getBoundingClientRect(); const re = e.querySelector('.rechts')?.getBoundingClientRect(); const me = e.querySelector('.mehr').getBoundingClientRect(); return { oben: r.top, unten: r.bottom, frei: re ? re.left - me.right : 0, ueber: re ? re.right - r.right : 0 }; });
+    const lage = () => p.evaluate(() => { const e = [...document.querySelectorAll('main .reiterleiste')].find((x) => x.checkVisibility()); const r = e.getBoundingClientRect(); const me = e.querySelector('.mehr').getBoundingClientRect(); return { oben: r.top, unten: r.bottom, ueber: me.right - r.right }; });
     const hier = await lage();
     await gehe(p, 'editor');
     soll(Math.abs((await lage()).oben - hier.oben) < 1, `Reiter nicht auf Höhe der anderen: ${hier.oben} statt ${(await lage()).oben}`);
@@ -1626,7 +1635,7 @@ const ABLAEUFE = {
       await p.evaluate((b) => { const h = document.documentElement; h.classList.add('wco'); h.style.setProperty('--tb-w', b - 140 + 'px'); h.style.setProperty('--tb-h', '33px'); }, b);
       await p.waitForTimeout(300);
       const l = await lage();
-      soll(l.oben === 0 && l.unten <= 34 && l.frei >= 0 && l.ueber <= 0, `Titelleiste (${b} px): ${JSON.stringify(l)}`);
+      soll(l.oben === 0 && l.unten <= 34 && l.ueber <= 0, `Titelleiste (${b} px): ${JSON.stringify(l)}`);
     }
     await p.evaluate(() => { document.documentElement.classList.remove('wco'); document.documentElement.removeAttribute('style'); });
     await p.locator('.lc-tabs button[data-tab=partien]').click();
@@ -1634,7 +1643,7 @@ const ABLAEUFE = {
     await seite_.waitFor();
     // schmaler: alles im Menü ⚙︎
     await p.setViewportSize({ width: 1100, height: 690 });
-    soll(!(await seite_.count()), 'Filterleiste trotz schmalem Fenster');
+    await bis(async () => !(await seite_.count()), 'Filterleiste trotz schmalem Fenster');
     await p.locator('.am-knopf').click();
     const m = p.locator('.am-inhalt');
     soll((await m.getByRole('button', { name: 'Apply' }).count()) === 1, 'nicht genau ein Übernehmen');

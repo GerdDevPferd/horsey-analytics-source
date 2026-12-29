@@ -135,16 +135,16 @@
     platz.b = breit.current ? Math.floor(inhaltBreite) : 0;
     return () => (platz.b = 0);
   });
-  /** Die Reiter und Knöpfe passen in eine Zeile, auch in der Titelleiste der installierten App: notfalls enger und kleiner */
+  /** Die Reiter passen in eine Zeile, auch in der Titelleiste der installierten App: notfalls enger und kleiner */
   function passend(leiste: HTMLElement) {
     const messen = () => {
       const kinder = [...leiste.children] as HTMLElement[];
-      const rechts = kinder.find((k) => k.classList.contains('rechts'));
-      const letzter = kinder.filter((k) => k !== rechts).at(-1);
-      if (!rechts || !letzter || !leiste.clientWidth) return leiste.removeAttribute('data-eng');
+      const letzter = kinder.at(-1);
+      if (!breit.current || !letzter || !leiste.clientWidth) return leiste.removeAttribute('data-eng');
       for (const stufe of ['0', '1', '2', '3']) {
         leiste.dataset.eng = stufe;
-        if (letzter.offsetLeft + letzter.offsetWidth - kinder[0].offsetLeft + rechts.offsetWidth + 16 <= leiste.clientWidth) break;
+        const st = getComputedStyle(leiste);
+        if (letzter.offsetLeft + letzter.offsetWidth - kinder[0].offsetLeft <= leiste.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight)) break;
       }
     };
     const groesse = new ResizeObserver(messen);
@@ -577,10 +577,16 @@
           {/if}
         </div>
 {/snippet}
+{#snippet filterKnopf()}
+  <button class="ik filter-kn" class:an={seitlich} class:wirkt={gefiltert} aria-pressed={seitlich} onclick={filterKlappen} title={t(seitlich ? 'gm.filterZu' : gefiltert ? 'gm.filterAufAn' : 'gm.filterAuf')} aria-label={t('gm.filter')}><Icon name="filter" size={18} /></button>
+{/snippet}
 <!-- Leon 29.12.: am PC rechts neben jeder Auswertung -->
 {#snippet filterLeiste()}
   <aside class="seitlich" aria-label={t('gm.filter')}>
-    <button class="primary pruefen gross" onclick={check} disabled={working} title={t('gm.checkT')}><Icon name="check" size={20} stroke={2.4} /> {t('gm.pruefenLang')}</button>
+    <div class="kopf-z">
+      <button class="primary pruefen gross" onclick={check} disabled={working} title={t('gm.checkT')}><Icon name="check" size={20} stroke={2.4} /> {t('gm.pruefenLang')}</button>
+      {@render filterKnopf()}
+    </div>
     <div class="stand-z">
       <span class="small muted" title={t('gm.title', { name: user || '–' })}>{@render standText()}</span>
       <Help text={t('gm.help')} />
@@ -650,13 +656,6 @@
         {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:akt={aktiv} onclick={klick} data-tab={k} title={VOLL[k as Tab]?.()}>{label}</button>{/snippet}
       </TabLeiste>
       {/key}
-      {#if breit.current}
-        <!-- Leon 29.12.: Filter einklappbar, dann ist Prüfen nur noch ein Haken -->
-        <span class="rechts">
-          {#if !seitlich}<button class="primary ik pruefen" onclick={check} disabled={working} title={[t('gm.pruefenLang') + ': ' + t('gm.checkT'), lauf ? laufText : ''].filter(Boolean).join('\n')} aria-label={t('gm.pruefenLang')}><Icon name="check" size={18} stroke={2.4} /></button>{/if}
-          {#if filterbar}<button class="ik filter-kn" class:an={seitlich} class:wirkt={gefiltert} aria-pressed={seitlich} onclick={filterKlappen} title={t(seitlich ? 'gm.filterZu' : gefiltert ? 'gm.filterAufAn' : 'gm.filterAuf')} aria-label={t('gm.filter')}><Icon name="filter" size={18} /></button>{/if}
-        </span>
-      {/if}
     </div>
     {#if breit.current && !seitlich && (working || zf)}
       <div class="lauf-zeile">
@@ -667,6 +666,13 @@
 
     <div class="flaeche" class:mit={seitlich}>
     <div class="inhalt" bind:clientWidth={inhaltBreite}>
+    {#if breit.current && !seitlich}
+      <!-- Leon 29.12.: eingeklappt ist Prüfen nur ein Haken, unter der Kopfleiste ganz rechts neben der Hauptaussage -->
+      <div class="eck">
+        <button class="primary ik pruefen" onclick={check} disabled={working} title={[t('gm.pruefenLang') + ': ' + t('gm.checkT'), lauf ? laufText : ''].filter(Boolean).join('\n')} aria-label={t('gm.pruefenLang')}><Icon name="check" size={18} stroke={2.4} /></button>
+        {#if filterbar}{@render filterKnopf()}{/if}
+      </div>
+    {/if}
     {#if tab === 'prog'}
       <div class="lc-pane"><Prognose /></div>
     {:else if tab === 'neu'}
@@ -938,7 +944,7 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    flex: none;
+    flex: 1;
     min-height: 48px;
     border-radius: 12px;
     font-size: 16px;
@@ -972,7 +978,20 @@
   :global(.lc-tabs.oben[data-eng='3'] > button) {
     font-size: 12.5px;
   }
-  .rechts .ik {
+  /* schwebt rechts: Überschrift, Kacheln oder Kopfzeile des Berichts rücken daneben zusammen */
+  .eck {
+    float: right;
+    display: flex;
+    gap: 8px;
+    margin: 16px 0 8px 16px;
+  }
+  .kopf-z {
+    display: flex;
+    gap: 8px;
+    flex: none;
+  }
+  .eck .ik,
+  .kopf-z .ik {
     display: inline-flex;
     align-items: center;
     justify-content: center;
