@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { grafikBreite } from '../lib/handy.svelte';
+  import { berichtBreite } from '../lib/handy.svelte';
   import GrafikTabelle from '../lib/GrafikTabelle.svelte';
   // Reiter „Spielvolumen“ wie im alten Bericht (spielvolumen_abschnitt): Stunden pro Woche der letzten 52 Wochen
   // als gestapelte Säulen je Tempo, darunter die Monate mit Partien, Stunden, Ø Dauer und Aufteilung nach Tempo.
@@ -88,7 +88,7 @@
   );
 
   // Grafik wie linien_svg(balken=True) im alten Programm
-  const B = $derived(grafikBreite(880));
+  const B = $derived(berichtBreite(880));
   const H = 170, L = 34, R = 6, O = 8, U = 18;
   const chart = $derived.by(() => {
     if (!vol) return null;
@@ -164,7 +164,6 @@
 <style>
   .gk {
     padding: 8px 0 8px;
-    max-width: 900px;
   }
   .t {
     font-size: 12.5px;

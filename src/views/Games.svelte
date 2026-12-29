@@ -23,6 +23,7 @@
   import Menu from '../lib/Menu.svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { istAktiv } from '../lib/ansicht.svelte';
+  import { platz } from '../lib/handy.svelte';
   import Help from '../lib/Help.svelte';
   import { t, zeigeZuege as zz } from '../lib/i18n.svelte';
   import { folder, chooseFolder, regrant } from '../lib/files.svelte';
@@ -120,7 +121,39 @@
   // Ohne die Berichte über das Repertoire selbst: Für sie gelten die Partienfilter nicht.
   const breit = new MediaQuery('min-width: 1200px');
   const aktiv = istAktiv();
-  const seitlich = $derived(breit.current && !['prog', 'stats', 'check'].includes(tab));
+  const filterbar = $derived(!['prog', 'stats', 'check'].includes(tab));
+  // einklappbar: Der Bericht bekommt die ganze Breite, vom Prüfen bleibt der Haken in der Reiterzeile
+  let filterZu = $state(localStorage.getItem('lc-filter-zu') === '1');
+  function filterKlappen() {
+    filterZu = !filterZu;
+    localStorage.setItem('lc-filter-zu', filterZu ? '1' : '');
+  }
+  const seitlich = $derived(breit.current && filterbar && !filterZu);
+  let inhaltBreite = $state(0);
+  $effect(() => {
+    if (!aktiv()) return;
+    platz.b = breit.current ? Math.floor(inhaltBreite) : 0;
+    return () => (platz.b = 0);
+  });
+  /** Die Reiter und Knöpfe passen in eine Zeile, auch in der Titelleiste der installierten App: notfalls enger und kleiner */
+  function passend(leiste: HTMLElement) {
+    const messen = () => {
+      const kinder = [...leiste.children] as HTMLElement[];
+      const rechts = kinder.find((k) => k.classList.contains('rechts'));
+      const letzter = kinder.filter((k) => k !== rechts).at(-1);
+      if (!rechts || !letzter || !leiste.clientWidth) return leiste.removeAttribute('data-eng');
+      for (const stufe of ['0', '1', '2', '3']) {
+        leiste.dataset.eng = stufe;
+        if (letzter.offsetLeft + letzter.offsetWidth - kinder[0].offsetLeft + rechts.offsetWidth + 16 <= leiste.clientWidth) break;
+      }
+    };
+    const groesse = new ResizeObserver(messen);
+    const inhalt = new MutationObserver(messen);
+    groesse.observe(leiste);
+    inhalt.observe(leiste, { childList: true, subtree: true, characterData: true });
+    messen();
+    return { destroy: () => (groesse.disconnect(), inhalt.disconnect()) };
+  }
   /** Filterfelder sind zu sehen: Werte (neu) aus den gespeicherten Einstellungen füllen */
   const filterOffen = $derived(optOpen || (seitlich && aktiv()));
 
@@ -297,6 +330,8 @@
     if ((rtVon || 0) !== (run.lc.ratingVon || 0) || (rtBis || 0) !== (run.lc.ratingBis || 0)) return true;
     return konten.length > 1 && !gleich(ktSel, kontenSel.length ? kontenSel : konten.map(([k]) => k));
   });
+  /** gespeicherte Filter, die gerade Partien weglassen: auch eingeklappt am Knopf zu erkennen */
+  const gefiltert = $derived(!!(run.lc.von || run.lc.bis || zf || run.lc.repertoires.length || (voll && (run.lc.ratingVon || run.lc.ratingBis || kontenSel.length))));
   const ungueltig = $derived((!!allReps.length && !repSel.length) || (konten.length > 1 && !ktSel.length));
 
   onMount(async () => {
@@ -373,6 +408,7 @@
 
   const fmtDate = (ms: number) =>
     ms ? new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '?';
+  const laufText = $derived(lauf ? t('gm.lastRun', { d: fmtDate(lauf.zeit), n: lauf.neu }) + (lauf.geaendert ? t('gm.changedN', { n: lauf.geaendert }) : '') : '');
   const zugnr = (ply: number) => `${Math.floor(ply / 2) + 1}.${ply % 2 ? '..' : ''}`;
   function verlauf(g: G.GameEntry, n: number): string {
     return R.pathText(g.moves.split(' ').filter(Boolean), n);
@@ -478,7 +514,7 @@
       {#if working}
         {run.progress}{run.progress && B.job.kind === 'rate' ? ' · ' : ''}{B.job.kind === 'rate' ? B.job.text : ''}
       {:else if lauf}
-        {t('gm.lastRun', { d: fmtDate(lauf.zeit), n: lauf.neu })}{lauf.geaendert ? t('gm.changedN', { n: lauf.geaendert }) : ''}
+        {laufText}
       {/if}
 {/snippet}
 {#snippet zfFilter()}
@@ -586,7 +622,7 @@
     </div>
     <div class="opt-fuss"><button class="primary" onclick={uebernehmen} disabled={ungueltig} title={t('gm.applyT')}>{t('gm.apply')}</button></div>
   </Menu>
-  {#if !seitlich}
+  {#if !breit.current}
   <div class="leiste titelzeile">
     <!-- Leon 15.12.: Prüfen ist ein Haken-Knopf, alle Einstellungen hinter dem Zahnrad -->
     <button class="primary ik pruefen" onclick={check} disabled={working} title={t('gm.check') + ': ' + t('gm.checkT')} aria-label={t('gm.check')}><Icon name="check" size={18} stroke={2.4} /></button>
@@ -608,16 +644,29 @@
 
   <div class="bericht">
 
-    <div class="lc-tabs reiterleiste">
+    <div class="lc-tabs reiterleiste" class:titelzeile={breit.current} class:oben={breit.current} use:passend>
       {#key erlaubt.join()}
       <TabLeiste tabs={tabsSichtbar} aktiv={tab} onwahl={(k) => showTab(k as Tab)} speicher={hat('eroeffnungen') ? 'lc-tabs2' : 'lc-tabs2-' + erlaubt.join('-')} weitere={weitere}>
         {#snippet knopf(k: string, label: string, aktiv: boolean, klick: () => void)}<button class:akt={aktiv} onclick={klick} data-tab={k} title={VOLL[k as Tab]?.()}>{label}</button>{/snippet}
       </TabLeiste>
       {/key}
+      {#if breit.current}
+        <!-- Leon 29.12.: Filter einklappbar, dann ist Prüfen nur noch ein Haken -->
+        <span class="rechts">
+          {#if !seitlich}<button class="primary ik pruefen" onclick={check} disabled={working} title={[t('gm.pruefenLang') + ': ' + t('gm.checkT'), lauf ? laufText : ''].filter(Boolean).join('\n')} aria-label={t('gm.pruefenLang')}><Icon name="check" size={18} stroke={2.4} /></button>{/if}
+          {#if filterbar}<button class="ik filter-kn" class:an={seitlich} class:wirkt={gefiltert} aria-pressed={seitlich} onclick={filterKlappen} title={t(seitlich ? 'gm.filterZu' : gefiltert ? 'gm.filterAufAn' : 'gm.filterAuf')} aria-label={t('gm.filter')}><Icon name="filter" size={18} /></button>{/if}
+        </span>
+      {/if}
     </div>
+    {#if breit.current && !seitlich && (working || zf)}
+      <div class="lauf-zeile">
+        {#if working}<button class="warn" onclick={abort} title={t('gm.cancelT')}>{t('gm.cancel')}</button><span class="small muted">{@render standText()}</span>{/if}
+        {#if zf}<button class="zf-chip small" title={t('gm.zfT')} onclick={() => (zf = '')}>{zf} · {t('gm.count', { n: zfCount ?? 0 })} ✕</button>{/if}
+      </div>
+    {/if}
 
     <div class="flaeche" class:mit={seitlich}>
-    <div class="inhalt">
+    <div class="inhalt" bind:clientWidth={inhaltBreite}>
     {#if tab === 'prog'}
       <div class="lc-pane"><Prognose /></div>
     {:else if tab === 'neu'}
@@ -894,6 +943,53 @@
     border-radius: 12px;
     font-size: 16px;
     font-weight: 600;
+  }
+  /* Reiter ganz oben wie in den anderen Bereichen */
+  .lc-tabs.oben {
+    margin: -8px 0 0;
+    padding-right: 48px; /* ⚙︎ */
+    flex-wrap: nowrap;
+    gap: 16px;
+  }
+  :global(html.wco) .lc-tabs.oben {
+    padding-right: 0;
+  }
+  .lc-tabs.oben > :global(*) {
+    flex: none;
+  }
+  :global(.lc-tabs.oben:not([data-eng='0'])) {
+    gap: 8px;
+  }
+  .lc-tabs.oben > :global(button) {
+    font-size: 14.5px;
+  }
+  :global(.lc-tabs.oben[data-eng='2'] > button) {
+    font-size: 13px;
+  }
+  :global(.lc-tabs.oben[data-eng='3']) {
+    gap: 4px;
+  }
+  :global(.lc-tabs.oben[data-eng='3'] > button) {
+    font-size: 12.5px;
+  }
+  .rechts .ik {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 8px;
+  }
+  .filter-kn.an {
+    background: var(--accent-soft);
+  }
+  .filter-kn.wirkt {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .lauf-zeile {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 0 0;
   }
   .stand-z {
     display: flex;

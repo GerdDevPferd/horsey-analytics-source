@@ -196,9 +196,6 @@
 </div>
 
 <style>
-  .ub {
-    max-width: 860px;
-  }
   .muted {
     color: var(--muted);
   }

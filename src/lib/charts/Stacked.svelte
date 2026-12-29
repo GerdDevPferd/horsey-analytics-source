@@ -1,13 +1,13 @@
 <script lang="ts">
   // 100-%-Balken je Zeile (gestapelt_svg im alten Programm).
   import { fx } from '../lc';
-  import { grafikBreite } from '../handy.svelte';
+  import { berichtBreite } from '../handy.svelte';
   let {
     zeilen,
     farben,
     width: pc = 640,
   }: { zeilen: { name: string; anteile: number[]; tips: string[] }[]; farben: string[]; width?: number } = $props();
-  const width = $derived(grafikBreite(pc));
+  const width = $derived(berichtBreite(pc));
   const L = 96;
   const ZH = 30;
   const B = 18;

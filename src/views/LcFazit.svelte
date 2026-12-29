@@ -221,7 +221,6 @@
     --fz-neutral: #a3a3a0;
     --fz-weiss: #d9d9d4;
     --fz-schwarz: #4a4a48;
-    max-width: 1100px;
   }
   :global(:root.dark) .fz {
     --fz-neutral: #7c7c7a;
@@ -260,7 +259,6 @@
     vertical-align: -1px;
   }
   .balken {
-    max-width: 860px;
     font-size: 0.88rem;
   }
   .zeile {
@@ -335,7 +333,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
     gap: 16px 32px;
-    max-width: 860px;
   }
   figure {
     margin: 0;

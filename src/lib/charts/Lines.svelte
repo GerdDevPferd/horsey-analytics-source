@@ -1,7 +1,7 @@
 <script lang="ts">
   // Linien über die Messpunkte, Nulllinie in der Mitte (linien_svg im alten Programm).
   type Serie = { name: string; color: string; werte: (number | null)[]; ns: number[] };
-  import { grafikBreite } from '../handy.svelte';
+  import { berichtBreite } from '../handy.svelte';
   let {
     serien,
     labels,
@@ -12,7 +12,7 @@
     width: pc = 640,
     height = 230,
   }: { serien: Serie[]; labels: string[]; max: number; fmtAxis: (v: number) => string; fmtVal: (v: number) => string; gamesWord: string; width?: number; height?: number } = $props();
-  const width = $derived(grafikBreite(pc));
+  const width = $derived(berichtBreite(pc));
   const eng = $derived(width < pc);
   const L = $derived(eng ? 44 : 60);
   const R = $derived(eng ? 92 : 120);

@@ -73,9 +73,6 @@
 {/if}
 
 <style>
-  .sz {
-    max-width: 860px;
-  }
   .muted {
     color: var(--muted);
   }

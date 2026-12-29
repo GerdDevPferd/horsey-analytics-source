@@ -134,7 +134,6 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    max-width: 760px;
     font-size: 0.85rem;
   }
   .zeile {

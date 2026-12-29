@@ -19,3 +19,8 @@ export function inSicht(el: HTMLElement, aktiv: boolean) {
   holen(aktiv);
   return { update: holen };
 }
+
+/** Platz für die Berichte der Auswertung am PC (setzt Games.svelte, solange sie zu sehen ist; 0 = Breite wie im Report) */
+export const platz = $state({ b: 0 });
+/** wie grafikBreite, nutzt am PC aber den ganzen Platz neben den Filtern (Leon 29.12.) */
+export const berichtBreite = (pc: number) => (!schmal.current && platz.b > pc ? platz.b : grafikBreite(pc));

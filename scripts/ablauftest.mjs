@@ -1601,6 +1601,37 @@ const ABLAEUFE = {
     await seite_.locator('input[type=number]').first().fill('');
     await seite_.getByRole('button', { name: 'Apply' }).click();
     await bis(async () => (await p.locator('.partie').count()) === 3, 'Rating rechts bleibt');
+    // eingeklappt: Prüfen ist nur noch ein Haken in der Reiterzeile, der Bericht hat die ganze Breite, auch nach dem Neuladen
+    const breite_ = () => p.locator('.inhalt').evaluate((e) => e.clientWidth);
+    const vorher_ = await breite_();
+    await p.getByRole('button', { name: 'Filters', exact: true }).click();
+    await bis(async () => !(await seite_.count()) && (await breite_()) > vorher_ + 200, 'Filter klappen nicht ein');
+    await p.reload();
+    await p.locator('.partie').first().waitFor();
+    soll(!(await seite_.count()) && (await p.locator('.rechts .pruefen').innerText()).trim() === '', 'eingeklappt nicht gemerkt oder kein Haken');
+    for (const k of await p.locator('.lc-tabs button[data-tab]').evaluateAll((l) => l.map((x) => x.dataset.tab))) {
+      await p.locator(`.lc-tabs button[data-tab=${k}]`).click();
+      await p.waitForTimeout(150);
+      if (['prog', 'stats', 'check'].includes(k)) continue;
+      soll(await p.evaluate(() => { const r = document.querySelector('.inhalt').getBoundingClientRect().right + 2; return ![...document.querySelectorAll('.inhalt *')].some((e) => e.getBoundingClientRect().right > r); }), `${k} ragt eingeklappt heraus`);
+    }
+    // Reiter so weit oben wie im Repertoire, in der installierten App in der Titelleiste und in einer Zeile
+    const lage = () => p.evaluate(() => { const e = [...document.querySelectorAll('main .reiterleiste')].find((x) => x.checkVisibility()); const r = e.getBoundingClientRect(); const re = e.querySelector('.rechts')?.getBoundingClientRect(); const me = e.querySelector('.mehr').getBoundingClientRect(); return { oben: r.top, unten: r.bottom, frei: re ? re.left - me.right : 0, ueber: re ? re.right - r.right : 0 }; });
+    const hier = await lage();
+    await gehe(p, 'editor');
+    soll(Math.abs((await lage()).oben - hier.oben) < 1, `Reiter nicht auf Höhe der anderen: ${hier.oben} statt ${(await lage()).oben}`);
+    await gehe(p, 'games');
+    for (const b of [1200, 1366]) {
+      await p.setViewportSize({ width: b, height: 690 });
+      await p.evaluate((b) => { const h = document.documentElement; h.classList.add('wco'); h.style.setProperty('--tb-w', b - 140 + 'px'); h.style.setProperty('--tb-h', '33px'); }, b);
+      await p.waitForTimeout(300);
+      const l = await lage();
+      soll(l.oben === 0 && l.unten <= 34 && l.frei >= 0 && l.ueber <= 0, `Titelleiste (${b} px): ${JSON.stringify(l)}`);
+    }
+    await p.evaluate(() => { document.documentElement.classList.remove('wco'); document.documentElement.removeAttribute('style'); });
+    await p.locator('.lc-tabs button[data-tab=partien]').click();
+    await p.getByRole('button', { name: 'Filters', exact: true }).click();
+    await seite_.waitFor();
     // schmaler: alles im Menü ⚙︎
     await p.setViewportSize({ width: 1100, height: 690 });
     soll(!(await seite_.count()), 'Filterleiste trotz schmalem Fenster');

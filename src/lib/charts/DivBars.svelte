@@ -1,6 +1,6 @@
 <script lang="ts">
   // Waagerechte Balken um eine Nulllinie (divergierend_svg im alten Programm).
-  import { grafikBreite } from '../handy.svelte';
+  import { berichtBreite } from '../handy.svelte';
   let {
     rows,
     max,
@@ -9,7 +9,7 @@
     width: pc = 640,
     left: links = 150,
   }: { rows: { name: string; v: number; tip: string }[]; max: number; fmtAxis: (v: number) => string; fmtVal: (v: number) => string; width?: number; left?: number } = $props();
-  const width = $derived(grafikBreite(pc));
+  const width = $derived(berichtBreite(pc));
   const left = $derived(width < pc ? Math.min(links, 132) : links);
   const zh = 26;
   const b = 16;

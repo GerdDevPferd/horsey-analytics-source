@@ -228,7 +228,6 @@
 
 <style>
   .ph {
-    max-width: 860px;
     --er: #8a8a86;
   }
   .muted {

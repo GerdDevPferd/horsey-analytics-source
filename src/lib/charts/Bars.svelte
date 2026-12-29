@@ -1,6 +1,6 @@
 <script lang="ts">
   // Säulendiagramm (balken_svg im alten Programm): oben abgerundete Säulen, Werte darüber, Raster in Vierteln.
-  import { grafikBreite } from '../handy.svelte';
+  import { berichtBreite } from '../handy.svelte';
   let {
     werte,
     max,
@@ -10,7 +10,7 @@
     height = 180,
     yTitel = '',
   }: { werte: { label: string; v: number; tip: string }[]; max: number; farben: string | string[]; fmt: (v: number) => string; width?: number; height?: number; yTitel?: string } = $props();
-  const width = $derived(grafikBreite(pc));
+  const width = $derived(berichtBreite(pc));
   const L = 40;
   const U = 28;
   const O = 14;

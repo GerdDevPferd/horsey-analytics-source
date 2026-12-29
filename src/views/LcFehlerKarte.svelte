@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { platz } from '../lib/handy.svelte';
   // Auswertung › Fehler (Leon 19.12., bis 22.12. „Fehlerkarte“): Heatmap der Fehler je Feld, Fehlerquote je Zug,
   // davor die häufigsten Fehler je Repertoire
   import { t, zeigeSan } from '../lib/i18n.svelte';
@@ -106,7 +107,7 @@
 <LcFehlerListe {partien} stufe={f.stufe} />
 
 <!-- Leon 20.12.: Brett an derselben Stelle wie überall, daneben die Optionen, ganz rechts die Zugliste -->
-<div class="fk" id="fehlerkarte">
+<div class="fk" class:eng={platz.b > 0 && platz.b < 1150} id="fehlerkarte">
   <div class="brett-sp">
     <div class="brett" role="img" aria-label={t('fk.titel')} onmouseleave={() => (hoverFeld = null)}>
       {#each reihen as r (r)}
@@ -308,7 +309,14 @@
   tr.hover td {
     background: var(--accent-soft);
   }
-  @media (max-width: 1500px) { /* bis hier mit Filterleiste daneben (Games) zu schmal für drei Spalten */
+  /* neben den Filtern zu schmal für drei Spalten */
+  .fk.eng {
+    grid-template-columns: auto minmax(200px, 1fr);
+  }
+  .fk.eng .zuege {
+    grid-column: 1 / -1;
+  }
+  @media (max-width: 1200px) {
     .fk {
       grid-template-columns: auto minmax(200px, 1fr);
     }
