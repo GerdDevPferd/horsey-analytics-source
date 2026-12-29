@@ -20,6 +20,7 @@ import type { Card } from './trainer';
 import { abwarten, datenbankAbfrage, exploreWarten, peek, NeedsLogin, type ExplorerResult } from './explorer.svelte';
 import { parseUci } from 'chessops/util';
 import { gereiht } from './prozesse.svelte';
+import { log } from './log.svelte';
 import { parallel } from './parallel';
 import { hat } from './modus.svelte';
 import { durchrechnen, KNOTEN, nachrechnenAktiv, sichern } from './nachrechnen.svelte';
@@ -31,8 +32,15 @@ class Job {
   busy = $state(false);
   kind = $state<'' | 'rate' | 'prog' | 'weak' | 'traps' | 'critical' | 'tactics' | 'endgames' | 'vorteil' | 'blunder'>('');
   text = $state('');
-  error = $state('');
+  #error = $state('');
   abort = false;
+  get error() {
+    return this.#error;
+  }
+  /** was nach dem Abbrechen noch schiefgeht, ist nur die Folge davon */
+  set error(text: string) {
+    if (!text || !this.abort) this.#error = text;
+  }
 }
 export const job = new Job();
 
@@ -42,8 +50,29 @@ function eng(): Engine {
   return engine;
 }
 
+/** Endet sofort: Stockfish wird beendet (der nächste Lauf startet ihn neu), statt auf seine Antwort zu warten. Auf dem
+ *  iPhone kam die nach einer Pause im Hintergrund mitunter nie, dann blieb das Prozess-Fenster stehen (Leon 29.12.). */
 export function cancel() {
   job.abort = true;
+  engine?.destroy(true);
+  engine = null;
+}
+
+/** Rahmen um jeden Lauf: Was auch passiert (auch beim Speichern am Schluss), danach gilt er als beendet. */
+function sauber<A extends unknown[], R>(f: (...a: A) => Promise<R>): (...a: A) => Promise<R | undefined> {
+  return async (...a) => {
+    job.abort = false;
+    try {
+      return await f(...a);
+    } catch (e) {
+      const text = String((e as Error)?.message ?? e);
+      if (job.abort) log(`Nach dem Abbrechen: ${text}`);
+      else job.error = text;
+      return undefined;
+    } finally {
+      Object.assign(job, { busy: false, kind: '', text: '' });
+    }
+  };
 }
 
 // ------------------------------------------------------------------ Partien bewerten
@@ -571,12 +600,12 @@ export async function nachPartienCheck(neu: number) {
 
 // Leon 20.12.: alle Läufe reihen sich in die gemeinsame Warteschlange ein (lib/prozesse.svelte.ts)
 // Merk-Schlüssel (Leon 21.12.): so lassen sich nicht fertig gewordene Läufe beim nächsten Start wieder aufnehmen (fortsetzen.ts)
-export const rateGames = gereiht(() => t('pr.rate'), rateGames_, () => ({ key: 'rate' }));
-export const runPrognosis = gereiht(() => t('pr.prog'), runPrognosis_, (...a) => ({ key: 'prog', args: [a[0], a[1]] }));
-export const runWeak = gereiht(() => t('pr.weak'), runWeak_, () => ({ key: 'weak' }));
-export const runTraps = gereiht(() => t('pr.traps'), runTraps_, (...a) => ({ key: 'traps', args: [a[1]] }));
-export const runCritical = gereiht(() => t('pr.critical'), runCritical_, () => ({ key: 'critical' }));
-export const runTactics = gereiht(() => t('pr.tactics'), runTactics_, (...a) => (a[1] || a[2] ? null : { key: 'tactics' }));
-export const runEndgames = gereiht(() => t('pr.endgames'), runEndgames_, (...a) => (a[1] ? null : { key: 'endgames' }));
-export const runVorteil = gereiht(() => t('pr.vorteil'), runVorteil_, () => ({ key: 'vorteil' }));
-export const runBlunderVor = gereiht(() => t('pr.blunder'), runBlunderVor_, (...a) => ({ key: 'blunder', args: [a[0] ?? 30] }));
+export const rateGames = gereiht(() => t('pr.rate'), sauber(rateGames_), () => ({ key: 'rate' }));
+export const runPrognosis = gereiht(() => t('pr.prog'), sauber(runPrognosis_), (...a) => ({ key: 'prog', args: [a[0], a[1]] }));
+export const runWeak = gereiht(() => t('pr.weak'), sauber(runWeak_), () => ({ key: 'weak' }));
+export const runTraps = gereiht(() => t('pr.traps'), sauber(runTraps_), (...a) => ({ key: 'traps', args: [a[1]] }));
+export const runCritical = gereiht(() => t('pr.critical'), sauber(runCritical_), () => ({ key: 'critical' }));
+export const runTactics = gereiht(() => t('pr.tactics'), sauber(runTactics_), (...a) => (a[1] || a[2] ? null : { key: 'tactics' }));
+export const runEndgames = gereiht(() => t('pr.endgames'), sauber(runEndgames_), (...a) => (a[1] ? null : { key: 'endgames' }));
+export const runVorteil = gereiht(() => t('pr.vorteil'), sauber(runVorteil_), () => ({ key: 'vorteil' }));
+export const runBlunderVor = gereiht(() => t('pr.blunder'), sauber(runBlunderVor_), (...a) => ({ key: 'blunder', args: [a[0] ?? 30] }));

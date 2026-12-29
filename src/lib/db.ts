@@ -18,20 +18,31 @@ export function profilDb(id = aktivesProfil().id): Promise<IDBPDatabase> {
       upgrade(d) {
         if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
       },
+      terminated: () => void offen.delete(name),
     });
     offen.set(name, p);
   }
   return p;
 }
 const db = (key?: string) => profilDb(key !== undefined && GLOBAL.has(key) ? STANDARD_ID : undefined);
+/** iOS trennt die Datenbank mitunter, während die App im Hintergrund ist: dann einmal neu verbinden */
+async function verbunden<T>(key: string, f: (d: IDBPDatabase) => Promise<T>): Promise<T> {
+  try {
+    return await f(await db(key));
+  } catch (e) {
+    if (!['InvalidStateError', 'UnknownError'].includes((e as Error)?.name)) throw e;
+    offen.clear();
+    return f(await db(key));
+  }
+}
 const mitGlobal = () => aktivesProfil().id !== STANDARD_ID;
 
 export async function get<T>(key: string): Promise<T | undefined> {
-  return (await db(key)).get('kv', key) as Promise<T | undefined>;
+  return verbunden(key, (d) => d.get('kv', key) as Promise<T | undefined>);
 }
 
 export async function set<T>(key: string, value: T): Promise<void> {
-  await (await db(key)).put('kv', value, key);
+  await verbunden(key, (d) => d.put('kv', value, key));
 }
 
 /** lesen, ändern und schreiben in einem Zug: Was ein anderes Fenster inzwischen gespeichert hat, geht nicht verloren */

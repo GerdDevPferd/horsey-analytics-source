@@ -35,6 +35,8 @@ type Listener = (lines: EngineLine[], fen: string) => void;
 const rechnend = new Set<Engine>();
 export const engineBeschaeftigt = () => rechnend.size > 0;
 
+const beendet = () => new DOMException('Stockfish beendet', 'AbortError');
+
 export class Engine {
   private worker: Worker;
   private ready: Promise<void>;
@@ -56,6 +58,9 @@ export class Engine {
   private abgebrochen = false;
   private once: { resolve: (r: EvalResult) => void; lines: EngineLine[]; jeZug: Map<string, EngineLine>; moves?: string[] } | null = null;
   private onceChain: Promise<unknown> = Promise.resolve();
+  /** nach destroy(true): Wartende bekommen einen AbortError, statt auf eine Antwort zu hoffen, die nicht mehr kommt */
+  private tot = false;
+  private beimEnde = new Set<(e: Error) => void>();
   readonly info: EngineInfo;
   multiPv = 3;
 
@@ -67,15 +72,18 @@ export class Engine {
     this.info = { multiThreaded: multi, threads };
     this.worker = new Worker(`${import.meta.env.BASE_URL}engine/${file}`);
     this.worker.onmessage = (e: MessageEvent) => this.onLine(String(e.data));
-    this.ready = new Promise((resolve) => {
+    this.ready = new Promise((resolve, reject) => {
+      this.beimEnde.add(reject);
       const wait = (e: MessageEvent) => {
         if (String(e.data) === 'readyok') {
           this.worker.removeEventListener('message', wait);
+          this.beimEnde.delete(reject);
           resolve();
         }
       };
       this.worker.addEventListener('message', wait);
     });
+    this.ready.catch(() => {}); // wartet gerade niemand darauf, ist das Ende kein Fehler
     this.send('uci');
     if (multi) this.send(`setoption name Threads value ${threads}`);
     this.send(`setoption name Hash value ${leise ? 16 : 64}`);
@@ -123,7 +131,13 @@ export class Engine {
   private einmal(fen: string, ziel: string, moves?: string[], multipv = 1): Promise<EvalResult> {
     const job = this.onceChain.then(
       () =>
-        new Promise<EvalResult>((resolve) => {
+        new Promise<EvalResult>((ok, reject) => {
+          if (this.tot) return reject(beendet());
+          this.beimEnde.add(reject);
+          const resolve = (r: EvalResult) => {
+            this.beimEnde.delete(reject);
+            ok(r);
+          };
           this.once = { resolve, lines: [], jeZug: new Map(), moves };
           this.currentFen = fen;
           this.searching = true;
@@ -156,9 +170,14 @@ export class Engine {
     }
   }
 
-  destroy() {
+  /** absagen: Wer noch auf ein Ergebnis wartet, bekommt einen AbortError (Läufe im Hintergrund). Ohne absagen bleibt es
+   *  still, z. B. wenn eine Ansicht mit ihrer Engine verschwindet. */
+  destroy(absagen = false) {
     this.searching = false;
+    this.tot = absagen;
     this.worker.terminate();
+    if (absagen) for (const f of this.beimEnde) f(beendet());
+    this.beimEnde.clear();
   }
 
   private startPending() {

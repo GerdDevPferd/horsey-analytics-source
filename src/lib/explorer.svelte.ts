@@ -184,12 +184,20 @@ export async function explore(fen: string, filter?: Filter, o: AbfrageOptionen =
   return data;
 }
 
+/** Endet beim Abbrechen gleich, auch wenn die Antwort noch aussteht (oder nie kommt) */
+function bisAbbruch<T>(p: Promise<T>, abbruch: () => boolean): Promise<T> {
+  return new Promise<T>((ok, nein) => {
+    const iv = setInterval(() => abbruch() && nein(new DOMException('abgebrochen', 'AbortError')), 200);
+    void p.then(ok, nein).finally(() => clearInterval(iv));
+  });
+}
+
 /** Für Läufe im Hintergrund: wartet eine Bremse von Lichess ab und fragt dann weiter. null = abgebrochen */
 export async function abwarten<T>(f: (o: AbfrageOptionen) => Promise<T>, abbruch: () => boolean, bremse?: (an: boolean) => void): Promise<T | null> {
   let zeitlimit = 0;
   while (!abbruch()) {
     try {
-      return await f({ hintergrund: true, abbruch });
+      return await bisAbbruch(f({ hintergrund: true, abbruch }), abbruch);
     } catch (e) {
       if ((e as Error)?.name === 'AbortError' && abbruch()) return null;
       if ((e as Error)?.name === 'TimeoutError' && ++zeitlimit < 3) continue;

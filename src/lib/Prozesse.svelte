@@ -1,7 +1,7 @@
 <script lang="ts">
   // Schwebende Anzeige unten rechts (wie details.log.schwebend im alten Programm): sichtbar, solange etwas läuft,
   // 4 s nach dem Ende und bei Fehlern (bis ✕). Klick klappt die Ausgabe auf.
-  import { prozesse, starte, unfertig, unfertigAufnehmen, unfertigVerwerfen, erneut, type Griff } from './prozesse.svelte';
+  import { prozesse, starte, unfertig, unfertigAufnehmen, unfertigVerwerfen, erneut, prozessAbbrechen, type Griff } from './prozesse.svelte';
   import { job, cancel as jobCancel } from './batch.svelte';
   import { run, cancel as runCancel } from './gamesRun.svelte';
   import { t } from './i18n.svelte';
@@ -22,7 +22,7 @@
     if (busy && jg && text) jg.status(text);
     if (!busy && jg) {
       if (err) jg.fehler(err);
-      else jg.fertig();
+      else jg.fertig(job.abort ? t('pr.abgebrochen') : undefined);
       jg = null;
     }
     });
@@ -51,7 +51,8 @@
   });
   let weg = $state<number[]>([]);
   let offen = $state(false);
-  const sichtbar = $derived(prozesse.liste.filter((p) => !weg.includes(p.id) && (p.laeuft || p.fehler || jetzt - p.ende < (offen ? 600000 : 4000))));
+  // Abgebrochenes verschwindet gleich (Leon 29.12.)
+  const sichtbar = $derived(prozesse.liste.filter((p) => !weg.includes(p.id) && (p.laeuft || p.fehler || (!p.abgebrochen && jetzt - p.ende < (offen ? 600000 : 4000)))));
   const fehler = $derived(sichtbar.some((p) => p.fehler));
   const wartend = $derived(prozesse.wartend);
   // Leon 20.12.: solange etwas läuft oder wartet, lässt sich das Fenster nicht wegklicken
@@ -91,7 +92,7 @@
       {#if wartend.length}<span class="anz" title={t('pr.schlange')}>+{wartend.length} {t('pr.wartet')}</span>{/if}
       {#if !offen}
         {#each sichtbar.filter((p) => p.laeuft && p.abbrechen) as p (p.id)}
-          <button type="button" class="ab" title={t('pr.abbrechenT', { n: p.name })} onclick={(e) => { e.preventDefault(); p.abbrechen?.(); }}>{t('rv.stop')}</button>
+          <button type="button" class="ab" title={t('pr.abbrechenT', { n: p.name })} disabled={p.abgebrochen} onclick={(e) => { e.preventDefault(); prozessAbbrechen(p); }}>{t('rv.stop')}</button>
         {/each}
       {/if}
       {#if !offen}
@@ -131,7 +132,7 @@
           <span class="zst">{p.laeuft ? '▶' : p.fehler ? '✗' : '✓'}</span>
           <b>{p.name}</b>
           <span class="txt">{p.fehler || p.status || (p.laeuft ? '…' : '')}</span>
-          {#if p.laeuft && p.abbrechen}<button type="button" class="ab" onclick={() => p.abbrechen?.()}>{t('rv.stop')}</button>{/if}
+          {#if p.laeuft && p.abbrechen}<button type="button" class="ab" disabled={p.abgebrochen} onclick={() => prozessAbbrechen(p)}>{t('rv.stop')}</button>{/if}
           {#if p.fehler && p.merk}<button type="button" class="ab gut" onclick={() => { weg = [...weg, p.id]; erneut(p.merk!); }}>{t('pr.erneut')}</button>{/if}
         </li>
       {/each}

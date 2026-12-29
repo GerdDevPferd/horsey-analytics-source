@@ -16,6 +16,8 @@ export interface Prozess {
   start: number;
   ende: number;
   abbrechen?: () => void;
+  /** Abbrechen gedrückt: verschwindet, sobald der Lauf endet */
+  abgebrochen?: boolean;
   /** gemerkter Lauf, zu dem der Prozess gehört (Leon 21.12.: nach „Failed to fetch“ mit einem Klick neu starten) */
   merk?: Merk;
 }
@@ -98,6 +100,12 @@ export function starte(name: string, abbrechen?: () => void): Griff {
       log(`✗ ${name}: Fehler: ${t}`);
     },
   };
+}
+
+/** Abbrechen im Prozess-Fenster */
+export function prozessAbbrechen(p: Prozess) {
+  p.abgebrochen = true;
+  p.abbrechen?.();
 }
 
 /** Prozess für eine async-Funktion: Start, Ende und Fehler automatisch. */

@@ -1246,6 +1246,53 @@ const ABLAEUFE = {
     await p.locator('.tr-r .abw', { hasText: 'Kritische Stellungen' }).waitFor();
     return p;
   },
+  async 'Prozesse: Abbrechen bei „Kritische Stellungen“ schließt das Fenster gleich, auch wenn Stockfish oder Lichess nicht mehr antworten'() {
+    for (const stumm of ['stockfish', 'lichess', 'datenbank']) {
+      const p = await seite({
+        geraet: IPHONE,
+        // 3. Qxe5# ist hier klar der einzige Zug, danach fragt die Suche die Datenbank
+        dateien: { 'Matt.pgn': '[Event "Matt"]\n[Orientation "white"]\n\n1. e4 e5 2. Qh5 Ke7 3. Qxe5# *\n' },
+        netz: (u) => stumm === 'lichess' && u.hostname === 'explorer.lichess.ovh' && { haengt: true },
+        // Auf dem iPhone beendet das System Worker im Hintergrund: keine Antwort mehr nach „go“
+        vorher: () => {
+          const post = Worker.prototype.postMessage;
+          Worker.prototype.postMessage = function (m, ...r) {
+            if (window.stummeEngine && typeof m === 'string' && m.startsWith('go ')) return void (window.verschluckt = true);
+            return post.call(this, m, ...r);
+          };
+          const put = IDBObjectStore.prototype.put;
+          IDBObjectStore.prototype.put = function (...a) {
+            if (window.speichernKaputt && a[1] === 'critical') throw new DOMException('Speichern geht nicht', 'DataError');
+            return put.apply(this, a);
+          };
+        },
+      });
+      await p.evaluate((x) => {
+        window.stummeEngine = x !== 'lichess';
+        window.speichernKaputt = x === 'datenbank';
+      }, stumm);
+      await gehe(p, 'trainer/critical');
+      const suchen = () => p.getByRole('button', { name: /suchen/i }).first();
+      await suchen().click();
+      const fenster = p.locator('.schwebend', { hasText: 'Kritische Stellungen suchen' });
+      await fenster.getByText(/\d+\/\d+/).first().waitFor();
+      if (stumm !== 'lichess') await bis(() => p.evaluate(() => window.verschluckt), 'Stockfish wurde nicht gefragt');
+      else await p.waitForTimeout(2500);
+      soll(await fenster.isVisible(), stumm + ': Lauf hängt nicht wie nachgestellt');
+      await fenster.getByRole('button', { name: 'Abbrechen' }).click();
+      await bis(async () => !(await fenster.count()), stumm + ': Fenster bleibt nach dem Abbrechen stehen', 2000);
+      // danach läuft die Suche mit frischem Stockfish wieder an und durch
+      await p.evaluate(() => (window.stummeEngine = window.speichernKaputt = false));
+      if (stumm === 'stockfish') {
+        await suchen().click();
+        await fenster.waitFor();
+        await bis(async () => !(await fenster.count()), 'zweiter Lauf wird nicht fertig', 60000);
+      }
+      soll(!p.fehler.length, p.fehler.join());
+      if (stumm === 'datenbank') return p;
+      await p.context().close();
+    }
+  },
   async 'Analyse: Menü ⚙︎ enthält alle früheren Knöpfe'() {
     const p = await seite();
     await gehe(p, 'analysis');

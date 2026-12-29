@@ -40,6 +40,11 @@ export function schlaf(ms: number): Promise<void> {
     const id = naechste++;
     offen.set(id, r);
     w.postMessage([id, ms]);
+    // iOS beendet Worker im Hintergrund mitunter ganz: dann weckt der Zeitgeber der Seite
+    setTimeout(() => {
+      offen.get(id)?.();
+      offen.delete(id);
+    }, ms + 1000);
   });
 }
 
