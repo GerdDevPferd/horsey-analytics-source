@@ -2,6 +2,8 @@
 // Genauigkeit je Zug und je Seite sowie Ungenauigkeiten/Fehler/Patzer – nach den Formeln von Lichess
 // (lila AccuracyPercent / WinPercent, Advice-Schwellen 5/10/15 Prozentpunkte Gewinnchance).
 import { START, type Knoten } from './analysis';
+import { PHASEN, phasenfolge, type Phase } from './phase';
+import { gewinnchance } from './gewinn';
 import { Chess, type Position } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { parseUci, opposite } from 'chessops/util';
@@ -33,8 +35,7 @@ export function hauptlinie(N: (Knoten | null)[]): number[] {
 export function winPct(cp: number): number {
   if (cp >= 9000) return 100;
   if (cp <= -9000) return 0;
-  const c = Math.max(-1000, Math.min(1000, cp));
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
+  return gewinnchance(cp, 1000);
 }
 
 /** Bewertung als Text aus Sicht von Weiß, geschrieben wie im PGN ([%eval]): 0.35, -1.20, #3, #-2 */
@@ -106,7 +107,6 @@ export interface ZugReview {
   extra?: 'brillant' | 'grossartig';
   phase: Phase;
 }
-export type Phase = 'eroeffnung' | 'mittelspiel' | 'endspiel';
 type ProSeite = { weiss: number | null; schwarz: number | null };
 export interface ReviewErgebnis {
   ids: number[];
@@ -128,18 +128,7 @@ const posVon = (fen: string): Position | null => {
   return p.isOk ? p.value : null;
 };
 
-/** Partiephase einer Stellung (eigene Faustregel nach der Zahl der Figuren ohne Bauern/Könige):
- *  Endspiel ab höchstens 6 Figuren, Mittelspiel ab Halbzug 25, höchstens 10 Figuren oder gelichteter Grundreihe. */
-export function phaseVon(fen: string, ply: number): Phase {
-  const brett = fen.split(' ')[0];
-  const figuren = (brett.match(/[nbrqNBRQ]/g) ?? []).length;
-  if (figuren <= 6) return 'endspiel';
-  const reihen = brett.split('/');
-  const grund = (r: string, re: RegExp) => (r.match(re) ?? []).length;
-  const gelichtet = grund(reihen[7] ?? '', /[NBRQK]/g) < 4 || grund(reihen[0] ?? '', /[nbrqk]/g) < 4;
-  if (ply > 24 || figuren <= 10 || gelichtet) return 'mittelspiel';
-  return 'eroeffnung';
-}
+const brettVon = (fen: string) => parseFen(fen).unwrap().board;
 
 /** Wie viel Material der Gegner sofort gewinnen kann: größter Gewinn über alle eigenen Figuren ohne Bauern/König
  *  (ungedeckt = voller Wert, sonst Wert minus billigster Angreifer). */
@@ -178,6 +167,7 @@ export function auswerten(N: (Knoten | null)[], r: ReviewDaten | undefined): Rev
   const ids = hauptlinie(N);
   const kurve = ids.map((id) => (r && r.cp[id] !== undefined ? winPct(r.cp[id]) : null));
   const zuege: ZugReview[] = [];
+  const phaseBei = phasenfolge();
   for (let j = 1; j < ids.length; j++) {
     const a = kurve[j - 1];
     const b = kurve[j];
@@ -200,7 +190,7 @@ export function auswerten(N: (Knoten | null)[], r: ReviewDaten | undefined): Rev
         if (vorher - zweitSicht >= 20 && nachher >= 25) extra = 'grossartig';
       }
     }
-    const phase = phaseVon(N[vorId]!.f, j - 1);
+    const phase = phaseBei(brettVon(N[vorId]!.f));
     zuege.push({ id: ids[j], weiss, vorher, nachher, genauigkeit: zugGenauigkeit(vorher, nachher), urteil, extra, phase });
   }
   const vollstaendig = kurve.every((x) => x !== null);
@@ -221,16 +211,9 @@ export function auswerten(N: (Knoten | null)[], r: ReviewDaten | undefined): Rev
   const leer = () => ({ ungenau: 0, fehler: 0, patzer: 0 });
   const zaehl = { weiss: leer(), schwarz: leer() };
   for (const z of zuege) if (z.urteil) zaehl[z.weiss ? 'weiss' : 'schwarz'][z.urteil]++;
-  // Phasen: einmal Mittelspiel, nie wieder Eröffnung
-  let stufe = 0;
-  const RANG: Phase[] = ['eroeffnung', 'mittelspiel', 'endspiel'];
-  for (const z of zuege) {
-    stufe = Math.max(stufe, RANG.indexOf(z.phase));
-    z.phase = RANG[stufe];
-  }
   const schnitt = (liste: number[]) => (liste.length ? (mittel(liste) + liste.length / liste.reduce((a, x) => a + 1 / Math.max(x, 0.01), 0)) / 2 : null);
   const phasen = {} as Record<Phase, ProSeite>;
-  for (const ph of RANG)
+  for (const ph of PHASEN)
     phasen[ph] = {
       weiss: schnitt(zuege.filter((z) => z.phase === ph && z.weiss).map((z) => z.genauigkeit)),
       schwarz: schnitt(zuege.filter((z) => z.phase === ph && !z.weiss).map((z) => z.genauigkeit)),

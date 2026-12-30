@@ -2,6 +2,7 @@
   import type * as G from '../lib/generator';
   import type { Engine as EngineT } from '../lib/engine';
   import { mitCloud } from '../lib/cloud';
+  import { gewinnchance } from '../lib/gewinn';
   import { guteZahl } from '../lib/praxis';
   import { get, set, del } from '../lib/db';
   // Lauf-Zustand auf Modulebene: bleibt erhalten, wenn das Werkzeug gewechselt wird (Leon 20.12.)
@@ -227,8 +228,7 @@
               if (sfWerte![k] !== undefined) return Promise.resolve(sfWerte![k]);
               return rechne(async (ms) => {
                 const v = await mitCloud((...a) => engine!.evalOnce(...a))(fen, ms);
-                const cp = Math.max(-1000, Math.min(1000, v.cp));
-                const w = 1 / (1 + Math.exp(-0.00368208 * cp));
+                const w = gewinnchance(v.cp, 1000) / 100;
                 sfWerte![k] = w;
                 if (++sfNeu >= 25) await sfSichern();
                 return w;

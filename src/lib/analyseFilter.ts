@@ -15,7 +15,6 @@ export interface AnalyseFilter {
   nur: '' | 'review' | 'fazit';
 }
 export const FILTER_LEER: AnalyseFilter = { farbe: '', ergebnis: '', eroeffnung: '', event: '', tag: '', label: '', tage: 0, nur: '' };
-export const filterAn = (f: AnalyseFilter) => Object.values(f).some(Boolean);
 
 /** Eröffnung ohne Variante („Sizilianisch: Najdorf“ → „Sizilianisch“) */
 export const familie = (a: Saved) => (a.meta?.opening ?? '').split(':')[0].trim();

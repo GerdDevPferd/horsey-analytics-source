@@ -10,7 +10,7 @@
 // Ablauf eines Abgleichs: Paket aus Drive holen → hier zusammenführen → neues Paket bauen → hochladen.
 import { istBeispiel, BEISPIEL_ID } from './beispiel';
 import { GOOGLE_CLIENT_ID } from './googleConfig';
-import { istEigenesPaket, eigenesPaketMerken, paketBauen, berichtLeer, paketAlsDatei, paketLesen, paketAnwenden, nurPlan, berichtText, abgleichVergessen, warAbgeglichen, type Bericht } from './abgleich';
+import { istEigenesPaket, eigenesPaketMerken, paketAngekommen, berichteZusammen, paketBauen, berichtLeer, paketAlsDatei, paketLesen, paketAnwenden, nurPlan, berichtText, abgleichVergessen, warAbgeglichen, type Bericht } from './abgleich';
 import { planAuffrischen } from './plan.svelte';
 import { bewertungenAuffrischen } from './gamesRun.svelte';
 import { aktivesProfil, profile, STANDARD_ID } from './profile';
@@ -343,7 +343,7 @@ export function abgleichen(): Promise<Bericht | null> {
   laufend ??= abgleichenInnen().finally(() => (laufend = null));
   return laufend;
 }
-async function abgleichenInnen(): Promise<Bericht | null> {
+async function abgleichenInnen(versuch = 0): Promise<Bericht | null> {
   if (!driveMoeglich || !drive.an || drive.aus || !(await frischesToken())) return null;
   drive.laeuft = true;
   drive.fehler = '';
@@ -389,12 +389,19 @@ async function abgleichenInnen(): Promise<Bericht | null> {
     await eigenesPaketMerken(neu);
     // der Profilname steht dabei, damit man den Stand auf einem anderen Gerät wiedererkennt
     const description = aktivesProfil().name;
+    // Hat ein anderes Gerät inzwischen hochgeladen, dessen Stand erst holen statt ihn zu überschreiben
+    const inzwischen = (await staendeHolen()).find((s) => s.name === datei);
+    if (versuch < 3 && (inzwischen?.id !== stand?.id || inzwischen?.modifiedTime !== stand?.modifiedTime)) {
+      const danach = await abgleichenInnen(versuch + 1);
+      return danach && bericht ? berichteZusammen(bericht, danach) : danach;
+    }
     const json = { 'Content-Type': 'application/json' };
     if (!id) {
       const meta = await api(API, { method: 'POST', headers: json, body: JSON.stringify({ name: datei, description, parents: ['appDataFolder'] }) });
       id = ((await meta.json()) as { id: string }).id;
     } else if (description && !stand?.description) await api(`${API}/${id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ description }) });
     await api(`${UPLOAD}/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/gzip' }, body: f });
+    await paketAngekommen(neu);
     drive.zuletzt = Date.now();
     drive.abgelaufen = false;
     zuordnungAendern(PROFIL, { zuletzt: drive.zuletzt });

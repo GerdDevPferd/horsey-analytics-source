@@ -8,7 +8,8 @@
   import PartienStand from '../lib/PartienStand.svelte';
   import NachrechnenStand from '../lib/NachrechnenStand.svelte';
   import * as PH from '../lib/phasen';
-  import type { Phase, Stufe } from '../lib/fehlerKarte';
+  import type { Stufe } from '../lib/fehlerKarte';
+  import type { Phase } from '../lib/phase';
   import * as LC from '../lib/lc';
   import { ownResult, type Color } from '../lib/games';
   import { url } from '../lib/adressen';

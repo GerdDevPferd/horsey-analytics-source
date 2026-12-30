@@ -2,6 +2,7 @@
 // je Stellung (nur die ersten 40 Halbzüge) die gespielten Züge mit Ergebnissen, getrennt nach eigener Farbe.
 // Quelle: die Partien des Partien-Checks (Lichess + Chess.com).
 import { Chess } from 'chessops/chess';
+import { epd } from './stellung';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
 import { makeFen } from 'chessops/fen';
@@ -17,7 +18,6 @@ type Zeile = [number, number, number, number, string, number, number, number, nu
 let idx: Record<Color, Map<string, Map<string, Zeile>>> | null = null;
 let stand = '';
 
-const epd = (p: Position) => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
 
 function bauen() {
   const d = run.data;

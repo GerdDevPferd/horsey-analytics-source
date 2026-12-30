@@ -96,7 +96,9 @@
       const p = await AB.paketBauen();
       const f = await AB.paketAlsDatei(p);
       const r = await AB.weitergeben(f);
-      if (r !== 'abgebrochen') hpMsg = t('hp.erstellt', { n: p.dateien.filter((d) => /\.pgn$/i.test(d.pfad)).length, mb: (f.size / 1e6).toFixed(1) });
+      if (r === 'abgebrochen') return;
+      await AB.paketAngekommen(p);
+      hpMsg = t('hp.erstellt', { n: p.dateien.filter((d) => /\.pgn$/i.test(d.pfad)).length, mb: (f.size / 1e6).toFixed(1) });
     } catch (e) {
       hpErr = String(e);
     } finally {

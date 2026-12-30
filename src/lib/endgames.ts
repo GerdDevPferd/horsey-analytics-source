@@ -2,6 +2,7 @@
 // deinen Partien, die du laut Bewertung gewonnen (≥ +3) oder remis (≥ −1) hattest und trotzdem schlechter beendet hast;
 // gegen Stockfish in voller Stärke nachspielen. Bis 7 Steine fragt das Programm die Lichess-Tablebase.
 import { Chess, type Position } from 'chessops/chess';
+import { epd, fenOf, fromFen } from './stellung';
 import { makeFen, parseFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci, opposite } from 'chessops/util';
@@ -69,9 +70,7 @@ export interface Spiel {
 
 export type Ev = (fen: string, movetime: number, moves?: string[], multipv?: number, depth?: number, auchZeit?: boolean) => Promise<EvalResult>;
 
-const fromFen = (f: string) => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
-const fenOf = (p: Position) => makeFen(p.toSetup());
-export const epd = (p: Position) => fenOf(p).split(' ').slice(0, 4).join(' ');
+export { epd };
 
 export async function loadEndgames(): Promise<EsData> {
   const d = ((await get<EsData>('endgames')) ?? {}) as EsData;
@@ -315,6 +314,8 @@ export function zusammenfuehren(d: EsData, alt: EsData) {
   }
   d.geloescht = alt.geloescht;
   d.papierkorb = alt.papierkorb;
+  d.partien = { ...alt.partien, ...d.partien };
+  for (const [k, a] of Object.entries(alt.aufgaben)) d.aufgaben[k] ??= a;
 }
 
 /** endspiele_suchen: verschenkte Endspiele (neueste Partie zuerst; Geprüftes wird übersprungen). */
@@ -432,7 +433,6 @@ export interface Lage {
   fehler?: string;
 }
 const LAGE_CACHE = new Map<string, Lage>();
-export const lageCacheLeeren = () => LAGE_CACHE.clear();
 
 const TB_URL = 'https://tablebase.lichess.ovh/standard?fen=';
 export async function tbHolen(fen: string): Promise<{ category?: string; dtm?: number | null; moves?: { uci: string; category?: string }[] } | null> {
@@ -495,12 +495,13 @@ export async function lage(fen: string, ich: 'w' | 'b', ev: Ev, hist?: string[])
   }
   const weiss = ich !== 'b';
   const key = epd(b) + '|' + weiss;
+  // Das Ende der Partie hängt auch vom Verlauf ab (Wiederholung, 50 Züge), gemerkt wird nur, was für die Stellung selbst gilt
+  const o = ausgang(b, hist ?? [epd(b)]);
+  if (o) return { lage: !o.winner ? 'remis' : (o.winner === 'white') === weiss ? 'gewinn' : 'verlust', quelle: 'ende' };
   const c = LAGE_CACHE.get(key);
   if (c) return c;
   let erg: Lage | null = null;
-  const o = ausgang(b, hist ?? [epd(b)]);
-  if (o) erg = { lage: !o.winner ? 'remis' : (o.winner === 'white') === weiss ? 'gewinn' : 'verlust', quelle: 'ende' };
-  if (!erg && b.board.occupied.size() <= 7) {
+  if (b.board.occupied.size() <= 7) {
     const d = await tbHolen(fen);
     const kat = d?.category ?? '';
     if (kat && kat !== 'unknown') {

@@ -1,6 +1,7 @@
 // „Blunder finden“ und „Welcher Zug ist besser?“ (Leon 19./20.12., Idee nach bitochess):
 // Übungen aus den eigenen, schon bewerteten Partien (Lichess-Analyse oder eigener Stockfish im Partien-Check).
 import { Chess } from 'chessops/chess';
+import { gewinnchance } from './gewinn';
 import { makeFen, parseFen } from 'chessops/fen';
 import { parseSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
@@ -9,7 +10,7 @@ import type { GameEntry } from './games';
 import { get, set } from './db';
 
 /** Gewinnchance in % aus cp (Sicht der Seite), Lichess-Formel */
-export const wp = (cp: number) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-1000, Math.min(1000, cp)))) - 1);
+export const wp = (cp: number) => gewinnchance(cp, 1000);
 
 export interface Fall {
   /** `${partie}:${ply}` */

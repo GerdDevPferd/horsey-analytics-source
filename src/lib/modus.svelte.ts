@@ -71,8 +71,3 @@ export function setProfile(l: Profil[]) {
   modus.profile = PROFILE.filter((x) => l.includes(x));
   speichern();
 }
-
-/** alte Schnittstelle: Einfach = nur Basis, sonst Alles */
-export function setEinfach(v: boolean) {
-  setProfile(v ? [] : ['alles']);
-}

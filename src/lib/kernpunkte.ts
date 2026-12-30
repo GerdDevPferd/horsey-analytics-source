@@ -9,7 +9,8 @@
 //  - Was gesichert, aber winzig ist, bleibt weg (Mindestgröße je Kennzahl).
 // Gegner ändern sich mit dem Rating: Punkte zählen gegenüber der Erwartung aus beiden Ratings, alles andere gegenüber dem
 // Gegner derselben Partie.
-import { cpNach, jePartieMerken, STUFEN, zuegeSammeln, type Phase } from './fehlerKarte';
+import { cpNach, jePartieMerken, STUFEN, zuegeSammeln } from './fehlerKarte';
+import type { Phase } from './phase';
 import { ganzBewertet } from './phasen';
 import { ownResult, type Color, type GameEntry } from './games';
 import * as LC from './lc';

@@ -2,6 +2,7 @@
 // Format und Rechnung wie im alten Programm (repertoire_trainer.json), damit Lernstände 1:1 übernommen werden können:
 // Schlüssel "white|<EPD>", Karte {intervall (Tage), ease, richtig, falsch, faellig (Unix-Sekunden), zuletzt}.
 import { Chess, normalizeMove, type Position } from 'chessops/chess';
+import { epd } from './stellung';
 import { makeFen, parseFen } from 'chessops/fen';
 import { parseSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
@@ -13,7 +14,8 @@ import { type PgnGame, startPos, visibleComment } from './pgntree';
 /**
  * Einstellungen der Wiederholung (Optionen › Trainer, Leon 19.12.); trainerSettings setzt sie nach dem Laden.
  * fehlerSek: falsch gespielte Stellung kommt nach so vielen Sekunden wieder; faktor: Abstände × faktor
- * (0,7 = öfter, 1,4 = seltener).
+ * (0,7 = öfter, 1,4 = seltener). Der Faktor gilt immer für den normalen Abstand (CardState.basis), nicht für den schon
+ * verkürzten: Sonst blieben kurze Abstände bei 2 Tagen stehen.
  */
 export const trEinst = { fehlerSek: 60, faktor: 1 };
 /** Neue Stellungen pro Tag; negativ = ohne Begrenzung */
@@ -21,6 +23,8 @@ const neuRest = (d: TrainerData, newPerDay: number) => (newPerDay < 0 ? Infinity
 
 export interface CardState {
   intervall?: number;
+  /** normaler Abstand ohne Faktor; fehlt, wenn er dem intervall entspricht */
+  basis?: number;
   ease?: number;
   richtig?: number;
   falsch?: number;
@@ -63,10 +67,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** EPD wie python-chess board.epd(): Stellung, Zugrecht, Rochade, e.p. (nur wenn schlagbar). */
-export function epd(pos: Position): string {
-  return makeFen(pos.toSetup()).split(' ').slice(0, 4).join(' ');
-}
+export { epd };
 
 export async function loadData(): Promise<TrainerData> {
   const d = (await get<TrainerData>('trainer')) ?? ({ karten: {} } as TrainerData);
@@ -164,16 +165,30 @@ export function interval(x: CardState | undefined): number {
   return x.kasten ? TR_TAGE[Math.min(x.kasten, TR_TAGE.length - 1)] : 0;
 }
 
-/** Nächster Abstand in Tagen je Bewertung 1 (nochmal) … 4 (leicht). */
-export function preview(x: CardState | undefined): Record<1 | 2 | 3 | 4, number> {
-  const iv = interval(x);
+type Note = 1 | 2 | 3 | 4;
+/** Nächster normaler Abstand in Tagen je Bewertung, ohne den eingestellten Faktor */
+function normal(x: CardState | undefined): Record<Note, number> {
+  // nach einem Fehler ist intervall 0, dann zählt auch die Basis nicht mehr
+  const iv = interval(x) && (x?.basis ?? interval(x));
   const ease = x?.ease ?? 2.5;
   const gut = iv === 0 ? 1 : iv < 3 ? 3 : Math.round(iv * ease);
   const schwer = iv === 0 ? 1 : gut > 1 ? Math.max(1, Math.min(gut - 1, Math.round(iv * 1.2))) : 1;
   const leicht = iv === 0 ? 3 : Math.max(gut + 1, Math.round(iv * ease * 1.3));
-  const f = trEinst.faktor || 1;
-  const mal = (n: number) => (f === 1 ? n : Math.max(1, Math.round(n * f)));
-  return { 1: 0, 2: mal(schwer), 3: mal(gut), 4: mal(leicht) };
+  return { 1: 0, 2: schwer, 3: gut, 4: leicht };
+}
+const mitFaktor = (n: number) => (n ? Math.max(1, Math.round(n * (trEinst.faktor || 1))) : 0);
+/** Nächster Abstand in Tagen je Bewertung 1 (nochmal) … 4 (leicht). */
+export function preview(x: CardState | undefined): Record<Note, number> {
+  const n = normal(x);
+  return { 1: 0, 2: mitFaktor(n[2]), 3: mitFaktor(n[3]), 4: mitFaktor(n[4]) };
+}
+/** Abstand nach einer Bewertung in die Karte eintragen; gibt die Tage zurück */
+function weiter(x: CardState, note: Note): number {
+  const n = normal(x)[note];
+  x.intervall = mitFaktor(n);
+  if (x.intervall === n) delete x.basis;
+  else x.basis = n;
+  return x.intervall;
 }
 
 /** Reihenfolge neuer Stellungen: häufigste zuerst (rang), sonst wie im Repertoire */
@@ -282,9 +297,8 @@ export function rateKey(d: TrainerData, key: string, note: 1 | 2 | 3 | 4): numbe
 /** Bewertung nach richtiger Antwort: 1 nochmal, 2 schwer, 3 gut, 4 leicht. */
 export function rate(d: TrainerData, card: Card, note: 1 | 2 | 3 | 4): number {
   const x = d.karten[card.key];
-  const days = preview(x)[note];
+  const days = weiter(x, note);
   x.ease = Math.min(3, Math.max(1.3, (x.ease ?? 2.5) + { 1: -0.2, 2: -0.15, 3: 0, 4: 0.15 }[note]));
-  x.intervall = days;
   delete x.kasten;
   x.faellig = now() + (note === 1 ? trEinst.fehlerSek : days * 86400);
   return days;
@@ -364,8 +378,7 @@ export function applyGames(
           } else if (i < r && card.loesung.includes(u)) {
             x ??= d.karten[key] = { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 };
             if ((x.faellig ?? 0) <= t) {
-              const days = preview(x)[3];
-              x.intervall = days;
+              const days = weiter(x, 3);
               x.faellig = t + days * 86400;
               x.richtig = (x.richtig ?? 0) + 1;
               x.zuletzt = t;

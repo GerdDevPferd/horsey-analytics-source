@@ -1,12 +1,13 @@
 // Praktische Engine-Züge (Leon 13.12., Punkt 23): Züge, die fast so gut sind wie der beste,
 // dem Gegner aber nur eine gute Antwort lassen. Reine Stockfish-Rechnung (Multi-PV), ohne Datenbank.
 import { Chess } from 'chessops/chess';
+import { gewinnchance } from './gewinn';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
 import { Engine, type EngineLine } from './engine';
 
 /** Erwartete Punkte (0…1) aus Sicht von Weiß, Lichess-Formel */
-export const punkte = (cp: number) => 1 / (1 + Math.exp(-0.00368208 * Math.max(-2000, Math.min(2000, cp))));
+export const punkte = (cp: number) => gewinnchance(cp, 2000) / 100;
 const zuCp = (l: { cp?: number; mate?: number }) => (l.mate !== undefined ? (l.mate >= 0 ? 10000 - l.mate : -10000 - l.mate) : (l.cp ?? 0));
 
 /** Ein Zug ist „fast so gut“, wenn er höchstens so viel erwartete Punkte abgibt */
@@ -33,7 +34,6 @@ let lauf = 0;
 const CACHE = new Map<string, PraxisErgebnis>();
 
 export const ergebnisKey = (fen: string, u: string) => fen + '|' + u;
-export const gecacht = (fen: string, u: string) => CACHE.get(ergebnisKey(fen, u));
 
 /** Züge aus den Linien, die fast so gut wie der beste sind (Sicht der Seite am Zug) */
 export function kandidaten(fen: string, lines: EngineLine[]): string[] {

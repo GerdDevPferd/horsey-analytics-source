@@ -3,6 +3,7 @@
 // Anders als bei Taktik und Endspielen geht es um den Weg: Die Aufgabe beginnt am Anfang der Phase, in der der Vorteil
 // schon in der Hand war, nicht erst beim Fehler. Ein einzelner verpasster Schlag ist Taktik und kommt hier nicht vor.
 import { Chess, type Position } from 'chessops/chess';
+import { fromFen } from './stellung';
 import { makeFen, parseFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
@@ -73,7 +74,6 @@ export async function laden(): Promise<VorteilDaten> {
 }
 export const speichern = (d: VorteilDaten) => set('vorteil', d);
 
-const fromFen = (f: string) => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
 export const fenVon = (p: Position) => makeFen(p.toSetup());
 
 // ------------------------------------------------------------------ Suche

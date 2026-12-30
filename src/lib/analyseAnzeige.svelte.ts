@@ -1,5 +1,6 @@
 // Zusätze zur Stockfish-Analyse (Ideen aus Ruru): Bewertungsbalken, Bedrohung und Lichess-Tablebase.
 // EnginePanel schreibt hier hinein, Board zeigt Balken und Bedrohungspfeil, wenn die Stellung passt.
+import { gewinnchance as chance } from './gewinn';
 import { Engine, type EngineLine } from './engine';
 
 export const anzeige = $state<{
@@ -14,8 +15,7 @@ export const anzeige = $state<{
 /** Gewinnchance für Weiß in % (Lichess-Formel; Matt = 100/0) */
 export function gewinnchance(l: EngineLine): number {
   if (l.mate !== undefined && l.mate !== null) return l.mate > 0 ? 100 : 0;
-  const cp = Math.max(-1000, Math.min(1000, l.cp ?? 0));
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+  return chance(l.cp ?? 0, 1000);
 }
 
 /** Stellung mit der anderen Seite am Zug („Was droht?“); null, wenn Schach (dann gibt es keinen Nullzug) */

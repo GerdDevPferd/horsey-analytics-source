@@ -2,6 +2,7 @@
 // Generator): Stellen suchen, an denen die Gewinnchance des Spielers am Zug nach einem Fehler des Gegners stark steigt;
 // dann muss jeder Zug der Lösung der einzige gute sein, sonst endet die Lösung. Motive werden erkannt.
 import { Chess, normalizeMove, type Position } from 'chessops/chess';
+import { fromFen } from './stellung';
 import { makeFen, parseFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci, opposite, squareFile, squareRank } from 'chessops/util';
@@ -24,7 +25,6 @@ const GLEICH = 20; // so viele Prozentpunkte darf ein anderer Zug beim Lösen sc
 export const ARTEN = ['verpasst', 'gefunden', 'gegner', 'fremd'] as const;
 export type Art = (typeof ARTEN)[number];
 export type Stufe = 'streng' | 'mittel' | 'locker';
-export const MOTIVE = ['matt', 'matt1', 'matt2', 'matt3', 'matt4', 'gabel', 'fesselung', 'spiess', 'abzug', 'doppelschach', 'haengend', 'opfer', 'umwandlung', 'grundreihe', 'kurz', 'lang', 'vernichtend', 'vorteil'] as const;
 const WERT: Record<Role, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
 
 export interface Aufgabe {
@@ -83,9 +83,15 @@ export async function loadTactics(): Promise<TacticsData> {
 export async function saveTactics(d: TacticsData) {
   await set('tactics', d);
 }
+/** Während der Suche kann gelöscht, zurückgeholt, importiert oder gekürzt worden sein: Das Gespeicherte hat Vorrang. */
+export function zusammenfuehren(d: TacticsData, gespeichert: TacticsData) {
+  d.geloescht = { ...gespeichert.geloescht };
+  d.partien = { ...gespeichert.partien, ...d.partien };
+  Object.assign(d.aufgaben, gespeichert.aufgaben);
+  for (const id of Object.keys(d.geloescht)) delete d.aufgaben[id];
+}
 
-const fromFen = (fen: string) => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
-const wc = (cp: number) => gewinnchance(Math.max(-2000, Math.min(2000, cp)));
+const wc = (cp: number) => gewinnchance(cp, 2000);
 const legalCount = (pos: Position) => {
   let n = 0;
   for (const [, d] of pos.allDests()) n += d.size();

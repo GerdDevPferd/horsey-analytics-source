@@ -2,6 +2,7 @@
 // durchgerechnet. Die App fragt zuerst danach; Stockfish rechnet nur, wenn nichts Brauchbares da ist.
 // Gewartet wird nie: Ist Lichess zu langsam, ausgelastet oder nicht erreichbar, rechnet das Gerät selbst.
 import { Chess, normalizeMove } from 'chessops/chess';
+import { epdVon as epd } from './stellung';
 import { parseFen } from 'chessops/fen';
 import { makeUci, parseUci } from 'chessops/util';
 import { istBeispiel } from './beispiel';
@@ -38,7 +39,6 @@ interface Eintrag {
 }
 
 const speicher = new Map<string, Eintrag>();
-const epd = (fen: string) => fen.split(' ').slice(0, 4).join(' ');
 
 export function lohnt(fen: string): boolean {
   // im Beispiel-Profil verlässt nichts das Gerät

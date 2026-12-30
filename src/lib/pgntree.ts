@@ -79,27 +79,6 @@ export function promote(g: PgnGame, path: Path): Path {
   return path;
 }
 
-/** Zur Hauptlinie: an jeder Verzweigung auf dem Weg wird dieser Zug der erste. */
-export function makeMainline(g: PgnGame, path: Path): Path {
-  let n: Node<PgnNodeData> = g.moves;
-  for (const i of path) {
-    if (i > 0) {
-      const [c] = n.children.splice(i, 1);
-      n.children.unshift(c);
-    }
-    n = n.children[0];
-  }
-  return path.map(() => 0);
-}
-
-/** Löscht den Zug samt allen Fortsetzungen; Rückgabe: Pfad der Stellung davor. */
-export function deleteAt(g: PgnGame, path: Path): Path {
-  if (!path.length) return path;
-  const parent = nodeAt(g, path.slice(0, -1));
-  parent.children.splice(path[path.length - 1], 1);
-  return path.slice(0, -1);
-}
-
 /** Kommentar ohne [%eval …]/[%csl …]/[%cal …]-Teile (die bleiben beim Speichern erhalten). */
 const CMD = /\[%(?:eval|csl|cal|clk|emt)[^\]]*\]/g;
 
@@ -159,25 +138,3 @@ export function colorOf(games: PgnGame[], name = ''): 'white' | 'black' {
   return blackBranches >= whiteBranches ? 'white' : 'black';
 }
 
-/** Nachbarvariante (↑/↓): gleicher Halbzug, nächste/vorige Variante an der letzten Verzweigung. */
-export function siblingPath(g: PgnGame, path: Path, dir: 1 | -1): Path {
-  for (let d = path.length - 1; d >= 0; d--) {
-    const parent = nodeAt(g, path.slice(0, d));
-    const j = path[d] + dir;
-    if (parent.children.length > 1 && j >= 0 && j < parent.children.length) return [...path.slice(0, d), j];
-  }
-  return path;
-}
-
-export function mainlineEnd(g: PgnGame, path: Path): Path {
-  const p = [...path];
-  let n = nodeAt(g, p);
-  while (n.children.length) {
-    p.push(0);
-    n = n.children[0];
-  }
-  return p;
-}
-
-export const samePath = (a: Path, b: Path) => a.length === b.length && a.every((x, i) => x === b[i]);
-export const isPrefix = (a: Path, b: Path) => a.length <= b.length && a.every((x, i) => x === b[i]);

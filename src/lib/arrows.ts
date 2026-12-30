@@ -4,6 +4,7 @@ import type { Key } from '@lichess-org/chessground/types';
 import type { Role } from 'chessops/types';
 import type { EngineLine } from './engine';
 import { opt } from './options.svelte';
+import { gewinnchance } from './gewinn';
 
 export const ARROW_COUNT = 3;
 export const ARROW_CP = 50;
@@ -62,7 +63,7 @@ function chance(l: EngineLine, white: boolean): number {
   if (l.mate !== undefined && l.mate !== null) cp = (21 - Math.min(10, Math.abs(l.mate))) * 100 * Math.sign(l.mate || 1);
   else cp = Math.max(-1000, Math.min(1000, l.cp ?? 0));
   if (!white) cp = -cp;
-  return 2 / (1 + Math.exp(-0.00368208 * cp)) - 1;
+  return gewinnchance(cp) / 50 - 1;
 }
 
 /** Stockfish-Pfeile wie im Lichess-Analysebrett (ui/analyse autoShape.ts): bester Zug blassblau, weitere Züge blassgrau,

@@ -6,8 +6,8 @@ import { makeSquare } from 'chessops/util';
 import type { Role } from 'chessops/types';
 import type { GameEntry } from './games';
 import { wp } from './blunder';
+import { phasenfolge, type Phase } from './phase';
 
-export type Phase = 'eroeffnung' | 'mittelspiel' | 'endspiel';
 export interface ZugInfo {
   eigen: boolean;
   weiss: boolean;
@@ -25,8 +25,6 @@ export interface ZugInfo {
 export const STUFEN = { ungenau: 5, fehler: 10, blunder: 15 } as const;
 export type Stufe = keyof typeof STUFEN;
 
-const WERT: Partial<Record<Role, number>> = { queen: 9, rook: 5, bishop: 3, knight: 3 };
-
 export function cpNach(g: GameEntry, ply: number): number | null {
   if (ply === 0) return 20;
   const k = g.evals;
@@ -41,7 +39,7 @@ export const zuegeSammeln = (partien: GameEntry[]): ZugInfo[] => partien.flatMap
 export function jePartieMerken<T>(f: (g: GameEntry) => T): (g: GameEntry) => T {
   const da = new WeakMap<GameEntry, { aus: unknown[]; w: T }>();
   return (g) => {
-    const aus = [g.evals, g.evals_lokal, g.mittel, g.tc];
+    const aus = [g.evals, g.evals_lokal, g.tc];
     const alt = da.get(g);
     if (alt?.aus.every((x, i) => x === aus[i])) return alt.w;
     const w = f(g);
@@ -55,21 +53,16 @@ const zuegeDerPartie = jePartieMerken((g): ZugInfo[] => {
   if (!g.evals?.length && !g.evals_lokal) return out;
   const pos = Chess.default();
   const sans = g.moves.split(' ').filter(Boolean);
-  const mittel = g.mittel ?? 20;
+  const phaseBei = phasenfolge();
   for (let ply = 0; ply < sans.length; ply++) {
     const m = parseSan(pos, sans[ply]);
     if (!m || !('from' in m)) break;
     const a = cpNach(g, ply);
     const b = cpNach(g, ply + 1);
     const weiss = pos.turn === 'white';
+    const phase = phaseBei(pos.board);
     if (a !== null && b !== null) {
       const vz = weiss ? 1 : -1;
-      let material = 0;
-      for (const sq of pos.board.occupied) {
-        const p = pos.board.get(sq);
-        if (p) material += WERT[p.role] ?? 0;
-      }
-      const phase: Phase = ply < mittel ? 'eroeffnung' : material <= 26 ? 'endspiel' : 'mittelspiel';
       const figur = pos.board.get(m.from)?.role ?? 'pawn';
       out.push({
         eigen: (g.farbe === 'white') === weiss,

@@ -15,8 +15,6 @@ const PROMO = ['q', 'r', 'b', 'n'];
 
 let sitzung: Promise<InferenceSession> | null = null;
 
-export const maiaStatus = { text: '' };
-
 /** Modell laden (einmal je Sitzung); fortschritt 0..1 beim ersten Herunterladen */
 export function laden(fortschritt?: (x: number) => void): Promise<InferenceSession> {
   sitzung ??= (async () => {

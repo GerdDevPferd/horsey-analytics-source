@@ -2628,12 +2628,12 @@ const ABLAEUFE = {
     }
   },
   async 'Auswertung › Phasen: Fehler je Phase, Ausgleich der Niederlagen, Sprung zur Fehlerkarte'() {
-    const zuege = 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5'.split(' ');
-    // 4.La4 ist in den Niederlagen ein Fehler; analysiert sind 10 Siege und 30 Niederlagen, gespielt je 50
+    const zuege = 'Nf3 Nf6 Nc3 Nc6 e4 e5 Bb5 Bb4 d3 d6 Bg5 Bg4 Qd2 O-O Be3 a6 O-O h6 a3 Re8 h3 Be6'.split(' ');
+    // 8.Le3 ist in den Niederlagen ein Fehler; analysiert sind 10 Siege und 30 Niederlagen, gespielt je 50
     const partien = Object.fromEntries(Array.from({ length: 100 }, (_, i) => {
       const sieg = i < 50;
       const ganz = sieg ? i < 10 : i < 80;
-      return ['g' + i, { id: 'g' + i, link: 'x', zeit_ms: Date.UTC(2026, 10, 5) + i, farbe: 'white', gegner: 'Gegner' + i, ergebnis: sieg ? '1-0' : '0-1', tempo: 'Blitz', plattform: 'lichess', moves: zuege.join(' '), mittel: 4, evals: ganz ? zuege.map((_, k) => (!sieg && k >= 6 ? -300 : 20)) : null, uhr: null }];
+      return ['g' + i, { id: 'g' + i, link: 'x', zeit_ms: Date.UTC(2026, 10, 5) + i, farbe: 'white', gegner: 'Gegner' + i, ergebnis: sieg ? '1-0' : '0-1', tempo: 'Blitz', plattform: 'lichess', moves: zuege.join(' '), evals: ganz ? zuege.map((_, k) => (!sieg && k >= 14 ? -300 : 20)) : null, uhr: null }];
     }));
     for (const geraet of [PC, IPHONE]) {
       const p = await seite({ geraet, kv: { 'lichess-name': 'Test', 'lc-autostart': false, 'lc-settings': { ohneStockfish: true }, games: { partien, letzte_partie_ms: Date.now() } } });
@@ -2643,8 +2643,8 @@ const ABLAEUFE = {
       const text = flach(await z.innerText());
       soll(/^100 % deiner Fehler passieren im Mittelspiel 0,5 Fehler je Partie 40 Partien 40 von 100 ausgewählten Partien\. Nicht dabei: 60 ohne vollständige Bewertung/.test(text), 'Kopf: ' + text.slice(0, 200));
       soll(/mehr Niederlagen als sonst \(75 % statt 50 %\)/.test(text), 'Hinweis zur Auswahl: ' + text);
-      soll(/Mittelspiel ab etwa Zug 3 12,5 Gegner 0,0 mehr als deine Gegner/.test(text), 'Fehlerquote: ' + text);
-      soll(/Nach Zug 5 Im Schnitt \d+ % Siege \d+ % Niederlagen \d+ %/.test(text), 'Verlauf: ' + text);
+      soll(/Mittelspiel ab etwa Zug 7 12,5 Gegner 0,0 mehr als deine Gegner/.test(text), 'Fehlerquote: ' + text);
+      soll(/Nach Zug 10 Im Schnitt \d+ % Siege \d+ % Niederlagen \d+ %/.test(text), 'Verlauf: ' + text);
       soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'Seite ist zu breit');
       await z.getByRole('link', { name: 'Mittelspiel' }).click();
       await p.locator('#fehlerkarte').waitFor();

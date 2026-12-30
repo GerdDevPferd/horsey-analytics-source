@@ -3,6 +3,7 @@
 // einen Wert aus eigenen Merkmalen PLUS dem erwarteten Wert der besten Fortsetzung nach den häufigsten
 // Gegenantworten (Vorausschau, Rückwärtsbewertung). So kann ein Zug gewinnen, der erst später Vorteile bringt.
 import { Chess, normalizeMove, type Position } from 'chessops/chess';
+import { epd } from './stellung';
 import { makeFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
@@ -139,7 +140,6 @@ export class Abgebrochen extends Error {}
 /** intern: „Beenden“ gedrückt oder der Lauf ist schon vorbei */
 class Beendet extends Error {}
 
-const epd = (p: Position) => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
 const fenVon = (p: Position) => makeFen(p.toSetup());
 const summe = (r: { white: number; draws: number; black: number }) => r.white + r.draws + r.black;
 const punkte = (r: { white: number; draws: number; black: number }, f: Farbe) => {

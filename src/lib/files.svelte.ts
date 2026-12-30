@@ -46,6 +46,8 @@ export const folder = $state({
 export const dateiStand = $state({ n: 0 });
 
 let dir: FileSystemDirectoryHandle | null = null;
+/** Kennzeichen des Ordners für den Abgleich: ein anderer Ordner heißt nicht, dass der Inhalt des alten gelöscht wurde */
+export const aktuellerOrdner = (): FileSystemDirectoryHandle | string | null => (folder.intern ? 'intern:' + (dir?.name ?? '') : dir);
 const BACKUP_DIR = 'Web-Backups';
 
 export async function initFolder() {
@@ -124,6 +126,7 @@ export async function inOrdnerVerschieben(): Promise<number> {
   }
   dir = ziel;
   await set('repertoire-dir', ziel);
+  await set('sync-ordner', ziel); // dieselben Dateien an neuem Ort: der Abgleich vergleicht weiter wie bisher
   await del('repertoire-intern');
   folder.intern = false;
   folder.name = ziel.name;
@@ -306,12 +309,12 @@ export class ChangedOutside extends Error {}
  * „Web-Backups/<Name>/<Name> Datum.pgn.bak“ (die Endung .bak sieht das alte Programm nicht als Repertoire).
  * Wurde die Datei inzwischen von außen geändert (z. B. im alten Programm), wird nichts geschrieben.
  */
-export async function writeFile(f: RepFile, text: string, expectedModified: number): Promise<number> {
+export async function writeFile(f: RepFile, text: string, expectedModified: number, immerSichern = false): Promise<number> {
   const { wert: alt, file: current } = await frischLesen(f.handle, (x) => x.arrayBuffer());
   if (current.lastModified !== expectedModified) throw new ChangedOutside(f.path);
-  const root = !backedUp.has(f.path) ? await backupRoot() : null;
+  const root = immerSichern || !backedUp.has(f.path) ? await backupRoot() : null;
   if (root) {
-    const sub = await root.getDirectoryHandle(safeName(f.name), { create: true });
+    const sub = await root.getDirectoryHandle(sicherungsName(f.path), { create: true });
     const bak = await sub.getFileHandle(`${f.name} ${stamp()}.pgn.bak`, { create: true });
     const w = await bak.createWritable();
     await w.write(alt);
@@ -406,6 +409,8 @@ async function backupRoot(anlegen = true): Promise<FileSystemDirectoryHandle | n
 }
 
 const safeName = (n: string) => n.replace(/[<>:"/\\|?*]/g, '_').trim() || 'Repertoire';
+/** Name in den Sicherungen, mit Unterordner: „Weiß/Sizilianisch.pgn“ und „Schwarz/Sizilianisch.pgn“ sind zweierlei */
+export const sicherungsName = (pfad: string) => safeName(pfad.replace(/\.pgn$/i, '').replaceAll('/', ' – '));
 
 /** Zeit aus „Name JJJJ-MM-TT HH-MM[-SS].pgn[.bak]“ */
 function zeitAusName(n: string): Date | null {
@@ -494,7 +499,7 @@ export async function sichernAlle(a: Aufheben): Promise<{ neu: number; weg: numb
   let weg = 0;
   for (const f of folder.files) {
     try {
-      const name = safeName(f.name);
+      const name = sicherungsName(f.path);
       const unter = await root.getDirectoryHandle(name, { create: true });
       let letzte: [Date, FileSystemFileHandle] | null = null;
       for await (const [n, h] of (unter as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
@@ -559,7 +564,7 @@ export async function repertoireLoeschen(f: RepFile): Promise<string | null> {
       }
     }
     const ext = n.slice(n.lastIndexOf('.'));
-    const kopie = await ziel.getFileHandle(`${f.name} ${st}${ext}`, { create: true });
+    const kopie = await ziel.getFileHandle(`${sicherungsName(f.path)} ${st}${ext}`, { create: true });
     const w = await kopie.createWritable();
     await w.write((await frischLesen(handle, (x) => x.arrayBuffer())).wert);
     await w.close();
@@ -595,20 +600,20 @@ export async function exportSchreiben(unter: string, name: string, inhalt: strin
 export async function andereFassungSichern(pfad: string, text: string, woher: string): Promise<boolean> {
   const root = await backupRoot();
   if (!root) return false;
-  const name = pfad.split('/').pop()!.replace(/\.pgn$/i, '');
-  const sub = await root.getDirectoryHandle(safeName(name), { create: true });
-  const w = await (await sub.getFileHandle(`${safeName(name)} ${stamp()} (${safeName(woher)}).pgn.bak`, { create: true })).createWritable();
+  const name = sicherungsName(pfad);
+  const sub = await root.getDirectoryHandle(name, { create: true });
+  const w = await (await sub.getFileHandle(`${name} ${stamp()} (${safeName(woher)}).pgn.bak`, { create: true })).createWritable();
   await w.write(text);
   await w.close();
   return true;
 }
 
 /** Abgleich PC ↔ Handy: Datei in den Repertoire-Ordner schreiben (vorhandene Repertoires mit Sicherung wie beim Speichern) */
-export async function dateiAbgleichen(pfad: string, text: string): Promise<void> {
+export async function dateiAbgleichen(pfad: string, text: string, immerSichern = false): Promise<void> {
   const f = folder.files.find((x) => x.path === pfad);
   if (f) {
     const jetzt = (await f.handle.getFile()).lastModified;
-    await writeFile(f, text, jetzt);
+    await writeFile(f, text, jetzt, immerSichern);
     return;
   }
   await dateienSchreiben([{ pfad, text }], true);

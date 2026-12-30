@@ -25,10 +25,6 @@ export interface Schaetzung {
   zuNiedrig: boolean;
 }
 
-export function hatTabelle(pf: 'lichess' | 'chesscom', tempo: string): boolean {
-  return !!TABELLEN[`${pf}|${tempo.toLowerCase()}`];
-}
-
 export function fideAus(pf: 'lichess' | 'chesscom', tempo: string, rating: number): Schaetzung | null {
   const t = TABELLEN[`${pf}|${tempo.toLowerCase()}`];
   if (!t) return null;

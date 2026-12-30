@@ -3,11 +3,11 @@
 // Niederlagen; deshalb zählen Siege, Remis und Niederlagen hier so stark, wie sie unter allen Partien vorkommen.
 // Probe an 2.146 ganz durchgerechneten Partien, davon 425 von Lichess analysiert: Der Verlauf aus den 425 lag ohne
 // Ausgleich bis 3, mit Ausgleich höchstens 1 Prozentpunkt neben dem aller Partien, je Phase blieb die Fehlerquote auf 1 je 100 Züge genau.
-import { cpNach, jePartieMerken, STUFEN, zuegeSammeln, type Phase, type Stufe } from './fehlerKarte';
+import { cpNach, jePartieMerken, STUFEN, zuegeSammeln, type Stufe } from './fehlerKarte';
+import { PHASEN, type Phase } from './phase';
 import { ownResult, type GameEntry } from './games';
 import { gewinnchance, plyCount, tempoVon } from './lc';
 
-export const PHASEN: Phase[] = ['eroeffnung', 'mittelspiel', 'endspiel'];
 export type Ergebnis = 'S' | 'R' | 'N';
 export const ERGEBNISSE: Ergebnis[] = ['S', 'R', 'N'];
 const PUNKTE: Record<Ergebnis, number> = { S: 100, R: 50, N: 0 };

@@ -5,6 +5,7 @@
 // ein „Szenario“ ist eine häufige Kombination von 2–6 Zielen, die in denselben Linien vorkommen.
 // Längere Kombinationen zählen mehr (Leon); optional zählen stärkere Spieler mehr.
 import { Chess, normalizeMove } from 'chessops/chess';
+import { epd } from './stellung';
 import { parseSan } from 'chessops/san';
 import { makeUci, parseUci, makeSquare } from 'chessops/util';
 import { makeFen } from 'chessops/fen';
@@ -41,7 +42,6 @@ interface Probe {
   gi?: number; // Partie
 }
 
-const epd = (p: Position) => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
 let cache: { key: string; idx: Index } | null = null;
 
 /** Gewicht nach Spielstärke: 1500 → 1, 1900 → 2, 2300 → 4 */
@@ -106,8 +106,6 @@ async function index(quellen: PlanQuelle[]): Promise<Index> {
   cache = { key, idx };
   return idx;
 }
-/** nach neuem Laden von Partien/Konten neu aufbauen */
-export const planCacheLeeren = () => (cache = null);
 
 // ---------------- Datenbankbaum
 export interface DbOptionen {

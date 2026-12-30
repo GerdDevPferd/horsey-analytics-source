@@ -6,6 +6,7 @@
 //     mindestens `schwelle`-mal sehen („≈× erwartet“), kommt sie auf die Liste.
 //   * „Übernehmen“ schreibt den Zug in die Datei, die den längsten Anfang der Linie schon kennt.
 import { opt, tempoErlaubt } from './options.svelte';
+import { Heap } from './heap';
 import { Chess, type Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
@@ -117,49 +118,20 @@ export async function lookahead(
   const H = s.horizont / 2;
   type N = { pos: Position; farbe: Color; sum: number; done: number; pfad: string[] };
   const nodes = new Map<string, N>();
-  // einfacher binärer Heap nach Wahrscheinlichkeit
-  const heap: [number, string][] = [];
-  const push = (x: [number, string]) => {
-    heap.push(x);
-    let i = heap.length - 1;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (heap[p][0] >= heap[i][0]) break;
-      [heap[p], heap[i]] = [heap[i], heap[p]];
-      i = p;
-    }
-  };
-  const pop = () => {
-    const top = heap[0];
-    const last = heap.pop()!;
-    if (heap.length) {
-      heap[0] = last;
-      let i = 0;
-      for (;;) {
-        const l = 2 * i + 1;
-        const r = l + 1;
-        let m = i;
-        if (l < heap.length && heap[l][0] > heap[m][0]) m = l;
-        if (r < heap.length && heap[r][0] > heap[m][0]) m = r;
-        if (m === i) break;
-        [heap[m], heap[i]] = [heap[i], heap[m]];
-        i = m;
-      }
-    }
-    return top;
-  };
+  // die wahrscheinlichste Stellung zuerst
+  const heap = new Heap<string>();
   const inflow = (farbe: Color, pos: Position, p: number, pfad: string[]) => {
     if (pfad.length > MAX_PLIES) return;
     const k = keyOf(farbe, epd(pos));
     let n = nodes.get(k);
     if (!n) nodes.set(k, (n = { pos, farbe, sum: 0, done: 0, pfad }));
     n.sum += p;
-    if (n.sum * H >= s.schwelle) push([n.sum, k]);
+    if (n.sum * H >= s.schwelle) heap.push([n.sum, k]);
   };
   for (const f of ['white', 'black'] as Color[]) inflow(f, Chess.default(), 1, []);
   while (heap.length) {
     if (aborted()) return;
-    const [, k] = pop();
+    const [, k] = heap.pop();
     const n = nodes.get(k)!;
     const inc = n.sum - n.done;
     if (inc <= 1e-12) continue;

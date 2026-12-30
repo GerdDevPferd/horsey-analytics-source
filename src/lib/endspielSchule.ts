@@ -1,6 +1,7 @@
 // Endspielschule (Leon 13.12.): Lektionen mit Prinzip, danach Übungsstellungen gegen die Lichess-Tablebase
 // (bis 7 Steine perfekter Gegner, darüber Stockfish). Fortschritt und Sterne im Browser-Speicher (IDB 'es-schule').
 import { Chess, type Position } from 'chessops/chess';
+import { fromFen } from './stellung';
 import { makeFen, parseFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
 import { makeSquare, makeUci, parseUci } from 'chessops/util';
@@ -171,7 +172,6 @@ export interface Lauf {
   extra?: Pick<Uebung, 'matt' | 'koenigAuf' | 'ichAuf' | 'halten'>;
 }
 
-const fromFen = (f: string) => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
 
 /** seite: wen du spielst, wenn nicht die Seite am Zug */
 export function neuerLauf(l: Lektion, u: Uebung, seite?: 'w' | 'b'): Lauf {

@@ -526,21 +526,6 @@ export function checkGame(g: GameEntry, idx: RepIndex): CheckResult {
   return { status: 'ende', halbzuege: played.length, epd: epd(pos), linie: played.join(' ') };
 }
 
-/** Wie oft dieselbe Neuerung/Abweichung/dasselbe Repertoire-Ende bis einschließlich dieser Partie vorkam. */
-export function repeatCounts(games: GameEntry[]): Map<string, number> {
-  const seen = new Map<string, number>();
-  const out = new Map<string, number>();
-  for (const g of [...games].sort((a, b) => a.zeit_ms - b.zeit_ms)) {
-    const c = g.check;
-    if (!c || c.status === 'nicht_im_rep') continue;
-    const key = `${g.farbe}|${c.status}|${c.status === 'neuerung' ? `${c.epd}|${c.gespielt}` : c.status === 'abweichung' ? c.epd : c.linie}`;
-    const n = (seen.get(key) ?? 0) + 1;
-    seen.set(key, n);
-    out.set(g.id, n);
-  }
-  return out;
-}
-
 /** Link zur Stelle in der Partie (Lichess: #Halbzug). */
 export function linkAt(g: GameEntry, ply: number): string {
   if (g.plattform !== 'lichess') return g.link;

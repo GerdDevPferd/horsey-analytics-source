@@ -7,7 +7,8 @@ import { weitergeben } from './weitergeben';
 import { folder, alleDateien, dateienSchreiben, zipHerunterladen } from './files.svelte';
 
 const FORMAT = 'horsey-analytics-sicherung';
-const NIE = new Set(['lichess-token']);
+// sync-geraet: Eine Sicherung auf einem zweiten Gerät eingelesen, wären sonst beide für den Abgleich dasselbe
+const NIE = new Set(['lichess-token', 'sync-geraet']);
 /** Anmeldung bei Google (drive.svelte.ts): Zugangsdaten gehören in keine Datei, die man weitergibt */
 const NIE_LS = ['drive-token', 'drive-refresh'];
 const istCache = (k: string) => k.startsWith('ex|') || k.startsWith('ce|') || k.startsWith('fq|') || k.startsWith('wiki|');

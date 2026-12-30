@@ -188,23 +188,6 @@ export function figurenBewertung(pos: Position): Map<string, 'g' | 'y' | 'r'> {
   return out;
 }
 
-/** Wer greift die Figur auf `ziel` an, wer deckt sie? (Felder der Figuren, ohne Röntgen) */
-export function angreiferVerteidiger(pos: Position, ziel: string): { an: string[]; deck: string[] } {
-  const z = parseSquare(ziel);
-  const p = z === undefined ? undefined : pos.board.get(z);
-  if (z === undefined || !p) return { an: [], deck: [] };
-  const occ = pos.board.occupied;
-  const an: string[] = [];
-  const deck: string[] = [];
-  for (const sq of occ) {
-    if (sq === z) continue;
-    const q: Piece = pos.board.get(sq)!;
-    if (!attacks(q, sq, occ).has(z)) continue;
-    (q.color === p.color ? deck : an).push(makeSquare(sq));
-  }
-  return { an, deck };
-}
-
 /**
  * Angriffe und Deckungen als Pfeile (Leon 13.12.: vorher nur zur zuletzt gezogenen Figur, Bauern schienen zu fehlen).
  * - jede Figur (beide Seiten, Bauern und König eingeschlossen): rote Pfeile von allen Angreifern,

@@ -6,14 +6,16 @@
 // - Endspiel-Lektionen: je Übung der neuere Stand. Taktik/Endspiele aus Partien, Partien, Analysen: Vereinigung.
 // - Repertoire-Dateien: Drei-Wege-Vergleich mit dem Stand des letzten Abgleichs (Prüfsumme je Datei).
 //   Nur auf einem Gerät geändert → diese Fassung; auf beiden → das Paket gewinnt, die eigene Fassung landet in den Sicherungen.
-//   Gelöschte Dateien werden nicht übertragen.
+//   „Letzter Abgleich“ zählt erst, wenn das Paket angekommen ist (paketAngekommen), und nur, wenn das andere Gerät es
+//   kannte (Paket.kennt). Sonst gälte eine nie übertragene Änderung als gemeinsamer Stand und würde überschrieben.
+//   Gelöschte Dateien werden als Liste weitergegeben.
 // - Geräte-Einstellungen (Ordner, Brettgröße, Tasten, Design, Lichess-Anmeldung) und Zwischenspeicher nie;
 //   übrige Einträge nur, wenn sie hier fehlen oder (mit Zeitstempel) neuer sind.
 import { staendeZusammen, type Ladestand } from './ladestand';
 import { entries, get, set, del, profilWert } from './db';
 import { geraetName } from './weitergeben';
 export { geraetName, weitergeben } from './weitergeben';
-import { folder, alleDateien, dateiAbgleichen, andereFassungSichern, repertoireLoeschen } from './files.svelte';
+import { folder, aktuellerOrdner, alleDateien, dateiAbgleichen, andereFassungSichern, repertoireLoeschen } from './files.svelte';
 import { ersetzer, wiederbeleber, speicherbar, packen, lesen } from './komplettSicherung';
 import type { TrainerData, CardState } from './trainer';
 import { logZusammen, type Log } from './plan.svelte';
@@ -25,6 +27,12 @@ import { labelsZusammen, type LabelDaten } from './labels.svelte';
 
 const FORMAT = 'horsey-analytics-paket';
 const BASIS = 'sync-basis'; // { [pfad]: prüfsumme beim letzten Abgleich }
+/** Stand nach dem letzten Einlesen eines fremden Pakets: den kennen sicher beide Geräte */
+const GEMEINSAM = 'sync-gemeinsam';
+const GERAET = 'sync-geraet'; // zufällige Kennung dieses Geräts (je Profil)
+const KENNT = 'sync-kennt'; // { [Gerät]: Zeit seines letzten Pakets, das hier eingelesen oder von hier hochgeladen wurde }
+const ORDNER = 'sync-ordner'; // Ordner, zu dem BASIS gehört
+type Pruefsummen = Record<string, string>;
 // Leon 20.12.: gelöschte Repertoires kamen über Drive immer wieder zurück. Darum merkt sich jedes Gerät, welche
 // abgeglichenen Dateien hier verschwunden sind (Grabsteine), und gibt die Liste im Paket weiter.
 const GRAB = 'sync-geloescht'; // { [pfad]: { h: prüfsumme beim Löschen, z: zeit } }
@@ -32,7 +40,7 @@ type Grab = Record<string, { h: string; z: number }>;
 
 const NIE = new Set([
   'lichess-token', 'repertoire-dir', 'repertoire-intern', 'haupt-ordner', 'sich-ordner', 'brett-px', 'tasten', 'theme', 'lang',
-  'optionen', 'notation-en', 'state', 'editor-goto', 'editor-place', 'an-tabs', 'es-spiel', 'fazit-nachgeholt', 'fazit-nachgeholt2', BASIS, 'sync-zuletzt',
+  'optionen', 'notation-en', 'state', 'editor-goto', 'editor-place', 'an-tabs', 'es-spiel', 'fazit-nachgeholt', 'fazit-nachgeholt2',
   // unterbrochener Lauf und Ergebnis des Generators: kämen sonst nach dem Löschen über Drive zurück
   'generator-lauf', 'generator-erg',
 ]);
@@ -46,6 +54,8 @@ export interface Paket {
   geraet: string;
   /** eindeutig je Paket; das Gerät merkt sich das zuletzt hochgeladene (Drive) */
   id?: string;
+  /** Zeit des letzten Pakets je Gerät, das hier schon enthalten ist */
+  kennt?: Record<string, number>;
   db: [string, unknown][];
   dateien: { pfad: string; text: string; hash: string }[];
   geloescht?: { pfad: string; hash: string }[];
@@ -63,6 +73,12 @@ export interface Bericht {
 }
 
 export const berichtLeer = (): Bericht => ({ karten: 0, eintraege: 0, partien: 0, schluessel: [], dateienNeu: 0, dateienAktualisiert: 0, dateienGeloescht: 0, konflikte: [] });
+
+export const berichteZusammen = (a: Bericht, b: Bericht): Bericht => ({
+  karten: a.karten + b.karten, eintraege: a.eintraege + b.eintraege, partien: a.partien + b.partien, schluessel: [...a.schluessel, ...b.schluessel],
+  dateienNeu: a.dateienNeu + b.dateienNeu, dateienAktualisiert: a.dateienAktualisiert + b.dateienAktualisiert, dateienGeloescht: a.dateienGeloescht + b.dateienGeloescht,
+  konflikte: [...a.konflikte, ...b.konflikte],
+});
 
 const LISTEN: Record<string, Key> = {
   tactics: 'ab.taktik', endgames: 'ab.endspiele', vorteil: 'ab.vorteil', 'es-schule': 'ab.lektionen', 'es-blitz': 'ab.lektionen', analyses: 'ab.analysen', trainingsplan: 'ab.plan', 'plan-log': 'ab.plan',
@@ -113,8 +129,29 @@ function grabsteineSetzen(basis: Record<string, string>, grab: Grab, lokal: Map<
 
 /** Dieses Profil gleicht ab jetzt mit einem anderen Stand ab: gemeinsamer Stand und Löschliste des bisherigen gelten nicht mehr */
 export async function abgleichVergessen(): Promise<void> {
-  await del(BASIS);
-  await del(GRAB);
+  for (const k of [BASIS, GEMEINSAM, GRAB, KENNT]) await del(k);
+}
+/** Ein anderer Repertoire-Ordner: Was dort fehlt, ist nicht gelöscht. Der Vergleich fängt neu an. */
+async function ordnerPruefen() {
+  const jetzt = aktuellerOrdner();
+  if (!jetzt || folder.status !== 'ready') return;
+  const alt = await get<typeof jetzt>(ORDNER);
+  const gleich = typeof alt === 'string' || typeof jetzt === 'string' ? alt === jetzt : !!alt && (await alt.isSameEntry(jetzt));
+  if (gleich) return;
+  if (alt) for (const k of [BASIS, GEMEINSAM, GRAB]) await del(k);
+  await set(ORDNER, jetzt);
+}
+async function geraetKennung(): Promise<string> {
+  let g = await get<string>(GERAET);
+  if (!g) await set(GERAET, (g = crypto.randomUUID()));
+  return g;
+}
+/** Kannte das andere Gerät unser letztes Paket? Pakete älterer Fassungen sagen dazu nichts, dann gilt es als bekannt. */
+async function kenntUnseres(p: Paket): Promise<boolean> {
+  if (!p.kennt) return true;
+  const g = await geraetKennung();
+  const letztes = (await get<Record<string, number>>(KENNT))?.[g];
+  return !letztes || (p.kennt[g] ?? 0) >= letztes;
 }
 /** Hat dieses Profil schon einmal abgeglichen? */
 export const warAbgeglichen = async (profil: string) => !!Object.keys((await profilWert<object>(profil, BASIS)) ?? {}).length;
@@ -122,17 +159,25 @@ export const warAbgeglichen = async (profil: string) => !!Object.keys((await pro
 export async function paketBauen(): Promise<Paket> {
   const db: [string, unknown][] = [];
   for (const [k, v] of await entries()) if (mitnehmen(k, v)) db.push([k, v]);
+  await ordnerPruefen();
   const lokal = await lokaleDateien();
   const dateien = [...lokal].map(([pfad, x]) => ({ pfad, ...x }));
-  // was das andere Gerät gleich bekommt, ist der neue gemeinsame Stand
-  const basis = ((await get<Record<string, string>>(BASIS)) ?? {}) as Record<string, string>;
+  const basis = (await get<Pruefsummen>(BASIS)) ?? {};
   const grab = ((await get<Grab>(GRAB)) ?? {}) as Grab;
   grabsteineSetzen(basis, grab, lokal);
-  for (const d of dateien) basis[d.pfad] = d.hash;
   await set(BASIS, basis);
   await set(GRAB, grab);
   const geloescht = Object.entries(grab).map(([pfad, g]) => ({ pfad, hash: g.h }));
-  return { format: FORMAT, version: 1, id: crypto.randomUUID(), zeit: Date.now(), geraet: geraetName(), db, dateien, geloescht };
+  const zeit = Date.now();
+  const kennt = { ...(await get<Record<string, number>>(KENNT)), [await geraetKennung()]: zeit };
+  return { format: FORMAT, version: 1, id: crypto.randomUUID(), kennt, zeit, geraet: geraetName(), db, dateien, geloescht };
+}
+/** Nach dem Hochladen oder Weitergeben aufrufen: Erst jetzt sind die Dateien des Pakets der gemeinsame Stand. */
+export async function paketAngekommen(p: Paket): Promise<void> {
+  const basis = (await get<Pruefsummen>(BASIS)) ?? {};
+  for (const d of p.dateien) basis[d.pfad] = d.hash;
+  await set(BASIS, basis);
+  if (p.kennt) await set(KENNT, p.kennt);
 }
 
 // Leon 22.12.: „New data from your other device“ kam, obwohl nur der PC lief: Er las sein eigenes Paket zurück und hielt
@@ -209,6 +254,12 @@ export function trainerZusammen(d: TrainerData, x: TrainerData): number {
   return n;
 }
 
+/** gelöschte Analysen: { [id]: Zeit in Sekunden wie Saved.zeit }; wer danach noch geändert wurde, bleibt */
+export const AN_WEG = 'analysen-geloescht';
+type AnWeg = Record<string, number>;
+type Analyse = { id: string; zeit?: number };
+const ohneGeloeschte = (l: Analyse[], weg: AnWeg = {}) => l.filter((a) => !(weg[a.id] >= (a.zeit ?? 0)));
+
 type Obj = Record<string, unknown>;
 const istObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Map) && !(v instanceof Set);
 const zeitVon = (v: unknown) => (istObj(v) ? +(v.zeit as number) || +(v.zuletzt as number) || 0 : 0);
@@ -278,21 +329,35 @@ function partienZusammen(a: Obj | undefined, b: Obj | undefined): [Obj, number, 
 /** einen Eintrag zusammenführen; gibt den neuen Wert und die Zahl der Änderungen zurück (0 = nichts zu tun). Dritter Wert:
  *  Partien, zu denen nur eigene Stockfish-Werte kamen. Die rechnet das andere Gerät laufend nach, das ist keine Meldung wert. */
 export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unknown, number, number?] {
-  if (lokal === undefined) return [fremd, 1];
+  if (lokal === undefined) return [fremd, k === AN_WEG ? 0 : 1, 1];
   if ((k === 'es-schule' || k === 'es-blitz') && istObj(lokal) && istObj(fremd)) return mapZusammen(lokal, fremd);
   if ((k === 'tactics' || k === 'endgames' || k === 'vorteil') && istObj(lokal) && istObj(fremd)) {
     const out: Obj = { ...lokal };
     let n = 0;
+    // „zeit“ ist hier das Datum der Partie, also auf beiden Geräten gleich: es zählt, wo zuletzt geübt wurde
+    const uebt = k === 'tactics' ? zeitVon : (v: unknown) => (istObj(v) ? +(v.zuletzt as number) || 0 : 0);
+    // auf einem der beiden Geräte gelöscht: nicht wieder aufnehmen und hier auch entfernen
+    const ids = (x: unknown) => (Array.isArray(x) ? (x as string[]) : Object.keys((x as Obj) ?? {}));
+    const weg = new Set([...ids(lokal.geloescht), ...ids(fremd.geloescht)]);
+    const ohne = (x: unknown) => Object.fromEntries(Object.entries((x as Obj) ?? {}).filter(([id]) => !weg.has(id)));
+    const da = ohne(lokal.aufgaben);
+    n += Object.keys((lokal.aufgaben as Obj) ?? {}).length - Object.keys(da).length;
+    if (lokal.aufgaben) out.aufgaben = da;
     for (const f of ['partien', 'aufgaben', 'geloescht', 'papierkorb']) {
       if (!(f in fremd)) continue;
+      if (f === 'aufgaben') {
+        const [m, d] = mapZusammen(da, ohne(fremd.aufgaben), uebt);
+        out.aufgaben = m;
+        n += d;
+        continue;
+      }
       if (Array.isArray(lokal[f]) || Array.isArray(fremd[f])) {
         const alt = new Set((lokal[f] as string[]) ?? []);
         const neu = [...alt, ...((fremd[f] as string[]) ?? []).filter((x) => !alt.has(x))];
         n += neu.length - alt.size;
         out[f] = neu;
       } else {
-        // „zeit“ ist hier das Datum der Partie, also auf beiden Geräten gleich: es zählt, wo zuletzt geübt wurde
-        const [m, d] = mapZusammen(lokal[f] as Obj, fremd[f] as Obj, k === 'tactics' ? zeitVon : (v) => (istObj(v) ? +(v.zuletzt as number) || 0 : 0));
+        const [m, d] = mapZusammen(lokal[f] as Obj, fremd[f] as Obj, uebt);
         out[f] = m;
         n += d;
       }
@@ -321,6 +386,7 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
   if (k === 'opponents' && istObj(lokal) && istObj(fremd)) return mapZusammen(lokal, fremd);
   if (k === 'vorbereitung' && istObj(lokal) && istObj(fremd)) return vorbZusammen(lokal as never, fremd as never);
   if (k === 'plan-log' && istObj(lokal) && istObj(fremd)) return logZusammen(lokal as Log, fremd as Log);
+  if (k === AN_WEG && istObj(lokal) && istObj(fremd)) return [mapZusammen(lokal, fremd, (v) => +(v as number) || 0)[0], 0, 1];
   if (k === 'analyses' && Array.isArray(lokal) && Array.isArray(fremd)) {
     const m = new Map((lokal as { id: string; zeit?: number }[]).map((x) => [x.id, x]));
     let n = 0;
@@ -340,8 +406,13 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
 
 export async function paketAnwenden(p: Paket): Promise<Bericht> {
   const bericht: Bericht = berichtLeer();
-  for (const [k, fremd] of p.db) {
-    if (!mitnehmen(k, fremd)) continue;
+  await ordnerPruefen();
+  // Löschvermerke der Analysen zuerst: danach richtet sich, welche Analysen übernommen werden
+  const eintraege = [...p.db].sort((a, b) => Number(b[0] === AN_WEG) - Number(a[0] === AN_WEG));
+  for (const [k, wert] of eintraege) {
+    if (!mitnehmen(k, wert)) continue;
+    let fremd = wert;
+    if (k === 'analyses' && Array.isArray(wert)) fremd = ohneGeloeschte(wert as Analyse[], await get<AnWeg>(AN_WEG));
     const lokal = await get<unknown>(k);
     if (k === 'trainer') {
       const d = (lokal ?? { karten: {} }) as TrainerData;
@@ -358,11 +429,22 @@ export async function paketAnwenden(p: Paket): Promise<Bericht> {
       if (k === 'games') bericht.partien = lokal === undefined ? Object.keys((fremd as { partien?: object })?.partien ?? {}).length : n;
     }
   }
+  const gespeichert = await get<Analyse[]>('analyses');
+  if (gespeichert) {
+    const rest = ohneGeloeschte(gespeichert, await get<AnWeg>(AN_WEG));
+    if (rest.length < gespeichert.length) {
+      await set('analyses', rest);
+      bericht.eintraege++;
+      bericht.schluessel.push('analyses');
+    }
+  }
   // Dateien: Drei-Wege-Vergleich mit dem Stand des letzten Abgleichs
-  const basis = ((await get<Record<string, string>>(BASIS)) ?? {}) as Record<string, string>;
+  let basis = (await get<Pruefsummen>(BASIS)) ?? {};
   const grab = ((await get<Grab>(GRAB)) ?? {}) as Grab;
   const lokal = await lokaleDateien();
   grabsteineSetzen(basis, grab, lokal);
+  // Das andere Gerät hat unser letztes Paket nie gesehen (beide zugleich hochgeladen): Es zählt der Stand davor
+  if (!(await kenntUnseres(p))) basis = Object.fromEntries(Object.entries((await get<Pruefsummen>(GEMEINSAM)) ?? {}).filter(([pfad]) => lokal.has(pfad)));
   // drüben gelöscht: hier auch löschen (in „Deleted repertoires“), wenn die Datei hier seitdem nicht geändert wurde
   if (folder.status === 'ready')
     for (const g of p.geloescht ?? []) {
@@ -395,7 +477,7 @@ export async function paketAnwenden(p: Paket): Promise<Bericht> {
       await dateiAbgleichen(f.pfad, f.text);
       bericht.dateienNeu++;
     } else if (basis[f.pfad] && hier.hash === basis[f.pfad]) {
-      await dateiAbgleichen(f.pfad, f.text); // nur drüben geändert
+      await dateiAbgleichen(f.pfad, f.text, true); // nur drüben geändert
       bericht.dateienAktualisiert++;
     } else if (basis[f.pfad] && f.hash === basis[f.pfad]) {
       continue; // nur hier geändert: eigene Fassung bleibt, Basis auch
@@ -408,7 +490,13 @@ export async function paketAnwenden(p: Paket): Promise<Bericht> {
     basis[f.pfad] = f.hash;
   }
   await set(BASIS, basis);
+  await set(GEMEINSAM, basis);
   await set(GRAB, grab);
+  if (p.kennt) {
+    const alle = (await get<Record<string, number>>(KENNT)) ?? {};
+    for (const [g, z] of Object.entries(p.kennt)) alle[g] = Math.max(alle[g] ?? 0, z);
+    await set(KENNT, alle);
+  }
   await set('sync-zuletzt', Date.now());
   return bericht;
 }

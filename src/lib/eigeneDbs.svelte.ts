@@ -2,6 +2,7 @@
 // wählbar als Zugquelle neben Lichess / Meine Partien / Maia / Musterpartien. Alles bleibt auf dem Gerät
 // (zu groß für den Drive-Abgleich: Schlüssel mit „edb“ sind dort ausgenommen).
 import { Chess } from 'chessops/chess';
+import { epd as epdVon } from './stellung';
 import type { Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { PgnParser, startingPosition, type Game, type PgnNodeData } from 'chessops/pgn';
@@ -146,7 +147,6 @@ interface Index {
   pos: Map<string, Map<string, Eintrag>>;
 }
 const cache = new Map<string, Promise<Index>>();
-const epdVon = (p: Position) => makeFen(p.toSetup()).split(' ').slice(0, 4).join(' ');
 
 async function indexVon(id: string): Promise<Index> {
   let c = cache.get(id);

@@ -734,6 +734,7 @@
     await A.anPgnLoeschen(a);
     saved = saved.filter((x) => x.id !== a.id);
     await A.storeSaved(saved);
+    await A.geloeschtMerken(a.id);
     for (const x of tabs) if (x.id === a.id) {
       x.id = '';
       // eine eigene Partie bleibt in der Datenbank und würde sich sonst gleich wieder speichern

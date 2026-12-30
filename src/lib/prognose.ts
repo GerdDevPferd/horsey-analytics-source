@@ -3,6 +3,8 @@
 //   Teil 2: „fehlerfreies Repertoire“ – für jede eigene Abweichung: Gewinnchance mit Repertoire und mit deinem Zug,
 //           Gegner antworten auf beiden Seiten nach der Lichess-Statistik, bewertet mit Stockfish gleicher Rechenzeit.
 import { schlaf } from './takt.svelte';
+import { fenOf } from './stellung';
+import { gewinnchance } from './gewinn';
 import { parallel } from './parallel';
 import { Chess, type Position } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
@@ -31,8 +33,7 @@ export const TEMPOS = ['Classical', 'Rapid', 'Blitz', 'Bullet'];
 
 /** Gewinnchance in % aus Sicht des Spielers (Lichess-Formel), cp aus Sicht von Weiß. */
 export function winChance(cpWhite: number, white: boolean): number {
-  const cp = Math.max(-CAP, Math.min(CAP, cpWhite)) * (white ? 1 : -1);
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+  return gewinnchance(white ? cpWhite : -cpWhite, CAP);
 }
 
 /** Steigung einer Geraden durch (x, y); erst ab 30 Paaren. */
@@ -337,7 +338,6 @@ export interface Deps {
   save(d: ProgData): Promise<void>;
 }
 
-const fenOf = (p: Position) => makeFen(p.toSetup());
 
 function after(b: Position, uci: string): Position | null {
   const m = parseUci(uci);

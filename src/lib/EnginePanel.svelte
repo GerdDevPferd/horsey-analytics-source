@@ -13,6 +13,7 @@
 
 <script lang="ts">
   import { tippt } from './tippen';
+  import { gewinnchance } from './gewinn';
   import Menu from './Menu.svelte';
   import { istAktiv, beiWechsel } from './ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
@@ -55,7 +56,7 @@
       return { p, t: t('an.wdlZ', { s: seite, w: Math.round(w / 10), d: Math.round(d / 10), v: Math.round(v / 10) }) };
     }
     const cp = l.mate !== undefined ? (l.mate > 0 ? 10000 : -10000) : (l.cp ?? 0);
-    const ws = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+    const ws = gewinnchance(cp);
     const p = Math.round(weiss ? ws : 100 - ws);
     return { p, t: t('an.wdlT') };
   }

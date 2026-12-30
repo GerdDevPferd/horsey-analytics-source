@@ -5,7 +5,7 @@ import { INITIAL_FEN, makeFen, parseFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
 import { parsePgn, startingPosition, type Node as PgnNode, type PgnNodeData } from 'chessops/pgn';
 import { parseUci, makeUci } from 'chessops/util';
-import { get, set } from './db';
+import { aendern, get, set } from './db';
 import { hauptOrdner } from './files.svelte';
 
 /** Knoten: f = FEN, u = Zug dorthin (UCI, chessops-Schreibweise), s = SAN, p = Elternknoten, k = Kinder (erstes = Hauptlinie). */
@@ -156,6 +156,8 @@ function $stateSnapshotSafe<T>(x: T): T {
 export async function loadSaved(): Promise<Saved[]> {
   return ((await get<Saved[]>('analyses')) ?? []).map(ohneTote);
 }
+/** Vermerk, damit der Abgleich mit einem anderen Gerät die Analyse nicht zurückholt */
+export const geloeschtMerken = (id: string) => aendern<Record<string, number>>('analysen-geloescht', (a) => ({ ...a, [id]: Date.now() / 1000 }));
 export const storeSaved = (l: Saved[]) => set('analyses', $stateSnapshotSafe(l));
 
 /** Zug spielen: neue FEN und SAN; null, wenn nicht legal. */

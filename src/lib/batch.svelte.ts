@@ -467,6 +467,13 @@ async function runTactics_(onSaved: (d: TK.TacticsData) => void, fremde?: G.Game
   const d = await TK.loadTactics();
   const e = eng();
   const b = bewerter(e);
+  const sichern = async () => {
+    await b.merken();
+    TK.zusammenfuehren(d, await TK.loadTactics());
+    d.zeit = Date.now();
+    await TK.saveTactics(d);
+    onSaved({ ...d });
+  };
   try {
     const partien = fremde ?? (await eigenePartien(nur));
     if (!partien.length) throw new Error(t('tk.keinePartien'));
@@ -476,20 +483,12 @@ async function runTactics_(onSaved: (d: TK.TacticsData) => void, fremde?: G.Game
       bewerten: fremde ? undefined : b.bewerten,
       aborted: () => job.abort,
       progress: ({ i, n, neu }) => (job.text = t('tk.fortschritt', { i, n, neu })),
-      save: async (x) => {
-        x.zeit = Date.now();
-        await b.merken();
-        await TK.saveTactics(x);
-        onSaved({ ...x });
-      },
+      save: sichern,
     }, !!fremde);
   } catch (err) {
     job.error = String((err as Error).message ?? err);
   } finally {
-    d.zeit = Date.now();
-    await b.merken();
-    await TK.saveTactics(d);
-    onSaved({ ...d });
+    await sichern();
     Object.assign(job, { busy: false, kind: '', text: '' });
   }
 }

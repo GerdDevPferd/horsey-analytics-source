@@ -3,6 +3,7 @@
 // unter der Schwelle bleiben, sind Kandidaten zum Streichen („Schnitte“: die oberste seltene Stellung einer Linie).
 // Linien ohne verlässliche Statistik (meist nach einem seltenen eigenen Zug) werden als „ohne Daten“ gesammelt.
 import { Chess, type Position } from 'chessops/chess';
+import { Heap } from './heap';
 import { makeFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
 import type { Node, PgnNodeData } from 'chessops/pgn';
@@ -74,36 +75,7 @@ export async function computeRare(
   const H = N / 2;
   type Nd = { pos: Position; sum: number; done: number; pfad: string[]; u: number; uDone: number };
   const nodes = new Map<string, Nd>();
-  const heap: [number, string][] = [];
-  const push = (x: [number, string]) => {
-    heap.push(x);
-    let i = heap.length - 1;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (heap[p][0] >= heap[i][0]) break;
-      [heap[p], heap[i]] = [heap[i], heap[p]];
-      i = p;
-    }
-  };
-  const pop = () => {
-    const top = heap[0];
-    const last = heap.pop()!;
-    if (heap.length) {
-      heap[0] = last;
-      let i = 0;
-      for (;;) {
-        const l = 2 * i + 1;
-        const r = l + 1;
-        let m = i;
-        if (l < heap.length && heap[l][0] > heap[m][0]) m = l;
-        if (r < heap.length && heap[r][0] > heap[m][0]) m = r;
-        if (m === i) break;
-        [heap[m], heap[i]] = [heap[i], heap[m]];
-        i = m;
-      }
-    }
-    return top;
-  };
+  const heap = new Heap<string>();
   const inflow = (f: Color, pos: Position, p: number, pfad: string[], unsure = false) => {
     if (pfad.length > 80) return;
     const k = `${f}|${epd(pos)}`;
@@ -111,13 +83,13 @@ export async function computeRare(
     if (!n) nodes.set(k, (n = { pos, sum: 0, done: 0, pfad, u: 0, uDone: 0 }));
     n.sum += p;
     if (unsure) n.u += p;
-    if (n.sum * H >= schwelle) push([n.sum, k]);
+    if (n.sum * H >= schwelle) heap.push([n.sum, k]);
   };
   for (const f of ['white', 'black'] as Color[]) inflow(f, Chess.default(), 1, []);
   let requests = 0;
   while (heap.length) {
     if (aborted()) return null;
-    const [, k] = pop();
+    const [, k] = heap.pop();
     const n = nodes.get(k)!;
     const inc = n.sum - n.done;
     if (inc <= 1e-15) continue;
