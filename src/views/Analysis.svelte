@@ -684,7 +684,12 @@
     tt.meta = a.meta;
     tt.geaendert = false;
     await A.anPgnSchreiben(a, saved);
-    await A.storeSaved(saved);
+    try {
+      await A.storeSaved(saved);
+    } catch (e) {
+      tt.geaendert = true; // nicht gespeichert: Der Tab zeigt es weiter an, die Meldung kommt von db.ts
+      throw e;
+    }
     // gleich, nicht erst nach der Tipp-Pause: Nach einem Neuladen wüsste der Tab sonst nichts von seiner Analyse
     clearTimeout(saveT);
     await A.saveTabs(tabs, ti);
@@ -700,6 +705,7 @@
         a.name = (nm || a.name).slice(0, 120);
         if (Object.keys(meta).length) a.meta = meta;
         else delete a.meta;
+        a.zeit = Date.now() / 1000; // sonst gälte in einem anderen Fenster oder Gerät die alte Fassung als gleich neu
         for (const x of tabs) if (x.id === a.id) {
           x.name = a.name;
           x.meta = a.meta;
@@ -733,8 +739,8 @@
     if (!(await ask(t('an.delAsk')))) return;
     await A.anPgnLoeschen(a);
     saved = saved.filter((x) => x.id !== a.id);
-    await A.storeSaved(saved);
     await A.geloeschtMerken(a.id);
+    await A.storeSaved(saved);
     for (const x of tabs) if (x.id === a.id) {
       x.id = '';
       // eine eigene Partie bleibt in der Datenbank und würde sich sonst gleich wieder speichern

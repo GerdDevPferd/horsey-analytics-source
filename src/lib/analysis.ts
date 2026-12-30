@@ -6,6 +6,7 @@ import { makeSan, parseSan } from 'chessops/san';
 import { parsePgn, startingPosition, type Node as PgnNode, type PgnNodeData } from 'chessops/pgn';
 import { parseUci, makeUci } from 'chessops/util';
 import { aendern, get, set } from './db';
+import { AN_WEG, analysenZusammen, ohneGeloeschte, type AnWeg } from './zusammen';
 import { hauptOrdner } from './files.svelte';
 
 /** Knoten: f = FEN, u = Zug dorthin (UCI, chessops-Schreibweise), s = SAN, p = Elternknoten, k = Kinder (erstes = Hauptlinie). */
@@ -157,8 +158,13 @@ export async function loadSaved(): Promise<Saved[]> {
   return ((await get<Saved[]>('analyses')) ?? []).map(ohneTote);
 }
 /** Vermerk, damit der Abgleich mit einem anderen Gerät die Analyse nicht zurückholt */
-export const geloeschtMerken = (id: string) => aendern<Record<string, number>>('analysen-geloescht', (a) => ({ ...a, [id]: Date.now() / 1000 }));
-export const storeSaved = (l: Saved[]) => set('analyses', $stateSnapshotSafe(l));
+export const geloeschtMerken = (id: string) => aendern<AnWeg>(AN_WEG, (a) => ({ ...a, [id]: Date.now() / 1000 }));
+/** Speichert und behält Analysen, die ein anderes Fenster oder der Abgleich inzwischen angelegt hat. Gelöschtes vorher mit
+ *  geloeschtMerken vermerken, sonst käme es dabei zurück. */
+export async function storeSaved(l: Saved[]) {
+  const weg = await get<AnWeg>(AN_WEG);
+  await aendern<Saved[]>('analyses', (alt) => ohneGeloeschte(analysenZusammen($stateSnapshotSafe(l), alt ?? [])[0], weg));
+}
 
 /** Zug spielen: neue FEN und SAN; null, wenn nicht legal. */
 export function playUci(fen: string, uci: string): { f: string; u: string; s: string } | null {

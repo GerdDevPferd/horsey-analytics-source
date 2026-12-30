@@ -37,20 +37,105 @@ async function verbunden<T>(key: string, f: (d: IDBPDatabase) => Promise<T>): Pr
 }
 const mitGlobal = () => aktivesProfil().id !== STANDARD_ID;
 
+/** Zwischenspeicher, die sich jederzeit neu laden lassen */
+export const istCache = (k: string) => ['ex|', 'ce|', 'fq|', 'wiki|'].some((p) => k.startsWith(p));
+
+export interface DbFehler {
+  art: 'lesen' | 'schreiben';
+  /** Speicher voll */
+  voll: boolean;
+  text: string;
+}
+let melder: (f: DbFehler | null) => void = () => {};
+let gemeldet = false;
+/** Wer Lese- und Schreibfehler anzeigt (speicher.svelte.ts). null = Speichern klappt wieder; ein Lesefehler bleibt stehen. */
+export const beiDbFehler = (f: typeof melder) => void (melder = f);
+/** Fehler gehen weiter an den Aufrufer, werden aber immer auch gezeigt: Früher schien dann „nichts zu passieren“ (Fund 11) */
+async function gemeldetTun<T>(key: string, art: DbFehler['art'], f: () => Promise<T>): Promise<T> {
+  try {
+    const x = await f();
+    if (gemeldet && art === 'schreiben' && !istCache(key)) {
+      gemeldet = false;
+      melder(null);
+    }
+    return x;
+  } catch (e) {
+    // ein voller Zwischenspeicher allein kostet keine Daten
+    if (!istCache(key)) {
+      gemeldet = art === 'schreiben';
+      console.warn(`Speicher (${art}, ${key}):`, e);
+      melder({ art, voll: (e as Error)?.name === 'QuotaExceededError', text: String(e) });
+    }
+    throw e;
+  }
+}
+
 export async function get<T>(key: string): Promise<T | undefined> {
-  return verbunden(key, (d) => d.get('kv', key) as Promise<T | undefined>);
+  return gemeldetTun(key, 'lesen', () => verbunden(key, (d) => d.get('kv', key) as Promise<T | undefined>));
 }
 
 export async function set<T>(key: string, value: T): Promise<void> {
-  await verbunden(key, (d) => d.put('kv', value, key));
+  await gemeldetTun(key, 'schreiben', () => verbunden(key, (d) => d.put('kv', value, key)));
+}
+
+type KvTx = { done: Promise<void>; abort(): void };
+/** wirft f, bleibt alles, wie es war */
+async function inEinemZug(tx: KvTx, f: () => Promise<unknown>) {
+  try {
+    await f();
+  } catch (e) {
+    tx.done.catch(() => {}); // der Grund steht in e
+    try {
+      tx.abort();
+    } catch { /* schon abgebrochen */ }
+    throw e;
+  }
+  await tx.done;
 }
 
 /** lesen, ändern und schreiben in einem Zug: Was ein anderes Fenster inzwischen gespeichert hat, geht nicht verloren */
 export async function aendern<T>(key: string, f: (alt: T | undefined) => T | undefined): Promise<void> {
-  const tx = (await db(key)).transaction('kv', 'readwrite');
-  const neu = f((await tx.store.get(key)) as T | undefined);
-  if (neu !== undefined) await tx.store.put(neu, key);
-  await tx.done;
+  await gemeldetTun(key, 'schreiben', () =>
+    verbunden(key, async (d) => {
+      const tx = d.transaction('kv', 'readwrite');
+      await inEinemZug(tx, async () => {
+        const neu = f((await tx.store.get(key)) as T | undefined);
+        if (neu !== undefined) await tx.store.put(neu, key);
+      });
+    }),
+  );
+}
+
+/** Alle Einträge ersetzen (Komplett-Sicherung), außer denen, die behalten werden. Je Datenbank ganz oder gar nicht. */
+export async function ersetzen(behalten: (k: string, v: unknown) => boolean, neu: [string, unknown][]): Promise<void> {
+  const teil = async (d: IDBPDatabase, gehoert: (k: string) => boolean) => {
+    const tx = d.transaction('kv', 'readwrite');
+    await inEinemZug(tx, async () => {
+      const bleibt = new Set<string>();
+      for (let c = await tx.store.openCursor(); c; c = await c.continue()) {
+        const k = String(c.key);
+        if (!gehoert(k)) continue;
+        if (behalten(k, c.value)) bleibt.add(k);
+        else await c.delete();
+      }
+      for (const [k, v] of neu) if (gehoert(k) && !bleibt.has(k)) await tx.store.put(v, k);
+    });
+  };
+  if (mitGlobal()) {
+    await teil(await profilDb(), (k) => !GLOBAL.has(k));
+    await teil(await profilDb(STANDARD_ID), (k) => GLOBAL.has(k));
+  } else await teil(await profilDb(), () => true);
+}
+
+/** Platz schaffen: Zwischenspeicher löschen; gibt die Zahl der Einträge zurück */
+export async function cachesLeeren(): Promise<number> {
+  const d = await db();
+  const weg = (await d.getAllKeys('kv')).filter((k) => istCache(String(k)));
+  const tx = d.transaction('kv', 'readwrite');
+  await inEinemZug(tx, async () => {
+    for (const k of weg) await tx.store.delete(k);
+  });
+  return weg.length;
 }
 
 export async function del(key: string): Promise<void> {

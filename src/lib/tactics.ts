@@ -9,7 +9,7 @@ import { makeUci, parseUci, opposite, squareFile, squareRank } from 'chessops/ut
 import { attacks } from 'chessops/attacks';
 import type { Color, NormalMove, Role } from 'chessops/types';
 import type { GameEntry } from './games';
-import { get, set } from './db';
+import { aendern, get, set } from './db';
 import { gewinnchance } from './lc';
 
 export const TK_MS = 1000; // Stockfish je geprüfter Stellung
@@ -73,15 +73,24 @@ export interface TkSettings {
 }
 export const TK_DEFAULTS: TkSettings = { stufe: 'streng', arten: [...ARTEN], blunder: true };
 
-export async function loadTactics(): Promise<TacticsData> {
-  const d = (await get<TacticsData>('tactics')) ?? ({} as TacticsData);
+const voll = (d: TacticsData = {} as TacticsData): TacticsData => {
   d.partien ??= {};
   d.aufgaben ??= {};
   d.geloescht ??= {};
   return d;
+};
+export async function loadTactics(): Promise<TacticsData> {
+  return voll(await get<TacticsData>('tactics'));
 }
-export async function saveTactics(d: TacticsData) {
-  await set('tactics', d);
+/** Ändert den gespeicherten Stand in einem Zug (nicht eine Kopie von vorhin) und gibt ihn zurück */
+export async function taktikAendern(f: (d: TacticsData) => void): Promise<TacticsData> {
+  let d!: TacticsData;
+  await aendern<TacticsData>('tactics', (alt) => {
+    d = voll(alt);
+    f(d);
+    return d;
+  });
+  return d;
 }
 /** Während der Suche kann gelöscht, zurückgeholt, importiert oder gekürzt worden sein: Das Gespeicherte hat Vorrang. */
 export function zusammenfuehren(d: TacticsData, gespeichert: TacticsData) {
@@ -456,8 +465,9 @@ export function kuerzen(a: Aufgabe, schritt: number): Aufgabe {
 }
 export async function ersetzen(a: Aufgabe, neu: Aufgabe): Promise<Aufgabe> {
   if (neu === a) return a;
-  const d = await loadTactics();
-  if (a.id in d.aufgaben) await saveTactics({ ...d, aufgaben: { ...d.aufgaben, [a.id]: neu } });
+  await taktikAendern((d) => {
+    if (a.id in d.aufgaben) d.aufgaben[a.id] = neu;
+  });
   return neu;
 }
 export const kuerzenUndSpeichern = (a: Aufgabe, schritt: number) => ersetzen(a, kuerzen(a, schritt));

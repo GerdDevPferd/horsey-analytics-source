@@ -13,7 +13,7 @@ import type { Ev } from './endgames';
 import { epd, istEndspiel, sicherGewonnen } from './endgames';
 import { vermerke } from './endspielSchule';
 import type { GegnerZug } from './gegner';
-import { get, set } from './db';
+import { aendern, get, set } from './db';
 
 /** ab hier stehst du klar besser */
 export const KLAR = 200;
@@ -66,13 +66,24 @@ export interface VorteilDaten {
 }
 
 export async function laden(): Promise<VorteilDaten> {
-  const d = ((await get<VorteilDaten>('vorteil')) ?? {}) as VorteilDaten;
+  return voll(await get<VorteilDaten>('vorteil'));
+}
+const voll = (d: VorteilDaten = {} as VorteilDaten): VorteilDaten => {
   const geloescht = d.geloescht ?? [];
   // auf einem anderen Gerät Gelöschtes kommt beim Abgleich nicht zurück
   const aufgaben = Object.fromEntries(Object.entries(d.aufgaben ?? {}).filter(([id]) => !geloescht.includes(id)));
   return { ...d, partien: { ...d.partien }, aufgaben, geloescht };
+};
+/** Ändert den gespeicherten Stand in einem Zug (nicht eine Kopie von vorhin) und gibt ihn zurück */
+export async function vorteilAendern(f: (d: VorteilDaten) => VorteilDaten | void): Promise<VorteilDaten> {
+  let d!: VorteilDaten;
+  await aendern<VorteilDaten>('vorteil', (alt) => {
+    d = voll(alt);
+    d = f(d) ?? d;
+    return d;
+  });
+  return d;
 }
-export const speichern = (d: VorteilDaten) => set('vorteil', d);
 
 export const fenVon = (p: Position) => makeFen(p.toSetup());
 

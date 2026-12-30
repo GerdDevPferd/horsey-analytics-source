@@ -53,10 +53,13 @@
       const n = importOld(d, old);
       await saveGames(d);
       gamesMsg = t('set.importGamesDone', { n });
-    } catch {
-      gamesErr = t('set.importBad');
+    } catch (e) {
+      gamesErr = importFehler(e);
     }
   }
+
+  /** falsche Datei oder Fehler beim Speichern? */
+  const importFehler = (e: unknown) => (e instanceof SyntaxError || (e as Error)?.message === 'format' ? t('set.importBad') : t('set.importSpeichern', { e: String(e) }));
 
   let importMsg = $state('');
   let importErr = $state('');
@@ -188,7 +191,7 @@
       await KS.wiederherstellen(s);
       location.reload();
     } catch (err) {
-      ksErr = (err as Error).message === 'format' ? t('ks.falsch') : String(err);
+      ksErr = err instanceof KS.NichtsGeaendert ? t('ks.unveraendert', { e: String(err.grund) }) : err instanceof SyntaxError || (err as Error).message === 'format' ? t('ks.falsch') : String(err);
     } finally {
       ksLaeuft = false;
     }
@@ -207,8 +210,8 @@
       const r = mergeImport(d, old);
       await saveData(d);
       importMsg = t('set.importDone', { added: r.added, updated: r.updated });
-    } catch {
-      importErr = t('set.importBad');
+    } catch (e) {
+      importErr = importFehler(e);
     }
   }
 
@@ -224,12 +227,11 @@
     try {
       const old = JSON.parse(await f.text());
       if (!old || typeof old.aufgaben !== 'object') throw new Error('format');
-      const d = await ES.loadEndgames();
-      const n = ES.importOld(d, old);
-      await ES.saveEndgames(d);
+      let n = 0;
+      await ES.endspieleAendern((d) => (n = ES.importOld(d, old)));
       esMsg = t('set.importEsDone', { n });
-    } catch {
-      esErr = t('set.importBad');
+    } catch (e) {
+      esErr = importFehler(e);
     }
   }
 
@@ -245,13 +247,14 @@
     try {
       const old = JSON.parse(await f.text());
       if (!old || typeof old.aufgaben !== 'object') throw new Error('format');
-      const d = await TK.loadTactics();
-      const n = TK.importOld(d, old);
-      if (!d.zeit && old.zeit) d.zeit = old.zeit;
-      await TK.saveTactics(d);
+      let n = 0;
+      await TK.taktikAendern((d) => {
+        n = TK.importOld(d, old);
+        if (!d.zeit && old.zeit) d.zeit = old.zeit;
+      });
       tkMsg = t('set.importTkDone', { n });
-    } catch {
-      tkErr = t('set.importBad');
+    } catch (e) {
+      tkErr = importFehler(e);
     }
   }
 
@@ -412,6 +415,7 @@
     const d = new Date(sicherung.zeit);
     const p = (x: number) => String(x).padStart(2, '0');
     const z = `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    if (sicherung.fehler) return sicherung.fehler === 'zugriff' ? t('dm.sichZugriff') : t('dm.sichFehler', { l: sicherung.fehler });
     return t('op.sichStand', { z, n }) + (w ? t('op.sichWeg', { n: w }) : '');
   });
   // Leon 19.12.: Reihenfolge wie die Reiter links (Trainer, Repertoire, Auswertung, Analyse), dann der Rest
@@ -866,7 +870,7 @@
             {#if !extraOrdner.sichZugriff}<button type="button" class="primary" onclick={extraZugriff}>{t('op.zugriff')}</button>{/if}
           {/if}
         </span>
-        <span class="klein">{sichText} · <button type="button" class="klein-btn" disabled={sichernLaeuft || folder.status !== 'ready'} onclick={jetztSichern}>{t('op.sichJetzt')}</button></span>
+        <span class="klein" class:err={!!sicherung.fehler}>{sichText} · <button type="button" class="klein-btn" disabled={sichernLaeuft || folder.status !== 'ready'} onclick={jetztSichern}>{t('op.sichJetzt')}</button></span>
       </span>
     </div>
     <div class="zeile">

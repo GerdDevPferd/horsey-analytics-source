@@ -2,7 +2,9 @@
 // sichern und daraus wiederherstellen – z. B. beim Wechsel zwischen Edge und Firefox.
 // Nicht enthalten: Lichess-Anmeldung (Sicherheit), Ordner-Freigaben (lassen sich nicht speichern)
 // und auf Wunsch die Zwischenspeicher (Datenbank-Antworten, Wikibooks), die sich neu laden lassen.
-import { entries, get, set, del, keys } from './db';
+import { entries, ersetzen, istCache } from './db';
+import { ersetzer, wiederbeleber } from './komplettFormat';
+export { ersetzer, wiederbeleber };
 import { weitergeben } from './weitergeben';
 import { folder, alleDateien, dateienSchreiben, zipHerunterladen } from './files.svelte';
 
@@ -11,24 +13,7 @@ const FORMAT = 'horsey-analytics-sicherung';
 const NIE = new Set(['lichess-token', 'sync-geraet']);
 /** Anmeldung bei Google (drive.svelte.ts): Zugangsdaten gehören in keine Datei, die man weitergibt */
 const NIE_LS = ['drive-token', 'drive-refresh'];
-const istCache = (k: string) => k.startsWith('ex|') || k.startsWith('ce|') || k.startsWith('fq|') || k.startsWith('wiki|');
 
-// JSON kann keine Map/Set/Date – als markierte Objekte ablegen
-export function ersetzer(_k: string, v: unknown): unknown {
-  if (v instanceof Map) return { __t: 'Map', v: [...v] };
-  if (v instanceof Set) return { __t: 'Set', v: [...v] };
-  if (v instanceof Date) return { __t: 'Date', v: v.toISOString() };
-  return v;
-}
-export function wiederbeleber(_k: string, v: unknown): unknown {
-  if (v && typeof v === 'object' && '__t' in (v as object)) {
-    const o = v as { __t: string; v: unknown };
-    if (o.__t === 'Map') return new Map(o.v as [unknown, unknown][]);
-    if (o.__t === 'Set') return new Set(o.v as unknown[]);
-    if (o.__t === 'Date') return new Date(o.v as string);
-  }
-  return v;
-}
 /** Werte, die sich nicht als Datei speichern lassen (Ordner-Griffe, Dateien …) */
 export function speicherbar(v: unknown, tiefe = 0): boolean {
   if (v === null || typeof v !== 'object') return typeof v !== 'function';
@@ -135,20 +120,30 @@ export async function pruefen(f: File): Promise<Sicherung> {
   return { zeit: o.zeit, db: o.db, ls: o.ls ?? [], dateien: o.dateien ?? [] };
 }
 
+/** Das Wiederherstellen ging nicht; alle Daten sind wie vorher */
+export class NichtsGeaendert extends Error {
+  constructor(public grund: unknown) {
+    super(String(grund));
+  }
+}
+
 /** Ersetzt alle Daten durch die Sicherung; Lichess-Anmeldung und Ordner-Freigaben bleiben */
 export async function wiederherstellen(s: Sicherung): Promise<void> {
-  const behalten = new Map<string, unknown>();
   const ohneCache = !s.db.some(([k]) => istCache(k)); // Sicherung ohne Zwischenspeicher: vorhandenen behalten
-  for (const k of await keys()) {
-    const v = await get(k);
-    if (NIE.has(k) || (ohneCache && istCache(k)) || !speicherbar(v)) behalten.set(k, v);
+  const behalten = (k: string, v: unknown) => NIE.has(k) || (ohneCache && istCache(k)) || !speicherbar(v);
+  // Erst localStorage, dann die Datenbank in einem Zug. Scheitert eines davon, gilt überall wieder der alte Stand (Fund 13)
+  const lsAlt = Object.entries({ ...localStorage }) as [string, string][];
+  const lsSetzen = (l: [string, string][]) => {
+    localStorage.clear();
+    for (const [k, v] of l) localStorage.setItem(k, v);
+  };
+  try {
+    lsSetzen([...s.ls.filter(([k]) => !NIE_LS.includes(k)), ...lsAlt.filter(([k]) => NIE_LS.includes(k))]);
+    await ersetzen(behalten, s.db);
+  } catch (e) {
+    lsSetzen(lsAlt);
+    throw new NichtsGeaendert(e);
   }
-  for (const k of await keys()) if (!behalten.has(k)) await del(k);
-  for (const [k, v] of s.db) if (!behalten.has(k)) await set(k, v);
-  const angemeldet = NIE_LS.map((k) => [k, localStorage.getItem(k)] as const);
-  localStorage.clear();
-  for (const [k, v] of s.ls) if (!NIE_LS.includes(k)) localStorage.setItem(k, v);
-  for (const [k, v] of angemeldet) if (v) localStorage.setItem(k, v);
   // Repertoire-Dateien aus einer Firefox-Sicherung: im Browser-Speicher ablegen, in Edge/Chrome als ZIP anbieten
   if (s.dateien.length) {
     if (!folder.picker) await dateienSchreiben(s.dateien);

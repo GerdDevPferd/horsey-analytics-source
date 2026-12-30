@@ -16,9 +16,9 @@ export const FEHLER_AB = 10;
 /** nur für die häufigsten Züge der Tabelle: jede Quote kostet eine Datenbank-Abfrage */
 const ZUEGE = 5;
 const ZUG_ANTEIL = 0.03;
-/** Antworten ab diesem Anteil werden bewertet */
-const ANTWORT_ANTEIL = 0.02;
-const ANTWORTEN = 12;
+/** Antworten ab diesem Anteil werden bewertet. Bis 30.12. waren es 2 %: Seltene grobe Fehler fehlten, die Quote war zu niedrig */
+const ANTWORT_ANTEIL = 0.005;
+const ANTWORTEN = 20;
 const MIN_PARTIEN = 100;
 const TAGE = 180;
 const SF_MS = 1000;
@@ -88,7 +88,7 @@ const speicher = new Map<string, Quote | null>();
 const schluessel = (fen: string) => {
   const f = explorerFilter;
   const filter = f.db === 'masters' ? 'masters' : `${[...f.speeds].sort().join(',')}|${[...f.ratings].sort((a, b) => a - b).join(',')}`;
-  return `fq|${filter}|${fen.split(' ').slice(0, 4).join(' ')}`;
+  return `fq|2|${filter}|${fen.split(' ').slice(0, 4).join(' ')}`;
 };
 
 /** Quoten für die häufigsten Züge der Tabelle, nacheinander; fertig wird je Zug gerufen. Hört auf, sobald veraltet() gilt */

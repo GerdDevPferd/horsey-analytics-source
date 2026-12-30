@@ -29,6 +29,7 @@
   import { names } from '../lib/gamesRun.svelte';
   import { loadGames } from '../lib/games';
   import * as TR from '../lib/trainer';
+  import { trainerZusammen } from '../lib/zusammen';
   import * as TK from '../lib/tactics';
   import { taktikPruefer } from '../lib/taktikPruefer';
   import * as FP from '../lib/fremdePartien';
@@ -104,7 +105,13 @@
     tr = await TR.loadData();
   });
 
-  const saveTr = () => tr && TR.saveData($state.snapshot(tr) as TR.TrainerData);
+  async function saveTr() {
+    const x = tr && ($state.snapshot(tr) as TR.TrainerData);
+    try {
+      // Karten, die ein anderes Fenster inzwischen beantwortet hat, auch hier übernehmen
+      if (x && (await TR.saveData(x)) && tr) trainerZusammen(tr, x);
+    } catch { /* gemeldet von db.ts; der Stand bleibt im Speicher und geht mit der nächsten Antwort mit */ }
+  }
   const tageText = (n: number) => (n === 0 ? wiederText() : t('tr.inTagen', { n, t: n === 1 ? t('tr.tag') : t('tr.tageDat') }));
 
   function infoText(a: TK.Aufgabe, mitLoesung: boolean): string {
@@ -351,11 +358,10 @@
   async function loeschen() {
     if (!A || laeuft) return;
     const id = A.id;
-    const neu = { ...d, aufgaben: { ...d.aufgaben }, geloescht: { ...d.geloescht } };
-    neu.geloescht[id] = neu.aufgaben[id];
-    delete neu.aufgaben[id];
-    d = neu;
-    await TK.saveTactics($state.snapshot(d) as TK.TacticsData);
+    d = await TK.taktikAendern((x) => {
+      if (x.aufgaben[id]) x.geloescht[id] = x.aufgaben[id];
+      delete x.aufgaben[id];
+    });
     naechste();
     geloescht = id;
   }
@@ -363,12 +369,11 @@
     e.preventDefault();
     const id = geloescht;
     if (!id) return;
-    const a = d.geloescht[id];
-    const neu = { ...d, aufgaben: { ...d.aufgaben }, geloescht: { ...d.geloescht } };
-    delete neu.geloescht[id];
-    if (a && typeof a === 'object') neu.aufgaben[id] = a;
-    d = neu;
-    await TK.saveTactics($state.snapshot(d) as TK.TacticsData);
+    d = await TK.taktikAendern((x) => {
+      const a = x.geloescht[id];
+      delete x.geloescht[id];
+      if (a && typeof a === 'object') x.aufgaben[id] = a;
+    });
     geloescht = null;
     naechste();
   }
@@ -439,9 +444,9 @@
   async function raetselImport(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;
-    const n = TK.importRaetsel(d, FP.leseRaetselCsv(await f.text()));
-    await TK.saveTactics($state.snapshot(d) as TK.TacticsData);
-    d = { ...d };
+    const l = FP.leseRaetselCsv(await f.text());
+    let n = 0;
+    d = await TK.taktikAendern((x) => (n = TK.importRaetsel(x, l)));
     importMeldung = t('tk.importN', { n });
     naechste();
   }

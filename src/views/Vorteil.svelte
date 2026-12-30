@@ -55,11 +55,17 @@
   /** Partien mit Lichess-Analyse gehen ohne Stockfish und werden darum bei jedem Öffnen gleich durchsucht */
   async function einlesen() {
     partien = Object.values((await loadGames()).partien);
-    const x = await V.laden();
+    let x = await V.laden();
     if (B.job.kind !== 'vorteil') {
       const vorher = Object.keys(x.partien).length;
       V.ausAnalysen(partien.map(mitWerten), x);
-      if (Object.keys(x.partien).length !== vorher) await V.speichern(x);
+      if (Object.keys(x.partien).length !== vorher) {
+        const neu = x;
+        x = await V.vorteilAendern((g) => {
+          V.zusammenfuehren(neu, g);
+          return neu;
+        });
+      }
     }
     d = x;
     geladen = true;
@@ -178,9 +184,8 @@
     endeZeit = Date.now();
     lauf = { ...lauf, ...e };
     // frisch lesen: die Suche im Hintergrund kann inzwischen gespeichert haben
-    const x = V.abschluss(await V.laden(), lauf);
-    await V.speichern(x);
-    d = x;
+    const l = lauf;
+    d = await V.vorteilAendern((x) => V.abschluss(x, l));
   }
 
   async function ziehen(orig: string, dest: string, promotion?: Role) {
@@ -252,10 +257,10 @@
   /** die nächste Aufgabe der Reihe, nicht noch einmal dieselbe */
   const weiter = () => uebe(reihe.find((a) => a.id !== lauf?.aufgabe) ?? reihe[0]);
   async function loeschen(id: string) {
-    const x = await V.laden();
-    delete x.aufgaben[id];
-    x.geloescht = [...new Set([...x.geloescht, id])];
-    await V.speichern(x);
+    const x = await V.vorteilAendern((x) => {
+      delete x.aufgaben[id];
+      x.geloescht = [...new Set([...x.geloescht, id])];
+    });
     if (lauf?.aufgabe === id) zurListe();
     d = x;
   }

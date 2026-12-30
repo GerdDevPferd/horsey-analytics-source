@@ -4234,6 +4234,189 @@ ABLAEUFE['Trainingsplan: Meldung auch, wenn das Ziel in der ersten Minute nach d
   return p;
 };
 
+// ---- Prüfung vom 30.12., Funde 11 bis 18: nichts scheitert mehr stumm
+/** Fehler von Speicher und Dateien auf Abruf: window.__voll (true oder Zahl der noch erlaubten Schreibvorgänge), sonst localStorage */
+const STOERUNG = () => {
+  const lies = (k, n) => {
+    const f = localStorage.getItem(k);
+    return f && new RegExp(f).test(n);
+  };
+  const { put, get } = IDBObjectStore.prototype;
+  IDBObjectStore.prototype.put = function (v, k) {
+    if (window.__voll === true || (typeof window.__voll === 'number' && window.__voll-- <= 0)) throw new DOMException('voll', 'QuotaExceededError');
+    return put.call(this, v, k);
+  };
+  IDBObjectStore.prototype.get = function (k) {
+    if (lies('__lesen', k)) throw new DOMException('kaputt', 'DataError');
+    return get.call(this, k);
+  };
+  const { getFile, createWritable } = FileSystemFileHandle.prototype;
+  FileSystemFileHandle.prototype.getFile = function () {
+    return lies('__datei', this.name) ? Promise.reject(new DOMException('nicht lesbar', 'NotReadableError')) : getFile.call(this);
+  };
+  FileSystemFileHandle.prototype.createWritable = function (...a) {
+    return lies('__schreiben', this.name) ? Promise.reject(new DOMException('kein Platz', 'QuotaExceededError')) : createWritable.apply(this, a);
+  };
+};
+const ausDb = (p, k) =>
+  p.evaluate((k) => new Promise((ok) => {
+    const r = indexedDB.open('horsey-analytics');
+    r.onsuccess = () => {
+      const s = r.result.transaction('kv').objectStore('kv');
+      const q = k ? s.get(k) : s.getAllKeys();
+      q.onsuccess = () => (r.result.close(), ok(q.result));
+    };
+  }), k);
+const meldungen = (p) => p.locator('.dm');
+const loesungKnopf = (p) => p.getByRole('button', { name: 'Lösung zeigen' });
+const aufloesen = async (p) => {
+  // solange die Züge davor ablaufen, nimmt der Trainer nichts an
+  await bis(async () => {
+    if (await loesungKnopf(p).isVisible()) await loesungKnopf(p).click();
+    await p.waitForTimeout(100);
+    return !(await loesungKnopf(p).isVisible());
+  }, 'Lösung kommt nicht');
+};
+const naechsteKarte = async (p) => {
+  await p.locator('.tr-r button.primary:visible').first().click();
+  await loesungKnopf(p).waitFor();
+};
+
+ABLAEUFE['Zwei Fenster: der Lernstand beider bleibt'] = async () => {
+  const a = await seite();
+  await gehe(a, 'trainer/openings');
+  await loesungKnopf(a).waitFor();
+  const b = await a.context().newPage();
+  await b.goto(url + '#trainer/openings');
+  await loesungKnopf(b).waitFor();
+  const karten = async () => Object.keys((await ausDb(a, 'trainer'))?.karten ?? {}).length;
+  for (let i = 1; i <= 3; i++) {
+    await aufloesen(a);
+    await bis(async () => (await karten()) === i, `Antwort ${i} nicht gespeichert`);
+    await naechsteKarte(a);
+  }
+  await aufloesen(b);
+  await b.waitForTimeout(500);
+  soll((await karten()) === 3, 'das zweite Fenster hat Antworten überschrieben: ' + (await karten()));
+  return a;
+};
+ABLAEUFE['Speicher voll: Trainer läuft weiter, Meldung mit „Platz schaffen“'] = async () => {
+  const p = await seite({ vorher: STOERUNG, kv: { 'ex|alt': { t: 1 }, 'wiki|alt': 'x' } });
+  await gehe(p, 'trainer/openings');
+  await p.getByRole('button', { name: 'Lösung zeigen' }).waitFor();
+  await p.evaluate(() => (window.__voll = true));
+  await aufloesen(p);
+  await meldungen(p).getByText('Speichern fehlgeschlagen').waitFor();
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/voll.png` });
+  await meldungen(p).getByRole('button', { name: 'Platz schaffen' }).click();
+  await meldungen(p).getByText('Platz ist geschaffen').waitFor();
+  soll(!(await ausDb(p)).some((k) => /^(ex|wiki)\|alt/.test(k)), 'Zwischenspeicher nicht geleert');
+  // wieder Platz: Die nächste Antwort speichert die vorige mit, die Meldung geht
+  await p.evaluate(() => (window.__voll = false));
+  await naechsteKarte(p);
+  await aufloesen(p);
+  await bis(async () => Object.keys((await ausDb(p, 'trainer'))?.karten ?? {}).length === 2, 'erste Antwort verloren');
+  await bis(async () => !(await meldungen(p).count()), 'Meldung bleibt');
+  return p;
+};
+ABLAEUFE['Speicher voll: Analyse gilt nicht als gespeichert'] = async () => {
+  const p = await seite({ vorher: STOERUNG });
+  await gehe(p, 'analysis');
+  await p.waitForTimeout(800);
+  await p.evaluate(() => (window.__voll = true));
+  await p.keyboard.press('Control+s');
+  await p.locator('.dlg input').first().fill('Meine Analyse');
+  await p.locator('.dlg button', { hasText: 'Speichern' }).click();
+  await meldungen(p).getByText('Speichern fehlgeschlagen').waitFor();
+  p.fehler = p.fehler.filter((x) => !/voll/.test(x));
+  return p;
+};
+ABLAEUFE['Wiederherstellen: ganz oder gar nicht'] = async () => {
+  const p = await seite({ vorher: STOERUNG, kv: { trainer: { karten: { 'taktik|alt': { zuletzt: 1 } } }, 'ex|alt': { t: 1 } }, ls: { meins: 'alt' } });
+  await gehe(p, 'settings');
+  await p.getByText('Abgleich, alte Daten & App').first().click();
+  const db = [['lang', 'de'], ['repertoire-intern', 'Repertoires'], ['trainer', { karten: { 'taktik|neu': { zuletzt: 2 } } }], ['stufe-x', 1]];
+  const datei = { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'horsey-analytics-sicherung', version: 1, zeit: Date.now(), db, ls: [['init', '1'], ['willkommen', '1'], ['ansicht-profile', '["alles"]'], ['meins', 'neu']], dateien: [] })) };
+  const laden = async () => {
+    await p.locator('input[type=file][accept*="gz"]').nth(1).setInputFiles(datei);
+    await p.locator('.dlg button', { hasText: 'Ersetzen' }).click();
+  };
+  const stand = async () => [Object.keys((await ausDb(p, 'trainer')).karten).join(), await p.evaluate(() => localStorage.getItem('meins')), (await ausDb(p)).includes('stufe-x')].join('|');
+  await p.evaluate(() => (window.__voll = 2));
+  await laden();
+  await p.getByText('Es wurde nichts geändert').waitFor();
+  soll((await stand()) === 'taktik|alt|alt|false', 'halber Stand: ' + (await stand()));
+  await p.evaluate(() => (window.__voll = false));
+  await Promise.all([p.waitForEvent('load'), laden()]);
+  soll((await stand()) === 'taktik|neu|neu|true', 'nicht wiederhergestellt: ' + (await stand()));
+  soll((await ausDb(p)).includes('ex|alt') && (await ausDb(p, 'lichess-token')) === 'test', 'Zwischenspeicher oder Anmeldung weg');
+  return p;
+};
+ABLAEUFE['Sicherungskopie scheitert: Optionen und Meldung sagen es, keine leere Datei bleibt'] = async () => {
+  const p = await seite({ vorher: STOERUNG, ls: { __schreiben: 'pgn.bak$' } });
+  await gehe(p, 'settings');
+  await p.getByText('Sicherungskopien der Repertoires').first().click();
+  const k = p.getByRole('button', { name: 'Jetzt sichern' });
+  await k.click();
+  await k.locator('..').getByText('Sicherungskopie fehlgeschlagen: Weiß').waitFor();
+  await meldungen(p).getByText('Sicherungskopie fehlgeschlagen: Weiß').waitFor();
+  const dateien = () => p.evaluate(async () => {
+    const alle = [];
+    const lauf = async (d) => {
+      for await (const [n, h] of d.entries()) h.kind === 'directory' ? await lauf(h) : alle.push(n);
+    };
+    await lauf(await navigator.storage.getDirectory());
+    return alle.filter((n) => n.endsWith('.bak')).length;
+  });
+  soll((await dateien()) === 0, 'leere Sicherung bleibt liegen');
+  await p.evaluate(() => localStorage.removeItem('__schreiben'));
+  await k.click();
+  await k.locator('..').getByText('1 neue Sicherung').waitFor();
+  soll((await dateien()) === 1 && !(await meldungen(p).count()), 'nach Erfolg stimmt etwas nicht');
+  return p;
+};
+ABLAEUFE['Unlesbares: Repertoire-Datei, Partien und ungültige Züge werden genannt'] = async () => {
+  const zwei = '[Event "Z"]\n\n1. d4 d5 2. c4 e6 3. Ke3 Nf6 *\n';
+  const p = await seite({ vorher: STOERUNG, dateien: { 'Zwei.pgn': zwei }, ls: { __datei: '^Zwei' } });
+  await gehe(p, 'trainer/openings');
+  await meldungen(p).getByText('Nicht lesbar: Zwei').waitFor();
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/unlesbar.png` });
+  await p.evaluate(() => localStorage.setItem('__datei', ''));
+  await p.reload();
+  await gehe(p, 'editor');
+  await p.locator('.nk-b, .ed').first().waitFor();
+  if (!(await p.getByText('Ungültige Züge in dieser Datei: 1 (Ke3)').count())) await p.locator('select', { has: p.locator('option', { hasText: 'Zwei' }) }).first().selectOption({ label: 'Zwei' });
+  await p.getByText('Ungültige Züge in dieser Datei: 1 (Ke3)').first().waitFor();
+  soll(!(await meldungen(p).count()), 'Meldung bleibt, obwohl alles lesbar ist');
+  await p.evaluate(() => localStorage.setItem('__lesen', '^games$'));
+  await p.reload();
+  await gehe(p, 'games');
+  await meldungen(p).getByText('Gespeicherte Daten nicht lesbar').waitFor();
+  p.fehler = p.fehler.filter((x) => !/kaputt/.test(x));
+  return p;
+};
+ABLAEUFE['Startseite: Erinnerung an die Komplett-Sicherung, „Später“ und „Jetzt sichern“'] = async () => {
+  const vor = (tage) => String(Date.now() - tage * 86400000);
+  const p = await seite({ ls: { 'ks-erster-start': vor(5) } });
+  await gehe(p, 'start');
+  const karte = meldungen(p).filter({ hasText: 'noch nie gesichert' });
+  await karte.waitFor();
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/erinnerung.png` });
+  await gehe(p, 'trainer/openings');
+  soll(!(await meldungen(p).count()), 'Erinnerung auch außerhalb der Startseite');
+  await gehe(p, 'start');
+  await karte.getByRole('button', { name: 'Später' }).click();
+  await p.reload();
+  await p.waitForTimeout(800);
+  soll(!(await meldungen(p).count()), '„Später“ wirkt nicht');
+  await p.evaluate((z) => (localStorage.setItem('ks-spaeter', '0'), localStorage.setItem('ks-zuletzt', z)), vor(9));
+  await p.reload();
+  const [d] = await Promise.all([p.waitForEvent('download'), meldungen(p).getByRole('button', { name: 'Jetzt sichern' }).click()]);
+  soll(/Sicherung/.test(d.suggestedFilename()), 'keine Datei');
+  await bis(async () => !(await meldungen(p).count()), 'Erinnerung bleibt nach dem Sichern');
+  return p;
+};
+
 const nur = process.argv.slice(2).join(' ').toLowerCase();
 const fehler = [];
 let gut = 0;

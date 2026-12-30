@@ -16,6 +16,7 @@
   import Dialog from './lib/Dialog.svelte';
   import Prozesse from './lib/Prozesse.svelte';
   import PlanMeldung from './lib/PlanMeldung.svelte';
+  import DatenMeldungen from './lib/DatenMeldungen.svelte';
   import AnsichtMenue from './lib/AnsichtMenue.svelte';
   import Suche from './lib/Suche.svelte';
   import { menue } from './lib/ansichtMenue.svelte';
@@ -272,6 +273,7 @@
 <!-- Leon 25.12.: Meldungen stapeln sich über dem Prozess-Fenster, statt es zu verdecken -->
 <div class="ecke" bind:clientHeight={eckeHoehe}>
   <PlanMeldung />
+  {#if !druck}<DatenMeldungen start={view === 'start'} />{/if}
   {#if drive.abgelaufen && !drive.neuLaden && !druck}
     <!-- Leon 21.12.: nach einer Stunde läuft die Google-Anmeldung ab; dann pausiert der automatische Abgleich bis zum Klick -->
     <div class="sync-meldung panel" role="status">

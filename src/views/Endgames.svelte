@@ -102,10 +102,12 @@
 
   beiLernstandWechsel(async () => (d = await ES.loadEndgames()));
 
-  async function speichernD() {
-    const x = { ...d };
-    await ES.saveEndgames(x);
-    d = x;
+  /** diese eine Aufgabe speichern (Versuche, Startstellung) */
+  async function speichernD(id: string) {
+    const a = d.aufgaben[id];
+    d = await ES.endspieleAendern((x) => {
+      if (a && x.aufgaben[id]) x.aufgaben[id] = a;
+    });
   }
 
   /** sp_stand + _sp_abschluss */
@@ -116,7 +118,7 @@
     }
     const s = { ...spiel, zuege: [...spiel.zuege] };
     const r = await ES.stand(s, d, ev);
-    if (ES.abschluss(s, d)) await speichernD();
+    if (ES.abschluss(s, d)) await speichernD(s.endspiel);
     spiel = s;
     await ES.saveSpiel(s);
     st = r;
@@ -175,7 +177,7 @@
       meldung = t('es.nichtGefunden');
       return;
     }
-    await speichernD();
+    await speichernD(id);
     spiel = s;
     await aktualisieren();
     weiter();
@@ -291,20 +293,14 @@
     await B.runEndgames((x) => (d = x), eintraege);
   }
   async function entfernen(id: string) {
-    const x = { ...d, aufgaben: { ...d.aufgaben }, geloescht: [...d.geloescht], papierkorb: { ...(d.papierkorb ?? {}) } };
-    ES.loeschen(x, id);
-    await ES.saveEndgames(x);
-    d = x;
+    d = await ES.endspieleAendern((x) => ES.loeschen(x, id));
   }
   async function stufe(delta: number) {
     const a = akt;
     if (!a) return;
     const n = Math.max(0, Math.min(6, a.stufe + delta));
     if (n === a.stufe) return;
-    const x = { ...d, aufgaben: { ...d.aufgaben, [a.id]: { ...d.aufgaben[a.id] } } };
-    ES.stufeSetzen(x, a.id, n);
-    await ES.saveEndgames(x);
-    d = x;
+    d = await ES.endspieleAendern((x) => ES.stufeSetzen(x, a.id, n));
   }
   function naechstes() {
     const id = st?.endspiel;

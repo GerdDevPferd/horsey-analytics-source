@@ -12,7 +12,8 @@ import { Chess, normalizeMove, type Position } from 'chessops/chess';
 import { parsePgn, parseComment, emptyHeaders, type ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
-import { aendern, get, set } from './db';
+import { aendern, get } from './db';
+import { bestandZusammen } from './zusammen';
 import { epd } from './trainer';
 import type { LoadedRep } from './repertoires';
 
@@ -119,8 +120,15 @@ export async function loadGames(): Promise<GamesData> {
   return (await get<GamesData>('games')) ?? { partien: {}, letzte_partie_ms: 0, letzte_cc_ms: 0 };
 }
 
+/** Speichert und behält, was ein anderes Fenster oder der Abgleich inzwischen eingetragen hat. Partien, die hier noch
+ *  fehlen, kommen in d dazu, anderswo gelöschte fallen weg; vorhandene Objekte bleiben dieselben. */
 export async function saveGames(d: GamesData) {
-  await set('games', d);
+  let neu = d;
+  await aendern<GamesData>('games', (alt) => (neu = alt ? (bestandZusammen(d as never, alt as never)[0] as unknown as GamesData) : d));
+  if (neu === d) return;
+  for (const id of Object.keys(neu.partien)) d.partien[id] ??= neu.partien[id];
+  for (const id of Object.keys(d.partien)) if (!neu.partien[id]) delete d.partien[id];
+  if (neu.geloescht) d.geloescht = neu.geloescht;
 }
 
 /** Bewertungen je Partie und Halbzug eintragen; vorhandene bleiben. Das Objekt wird ersetzt, nicht verändert: Daran

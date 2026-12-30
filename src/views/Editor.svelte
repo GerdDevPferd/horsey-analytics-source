@@ -166,6 +166,8 @@
     void version;
     const map = new Map<string, E>();
     const roots: E[] = [];
+    /** ungültige Züge: Der Rest der Linie fehlt dann auch in Trainer und Auswertung */
+    const kaputt: string[] = [];
     games.forEach((g, ci) => {
       let start: Position;
       try {
@@ -183,7 +185,7 @@
         const neu: E[] = [];
         e.node.children.forEach((c, i) => {
           const m = parseSan(e.pos, c.data.san);
-          if (!m) return;
+          if (!m) return void kaputt.push(c.data.san);
           const p = e.pos.clone();
           p.play(m);
           const path = [...e.path, i];
@@ -215,7 +217,7 @@
       const vor = new Set(l.map((x) => x.parent!.epd));
       for (const x of l) if (vor.size > 1 || !mehr.has(x.parent!.epd) || !x.parent!.parent) marke.add(x.key);
     }
-    return { map, roots, geordnet, mehr, marke };
+    return { map, roots, geordnet, mehr, marke, kaputt };
   });
 
   const cur = $derived(index.map.get(selKey) ?? index.roots[0] ?? null);
@@ -1056,7 +1058,7 @@
       {#if cur}
         <Board pos={cur.pos} {orientation} {lastMove} {shapes} {felder} blass={planAn && !!planVorschau} onmove={onBoardMove} inputZiel={steuerEl} gross />
       {/if}
-      <NavKachel bind:eingabe={steuerEl} {anfang} zurueck={() => waehle(cur?.parent)} vor={() => waehle(cur?.kids[0])} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} lichess={aufLichess} pfad={pfad} zuege={namensLinie.zuege} start={namensLinie.start} {meldung}>
+      <NavKachel bind:eingabe={steuerEl} {anfang} zurueck={() => waehle(cur?.parent)} vor={() => waehle(cur?.kids[0])} {ende} drehen={() => (dreh = !dreh)} analyse={zurAnalyse} lichess={aufLichess} pfad={pfad} zuege={namensLinie.zuege} start={namensLinie.start} meldung={meldung || (index.kaputt.length ? t('ed.kaputt', { n: index.kaputt.length, z: index.kaputt.slice(0, 3).join(', ') }) : '')}>
         {#snippet extra()}
           {#if trans && cur}<button class="nk-b" title={t('ed.transT')} onclick={() => naechsteUmstellung()}><Icon name="trans" size={14} /> {trans.indexOf(cur) + 1}/{trans.length}</button>{/if}
         {/snippet}

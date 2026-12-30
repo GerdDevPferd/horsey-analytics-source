@@ -30,10 +30,11 @@ export async function aufgabenHolen(g: GameEntry, schonDran: ReadonlySet<number>
     await TK.search([p], d, deps);
     if (abbruch()) return null;
     // Während der Suche kann im Taktik-Tab etwas gelöscht oder importiert worden sein
-    tk = await TK.loadTactics();
-    for (const id of Object.keys(d.aufgaben)) if (id in tk.geloescht) delete d.aufgaben[id];
-    tk = { ...tk, partien: { ...tk.partien, ...d.partien }, aufgaben: { ...tk.aufgaben, ...d.aufgaben } };
-    await TK.saveTactics(tk);
+    tk = await TK.taktikAendern((x) => {
+      for (const id of Object.keys(d.aufgaben)) if (id in x.geloescht) delete d.aufgaben[id];
+      Object.assign(x.partien, d.partien);
+      Object.assign(x.aufgaben, d.aufgaben);
+    });
     neu = true;
   }
   let es = await ES.loadEndgames();
@@ -41,10 +42,11 @@ export async function aufgabenHolen(g: GameEntry, schonDran: ReadonlySet<number>
     const d: ES.EsData = { partien: {}, aufgaben: {}, geloescht: es.geloescht };
     await ES.search([p], d, deps);
     if (abbruch()) return null;
-    es = await ES.loadEndgames();
-    for (const id of es.geloescht) delete d.aufgaben[id];
-    es = { ...es, partien: { ...es.partien, ...d.partien }, aufgaben: { ...es.aufgaben, ...d.aufgaben } };
-    await ES.saveEndgames(es);
+    es = await ES.endspieleAendern((x) => {
+      for (const id of x.geloescht) delete d.aufgaben[id];
+      Object.assign(x.partien, d.partien);
+      Object.assign(x.aufgaben, d.aufgaben);
+    });
     neu = true;
   }
   return {

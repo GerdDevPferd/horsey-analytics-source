@@ -68,11 +68,11 @@
       });
     }
     const z = ziel;
-    const d = await ES.loadEndgames();
-    if (!d.aufgaben[s.endspiel]) return;
-    d.aufgaben[s.endspiel].erwartet = z;
-    ES.abschluss(s, d);
-    await ES.saveEndgames(d);
+    await ES.endspieleAendern((d) => {
+      if (!d.aufgaben[s.endspiel]) return;
+      d.aufgaben[s.endspiel].erwartet = z;
+      ES.abschluss(s, d);
+    });
     lernstandGeaendert();
   }
   const punkte = (s: { ergebnis: string; ich: 'w' | 'b' }) => (s.ergebnis === '1/2-1/2' ? 0.5 : (s.ergebnis === '1-0') === (s.ich === 'w') ? 1 : 0);

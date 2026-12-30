@@ -7,7 +7,8 @@ import { makeFen, parseFen } from 'chessops/fen';
 import { parseSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import type { ChildNode, Node, PgnNodeData } from 'chessops/pgn';
-import { get, set } from './db';
+import { aendern, get, set } from './db';
+import { trainerZusammen } from './zusammen';
 import { ausSchnell } from './varianten.svelte';
 import { type PgnGame, startPos, visibleComment } from './pgntree';
 
@@ -76,8 +77,15 @@ export async function loadData(): Promise<TrainerData> {
   return d;
 }
 
-export async function saveData(d: TrainerData) {
-  await set('trainer', d);
+/** Speichert und nimmt dabei auf, was ein anderes Fenster, ein anderer Reiter oder der Abgleich inzwischen eingetragen hat
+ *  (je Karte gilt die zuletzt geübte). d enthält danach beides; gibt die Zahl der so übernommenen Karten zurück. */
+export async function saveData(d: TrainerData): Promise<number> {
+  let n = 0;
+  await aendern<TrainerData>('trainer', (alt) => {
+    n = alt ? trainerZusammen(d, alt) : 0;
+    return d;
+  });
+  return n;
 }
 
 /**
@@ -96,7 +104,7 @@ export async function lernstandZuruecksetzen(): Promise<number> {
   }
   d.zurueckgesetzt = now();
   d.tag = { datum: today(), neu: 0, richtig: 0, falsch: 0 };
-  await saveData(d);
+  await set('trainer', d); // ersetzen, nicht zusammenführen: Der alte Tageszähler soll weg
   return n;
 }
 
@@ -300,6 +308,7 @@ export function rate(d: TrainerData, card: Card, note: 1 | 2 | 3 | 4): number {
   const days = weiter(x, note);
   x.ease = Math.min(3, Math.max(1.3, (x.ease ?? 2.5) + { 1: -0.2, 2: -0.15, 3: 0, 4: 0.15 }[note]));
   delete x.kasten;
+  x.zuletzt = now(); // sonst gälte die Fassung ohne Bewertung beim Zusammenführen als gleich alt
   x.faellig = now() + (note === 1 ? trEinst.fehlerSek : days * 86400);
   return days;
 }

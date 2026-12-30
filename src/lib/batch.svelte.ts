@@ -469,9 +469,11 @@ async function runTactics_(onSaved: (d: TK.TacticsData) => void, fremde?: G.Game
   const b = bewerter(e);
   const sichern = async () => {
     await b.merken();
-    TK.zusammenfuehren(d, await TK.loadTactics());
     d.zeit = Date.now();
-    await TK.saveTactics(d);
+    await TK.taktikAendern((g) => {
+      TK.zusammenfuehren(d, g);
+      Object.assign(g, d);
+    });
     onSaved({ ...d });
   };
   try {
@@ -502,12 +504,14 @@ async function runEndgames_(onSaved: (d: ES.EsData) => void, fremde?: G.GameEntr
   const d = await ES.loadEndgames();
   const e = eng();
   const sichern = async (x: ES.EsData, fertig: boolean) => {
-    ES.zusammenfuehren(x, await ES.loadEndgames());
-    if (fertig) {
-      for (const k of x.geloescht) delete x.aufgaben[k];
-      x.zeit = Date.now();
-    }
-    await ES.saveEndgames(x);
+    await ES.endspieleAendern((g) => {
+      ES.zusammenfuehren(x, g);
+      if (fertig) {
+        for (const k of x.geloescht) delete x.aufgaben[k];
+        x.zeit = Date.now();
+      }
+      Object.assign(g, x);
+    });
     onSaved({ ...x });
   };
   try {
@@ -543,8 +547,10 @@ async function runVorteil_(onSaved: (d: VT.VorteilDaten) => void) {
   const d = await VT.laden();
   const e = eng();
   const sichern = async (x: VT.VorteilDaten) => {
-    VT.zusammenfuehren(x, await VT.laden());
-    await VT.speichern(x);
+    await VT.vorteilAendern((g) => {
+      VT.zusammenfuehren(x, g);
+      return x;
+    });
     onSaved({ ...x });
   };
   try {

@@ -9,7 +9,7 @@ import { makeUci, parseUci, opposite } from 'chessops/util';
 import type { Color, NormalMove, Role } from 'chessops/types';
 import type { GameEntry } from './games';
 import type { EvalResult } from './engine';
-import { get, set } from './db';
+import { aendern, get, set } from './db';
 
 export const ES_GEWONNEN = 300;
 export const ES_REMIS = -100;
@@ -72,14 +72,25 @@ export type Ev = (fen: string, movetime: number, moves?: string[], multipv?: num
 
 export { epd };
 
-export async function loadEndgames(): Promise<EsData> {
-  const d = ((await get<EsData>('endgames')) ?? {}) as EsData;
+const voll = (d: EsData = {} as EsData): EsData => {
   d.partien ??= {};
   d.aufgaben ??= {};
   if (!Array.isArray(d.geloescht)) d.geloescht = [];
   return d;
+};
+export async function loadEndgames(): Promise<EsData> {
+  return voll(await get<EsData>('endgames'));
 }
-export const saveEndgames = (d: EsData) => set('endgames', d);
+/** Ändert den gespeicherten Stand in einem Zug (nicht eine Kopie von vorhin) und gibt ihn zurück */
+export async function endspieleAendern(f: (d: EsData) => void): Promise<EsData> {
+  let d!: EsData;
+  await aendern<EsData>('endgames', (alt) => {
+    d = voll(alt);
+    f(d);
+    return d;
+  });
+  return d;
+}
 export const loadSpiel = async () => (await get<Spiel | null>('es-spiel')) ?? null;
 export const saveSpiel = (s: Spiel | null) => set('es-spiel', s);
 

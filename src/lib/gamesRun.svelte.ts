@@ -41,8 +41,8 @@ export const run = new Run();
 let lcLoaded = false;
 async function ensureLc() {
   if (lcLoaded) return;
-  lcLoaded = true;
   run.lc = await LC.loadLc();
+  lcLoaded = true; // erst jetzt: Nach einem Lesefehler gälten sonst Standardwerte und würden gespeichert
   await kontoNamen();
   kontoFilterSetzen();
 }

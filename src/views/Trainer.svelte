@@ -48,6 +48,7 @@
   import { loadAll, type LoadedRep } from '../lib/repertoires';
   import { openInEditor } from '../lib/nav';
   import * as TR from '../lib/trainer';
+  import { trainerZusammen } from '../lib/zusammen';
   import EroeffnungsName from '../lib/EroeffnungsName.svelte';
   import { eroeffnungsTabelle } from '../lib/eroeffnungsTabelle';
   import { kommentarSetzen } from '../lib/trainerKommentar';
@@ -240,7 +241,11 @@
   }
 
   async function save() {
-    if (data) await TR.saveData($state.snapshot(data) as TR.TrainerData);
+    const x = data && ($state.snapshot(data) as TR.TrainerData);
+    try {
+      // Karten, die ein anderes Fenster inzwischen beantwortet hat, auch hier übernehmen
+      if (x && (await TR.saveData(x)) && data) trainerZusammen(data, x);
+    } catch { /* gemeldet von db.ts; der Stand bleibt im Speicher und geht mit der nächsten Antwort mit */ }
   }
 
   // tr_partien_einarbeiten: vor jeder Karte im Modus Eröffnungen

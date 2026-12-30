@@ -13,6 +13,7 @@ const cache = new Map<string, { lastModified: number; rep: LoadedRep }>();
 
 export async function loadAll(): Promise<LoadedRep[]> {
   const out: LoadedRep[] = [];
+  const unlesbar: string[] = [];
   for (const f of folder.files) {
     try {
       const file = await f.handle.getFile();
@@ -26,9 +27,11 @@ export async function loadAll(): Promise<LoadedRep[]> {
       const rep = { file: f, name: f.name, color: colorOf(games, f.name), games };
       cache.set(f.path, { lastModified, rep });
       out.push(rep);
-    } catch {
-      /* unlesbare Datei überspringen */
+    } catch (e) {
+      console.warn(`Repertoire ${f.path} nicht lesbar:`, e);
+      unlesbar.push(f.name);
     }
   }
+  if (unlesbar.join() !== folder.unlesbar.join()) folder.unlesbar = unlesbar;
   return out;
 }

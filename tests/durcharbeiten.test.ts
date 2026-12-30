@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/lib/db', () => {
   const m = new Map();
-  return { get: async (k: string) => m.get(k), set: async (k: string, v: unknown) => void m.set(k, v) };
+  return { get: async (k: string) => m.get(k), set: async (k: string, v: unknown) => void m.set(k, v), aendern: async (k: string, f: (x: unknown) => unknown) => void m.set(k, f(structuredClone(m.get(k)))) };
 });
 vi.hoisted(() => {
   Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {} }) });
@@ -11,7 +11,7 @@ import { lineKnoten, START } from '../src/lib/analysis';
 import { bewerten, type ReviewDaten } from '../src/lib/review';
 import { vorbereiten, wahl, type Fall, type Vorbereitet } from '../src/lib/blunder';
 import { aufgabenHolen, taktikenWaehlen } from '../src/lib/durchAufgaben';
-import { loadTactics, saveTactics, TK_DEFAULTS, type Aufgabe } from '../src/lib/tactics';
+import { loadTactics, taktikAendern, TK_DEFAULTS, type Aufgabe } from '../src/lib/tactics';
 import { loadEndgames } from '../src/lib/endgames';
 import { wahlSaetze } from '../src/lib/wahlText';
 import { mitWerten, type GameEntry } from '../src/lib/games';
@@ -146,7 +146,7 @@ describe('Taktiken und Endspiele der Partie', () => {
     const lokal = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i + 1, 0]));
     let n = 0;
     const ev = async () => (n++, { cp: 0, best: null, byMove: {}, lines: [] }) as never;
-    await saveTactics({ partien: { andere: 1 }, aufgaben: { x: auf('x', 5, { partie: 'andere' }) }, geloescht: {} });
+    await taktikAendern((d) => void Object.assign(d, { partien: { andere: 1 }, aufgaben: { x: auf('x', 5, { partie: 'andere' }) } }));
     expect(await aufgabenHolen(partie({ evals_lokal: lokal }), new Set(), ev, () => true)).toBeNull();
     expect((await loadTactics()).partien).toEqual({ andere: 1 });
     expect(await aufgabenHolen(partie({ evals_lokal: lokal }), new Set(), ev, () => false)).toEqual({ taktik: [], endspiel: [], neu: true });

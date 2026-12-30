@@ -40,6 +40,8 @@ export const folder = $state({
   files: [] as RepFile[],
   /** erster Blick nach dem Start ist fertig; vorher heißt „none“ noch nichts */
   gelesen: false,
+  /** Namen der Dateien, die sich zuletzt nicht lesen ließen (repertoires.ts); ihre Stellungen fehlen überall */
+  unlesbar: [] as string[],
 });
 
 /** zählt jede Änderung an Repertoire-Dateien (Schreiben, neu einlesen) – Reiter im Speicher laden danach neu */
@@ -487,14 +489,20 @@ async function aufraeumen(unter: FileSystemDirectoryHandle, jetzt: Date, a: Aufh
   return weg;
 }
 
-export const sicherung = $state({ stand: '', zeit: 0 });
+/** fehler: 'zugriff' = Sicherungsordner nicht erreichbar, sonst die Namen der nicht gesicherten Repertoires */
+export const sicherung = $state({ stand: '', zeit: 0, fehler: '' });
 
 /** Fällige Sicherungen anlegen (nur geänderte Repertoires) und alte aufräumen – wie sichern() im alten Programm. */
 export async function sichernAlle(a: Aufheben): Promise<{ neu: number; weg: number } | null> {
   if (folder.status !== 'ready') return null;
+  if (folder.status !== 'ready') return null;
   const root = await backupRoot();
-  if (!root) return null;
   const jetzt = new Date();
+  if (!root) {
+    Object.assign(sicherung, { fehler: 'zugriff', zeit: jetzt.getTime(), stand: '0|0' });
+    return null;
+  }
+  const fehlt: string[] = [];
   let neu = 0;
   let weg = 0;
   for (const f of folder.files) {
@@ -513,18 +521,26 @@ export async function sichernAlle(a: Aufheben): Promise<{ neu: number; weg: numb
           `${name} ${jetzt.getFullYear()}-${p(jetzt.getMonth() + 1)}-${p(jetzt.getDate())} ${p(jetzt.getHours())}-${p(jetzt.getMinutes())}.pgn.bak`,
           { create: true },
         );
-        const w = await kopie.createWritable();
-        await w.write(text);
-        await w.close();
+        try {
+          const w = await kopie.createWritable();
+          await w.write(text);
+          await w.close();
+        } catch (e) {
+          // sonst bliebe eine leere Sicherung liegen, gälte als die neueste und verdrängte beim Aufräumen eine echte
+          await unter.removeEntry(kopie.name).catch(() => {});
+          throw e;
+        }
         neu++;
       }
       weg += await aufraeumen(unter, jetzt, a);
-    } catch {
-      /* Datei überspringen */
+    } catch (e) {
+      console.warn(`Sicherungskopie ${f.path}:`, e);
+      fehlt.push(f.name);
     }
   }
   sicherung.zeit = jetzt.getTime();
   sicherung.stand = `${neu}|${weg}`;
+  sicherung.fehler = fehlt.join(', ');
   return { neu, weg };
 }
 
