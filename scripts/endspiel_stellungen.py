@@ -379,6 +379,7 @@ jeder = lambda b, gut: True
 
 # Lektion: (Wurf, Filter für „g“ oder None, Filter für „r“ oder None, Blitzfrage?)
 LEKTIONEN = {
+    'matt-treppe': (w_matt((T, T)), jeder, None, False),
     'matt-dame': (w_matt((D,)), jeder, None, False),
     'matt-turm': (w_matt((T,)), jeder, None, False),
     'matt-laeufer': (w_matt((L, L)), jeder, None, False),
@@ -412,7 +413,7 @@ LEKTIONEN = {
 }
 # so oft darf dasselbe Bauernbild vorkommen, wo es nur wenige gibt (sonst 25)
 WENIG = {l: 500 for l in ('turm-siebte', 'bauer-dreieck', 'turm-vancura', 'bauer-rand', 'figur-falscher-laeufer', 'turm-grundreihe', 'turm-kurze-seite', 'turm-lucena', 'dame-bauer')}
-MATT = ('matt-dame', 'matt-turm', 'matt-laeufer', 'matt-ls')
+MATT = ('matt-treppe', 'matt-dame', 'matt-turm', 'matt-laeufer', 'matt-ls')
 
 
 def kurz(b):

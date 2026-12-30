@@ -39,7 +39,7 @@ describe('Lektion zu einer Stellung', () => {
     const ids = new Set([...KAPITEL.flatMap((k) => k.lektionen.map((l) => l.id)), ...THEMEN.map((x) => x.id)]);
     for (const k of KAPITEL)
       for (const l of k.lektionen)
-        for (const u of l.uebungen)
+        for (const u of l.uebungen.filter((u) => (u.art ?? 'spiel') === 'spiel'))
           for (const c of ['white', 'black'] as const) {
             const x = zu(u.fen, c);
             expect(x === '' || ids.has(x), `${u.fen}: ${x}`).toBe(true);

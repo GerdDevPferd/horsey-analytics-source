@@ -806,6 +806,7 @@ const ABLAEUFE = {
       await p.locator('.bsp').waitFor();
       for (const s of ['trainer/openings', 'trainer/better-move', 'trainer/endgames', 'trainer/conversion', 'trainer/play', 'editor', 'positions/new', 'analysis']) {
         await gehe(p, s);
+        if (s === 'trainer/endgames') await p.locator('.lek').first().tap(); // am Handy steht erst nur die Liste da
         await p.locator('main .cg-wrap').locator('visible=true').first().waitFor();
         await p.waitForTimeout(400);
         const m = await p.evaluate(() => {
@@ -1046,6 +1047,66 @@ const ABLAEUFE = {
     await p.locator('.prinzip').getByRole('button', { name: 'Neue Stellung' }).click();
     await bis(async () => Object.keys((await kv('es-schule')) ?? {}).some((k) => k.startsWith('dame-turm#f:g:')), 'verpasste neue Stellung nicht gemerkt');
     return p;
+  },
+  async 'Endspiele: Vorübungen einer Lektion (Felder, Frage, geführte Züge), Fortschritt'() {
+    for (const geraet of [PC, IPHONE]) {
+      const p = await seite({ geraet });
+      const bild = async (n) => process.env.BILDER && p.screenshot({ path: `${process.env.BILDER}/${geraet === PC ? 'pc' : 'handy'}-${n}.png` });
+      await p.evaluate(() => localStorage.setItem('esk-lektion', 'bauer-quadrat'));
+      await gehe(p, 'trainer/endgames');
+      const klick = async (feld) => {
+        const b = await p.locator('.brett cg-board').boundingBox();
+        await p.mouse.click(b.x + ((feld.charCodeAt(0) - 96.5) * b.width) / 8, b.y + ((8.5 - feld[1]) * b.height) / 8);
+      };
+      if (geraet === IPHONE) {
+        // Handy: erst nur die Liste, nach dem Antippen Brett und Lektion auf einen Blick
+        soll(!(await p.locator('.brett').count()), 'Brett steht über der Liste');
+        await bild('liste');
+        await p.locator('.lek', { hasText: 'Die Quadratregel' }).tap();
+      }
+      await p.getByText('Verstehen').first().waitFor();
+      await bild('lektion');
+      await p.getByRole('button', { name: 'Lektion beginnen' }).first().click();
+      const status = p.locator('.aufgabe-kasten .sp-status');
+      await klick('f5');
+      await status.getByText(/\S/).waitFor();
+      await klick('f4');
+      await p.getByText('Noch anzuklicken: 1').waitFor();
+      await bild('felder');
+      await klick('f8');
+      await status.getByText('★').waitFor();
+      soll(!(await status.innerText()).includes('★★★'), 'falsches Feld kostet keinen Stern');
+      await p.getByRole('button', { name: 'Weiter', exact: true }).click();
+      await p.locator('.antworten button', { hasText: 'Nein' }).click();
+      await p.locator('.antworten button', { hasText: 'Ja' }).click();
+      await p.locator('.schluss').waitFor();
+      await bild('frage');
+      // geführte Zugfolge
+      if (geraet === IPHONE) await p.getByRole('button', { name: 'Alle Lektionen' }).tap();
+      await p.locator('.lek', { hasText: 'Lucena' }).click();
+      await p.getByRole('button', { name: 'Lektion beginnen' }).first().click();
+      const zug = async (von, nach) => {
+        await klick(von);
+        await klick(nach);
+        await p.waitForTimeout(800);
+      };
+      await zug('f1', 'f2');
+      soll((await p.locator('.sp-zuege .z').count()) === 0, 'falscher Zug wird angenommen');
+      await zug('f1', 'e1');
+      await p.getByText('Zug 2/7').waitFor();
+      await bild('folge');
+      for (const [a, b] of [['e1', 'e4'], ['g8', 'f7'], ['f7', 'g6'], ['g6', 'f6'], ['f6', 'g5'], ['e4', 'g4']]) await zug(a, b);
+      await status.getByText('★').waitFor();
+      await p.locator('.schluss').waitFor();
+      await bild('fertig');
+      await p.reload();
+      if (geraet === IPHONE) await p.locator('.lek', { hasText: 'Lucena' }).tap();
+      await p.getByRole('button', { name: 'Weitermachen' }).first().waitFor();
+      soll((await p.locator('.prinzip .u.ok').count()) === 1, 'Fortschritt nach dem Neuladen weg');
+      if (geraet === IPHONE) return p;
+      soll(!p.fehler.length, p.fehler.join(' | '));
+      await p.context().close();
+    }
   },
   async 'Maia: die Threads der ONNX-Runtime laden nicht die ganze App mit'() {
     const p = await seite();

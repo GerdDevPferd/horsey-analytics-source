@@ -2,14 +2,15 @@
 // (bis 7 Steine perfekter Gegner, darüber Stockfish). Fortschritt und Sterne im Browser-Speicher (IDB 'es-schule').
 import { Chess, type Position } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
-import { makeSan } from 'chessops/san';
-import { parseUci } from 'chessops/util';
+import { makeSan, parseSan } from 'chessops/san';
+import { makeSquare, makeUci, parseUci } from 'chessops/util';
 import { get, set } from './db';
 import * as ES from './endgames';
 import { KAPITEL, type Kapitel, type Lektion, type Uebung } from './endspielLektionen';
+import type { Marken } from './endspiel/typen';
 
 export { KAPITEL };
-export type { Kapitel, Lektion, Uebung };
+export type { Kapitel, Lektion, Marken, Uebung };
 
 /** so viele Züge (je Seite) muss eine Remis-Stellung gehalten werden, wenn sie nicht vorher nach den Regeln endet */
 export const HALTEN = 12;
@@ -29,7 +30,9 @@ const TAG = 86400000;
 const ABSTAND = [1, 3, 7, 21, 60];
 export type FortschrittDaten = Record<string, Fortschritt>;
 
-export const uebungId = (l: Lektion, i: number) => l.id + '#' + i;
+export const uebungId = (l: Lektion, i: number) => l.id + '#' + (l.uebungen[i].id ?? i);
+/** Schritte ohne Spiel gegen die Tablebase */
+export const artVon = (u: Uebung) => u.art ?? 'spiel';
 export const ladeFortschritt = async () => ((await get<FortschrittDaten>('es-schule')) ?? {}) as FortschrittDaten;
 export const speichereFortschritt = (d: FortschrittDaten) => set('es-schule', d);
 
@@ -45,6 +48,18 @@ export function lektionSterne(d: FortschrittDaten, l: Lektion): { sterne: number
     }
   });
   return { sterne, max: l.uebungen.length * 3, fertig };
+}
+
+/** erster noch nicht geschaffter Schritt; alles geschafft: der erste */
+export function naechsterSchritt(d: FortschrittDaten, l: Lektion): number {
+  return Math.max(0, l.uebungen.findIndex((_, i) => !d[uebungId(l, i)]?.geschafft));
+}
+
+/** Fragen (Felder anklicken, Antwort wählen) kommen nicht zur Wiederholung: Die Lösung merkt man sich sofort */
+export function vermerkeSchritt(d: FortschrittDaten, id: string, u: Uebung, geschafft: boolean, sterne: number): FortschrittDaten {
+  const z = vermerke(d, id, geschafft, sterne);
+  if (u.art === 'felder' || u.art === 'wahl') delete z[id].faellig;
+  return z;
 }
 
 export function vermerke(d: FortschrittDaten, id: string, geschafft: boolean, sterne: number): FortschrittDaten {
@@ -94,7 +109,7 @@ export function vermerkeNeu(d: FortschrittDaten, l: Lektion, u: Uebung, geschaff
   return z;
 }
 
-/** Übung zu einer Id: feste (lektion#index) oder einzeln gemerkte (lektion#f:…) */
+/** Übung zu einer Id: feste (lektion#id) oder einzeln gemerkte (lektion#f:…) */
 export function finde(id: string): { k: Kapitel; l: Lektion; i: number; u: Uebung } | null {
   const [lid, n] = id.split('#');
   for (const k of KAPITEL)
@@ -102,7 +117,8 @@ export function finde(id: string): { k: Kapitel; l: Lektion; i: number; u: Uebun
       if (l.id !== lid) continue;
       const f = /^f:([gr]):(.+)$/.exec(n);
       if (f) return { k, l, i: -1, u: { fen: f[2] + ' - - 0 1', ziel: f[1] === 'g' ? 'gewinn' : 'remis' } };
-      if (l.uebungen[+n]) return { k, l, i: +n, u: l.uebungen[+n] };
+      const i = l.uebungen.findIndex((u) => u.id === n);
+      if (i >= 0) return { k, l, i, u: l.uebungen[i] };
     }
   return null;
 }
@@ -151,6 +167,8 @@ export interface Lauf {
   /** '' läuft, 'geschafft', 'verpasst' (Lage gekippt), 'verloren' */
   ende: '' | 'geschafft' | 'verpasst' | 'verloren';
   grund: string;
+  /** Zusatzziele der Übung (Matt in n, Felder, Haltezüge) */
+  extra?: Pick<Uebung, 'matt' | 'koenigAuf' | 'ichAuf' | 'halten'>;
 }
 
 const fromFen = (f: string) => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
@@ -158,7 +176,7 @@ const fromFen = (f: string) => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
 /** seite: wen du spielst, wenn nicht die Seite am Zug */
 export function neuerLauf(l: Lektion, u: Uebung, seite?: 'w' | 'b'): Lauf {
   const ich = seite ?? (u.fen.split(' ')[1] === 'b' ? 'b' : 'w');
-  return { start: u.fen, zuege: [], ich, ziel: u.ziel, bis: l.bis, hilfen: 0, zurueck: 0, ende: '', grund: '' };
+  return { start: u.fen, zuege: [], ich, ziel: u.ziel, bis: l.bis, hilfen: 0, zurueck: 0, ende: '', grund: '', extra: { matt: u.matt, koenigAuf: u.koenigAuf, ichAuf: u.ichAuf, halten: u.halten } };
 }
 
 export function brett(s: Lauf): { b: Position; hist: string[]; sans: string[] } {
@@ -198,6 +216,25 @@ export async function pruefe(s: Lauf, ev: ES.Ev): Promise<ES.Lage | null> {
     s.grund = 'gekippt';
     return lage;
   }
+  const x = s.extra;
+  if (x && s.zuege.length && !dranIch(s, b)) {
+    const eigene = Math.ceil(s.zuege.length / 2);
+    const steht = (farbe: 'w' | 'b', felder?: string[]) => {
+      const k = b.board.kingOf(farbe === 'w' ? 'white' : 'black');
+      return !!felder && k !== undefined && felder.includes(makeSquare(k));
+    };
+    if (steht(s.ich, x.ichAuf) || steht(s.ich === 'w' ? 'b' : 'w', x.koenigAuf)) {
+      s.ende = 'geschafft';
+      s.grund = 'erreicht';
+      return lage;
+    }
+    // „Matt in n“: gleich sagen, wenn es nicht mehr rechtzeitig geht
+    if (x.matt && (eigene >= x.matt || (lage.dtm && Math.ceil(Math.abs(lage.dtm) / 2) > x.matt - eigene))) {
+      s.ende = 'verpasst';
+      s.grund = 'zuLang';
+      return lage;
+    }
+  }
   // Gegner hat nur noch den König, du Dame oder Turm (nicht sofort schlagbar): gewonnen
   if (s.ziel === 'gewinn' && s.bis === 'umwandlung' && ES.sicherGewonnen(b, hist, s.ich)) {
     s.ende = 'geschafft';
@@ -217,7 +254,7 @@ export async function pruefe(s: Lauf, ev: ES.Ev): Promise<ES.Lage | null> {
   // Remis halten: nach HALTEN eigenen Zügen geschafft
   if (s.ziel === 'remis') {
     const eigene = Math.ceil(s.zuege.length / 2);
-    if (eigene >= HALTEN && !dranIch(s, b)) {
+    if (eigene >= (s.extra?.halten ?? HALTEN) && !dranIch(s, b)) {
       s.ende = 'geschafft';
       s.grund = 'gehalten';
     }
@@ -251,4 +288,19 @@ export function zuruecknehmen(s: Lauf) {
     const weissDran = s.zuege.length % 2 === 0 ? weissAnfang : !weissAnfang;
     if (weissDran === (s.ich === 'w')) break;
   }
+}
+
+// ------------------------------------------------------------------ geführte Zugfolge
+const zugAus = (b: Position, san: string) => {
+  const m = parseSan(b, san);
+  return m ? makeUci(m) : null;
+};
+/** welcher Schritt der Folge ist dran, und welcher Zug wird erwartet (null: fertig) */
+export function folgeStand(u: Uebung, s: Lauf): { nr: number; zug: string | null; antwort: string | null } {
+  const nr = Math.floor(s.zuege.length / 2);
+  const f = u.folge?.[nr];
+  const { b } = brett(s);
+  if (!f) return { nr, zug: null, antwort: null };
+  if (s.zuege.length % 2) return { nr, zug: null, antwort: f.a ? zugAus(b, f.a) : null };
+  return { nr, zug: zugAus(b, f.z), antwort: null };
 }

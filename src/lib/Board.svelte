@@ -58,6 +58,8 @@
     coords?: boolean;
     /** Klick auf ein Feld, auf dem keine eigene Figur steht und nichts ausgewählt ist („1 Klick“) */
     ontarget?: (square: string) => void;
+    /** Felder statt Züge: jeder Klick auf ein Feld, auch auf eine Figur (Endspiellektionen) */
+    feldwahl?: (square: string) => void;
     /** Zugtöne auch, wenn das Brett gerade nicht bedienbar ist (Trainer: Vorspielen, eigener Zug; Leon 19.12.) */
     toene?: boolean;
     /** Griff zum Ziehen der gemeinsamen Brettgröße (aus, wenn das Brett eine eigene Größe hat) */
@@ -77,7 +79,7 @@
     /** Rückmeldung, wenn Pfeile/Kreise gezeichnet oder gelöscht werden */
     onzeichnung?: (s: DrawShape[]) => void;
   }
-  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, keyinput = true, coords = true, inputZiel = null, gross = false, felder, blass = false, zeichnung, onzeichnung, toene, griff = true }: Props = $props();
+  let { pos, orientation = 'white', lastMove, shapes = [], onmove, interactive = true, ontarget, feldwahl, keyinput = true, coords = true, inputZiel = null, gross = false, felder, blass = false, zeichnung, onzeichnung, toene, griff = true }: Props = $props();
   // Eingabefeld per „Portal“ ins Ziel verschieben
   function portal(node: HTMLElement, ziel: HTMLElement | null) {
     const setzen = (z: HTMLElement | null) => z && z.appendChild(node);
@@ -121,13 +123,13 @@
       highlight: { lastMove: true, check: true, custom: (felder ?? new Map()) as Map<Key, string> },
       movable: {
         free: false,
-        color: interactive ? pos.turn : undefined,
+        color: interactive && !feldwahl ? pos.turn : undefined,
         dests: chessgroundDests(pos) as Map<Key, Key[]>,
         showDests: opt.brett_hinweise,
       },
       // Leon 19.12.: ziehen, anklicken oder beides (Optionen › Darstellung)
       draggable: { enabled: opt.brett_ziehen !== 'klicken', showGhost: true },
-      selectable: { enabled: opt.brett_ziehen !== 'ziehen' },
+      selectable: { enabled: !!feldwahl || opt.brett_ziehen !== 'ziehen' },
     };
   }
 
@@ -157,6 +159,13 @@
       movable: { ...config().movable, events: { after: afterMove } },
       events: {
         select: (key: Key) => {
+          if (feldwahl) {
+            queueMicrotask(() => {
+              cg?.selectSquare(null);
+              feldwahl(key);
+            });
+            return;
+          }
           if (!interactive || !ontarget) return;
           const piece = pos.board.get(parseSquare(key)!);
           if (piece?.color === pos.turn) return;

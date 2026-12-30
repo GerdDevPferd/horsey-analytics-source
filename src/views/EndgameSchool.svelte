@@ -4,7 +4,7 @@
   const ansichtAktiv = istAktiv();
   // Trainer › Endspiele › Lektionen (Leon 13.12.): systematischer Endspielkurs. Links Kapitel und Lektionen mit Sternen,
   // Mitte Brett, rechts Prinzip und Übung. Gegner = Lichess-Tablebase (bis 7 Steine), sonst Stockfish.
-  import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
+  import { onDestroy, onMount, tick as gezeichnet, untrack, type Snippet } from 'svelte';
   import { normalizeMove } from 'chessops/chess';
   import { parseUci, makeUci } from 'chessops/util';
   import type { NormalMove, Role } from 'chessops/types';
@@ -86,7 +86,7 @@
     lekId = f.l.id;
     dreh = false;
     // schon einmal geschafft: das Thema wiederholen, nicht die auswendig gelernte Stellung
-    const neu = f.i >= 0 && (fort[id]?.box ?? 0) >= 1 && vorrat ? VR.neueUebung(vorrat, f.l.id, nNeu(f.l), f.u.ziel) : null;
+    const neu = f.i >= 0 && S.artVon(f.u) === 'spiel' && f.u.stufe !== 1 && !f.u.matt && (fort[id]?.box ?? 0) >= 1 && vorrat ? VR.neueUebung(vorrat, f.l.id, nNeu(f.l), f.u.ziel) : null;
     spiele(neu ?? f.u, f.i, id);
   }
 
@@ -105,8 +105,30 @@
   const ALLE = S.KAPITEL.flatMap((k) => k.lektionen.map((l) => ({ k, l })));
   let lekId = $state(LS('lektion') && ALLE.some((x) => x.l.id === LS('lektion')) ? LS('lektion')! : ALLE[0].l.id);
   const akt = $derived(ALLE.find((x) => x.l.id === lekId) ?? ALLE[0]);
+  // Handy: nach dem letzten Zug Ergebnis und „Weiter“ ins Bild holen
+  $effect(() => {
+    if (lauf?.ende && schmal.current) gezeichnet().then(() => wurzel?.querySelector('.aufgabe-kasten .es-ende')?.scrollIntoView({ block: 'nearest' }));
+  });
   const gibtNeue = $derived(!!vorrat?.[akt.l.id]);
   let wurzel = $state<HTMLElement>();
+  // Handy (Leon 30.12.: „Lektionen kann man nicht wirklich auswählen und spielen“): erst die Liste über die ganze Seite,
+  // nach dem Antippen Brett und Lektion ohne Liste. Am PC steht beides nebeneinander.
+  let inLektion = $state(false);
+  const zeigeListe = $derived(!schmal.current || !inLektion);
+  const zeigeLektion = $derived(!schmal.current || inLektion);
+  async function zurListe() {
+    inLektion = false;
+    wdh = null;
+    await gezeichnet();
+    wurzel?.querySelector('.lek.akt:not(.grund)')?.scrollIntoView({ block: 'center' });
+  }
+  /** Handy: neuer Schritt, der Text unter dem Brett beginnt wieder oben */
+  async function nachOben() {
+    if (!schmal.current) return;
+    await gezeichnet();
+    for (let e = wurzel?.querySelector('.ed-r') as HTMLElement | null; e && e.tagName !== 'MAIN'; e = e.parentElement) e.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }
   const LESEN = -1;
   const NEU = -2;
   /** Nummer der festen Übung, LESEN = Prinzip lesen, NEU = Stellung aus dem Vorrat (auch einzeln gemerkte) */
@@ -117,6 +139,12 @@
   let seite: 'w' | 'b' | undefined;
   let lauf = $state.raw<S.Lauf | null>(null);
   let denkt = $state(false);
+  // Schritte ohne Tablebase: Felder anklicken, Antwort wählen, geführte Zugfolge
+  const art = $derived(uebung ? S.artVon(uebung) : 'spiel');
+  let gewaehlt = $state.raw<string[]>([]);
+  let daneben = $state.raw<string[]>([]);
+  let nichtDer = $state(false);
+  const folge = $derived(uebung?.folge && lauf ? S.folgeStand(uebung, lauf) : null);
   let dreh = $state(false);
   let meldung = $state('');
   let lage = $state.raw<ES.Lage | null>(null);
@@ -143,6 +171,8 @@
 
   function waehle(id: string) {
     wdh = null;
+    inLektion = true;
+    nachOben();
     lekId = id;
     LS('lektion', id);
     uIdx = LESEN;
@@ -161,6 +191,8 @@
   const nochmal = () => uebung && spiele(uebung, uIdx, merkId, seite);
   async function spiele(u: S.Uebung, i: number, id: string, fuer?: 'w' | 'b') {
     uebung = u;
+    inLektion = true;
+    nachOben();
     uIdx = i < 0 ? NEU : i;
     merkId = id;
     seite = fuer;
@@ -168,8 +200,59 @@
     zeich = { h: 0, shapes: [] };
     lage = null;
     denkt = false;
+    gewaehlt = [];
+    daneben = [];
+    nichtDer = false;
     lauf = S.neuerLauf(akt.l, u, fuer);
-    await nachZug();
+    if (S.artVon(u) === 'spiel') await nachZug();
+  }
+
+  async function schrittFertig() {
+    if (!lauf || !uebung || lauf.ende) return;
+    endeZeit = Date.now();
+    lauf = { ...lauf, ende: 'geschafft', grund: '' };
+    fort = S.vermerkeSchritt(fort, merkId, uebung, true, S.sterne(lauf));
+    await S.speichereFortschritt(fort);
+  }
+  function feld(f: string) {
+    if (!uebung?.richtig || !lauf || lauf.ende || gewaehlt.includes(f) || daneben.includes(f)) return;
+    zeich = { h: 0, shapes: [] };
+    if (uebung.richtig.includes(f)) {
+      gewaehlt = [...gewaehlt, f];
+      if (gewaehlt.length === uebung.richtig.length) schrittFertig();
+    } else {
+      daneben = [...daneben, f];
+      lauf = { ...lauf, zurueck: lauf.zurueck + 1 };
+    }
+  }
+  function antwort(i: number) {
+    if (!uebung?.antworten || !lauf || lauf.ende || daneben.includes('' + i)) return;
+    if (i === uebung.loesung) {
+      gewaehlt = ['' + i];
+      schrittFertig();
+    } else {
+      daneben = [...daneben, '' + i];
+      lauf = { ...lauf, zurueck: lauf.zurueck + 2 };
+    }
+  }
+  async function folgeZug(zug: string) {
+    if (!lauf || !uebung || !folge?.zug) return;
+    zeich = { h: 0, shapes: [] };
+    if (zug !== folge.zug) {
+      nichtDer = true;
+      lauf = { ...lauf, zurueck: lauf.zurueck + 1 };
+      return;
+    }
+    nichtDer = false;
+    lauf = { ...lauf, zuege: [...lauf.zuege, zug] };
+    const l = lauf;
+    const a = S.folgeStand(uebung, l).antwort;
+    if (a) {
+      await new Promise((f) => setTimeout(f, 450));
+      if (lauf !== l) return;
+      lauf = { ...l, zuege: [...l.zuege, a] };
+    }
+    if (l.zuege.length + 1 >= uebung.folge!.length * 2) schrittFertig();
   }
 
   /** nach jedem Zug: prüfen, ggf. Ergebnis speichern, ggf. Gegner ziehen lassen */
@@ -214,6 +297,7 @@
     if (promotion) m.promotion = promotion;
     const nm = normalizeMove(br.b, m);
     if (!br.b.isLegal(nm)) return;
+    if (art === 'folge') return folgeZug(makeUci(nm));
     meldung = '';
     zeich = { h: 0, shapes: [] };
     lauf = { ...lauf, zuege: [...lauf.zuege, makeUci(nm)] };
@@ -221,7 +305,7 @@
   }
 
   async function zurueck() {
-    if (!lauf || denkt || !lauf.zuege.length) return;
+    if (!lauf || denkt || !lauf.zuege.length || art !== 'spiel') return;
     const s = { ...lauf, zuege: [...lauf.zuege] };
     S.zuruecknehmen(s);
     lauf = s;
@@ -237,8 +321,16 @@
       zeich = { h: 0, shapes: [] };
       return;
     }
+    if (art === 'wahl') return;
+    if (art === 'felder') {
+      const f = uebung?.richtig?.find((x) => !gewaehlt.includes(x));
+      if (!f || zeich.h) return;
+      zeich = { h: 1, shapes: [{ orig: f as Key, brush: 'blue' }] };
+      lauf = { ...lauf, hilfen: lauf.hilfen + 1 };
+      return;
+    }
     const fen = S.fenVon(br.b);
-    const r = await ES.hinweis(fen, lauf.ich, ev);
+    const r = art === 'folge' ? { zuege: folge?.zug ? [folge.zug] : [] } : await ES.hinweis(fen, lauf.ich, ev);
     if (!lauf || !br || S.fenVon(br.b) !== fen) return;
     if ('fehler' in r) {
       meldung = r.fehler;
@@ -272,12 +364,11 @@
     const a = untrack(() => auftrag)!;
     waehle(a.lektion);
     if (a.u) spiele(a.u, NEU, '', a.seite);
-    // Lektion in der Liste zeigen; am Handy rollt der Text unter dem Brett zur Aufgabe
+    // Lektion in der Liste zeigen
     onMount(() => {
       const e = wurzel?.querySelector<HTMLElement>('.lek.akt');
       const l = e?.closest<HTMLElement>('.liste');
       if (e && l) l.scrollTop = e.offsetTop - l.offsetTop - l.clientHeight / 2;
-      if (schmal.current) wurzel?.querySelector(a.u ? '.aufgabe-kasten' : '.prinzip')?.scrollIntoView({ block: 'start' });
     });
   }
 
@@ -302,7 +393,7 @@
       hinweis();
     } else if ((a === 'weiter' || enter) && uIdx === LESEN) {
       e.preventDefault();
-      starte(0);
+      starte(S.naechsterSchritt(fort, akt.l));
     } else if ((a === 'weiter' || enter) && lauf?.ende && Date.now() - endeZeit > 700) {
       e.preventDefault();
       if (lauf.ende === 'geschafft') weiter();
@@ -319,17 +410,30 @@
       return fromFen(akt.l.uebungen[0].fen);
     }
   });
-  const bildShapes = $derived.by((): DrawShape[] => {
-    const b = akt.l.bild;
-    if (!b) return [];
-    return [
-      ...(b.felder ?? []).map((f) => ({ orig: f as Key, brush: 'green' })),
-      ...(b.rot ?? []).map((f) => ({ orig: f as Key, brush: 'red' })),
-      ...(b.pfeile ?? []).map((p) => ({ orig: p.slice(0, 2) as Key, dest: p.slice(2, 4) as Key, brush: 'green' })),
-    ];
+  const formen = (b?: S.Marken): DrawShape[] => [
+    ...(b?.felder ?? []).map((f) => ({ orig: f as Key, brush: 'green' })),
+    ...(b?.rot ?? []).map((f) => ({ orig: f as Key, brush: 'red' })),
+    ...(b?.pfeile ?? []).map((p) => ({ orig: p.slice(0, 2) as Key, dest: p.slice(2, 4) as Key, brush: 'green' })),
+  ];
+  const bildShapes = $derived(formen(akt.l.bild));
+  const laufShapes = $derived([
+    ...(lauf && !lauf.zuege.length ? formen(uebung?.marken) : []),
+    ...(art === 'felder' ? formen({ felder: gewaehlt, rot: daneben }) : []),
+    ...zeich.shapes,
+  ]);
+  // Schritte einer Lektion nach Stufen, für die Leiste
+  const stufen = $derived(([1, 2, 3] as const).map((st) => ({ st, ix: akt.l.uebungen.flatMap((u, i) => ((u.stufe ?? 2) === st ? [i] : [])) })).filter((x) => x.ix.length));
+  const zielText = $derived.by(() => {
+    if (!uebung) return '';
+    if (uebung.matt) return t('esk.zielMattIn', { n: uebung.matt });
+    if (uebung.koenigAuf || uebung.ichAuf) return t('esk.zielAuftrag');
+    if (uebung.ziel === 'remis') return t('esk.zielRemis') + (uebung.halten ? ' (' + t('esk.zielZuege', { n: uebung.halten }) + ')' : '');
+    return akt.l.bis === 'matt' ? t('esk.zielMatt') : t('esk.zielGewinn');
   });
+  const auftragJetzt = $derived(art === 'folge' && !lauf?.ende ? tx([...(uebung?.folge ?? [])].slice(0, (folge?.nr ?? 0) + 1).reverse().find((f) => f.t)?.t) : tx(uebung?.auftrag));
   const zeigePos = $derived(lauf && br ? br.b : bildPos);
-  const orientation = $derived<'white' | 'black'>(((lauf ? lauf.ich : akt.l.uebungen[0]?.fen.split(' ')[1]) === 'b') !== dreh ? 'black' : 'white');
+  // Fragen immer aus Sicht von Weiß: Vergleichspaare mit Weiß und Schwarz am Zug sollen gleich aussehen
+  const orientation = $derived<'white' | 'black'>(((art === 'wahl' ? 'w' : lauf ? lauf.ich : akt.l.uebungen[0]?.fen.split(' ')[1]) === 'b') !== dreh ? 'black' : 'white');
   const lastMove = $derived.by((): [string, string] | undefined => {
     const m = lauf?.zuege.at(-1);
     return m ? [m.slice(0, 2), m.slice(2, 4)] : undefined;
@@ -341,9 +445,11 @@
     '50': t('es.g.f50'),
     material: t('es.g.mat'),
     umgewandelt: t('esk.g.umw'),
-    gehalten: t('esk.g.gehalten', { n: S.HALTEN }),
+    gehalten: t('esk.g.gehalten', { n: uebung?.halten ?? S.HALTEN }),
     koenig_allein: t('es.g.allein'),
     gekippt: '',
+    erreicht: '',
+    zuLang: t('esk.g.zuLang', { n: uebung?.matt ?? 0 }),
   });
   const status = $derived.by(() => {
     if (!lauf) return { txt: '', kl: '' };
@@ -353,6 +459,9 @@
     }
     if (lauf.ende === 'verpasst' && lauf.grund === 'gekippt') return { txt: lauf.ziel === 'gewinn' ? t('esk.verpasstG') : t('esk.verpasstR'), kl: 'verloren' };
     if (lauf.ende) return { txt: t('esk.nicht') + (GRUND[lauf.grund] ? ' · ' + GRUND[lauf.grund] : ''), kl: 'verloren' };
+    if (art === 'felder') return daneben.length && !gewaehlt.length ? { txt: t('esk.felderNein'), kl: '' } : { txt: t('esk.felderNoch', { n: (uebung?.richtig?.length ?? 0) - gewaehlt.length }), kl: '' };
+    if (art === 'wahl') return { txt: daneben.length ? t('esk.wahlNein') : '', kl: 'verloren' };
+    if (art === 'folge' && nichtDer) return { txt: t('esk.folgeNein'), kl: 'verloren' };
     if (denkt || !dran) return { txt: t('es.denkt'), kl: '' };
     return { txt: t('es.dran') + (br?.b.isCheck() ? t('es.schach') : ''), kl: '' };
   });
@@ -379,14 +488,32 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="ed" bind:this={wurzel}>
+{#snippet beginnen()}
+  {@const ls = S.lektionSterne(fort, akt.l)}
+  <button class="primary" onclick={() => starte(S.naechsterSchritt(fort, akt.l))}>{ls.fertig && ls.fertig < akt.l.uebungen.length ? t('esk.weiter') : t('esk.beginnen')}</button>
+{/snippet}
+{#snippet leiste()}
+  <div class="uebungen">
+    {#each stufen as x (x.st)}
+      <span class="stufe" title={t(('esk.stufeT' + x.st) as 'esk.stufeT1')}>{t(('esk.stufe' + x.st) as 'esk.stufe1')}</span>
+      {#each x.ix as i}
+        {@const f = fort[S.uebungId(akt.l, i)]}
+        <button class="u" class:akt={i === uIdx} disabled={!!wdh} class:ok={!!f?.geschafft} onclick={() => starte(i)} title={f?.geschafft ? '★'.repeat(f.sterne) : ''}>{i + 1}</button>
+      {/each}
+    {/each}
+    {#if lauf && gibtNeue}<button class="u" class:akt={uIdx === NEU} disabled={!!wdh} title={t('esk.neueT')} onclick={neue}>{t('esk.neue')}</button>{/if}
+    {#if wdh}<span class="klein wdh-z">{t('esk.wdh')} {wdhPos + 1}/{wdh.length}</span>{/if}
+  </div>
+{/snippet}
+
+<div class="ed" class:rollt={!zeigeLektion} bind:this={wurzel}>
   <!-- Leon 19.12.: Kopfzeile rechts neben dem Brett, damit das Brett oben steht wie in den anderen Trainer-Reitern -->
   <div class="kopf">
-    {@render vorne?.()}
+    {#if zeigeListe}{@render vorne?.()}{:else}<button class="zur-liste" onclick={zurListe}>‹ {t('esk.alleLektionen')}</button>{#if lauf && uIdx >= 0}<span class="klein">{tx(akt.l.titel)} · {uIdx + 1}/{akt.l.uebungen.length}</span>{/if}{/if}
     <span style="margin-left:auto"></span>
-    <Help text={t('esk.kopf')} />
+    {#if zeigeListe}<Help text={t('esk.kopf')} />{:else if uIdx === LESEN}{@render beginnen()}{/if}
   </div>
-  <div class="ed-l kasten liste">
+  {#if zeigeListe}<div class="ed-l kasten liste">
     <div class="wdh">
       {#if wdh}
         <span><b>{t('esk.wdh')}</b> {wdhPos + 1}/{wdh.length}</span>
@@ -433,11 +560,11 @@
         {/if}
       </div>
     {/each}
-  </div>
-  <div class="ed-m">
+  </div>{/if}
+  {#if zeigeLektion}<div class="ed-m">
     <div class="brett">
       {#if zeigePos}
-        <Board pos={zeigePos} {orientation} {lastMove} shapes={lauf ? zeich.shapes : bildShapes} interactive={!!lauf && dran && !denkt} onmove={ziehen} />
+        <Board pos={zeigePos} {orientation} {lastMove} shapes={lauf ? laufShapes : bildShapes} interactive={!!lauf && dran && !denkt && art !== 'wahl'} feldwahl={lauf && art === 'felder' ? feld : undefined} keyinput={art !== 'felder' && art !== 'wahl'} onmove={ziehen} />
       {:else}
         <div class="leer-brett"></div>
       {/if}
@@ -452,35 +579,43 @@
         {#if akt.k.lichess}<a class="li" href={akt.k.lichess} target="_blank" rel="noopener" title={t('esk.lichessT')}><LichessLogo /> {t('esk.lichess')}</a>{/if}
       </div>
       {#if uIdx === LESEN && akt.k.lektionen[0].id === akt.l.id}<p class="einl">{tx(akt.k.einleitung)}</p>{/if}
-      <div class="text">{@html tx(akt.l.prinzip)}</div>
+      {#if lauf}
+        <details class="nachlesen"><summary>{t('esk.nachlesen')}</summary><div class="text">{@html tx(akt.l.prinzip)}</div></details>
+        {#if schmal.current}<div class="leiste-u">{@render leiste()}</div>{/if}
+      {:else}
+        <div class="text">{@html tx(akt.l.prinzip)}</div>
+      {/if}
       {#if uIdx === LESEN}<EigeneEndspiele rang={raenge.find((r) => r.lektion === akt.l.id)} />{/if}
       {#if uIdx === LESEN}
+        {@render leiste()}
         <div class="es-ende">
-          <button class="primary" onclick={() => starte(0)}>{t('esk.ueben', { n: akt.l.uebungen.length })}</button>
+          {@render beginnen()}
           {#if gibtNeue}<button title={t('esk.neueT')} onclick={neue}>{t('esk.neue')}</button>{/if}
         </div>
       {/if}
     </div>
     {#if uebung && lauf}
       <div class="kasten aufgabe-kasten">
-        <div class="uebungen">
-          {#each akt.l.uebungen as _, i}
-            {@const f = fort[S.uebungId(akt.l, i)]}
-            <button class="u" class:akt={i === uIdx} disabled={!!wdh} class:ok={!!f?.geschafft} onclick={() => starte(i)} title={f?.geschafft ? '★'.repeat(f.sterne) : ''}>{i + 1}</button>
-          {/each}
-          {#if gibtNeue}<button class="u" class:akt={uIdx === NEU} disabled={!!wdh} title={t('esk.neueT')} onclick={neue}>{t('esk.neue')}</button>{/if}
-          {#if wdh}<span class="klein wdh-z">{t('esk.wdh')} {wdhPos + 1}/{wdh.length}</span>{/if}
-          <span class="klein">{t('esk.ziel')}: <b>{uebung.ziel === 'gewinn' ? (akt.l.bis === 'matt' ? t('esk.zielMatt') : t('esk.zielGewinn')) : t('esk.zielRemis')}</b> · {t('es.du')} {lauf.ich === 'w' ? t('ed.white') : t('ed.black')}</span>
-        </div>
-        {#if uebung.auftrag}<div class="auftrag">{tx(uebung.auftrag)}</div>{/if}
+        {#if !schmal.current}{@render leiste()}{/if}
+        {#if uebung.text}<div class="text schritt-text">{@html tx(uebung.text)}</div>{/if}
+        {#if auftragJetzt}<div class="auftrag">{#if art === 'folge' && !lauf.ende}<span class="klein">{t('esk.zugNr', { n: (folge?.nr ?? 0) + 1, m: uebung.folge?.length ?? 0 })}</span>{' '}{/if}{auftragJetzt}</div>{/if}
+        {#if art === 'spiel'}<div class="klein ziel">{t('esk.ziel')}: <b>{zielText}</b> · {t('es.du')} {lauf.ich === 'w' ? t('ed.white') : t('ed.black')}</div>{/if}
+        {#if uebung.antworten}
+          <div class="antworten">
+            {#each uebung.antworten as a, i}
+              <button class:richtig={gewaehlt.includes('' + i)} class:falsch={daneben.includes('' + i)} disabled={!!lauf.ende || daneben.includes('' + i)} onclick={() => antwort(i)}>{tx(a)}</button>
+            {/each}
+          </div>
+        {/if}
         <div class="sp-status {status.kl}">{status.txt}</div>
+        {#if lauf.ende === 'geschafft' && uebung.schluss}<div class="schluss">{tx(uebung.schluss)}</div>{/if}
         {#if lage?.lage}
           <div class="es-lage">{t('es.lage')}: <span class="lg {lage.lage}">{LN[lage.lage]}</span>{#if lage.quelle === 'tablebase'}<span class="klein">{t('es.tb')}{lage.dtm ? ' · ' + t('esk.dtm', { n: Math.ceil(Math.abs(lage.dtm) / 2) }) : ''}</span>{:else if lage.quelle === 'stockfish'}<span class="klein">{t('es.sf')} {lage.wert ?? ''}</span>{/if}</div>
         {/if}
         {#if lauf.ende}
           <div class="es-ende">
             {#if lauf.ende === 'geschafft'}
-              <button class="primary" onclick={weiter}>{wdh ? (wdhPos + 1 < wdh.length ? t('esk.naechste') : t('esk.wdhEnde')) : uIdx >= 0 && uIdx + 1 < akt.l.uebungen.length ? t('esk.naechste') : gibtNeue ? t('esk.neue') : t('esk.naechsteL')}</button>
+              <button class="primary" onclick={weiter}>{wdh ? (wdhPos + 1 < wdh.length ? t('esk.naechste') : t('esk.wdhEnde')) : uIdx >= 0 && uIdx + 1 < akt.l.uebungen.length ? t('esk.schrittW') : gibtNeue ? t('esk.neue') : t('esk.naechsteL')}</button>
               <button onclick={nochmal}>{t('es.nochmal')}</button>
               {#if !wdh && gibtNeue && lekNr + 1 < ALLE.length && (uIdx < 0 || uIdx + 1 >= akt.l.uebungen.length)}<button onclick={naechsteLektion}>{t('esk.naechsteL')}</button>{/if}
             {:else}
@@ -491,20 +626,20 @@
         {/if}
       </div>
       <div class="kasten sp-knoepfe">
-        <button class="ikon" title={t('es.zurT')} aria-label={t('es.zurT')} disabled={!lauf.zuege.length || denkt} onclick={zurueck}><Icon name="undo" /></button>
-        <button title={t('esk.hintT')} disabled={!!lauf.ende || !dran || denkt} onclick={hinweis}>{t('tr.hint')}</button>
+        {#if art === 'spiel'}<button class="ikon" title={t('es.zurT')} aria-label={t('es.zurT')} disabled={!lauf.zuege.length || denkt} onclick={zurueck}><Icon name="undo" /></button>{/if}
+        {#if art !== 'wahl'}<button title={art === 'felder' ? t('esk.hintFeldT') : t('esk.hintT')} disabled={!!lauf.ende || !dran || denkt} onclick={hinweis}>{t('tr.hint')}</button>{/if}
         <button title={t('es.nochmalT')} onclick={nochmal}>{t('es.nochmal')}</button>
         <button class="ikon" title={t('es.drehT')} aria-label={t('es.drehT')} onclick={() => (dreh = !dreh)}><Icon name="flip" /></button>
         <button class="ikon" title={t('es.anT')} aria-label={t('es.anT')} onclick={zurAnalyse}><Icon name="brett" /></button>
-        <span class="klein">{t('esk.hilfen', { h: lauf.hilfen, z: lauf.zurueck })}</span>
+        {#if art === 'spiel'}<span class="klein">{t('esk.hilfen', { h: lauf.hilfen, z: lauf.zurueck })}</span>{/if}
       </div>
-      <div class="kasten sp-zuege">
+      {#if art === 'spiel' || art === 'folge'}<div class="kasten sp-zuege">
         {#each zugZeilen as zl, i}
           <div><span class="nr">{zl.nr}</span>{#each zl.z as z, j}<span class="z" class:letzt={i === zugZeilen.length - 1 && j === zl.z.length - 1}>{z}</span>{/each}</div>
         {/each}
-      </div>
+      </div>{/if}
     {/if}
-  </div>
+  </div>{/if}
 </div>
 
 <style>
@@ -548,7 +683,21 @@
   .uebungen .u.ok { border-color: #2e7d32; color: #2e7d32; }
   .uebungen .u.akt { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   .uebungen .klein { margin-left: 8px; }
-  .auftrag { margin-top: 8px; font-size: 13.5px; }
+  .stufe { font-size: 12.5px; color: var(--muted); }
+  .stufe:not(:first-child) { margin-left: 8px; }
+  .auftrag { margin-top: 8px; font-size: 15px; font-weight: 600; }
+  .schritt-text { margin-top: 8px; font-size: 14px; line-height: 1.5; }
+  .schritt-text :global(p) { margin: 0 0 8px; }
+  .schritt-text :global(ul) { margin: 0 0 8px; padding-left: 16px; }
+  .ziel { margin-top: 4px; }
+  .schluss { margin-top: 4px; font-size: 14px; line-height: 1.5; }
+  .antworten { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .antworten button { text-align: left; }
+  .antworten .richtig { border-color: #2e7d32; color: #2e7d32; opacity: 1; }
+  .antworten .falsch { border-color: #c62828; color: #c62828; }
+  .nachlesen summary { cursor: pointer; font-size: 13px; color: var(--accent); }
+  .nachlesen .text { margin-top: 8px; }
+  .aufgabe-kasten { overflow: auto; flex: 0 1 auto; min-height: 160px; }
   .sp-status { font-size: 16px; font-weight: 600; min-height: 22px; margin-top: 8px; }
   .sp-status.ende { color: #2e7d32; }
   .sp-status.verloren { color: #c62828; }
@@ -566,6 +715,6 @@
   .leer-brett { aspect-ratio: 1; background: repeating-conic-gradient(#b58863 0% 25%, #f0d9b5 0% 50%) 0 0 / 25% 25%; }
   .ikon :global(svg) { width: 16px; height: 16px; display: block; }
   @media (max-width: 900px) { .ed { display: flex; flex-direction: column; } .ed > .kopf { order: -1; } .ed-l { width: auto; } .brett { width: min(var(--brett), 92vw); } }
-  /* Handy (Leon 15.12.): Lektionsliste kurz und scrollbar, Brett bildschirmbreit, Text darunter */
-  @media (max-width: 700px) { .ed { gap: 8px; align-items: stretch; } .ed-l { max-height: 32vh; } .ed-m { align-items: center; } .ed-r { min-width: 0; max-height: none; } .prinzip.kurz { max-height: none; } .brett { width: var(--brett-fit); min-width: 0; } }
+  /* Handy: Liste oder Lektion über die ganze Seite, Brett bildschirmbreit, Text darunter */
+  @media (max-width: 700px) { .ed { gap: 8px; align-items: stretch; } .ed-l { max-height: none; } .liste button { padding: 10px 8px; } .lek { font-size: 15px; } .st { font-size: 13px; } .uebungen { gap: 8px; } .uebungen .u { min-width: 40px; min-height: 36px; } .ed-m { align-items: center; } .ed-r { min-width: 0; max-height: none; } .prinzip.kurz { max-height: none; order: 1; } .leiste-u { margin-top: 16px; } .aufgabe-kasten { min-height: 0; } .auftrag, .schritt-text { margin-top: 0; } .kopf { white-space: normal; } .zur-liste { flex: none; } .kopf .klein { flex: 1 1 0; min-width: 0; } .brett { width: var(--brett-fit); min-width: 0; } }
 </style>
