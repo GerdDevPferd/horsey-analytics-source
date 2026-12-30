@@ -3,7 +3,7 @@
   // antippbar (Leon 29.12.); die Stellung steht dann auf dem Brett neben der Seite. Nur wenn Figuren oder die Seite am Zug
   // unsicher sind, geht vorher „Stellung aufbauen“ auf. Übersehene Diagramme: umrahmen oder doppelt antippen.
   // Aus Korrekturen lernt die Erkennung für dieses Buch.
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack, type ComponentProps } from 'svelte';
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -20,11 +20,16 @@
   import { diagrammePgn } from '../lib/buchPgn';
   import type { Lesung } from '../lib/buchRechnen';
   import type { Brett } from '../lib/brettSuche';
-  import BuchBrett, { type BuchStand, type Raten } from '../lib/BuchBrett.svelte';
+  import { MediaQuery } from 'svelte/reactivity';
+  import { Chess } from 'chessops/chess';
+  import { parseFen } from 'chessops/fen';
+  import { HANDY } from '../lib/handy.svelte';
+  import Schwebend, { type Ort } from '../lib/Schwebend.svelte';
+  import BuchBrett, { GROESSEN, type BuchStand, type Raten } from '../lib/BuchBrett.svelte';
   import StellungAufbauen from '../lib/StellungAufbauen.svelte';
   import * as D from '../lib/diagramm';
   import type { Seite } from '../lib/amZug';
-  import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+  import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist';
 
   interface Buch {
     id: string;
@@ -60,17 +65,114 @@
     fen: string;
     dreh: boolean;
     seite: number;
+    geprueft?: boolean;
     /** fehlt bei Brettern aus einer früheren Sitzung: dann gibt es nichts zu lernen */
     lesung?: Lesung & { bild?: string; b: Brett };
   }
   /** „Stellung aufbauen“ ist offen; neu = die Stellung steht noch nicht auf dem Brett */
   let pruefen = $state.raw<(Erkannt & { neu: boolean }) | null>(null);
   /** zuletzt gelesenes Diagramm, damit „Stellung aufbauen“ es noch einmal zeigen kann */
-  let letzte: Erkannt | null = null;
+  let letzte = $state.raw<Erkannt | null>(null);
   const ansichtAktiv = istAktiv();
   let renderTask: RenderTask | null = null;
   let zeichnet = $state(false);
   let zeichenLauf = 0;
+
+  // ---- Handy (Leon 30.12.): Bücher öffnen im Vollbild, das Brett schwebt ziehbar über der Seite
+  const klein = new MediaQuery(`(${HANDY}), (max-height: 500px) and (pointer: coarse)`);
+  const finger = new MediaQuery('(pointer: coarse)');
+  let voll = $state(false);
+  const schwebt = $derived(voll || klein.current);
+  let ort = $state<Ort>({ x: 1, y: 1 });
+  let bedeckt = $state({ oben: 0, unten: 0 });
+  let groesse = $state<number>(GROESSEN.find(([g]) => g === Number(localStorage.getItem('bl-brett')))?.[0] ?? GROESSEN[1][0]);
+  /** Vergrößerung im Vollbild; 1 = Textbreite füllt den Bildschirm */
+  let lupe = 1;
+  /** Anteil des leeren Rands links und rechts, im Vollbild abgeschnitten */
+  let rand = $state<[number, number]>([0, 0]);
+  let fensterEl = $state<HTMLDivElement>();
+  let gezeichnet = 0;
+  let breiteFuer = 0;
+  async function vollbild(an: boolean) {
+    voll = an;
+    lupe = 1;
+    await tick();
+    await zeichnen();
+  }
+  // Handy gedreht: Seite wieder auf Bildschirmbreite
+  $effect(() => {
+    const b = seiteB;
+    untrack(() => voll && b && breiteFuer && Math.abs(b - breiteFuer) > 2 && zeichnen());
+  });
+  function seiteWaehlen(e: Event) {
+    const f = e.currentTarget as HTMLInputElement;
+    const n = Math.round(Number(f.value));
+    if (doc && n) blaettern(Math.min(doc.numPages, Math.max(1, n)) - seite);
+    f.value = String(seite);
+  }
+  let raender = new Map<number, [number, number]>();
+  /** Leere Ränder links und rechts der Seite, an einem kleinen Bild gemessen */
+  async function raenderVon(page: PDFPageProxy, nr: number): Promise<[number, number]> {
+    const da = raender.get(nr);
+    if (da) return da;
+    const vp = page.getViewport({ scale: 240 / page.getViewport({ scale: 1 }).width });
+    const c = document.createElement('canvas');
+    const [w, h] = [(c.width = Math.round(vp.width)), (c.height = Math.round(vp.height))];
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    await page.render({ canvas: c, canvasContext: ctx, viewport: vp }).promise;
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const hell = Uint8Array.from({ length: w * h }, (_, i) => d[i * 4 + 1]);
+    const dunkel = hell.slice().sort()[Math.floor(w * h * 0.8)] - 40;
+    const voll = Array.from({ length: w }, (_, x) => {
+      let n = 0;
+      for (let y = 0; y < h; y++) if (hell[y * w + x] < dunkel) n++;
+      return n > 1;
+    });
+    const l = voll.indexOf(true);
+    // höchstens 14 %, damit Seiten mit wenig Text nicht riesig werden
+    const anteil = (x: number) => Math.min(0.14, Math.max(0, x / w - 0.02));
+    const aus: [number, number] = l < 0 ? [0, 0] : [anteil(l), anteil(w - 1 - voll.lastIndexOf(true))];
+    raender.set(nr, aus);
+    return aus;
+  }
+  /** Mit zwei Fingern vergrößern; der Zoom des Browsers nähme Brett und Tasten mit */
+  function zweiFinger(el: HTMLElement) {
+    let z: { d: number; x: number; y: number; k: number; mx: number; my: number } | null = null;
+    const mitte = (t: TouchList) => ({ d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), mx: (t[0].clientX + t[1].clientX) / 2, my: (t[0].clientY + t[1].clientY) / 2 });
+    const an = (e: TouchEvent) => {
+      if (!voll || e.touches.length !== 2 || !fensterEl) return;
+      const m = mitte(e.touches);
+      const r = fensterEl.getBoundingClientRect();
+      z = { ...m, x: m.mx - r.left, y: m.my - r.top, k: 1 };
+    };
+    const zug = (e: TouchEvent) => {
+      if (!z || e.touches.length !== 2 || !fensterEl) return;
+      e.preventDefault();
+      const m = mitte(e.touches);
+      z.k = Math.min(5, Math.max(1, (lupe * m.d) / z.d)) / lupe;
+      fensterEl.style.transformOrigin = `${z.x}px ${z.y}px`;
+      fensterEl.style.transform = `translate(${m.mx - z.mx}px, ${m.my - z.my}px) scale(${z.k})`;
+      z = { ...z, ...{ zx: m.mx, zy: m.my } };
+    };
+    const aus = async () => {
+      if (!z || !fensterEl) return;
+      const { x, y, k, mx, my, zx = mx, zy = my } = z as typeof z & { zx?: number; zy?: number };
+      z = null;
+      const r = el.getBoundingClientRect();
+      lupe *= k;
+      // der Punkt zwischen den Fingern bleibt, wo er ist
+      await zeichnen(async () => {
+        await tick();
+        if (!fensterEl) return;
+        fensterEl.style.transform = '';
+        el.scrollTo(x * k - (zx - r.left), y * k - (zy - r.top));
+      });
+    };
+    el.addEventListener('touchstart', an, { passive: true });
+    el.addEventListener('touchmove', zug, { passive: false });
+    el.addEventListener('touchend', aus);
+    el.addEventListener('touchcancel', aus);
+  }
 
   // ---- Brett neben dem Buch: je Buch die Züge zu jedem Diagramm (Schlüssel = FEN), damit nichts verloren geht
   let stand = $state<BuchStand | null>(null);
@@ -91,16 +193,17 @@
   function brettOeffnen(fen: string, von: number, dreh: boolean) {
     // Bis 28.12. standen die Bretter ohne Rochaderechte in der Liste
     const alt = bretter.liste[fen] ?? bretter.liste[fen.split(' ').slice(0, 2).join(' ') + ' - - 0 1'];
+    platzWaehlen();
     stand = alt ? structuredClone(alt) : { knoten: [{ f: fen, k: [] }], akt: 0, dreh, seite: von };
     raten = null;
     buchTasten = false;
     brettSichern();
-    insBild();
   }
-  function insBild() {
-    // am Handy steht das Brett unter der Seite: beides ins Bild holen
-    if (matchMedia('(max-width: 700px)').matches) tick().then(() => arbeitEl?.scrollIntoView({ block: 'start' }));
-  }
+  let tippY = 0;
+  /** neues Brett dorthin, wo es das Angetippte nicht verdeckt; ein offenes bleibt, wo es ist */
+  const platzWaehlen = () => {
+    if (!stand) ort = { x: 1, y: tippY > innerHeight / 2 ? 0 : 1 };
+  };
 
   // ---- Züge und Diagramme im Buch antippen (Leon 29.12.)
   let raten = $state<Raten | null>(null);
@@ -117,12 +220,12 @@
     if (stand && stand.knoten[0]!.f !== w.f) brettSichern();
     const alt = stand?.knoten[0]!.f === w.f ? ($state.snapshot(stand) as BuchStand) : bretter.liste[w.f];
     dreh ??= alt?.dreh ?? lesung!.diagramme.find((_, i) => g.diagramme[`${seite}|${i}`] === wurzel)?.dreh ?? false;
+    platzWaehlen();
     stand = { ...mitBuch(alt, g, wurzel, zuegeHier(wurzel), id), dreh, seite, ab: w.nr };
     pruefen = null;
     auswahl = null;
     buchTasten = false;
     brettSichern();
-    insBild();
   }
   let letzterKlick = 0;
   function zugKlick(e: MouseEvent, id: number) {
@@ -131,6 +234,10 @@
     letzterKlick = Date.now();
     buchOeffnen(id);
   }
+  const moeglich = (fen: string) => {
+    const s = parseFen(fen);
+    return s.isOk && Chess.fromSetup(s.value).isOk;
+  };
   function diagrammKlick(e: MouseEvent, d: SeitenDiagramm, i: number) {
     if (e.detail > 1) return;
     letzterKlick = Date.now();
@@ -139,10 +246,13 @@
     raten = null;
     if (untenWahl || zugWahl) return void erkennen(undefined, d);
     const da = bretter.liste[d.fen];
-    if (id === undefined || !g || (da && eigenes(da) && g.knoten[id].u)) return void (d.klar ? brettOeffnen(d.fen, seite, d.dreh) : erkennen(undefined, d));
+    // Leon 30.12.: am Handy steht das Brett sofort da, auch bei Zweifeln; das Brett weist darauf hin
+    const direkt = d.klar || (schwebt && moeglich(d.fen));
+    if (id === undefined || !g || (da && eigenes(da) && g.knoten[id].u)) return void (direkt ? brettOeffnen(d.fen, seite, d.dreh) : erkennen(undefined, d));
     // steht im Text genau diese Stellung oder passen die Züge dahinter, sind auch Zweifel am Zugrecht ausgeräumt
     const belegt = g.knoten[id].u || (g.knoten[id].k.length > 0 && !d.unsicher.length);
     if (belegt || d.klar) buchOeffnen(id, d.dreh);
+    else if (direkt) brettOeffnen(d.fen, seite, d.dreh);
     else erkennen(undefined, d);
   }
   // Neue Seite gelesen: ihre Züge kommen auch aufs offene Brett, wenn sie zur selben Partie gehören
@@ -228,6 +338,46 @@
           ]
         : [],
   });
+  // ---- Optionen am schwebenden Brett
+  /** Diagramm der Seite, dessen Stellung auf dem Brett steht */
+  const amBrett = $derived.by(() => {
+    const f = stand?.knoten[0]!.f;
+    const i = f && lesung ? lesung.diagramme.findIndex((d) => d.brett === f.split(' ')[0]) : -1;
+    return i < 0 ? null : { d: lesung!.diagramme[i], id: lesung!.gelesen?.diagramme[`${seite}|${i}`] };
+  });
+  const zweifel = $derived.by(() => {
+    const f = stand?.knoten[0]!.f;
+    let z = { zug: false, felder: [] as string[] };
+    if (letzte?.fen === f && letzte?.lesung && !letzte.geprueft) z = { zug: !letzte.lesung.zugSicher, felder: letzte.lesung.erg.unsicher };
+    else if (amBrett && amBrett.d.fen === f && !amBrett.d.klar) {
+      const k = amBrett.id === undefined ? undefined : lesung!.gelesen!.knoten[amBrett.id];
+      // passen die Züge dahinter, steht das Zugrecht fest
+      z = { zug: !amBrett.d.sicher && !k?.k.length, felder: amBrett.d.unsicher };
+    }
+    return z.zug || z.felder.length ? z : null;
+  });
+  function zugFestlegen(s: Seite) {
+    if (!stand) return;
+    const alt = stand.knoten[0]!.f;
+    const teile = alt.split(' ');
+    const fen = [teile[0], s, teile[2], s === teile[1] ? teile[3] : '-', '0', '1'].join(' ');
+    if (!moeglich(fen)) return void message(t('sa.ungueltig'));
+    const { dreh, seite: von } = stand;
+    if (amBrett) {
+      const { unsicher } = amBrett.d;
+      lesung!.eintragen(seite, { ...amBrett.d, fen, zug: s, sicher: true, klar: !unsicher.length }, false);
+    }
+    const l = letzte?.fen === alt ? letzte : null;
+    letzte = l?.lesung ? { ...l, fen, lesung: { ...l.lesung, fen, zug: s, zugSicher: true } } : null;
+    if (fen !== alt) brettOeffnen(fen, von, dreh);
+  }
+  /** Im Buch steht die andere Seite unten: Diagramm neu lesen */
+  async function untenFestlegen(s: Seite) {
+    const p = pruefen;
+    if (!p?.lesung || !lesung) return;
+    const l = await lesung.diagramm(p.seite, p.lesung.b, { unten: s }).catch(() => null);
+    if (l && pruefen === p) pruefen = { fen: l.fen, dreh: l.dreh, seite: p.seite, lesung: { ...l, b: p.lesung.b, bild: p.lesung.bild }, neu: true };
+  }
   /** Das offene Diagramm noch einmal prüfen (Figuren, Zugrecht, Rochade) */
   async function nochmalAufbauen() {
     if (!stand) return;
@@ -244,7 +394,7 @@
       if (stand?.knoten[0]!.f !== wurzel) return;
       if (l) letzte = { fen, dreh: l.dreh, seite, lesung: { ...l, b: d, bild: vorlage(d) } };
     }
-    pruefen = { ...(letzte?.fen === fen ? letzte : { fen, dreh: stand.dreh, seite: stand.seite }), neu: false };
+    pruefen = { ...(letzte?.fen === fen ? letzte : { fen, dreh: stand.dreh, seite: stand.seite }), neu: schwebt && !!zweifel };
   }
   function brettZu() {
     raten = null;
@@ -254,9 +404,8 @@
   }
 
   // ---- rechte Spalte: Stellung prüfen oder Brett. Solange sie offen ist, passt sich die Seite in den Rest ein.
-  const spalte = $derived(!!pruefen || !!stand);
+  const spalte = $derived(!schwebt && (!!pruefen || !!stand));
   let arbeitB = $state(0);
-  let arbeitEl = $state<HTMLDivElement>();
   let fensterH = $state(innerHeight);
   /** gezogene Breite der Spalte; 0 = so breit, wie neben der Seite und unter der Fensterhöhe für das Brett Platz ist */
   let spalteWahl = $state(Number(localStorage.getItem('bl-spalte')) || 0);
@@ -265,9 +414,7 @@
   let blattB = $state(0);
   const spalteB = $derived(spalteWahl || Math.max(400, Math.min(arbeitB - blattB - 30, fensterH - 320)));
   let einpassen = $state(true);
-  /** Am Handy steht das Brett unter der Seite; der Text bleibt dann in Lesegröße */
-  let schmal = $state(innerWidth <= 700);
-  const faktor = $derived(spalte && einpassen && !schmal && blattB && seiteB ? Math.min(1, seiteB / blattB) : 1);
+  const faktor = $derived(spalte && einpassen && blattB && seiteB ? Math.min(1, seiteB / blattB) : 1);
   $effect(() => {
     if (!spalte) einpassen = true;
   });
@@ -333,6 +480,12 @@
       for (const k of ['buch-vorlagen|' + b.id, 'buch-rahmen|' + b.id, 'buch-vorlagen|_alle']) del(k);
       bretter = (await get<typeof bretter>('buch-brett|' + b.id)) ?? { offen: null, liste: {} };
       stand = bretter.offen ? (bretter.liste[bretter.offen] ?? null) : null;
+      raender = new Map();
+      gezeichnet = 0;
+      letzte = null;
+      ort = { x: 1, y: 1 };
+      voll = klein.current;
+      lupe = 1;
       seite = Math.min(Math.max(1, b.seite), doc.numPages);
       buecher = [{ ...b, zeit: Date.now() }, ...buecher.filter((x) => x.id !== b.id)];
       await listeSpeichern();
@@ -354,28 +507,63 @@
     await listeSpeichern();
   }
 
-  async function zeichnen() {
+  /** CSS-Pixel und Bildpunkte je Punkt im PDF, wie gezeichnet */
+  let gez = $state(1);
+  let bildPunkte = 1;
+  /** bereit: läuft, sobald die neue Größe feststeht */
+  async function zeichnen(bereit?: () => void) {
     if (!doc || !canvas) return;
     renderTask?.cancel();
     auswahl = null;
     umrahmen = false;
+    // Vollbild, nur andere Größe: Die alte Zeichnung bleibt gestreckt stehen, bis die neue fertig ist
+    const still = voll && gezeichnet === seite;
     // schon ab hier gesperrt: Ein Doppelklick gleich nach dem Blättern träfe sonst eine leere Seite
     const ich = ++zeichenLauf;
-    zeichnet = true;
+    zeichnet = !still;
     const page = await doc.getPage(seite).catch(() => null);
     if (ich !== zeichenLauf || !canvas) return;
     if (!page) {
       zeichnet = false;
       return;
     }
-    const vp = page.getViewport({ scale: zoom * (window.devicePixelRatio || 1) });
-    canvas.width = vp.width;
-    canvas.height = vp.height;
-    blattB = vp.width / (window.devicePixelRatio || 1);
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    renderTask = page.render({ canvas, canvasContext: ctx, viewport: vp });
+    const { width, height } = page.getViewport({ scale: 1 });
+    const dpr = window.devicePixelRatio || 1;
+    let g = zoom;
+    let r: [number, number] = [0, 0];
+    if (voll && seiteEl) {
+      r = await raenderVon(page, seite).catch(() => r);
+      if (ich !== zeichenLauf || !canvas || !seiteEl) return;
+      breiteFuer = seiteEl.clientWidth;
+      g = (breiteFuer / (width * (1 - r[0] - r[1]))) * lupe;
+      if (!still) seiteEl.scrollTop = 0;
+    }
+    // iOS zeichnet zu große Flächen gar nicht
+    const p = Math.min(g * dpr, schwebt ? Math.sqrt(12e6 / (width * height)) : Infinity);
+    const vp = page.getViewport({ scale: p });
+    const ziel = still ? document.createElement('canvas') : canvas;
+    ziel.width = vp.width;
+    ziel.height = vp.height;
+    if (!still) bildPunkte = p;
+    rand = r;
+    gez = g;
+    blattB = width * g;
+    bereit?.();
+    const ctx = ziel.getContext('2d', { willReadFrequently: true })!;
+    renderTask = page.render({ canvas: ziel, canvasContext: ctx, viewport: vp });
     try {
       await renderTask.promise;
+      if (ich === zeichenLauf && canvas) {
+        if (still) {
+          canvas.width = ziel.width;
+          canvas.height = ziel.height;
+          canvas.getContext('2d')!.drawImage(ziel, 0, 0);
+          ziel.width = 0;
+          bildPunkte = p;
+          auswahl = null;
+        }
+        gezeichnet = seite;
+      }
     } catch {
       /* abgebrochen */
     } finally {
@@ -462,7 +650,7 @@
     return { img: ctx.getImageData(0, 0, c.width, c.height), f };
   }
   /** Bildpunkte der gezeichneten Seite je Punkt im PDF */
-  const jePunkt = () => zoom * (window.devicePixelRatio || 1);
+  const jePunkt = () => bildPunkte;
   /** Leon 20.12.: das Diagramm auch im Aufbau-Fenster zeigen (das Fenster verdeckt die Buchseite) */
   function vorlage(b: Brett): string | undefined {
     try {
@@ -517,6 +705,9 @@
       pruefen = null;
       brettOeffnen(l.fen, von, l.dreh);
       if (!bekannt || untenWahl || zugWahl) eintragen(von, b, l.fen, l.dreh, false);
+    } else if (schwebt && moeglich(l.fen)) {
+      pruefen = null;
+      brettOeffnen(l.fen, von, l.dreh);
     } else pruefen = { ...letzte, neu: true };
     // die Seite wird für die Spalte schmaler: das Diagramm im Blick behalten
     await tick();
@@ -538,7 +729,7 @@
       const k = 'buch-felder|' + buch.id;
       const gelernt = D.lernen(l.felder, fen.split(' ')[0], l.erg, dreh, (await get<D.Vorlagen>(k)) ?? {});
       if (gelernt) await set(k, gelernt);
-      letzte = { fen, dreh, seite: von, lesung: l };
+      letzte = { fen, dreh, seite: von, lesung: l, geprueft: true };
       eintragen(von, l.b, fen, dreh, !!gelernt);
     }
     pruefen = null;
@@ -551,13 +742,14 @@
   let rahmenEl = $state<HTMLDivElement>();
 
   /** CSS-Pixel je Punkt im PDF */
-  const mass = $derived(zoom * faktor);
+  const mass = $derived(gez * faktor);
   const kasten = $derived.by(() => {
     if (!auswahl || !canvas) return null;
     const f = (blattB * faktor) / canvas.width;
     return { l: Math.min(auswahl.x0, auswahl.x1) * f, t: Math.min(auswahl.y0, auswahl.y1) * f, w: Math.abs(auswahl.x1 - auswahl.x0) * f, h: Math.abs(auswahl.y1 - auswahl.y0) * f };
   });
   function taste(e: KeyboardEvent) {
+    if (voll && e.key === 'Escape' && ansichtAktiv() && !pruefen && !tippt(e.target)) return void vollbild(false);
     if (!ansichtAktiv() || !buch || pruefen || tippt(e.target) || e.altKey || e.ctrlKey || e.metaKey) return;
     // Bild↑/Bild↓ blättern immer, ← → nur, wenn sie nicht dem Brett gehören
     if ((e.key === 'ArrowRight' && blaettertMitPfeil) || e.key === 'PageDown') blaettern(1);
@@ -571,16 +763,16 @@
   }
 </script>
 
-<svelte:window onkeydown={taste} bind:innerHeight={fensterH} onresize={() => (schmal = innerWidth <= 700)} />
+<svelte:window onkeydown={taste} bind:innerHeight={fensterH} />
 
 <div class="bl">
-  <div class="kopf">
+  <div class="kopf" style:display={voll ? 'none' : undefined}>
     {#if buch}
       <button class="ik" title={t('bu.liste')} aria-label={t('bu.liste')} onclick={() => { buch = null; stand = null; raten = null; pruefen = null; schliessen(); }}><Icon name="prev" size={16} /></button>
       <b class="name">{buch.name}</b>
       <span class="nav">
         <button onclick={() => blaettern(-1)} disabled={seite <= 1} aria-label={t('bu.zurueck')}>‹</button>
-        <input type="number" min="1" max={buch.seiten} bind:value={seite} onchange={zeichnen} /> / {buch.seiten}
+        <input type="number" min="1" max={buch.seiten} bind:value={seite} onchange={() => zeichnen()} /> / {buch.seiten}
         <button onclick={() => blaettern(1)} disabled={seite >= buch.seiten} aria-label={t('bu.weiter')}>›</button>
       </span>
       <span class="nav">
@@ -588,12 +780,15 @@
         <span class="muted">{Math.round(zoom * faktor * 100)} %</span>
         <button onclick={() => zoomen(1.15)} aria-label="+">+</button>
       </span>
+      {#if finger.current || klein.current}<button class="ik" title={t('bu.voll')} aria-label={t('bu.voll')} onclick={() => vollbild(true)}><Icon name="voll" size={16} /></button>{/if}
+      {#if !schwebt}
       <label class="h">{t('bu.unten')}
         <select bind:value={untenWahl}><option value="">{t('bu.selbst')}</option><option value="w">{t('ed.white')}</option><option value="b">{t('ed.black')}</option></select>
       </label>
       <label class="h">{t('sa.amZug')}
         <select bind:value={zugWahl}><option value="">{t('bu.selbst')}</option><option value="w">{t('ed.white')}</option><option value="b">{t('ed.black')}</option></select>
       </label>
+      {/if}
       <Help text={t('bu.hilfe')} />
     {:else}
       <h3>{t('bu.titel')}<Help text={t('bu.hilfe')} /></h3>
@@ -615,11 +810,12 @@
       <p class="muted klein">{t('bu.lokal')}</p>
     </div>
   {:else}
-    <div class="arbeit" class:geteilt={spalte} bind:this={arbeitEl} bind:clientWidth={arbeitB}>
+    <div class="arbeit" class:voll class:geteilt={spalte} bind:clientWidth={arbeitB}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="seite" class:tasten={stand && !pruefen && buchTasten} onpointerdown={() => (buchTasten = true)} bind:this={seiteEl} bind:clientWidth={seiteB}>
+    <div class="seite" class:tasten={stand && !pruefen && buchTasten} onpointerdown={(e) => { buchTasten = true; tippY = e.clientY; }} bind:this={seiteEl} bind:clientWidth={seiteB} use:zweiFinger style:--oben="{bedeckt.oben}px" style:--unten="{stand ? bedeckt.unten : 0}px">
+      <div class="fenster" bind:this={fensterEl} style:width={voll ? `${blattB * (1 - rand[0] - rand[1])}px` : undefined}>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="blatt" class:umrahmen bind:this={blattEl} onpointerdown={runter} onpointermove={bewegen} onpointerup={hoch} onpointercancel={() => { start = null; ziehen = false; auswahl = null; }} ondblclick={doppelt}>
+      <div class="blatt" style:margin-left={voll ? `${-rand[0] * blattB}px` : undefined} class:umrahmen bind:this={blattEl} onpointerdown={runter} onpointermove={bewegen} onpointerup={hoch} onpointercancel={() => { start = null; ziehen = false; auswahl = null; }} ondblclick={doppelt}>
         <canvas bind:this={canvas} style:width="{blattB * faktor}px"></canvas>
         {#if lesung?.seite === seite && !zeichnet}
           {#each lesung.diagramme as d, i (i)}
@@ -633,8 +829,9 @@
             {/if}
           {/each}
         {/if}
-        {#if zeichnet || umrahmen || lesung?.liest}<div class="muted {zeichnet ? 'zeichnet' : 'liest'}">{t(umrahmen ? 'bu.umrahmenT' : zeichnet ? 'bu.laedt' : 'bu.liest')}</div>{/if}
+        {#if zeichnet || umrahmen || lesung?.liest}<div class="muted {zeichnet ? 'zeichnet' : 'liest'}" style:right={voll ? `${rand[1] * blattB + 10}px` : undefined}>{t(umrahmen ? 'bu.umrahmenT' : zeichnet ? 'bu.laedt' : 'bu.liest')}</div>{/if}
         {#if kasten}<div class="rahmen" bind:this={rahmenEl} style:left="{kasten.l}px" style:top="{kasten.t}px" style:width="{kasten.w}px" style:height="{kasten.h}px"></div>{/if}
+      </div>
       </div>
     </div>
     {#if spalte}
@@ -643,29 +840,61 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="neben" class:pruefen={!!pruefen} class:tasten={stand && !pruefen && !buchTasten} onpointerdown={() => (buchTasten = false)} onfocusin={() => (buchTasten = false)} style:--spalte="{spalteB}px">
         {#if pruefen}
-          {#key pruefen}
-            <StellungAufbauen
-              seitlich
-              fen={pruefen.fen}
-              bild={pruefen.lesung?.bild}
-              schwarzUnten={pruefen.dreh}
-              unsicher={pruefen.neu ? pruefen.lesung?.erg.unsicher : undefined}
-              zugOffen={pruefen.neu && pruefen.lesung?.zugSicher === false}
-              hinweis={pruefHinweis}
-              okText={t('bu.daneben')}
-              onok={(f) => uebernehmen(f, 'brett')}
-              zweiter={{ text: t('bu.inAnalyse'), onok: (f) => uebernehmen(f, 'analyse') }}
-              onzu={() => { pruefen = null; auswahl = null; }}
-            />
-          {/key}
+          {@render pruefTeil()}
         {:else if stand}
-          <BuchBrett bind:stand bind:raten tasten={!buchTasten} onaendern={brettSichern} onzu={brettZu} onaufbauen={nochmalAufbauen} onanalyse={() => stand && openBaumInAnalysis(stand.knoten, stand.akt, tabName(stand.seite), stand.dreh)} />
+          {@render brettTeil(null)}
         {/if}
+      </div>
+    {/if}
+    {#if schwebt}
+      {#if stand && !pruefen}
+        <Schwebend bind:ort breite="min({groesse * 100}vw, calc(100dvh - 170px), 460px)" onverdeckt={(oben, unten) => (bedeckt = { oben, unten })}>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div onpointerdown={() => (buchTasten = false)}>
+            {@render brettTeil({ zweifel, onzug: amBrett || letzte?.fen === stand.knoten[0]!.f ? zugFestlegen : undefined, groesse, ongroesse: (g: number) => localStorage.setItem('bl-brett', String((groesse = g))) })}
+          </div>
+        </Schwebend>
+      {/if}
+      {#if pruefen}<div class="neben pruefen">{@render pruefTeil()}</div>{/if}
+    {/if}
+    {#if voll}
+      <div class="leiste">
+        <button title={t('bu.vollAus')} aria-label={t('bu.vollAus')} onclick={() => vollbild(false)}><Icon name="vollAus" size={22} /></button>
+        <button class="weit" disabled={seite <= 1} title={t('bu.zurueck')} aria-label={t('bu.zurueck')} onclick={() => blaettern(-1)}><Icon name="prev" size={26} /></button>
+        <label><input type="number" inputmode="numeric" min="1" max={buch.seiten} value={seite} aria-label={t('bu.seiteNr')} onchange={seiteWaehlen} onfocus={(e) => e.currentTarget.select()} /> / {buch.seiten}</label>
+        <button class="weit" disabled={seite >= buch.seiten} title={t('bu.weiter')} aria-label={t('bu.weiter')} onclick={() => blaettern(1)}><Icon name="next" size={26} /></button>
       </div>
     {/if}
     </div>
   {/if}
 </div>
+
+{#snippet pruefTeil()}
+  {#if pruefen}
+    {#key pruefen}
+      <StellungAufbauen
+        seitlich
+        fen={pruefen.fen}
+        bild={pruefen.lesung?.bild}
+        schwarzUnten={pruefen.dreh}
+        unsicher={pruefen.neu ? pruefen.lesung?.erg.unsicher : undefined}
+        zugOffen={pruefen.neu && pruefen.lesung?.zugSicher === false}
+        hinweis={pruefHinweis}
+        okText={t(schwebt ? 'bu.stellungOk' : 'bu.daneben')}
+        onunten={schwebt && pruefen.lesung ? untenFestlegen : undefined}
+        onok={(f) => uebernehmen(f, 'brett')}
+        zweiter={{ text: t('bu.inAnalyse'), onok: (f) => uebernehmen(f, 'analyse') }}
+        onzu={() => { pruefen = null; auswahl = null; }}
+      />
+    {/key}
+  {/if}
+{/snippet}
+
+{#snippet brettTeil(schwebend: ComponentProps<typeof BuchBrett>['schwebend'])}
+  {#if stand}
+    <BuchBrett bind:stand bind:raten {schwebend} tasten={!buchTasten} onaendern={brettSichern} onzu={brettZu} onaufbauen={nochmalAufbauen} onanalyse={() => stand && openBaumInAnalysis(stand.knoten, stand.akt, tabName(stand.seite), stand.dreh)} />
+  {/if}
+{/snippet}
 
 <style>
   .bl {
@@ -766,37 +995,83 @@
     width: min(var(--spalte), 60vw);
     height: var(--platz);
   }
-  @media (max-width: 700px) {
-    .arbeit {
-      flex-direction: column;
-      gap: 8px;
-      scroll-margin-top: calc(8px + env(safe-area-inset-top, 0px));
-    }
-    .seite {
-      width: 100%;
-    }
-    .geteilt .seite {
-      /* so hoch, dass Brett und Zugknöpfe darunter noch über der Leiste stehen */
-      max-height: max(24vh, calc(100dvh - 100vw - 112px));
-    }
-    .teiler {
-      display: none;
-    }
-    .neben {
-      width: 100%;
-      height: auto;
-    }
-    /* am Handy liegt das Prüfen über der ganzen Seite */
-    .neben.pruefen {
-      --platz: calc(100dvh - 20px);
-      position: fixed;
-      inset: 0;
-      z-index: 1000;
-      box-sizing: border-box;
-      height: 100dvh;
-      padding: calc(10px + env(safe-area-inset-top, 0px)) 10px 10px;
-      background: var(--bg);
-    }
+  .fenster {
+    display: inline-block;
+    vertical-align: top;
+  }
+  /* am Handy liegt das Prüfen über der ganzen Seite */
+  .neben.pruefen:not(.geteilt *) {
+    --platz: calc(100dvh - 20px);
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100dvh;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
+    overflow-y: auto;
+    background: var(--bg);
+  }
+  /* Vollbild: nur die Seite und eine schmale Leiste */
+  .voll {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    flex-direction: column;
+    align-items: stretch;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+    background: var(--bg);
+  }
+  .voll .seite {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overscroll-behavior: contain;
+    touch-action: pan-x pan-y;
+    box-shadow: none;
+    /* der gespielte Zug rollt neben das Brett, nicht darunter */
+    scroll-padding: var(--oben) 0 var(--unten);
+  }
+  .voll .fenster {
+    display: block;
+    overflow: hidden;
+    margin-bottom: var(--unten);
+  }
+  .voll .blatt {
+    touch-action: pan-x pan-y;
+  }
+  .leiste {
+    flex: none;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: calc(52px + env(safe-area-inset-bottom, 0px));
+    padding: 0 4px env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+    touch-action: manipulation;
+  }
+  .leiste button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+  .leiste .weit {
+    flex: 1;
+  }
+  .leiste label {
+    white-space: nowrap;
+    font-size: 14px;
+  }
+  .leiste input {
+    width: 58px;
+    text-align: center;
+    font-size: 16px;
   }
   .blatt {
     position: relative;
@@ -887,23 +1162,26 @@
     display: none;
     font-style: normal;
   }
-  .dia:hover,
-  .dia:focus-visible {
-    outline: 2px solid var(--accent);
-  }
-  .dia:hover span,
-  .dia:focus-visible span {
-    top: auto;
-    bottom: 100%;
-    left: auto;
-    right: -2px;
-    border-radius: 4px 4px 0 0;
-    padding: 2px 8px;
-    opacity: 1;
-  }
-  .dia:hover em,
-  .dia:focus-visible em {
-    display: inline;
+  /* am Handy bliebe der Hinweis nach dem Antippen stehen */
+  @media (hover: hover) {
+    .dia:hover,
+    .dia:focus-visible {
+      outline: 2px solid var(--accent);
+    }
+    .dia:hover span,
+    .dia:focus-visible span {
+      top: auto;
+      bottom: 100%;
+      left: auto;
+      right: -2px;
+      border-radius: 4px 4px 0 0;
+      padding: 2px 8px;
+      opacity: 1;
+    }
+    .dia:hover em,
+    .dia:focus-visible em {
+      display: inline;
+    }
   }
   .umrahmen {
     cursor: crosshair;

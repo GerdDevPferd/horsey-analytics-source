@@ -32,8 +32,10 @@
     zugOffen?: boolean;
     /** Schwarz unten zeigen */
     schwarzUnten?: boolean;
+    /** Diagramm neu lesen, weil im Buch die andere Seite unten steht */
+    onunten?: (seite: 'w' | 'b') => void;
   }
-  let { fen, onok, onzu, bild, seitlich = false, okText, zweiter, hinweis, unsicher = [], zugOffen = false, schwarzUnten = false }: Props = $props();
+  let { fen, onok, onzu, bild, seitlich = false, okText, zweiter, hinweis, unsicher = [], zugOffen = false, schwarzUnten = false, onunten }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const start = ((r) => (r.isOk ? r.value : parseFen(INITIAL_FEN).unwrap()))(parseFen(fen));
@@ -172,6 +174,14 @@
             <option value="b">{t('ed.black')}</option>
           </select>
         </label>
+        {#if onunten}
+          <label>{t('bu.untenBuch')}
+            <select value={schwarzUnten ? 'b' : 'w'} onchange={(e) => onunten(e.currentTarget.value as 'w' | 'b')}>
+              <option value="w">{t('ed.white')}</option>
+              <option value="b">{t('ed.black')}</option>
+            </select>
+          </label>
+        {/if}
         <fieldset>
           <legend>{t('sa.rochade')}</legend>
           <label class="h"><input type="checkbox" bind:checked={rochade.K} /> {t('ed.white')} O-O</label>
@@ -458,5 +468,19 @@
   .seitlich .btns button {
     padding: 4px 8px;
     font-size: 12.5px;
+  }
+  /* Handy quer: lieber rollen als ein winziges Brett */
+  @media (max-height: 500px) and (pointer: coarse) {
+    .seitlich .dlg {
+      height: auto;
+    }
+    .seitlich .inhalt,
+    .seitlich .brett-spalte,
+    .seitlich .brett {
+      flex: none;
+    }
+    .seitlich .brett {
+      height: 260px;
+    }
   }
 </style>

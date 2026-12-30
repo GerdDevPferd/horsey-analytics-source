@@ -3063,22 +3063,142 @@ ABLAEUFE['Buch: Züge erraten'] = async () => {
   soll((await zu()) === 0, 'Züge bleiben verdeckt');
   return p;
 };
-ABLAEUFE['Buch: am Handy antippen und umrahmen'] = async () => {
+ABLAEUFE['Buch: am Handy im Vollbild lesen, Brett ziehen'] = async () => {
   const buch = await testbuch();
   const p = await seite({ geraet: IPHONE });
   await gehe(p, 'trainer/books');
   await p.locator('.liste input[type=file]').setInputFiles(buch);
   await p.locator('.dia').waitFor();
-  await p.locator('.blatt .zug').nth(4).tap();
-  await bis(async () => (await buchBrett(p)) === '3.Lb5', 'Zug nicht auf dem Brett');
-  await p.waitForTimeout(300);
-  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-handy.png` });
+  await bis(async () => (await p.locator('.blatt .zug').count()) === 14 && !(await p.locator('.blatt .liest').count()), 'Züge nicht gefunden');
+  const bild = (n) => process.env.BILDER && p.screenshot({ path: `${process.env.BILDER}/buch-handy-${n}.png` });
+  const r = (s) => p.locator(s).first().evaluate((e) => e.getBoundingClientRect().toJSON());
+  const H = await p.evaluate(() => innerHeight);
+  await bild('voll');
+  // Vollbild deckt alles ab, die Textbreite füllt den Bildschirm, nichts rollt quer
+  const v = await r('.voll');
   const m = await p.evaluate(() => {
-    const r = (s) => document.querySelector(s).getBoundingClientRect();
-    return { zug: r('.zug.akt').bottom, seite: r('.seite').bottom, knopf: r('.bb .reihe').bottom, h: innerHeight, quer: document.documentElement.scrollWidth - innerWidth, rollt: getComputedStyle(document.querySelector('.blatt')).touchAction };
+    const s = document.querySelector('.voll .seite');
+    return { quer: s.scrollWidth - s.clientWidth, blatt: document.querySelector('.blatt canvas').getBoundingClientRect().width, unten: document.elementFromPoint(20, innerHeight - 5).closest('.voll') !== null };
   });
-  soll(m.zug <= m.seite + 1 && m.knopf < m.h, 'Zug oder Zugknöpfe nicht im Bild: ' + JSON.stringify(m));
-  soll(m.quer <= 0 && m.rollt === 'manipulation', 'Seite lässt sich nicht schieben: ' + JSON.stringify(m));
+  soll(v.top === 0 && v.height === H && m.unten && m.quer <= 1 && m.blatt > 400, 'Vollbild falsch: ' + JSON.stringify([v, m]));
+  // blättern und Seite wählen
+  await p.getByRole('button', { name: 'Seite weiter' }).tap();
+  const nr = p.locator('.leiste input');
+  soll((await nr.inputValue()) === '2', 'blättert nicht');
+  await nr.fill('99');
+  await nr.blur();
+  soll((await nr.inputValue()) === '2', 'Seite 99 nicht begrenzt');
+  await nr.fill('1');
+  await nr.blur();
+  await bis(async () => (await p.locator('.blatt .zug').count()) === 14 && !(await p.locator('.blatt .liest').count()), 'Seite 1 nicht wieder da');
+  // Diagramm antippen: Brett sofort da und nicht auf dem Diagramm
+  const d = await r('.dia');
+  await p.locator('.dia').tap();
+  await p.locator('.schwebt .cg-wrap').waitFor();
+  await p.waitForTimeout(200);
+  await bild('brett');
+  const b = await r('.schwebt');
+  const mitte = d.top + d.height / 2;
+  soll(mitte < b.top || mitte > b.bottom, 'Brett liegt auf dem Diagramm');
+  soll(b.left >= 0 && b.right <= 390 && b.bottom < H - 50, 'Brett ragt hinaus: ' + JSON.stringify(b));
+  await p.locator('.schwebt').getByRole('button', { name: /^Vor \(/ }).tap();
+  soll(/Tb8/.test(await p.locator('.zugtext').innerText()), 'Vor geht nicht: ' + (await p.locator('.zugtext').innerText()));
+  await p.locator('.schwebt').getByRole('button', { name: /^Zurück \(/ }).tap();
+  // ziehen, dann am neuen Ort ein Zug mit Tippen: das Brett kennt seine Lage
+  const finger = await p.context().newCDPSession(p);
+  const fass = (type, ...punkte) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: punkte.map(([x, y], id) => ({ x, y, id })) });
+  const g = await r('.schwebt .oben');
+  const ziel = b.top + b.bottom < H - 60 ? 230 : -230;
+  await fass('touchStart', [g.left + 90, g.top + 12]);
+  for (let i = 1; i <= 8; i++) await fass('touchMove', [g.left + 90 - 8 * i, g.top + 12 + (ziel * i) / 8]);
+  await fass('touchEnd');
+  await p.waitForTimeout(200);
+  const c = await r('.schwebt');
+  soll(Math.abs(c.top - b.top) > 100 && c.left < b.left - 20, 'Brett nicht gezogen: ' + JSON.stringify([b, c]));
+  await bild('gezogen');
+  const feld = async (f) => {
+    const q = await r('.schwebt cg-board');
+    await p.touchscreen.tap(q.left + (q.width / 8) * (f.charCodeAt(0) - 96.5), q.top + (q.height / 8) * (8.5 - +f[1]));
+  };
+  await feld('b1');
+  await feld('b7');
+  await bis(async () => /Tb7/.test(await p.locator('.zugtext').innerText()), 'Zug nach dem Ziehen geht nicht');
+  // Optionen: Zugrecht umstellen, Größe, Stellung aufbauen
+  const opt = p.getByRole('button', { name: 'Optionen', exact: true });
+  await p.waitForTimeout(500);
+  await opt.tap();
+  await bild('optionen');
+  await p.locator('.wahl').getByRole('button', { name: 'klein' }).tap();
+  await p.waitForTimeout(100);
+  soll((await r('.schwebt')).width < c.width - 40, 'Größe ändert sich nicht');
+  await p.locator('.wahl').getByRole('button', { name: 'Schwarz' }).tap();
+  await bis(async () => /Schwarz am Zug/.test(await p.locator('.zugtext').innerText()), 'Zugrecht nicht umgestellt');
+  await p.locator('.schwebt').getByRole('button', { name: 'Stellung aufbauen' }).tap();
+  await p.locator('.pruefen .dlg').waitFor();
+  await bild('aufbauen');
+  soll(/ b - - 0 1$/.test(await p.locator('.pruefen .fen').inputValue()), 'Zugrecht nicht übernommen');
+  await p.getByLabel('Unten im Diagramm').selectOption('b');
+  await bis(async () => (await p.locator('.pruefen .fen').inputValue()).startsWith('1K4R1/PPP4r/8'), 'Diagramm nicht andersherum gelesen: ' + (await p.locator('.pruefen .fen').inputValue()));
+  await p.locator('.pruefen').getByRole('button', { name: 'Abbrechen' }).tap();
+  await p.locator('.schwebt').getByRole('button', { name: /^Brett schließen/ }).tap();
+  // mit zwei Fingern vergrößern
+  const vorher = (await r('.blatt canvas')).width;
+  await fass('touchStart', [150, 300], [250, 300]);
+  for (let i = 1; i <= 5; i++) await fass('touchMove', [150 - 10 * i, 300], [250 + 10 * i, 300]);
+  await fass('touchEnd');
+  await bis(async () => Math.abs((await r('.blatt canvas')).width / vorher - 2) < 0.15, 'zwei Finger vergrößern nicht: ' + (await r('.blatt canvas')).width / vorher);
+  await p.waitForTimeout(400);
+  await bild('gross');
+  // quer halten: bleibt Vollbild, passt sich an
+  await p.setViewportSize({ width: 750, height: 342 });
+  await p.waitForTimeout(600);
+  await p.locator('.blatt .zug').nth(4).tap();
+  await bis(async () => (await buchBrett2(p)) === '3.Lb5', 'Zug quer nicht auf dem Brett');
+  await p.waitForTimeout(200);
+  await bild('quer');
+  const q = await r('.schwebt');
+  soll(q.top >= 0 && q.bottom <= 342 - 50, 'Brett quer zu groß: ' + JSON.stringify(q));
+  // schnell hintereinander tippen: jeder Tipp zählt
+  const vor = await p.locator('.schwebt').getByRole('button', { name: /^Zurück \(/ }).boundingBox();
+  for (let i = 0; i < 3; i++) await p.touchscreen.tap(vor.x + 20, vor.y + 20);
+  await bis(async () => (await buchBrett2(p)) === '1…e5', 'schnelles Tippen verliert Züge: ' + (await buchBrett2(p)));
+  await p.setViewportSize({ width: 390, height: H });
+  // Verlassen: normale Ansicht, zurück über den Knopf
+  await p.getByRole('button', { name: 'Vollbild verlassen' }).tap();
+  await p.locator('.voll').waitFor({ state: 'detached' });
+  await p.waitForTimeout(400);
+  await bild('normal');
+  soll(await p.locator('.kopf .name').isVisible() && (await p.locator('nav').first().isVisible()), 'normale Ansicht fehlt');
+  await p.getByRole('button', { name: 'Vollbild', exact: true }).tap();
+  await p.locator('.voll').waitFor();
+  return p;
+};
+const buchBrett2 = (p) => p.locator('.zugtext').innerText().then((x) => flach(x).trim(), () => '');
+ABLAEUFE['Buch: am Handy steht auch ein unsicheres Diagramm sofort da'] = async () => {
+  const css = readFileSync(new URL('../public/pieces/merida.css', import.meta.url), 'utf8');
+  const rolle = { p: 'pawn', r: 'rook', k: 'king' };
+  const f = '8/5pk1/6p1/1R5p/1p3P1P/6P1/r7/6K1'.replace(/\//g, '').replace(/\d/g, (d) => '.'.repeat(+d));
+  const q = await browser.newPage({ viewport: { width: 816, height: 1056 } });
+  await q.setContent(`<style>${css} body{margin:60px} .b{width:240px;height:240px;border:1px solid #000;display:grid;grid-template-columns:repeat(8,30px)} i{height:30px} piece{display:block;width:30px;height:30px;background-size:cover}</style><p>Text</p><div class="b cg-wrap">${[...f].map((x, i) => `<i style="background:${(i + (i >> 3)) % 2 ? '#ccc' : '#fff'}">${x === '.' ? '' : `<piece class="${rolle[x.toLowerCase()]} ${x < 'a' ? 'white' : 'black'}"></piece>`}</i>`).join('')}</div>`);
+  const buffer = await q.pdf({ printBackground: true, width: '816px', height: '1056px' });
+  await q.close();
+  const p = await seite({ geraet: IPHONE });
+  await gehe(p, 'trainer/books');
+  await p.locator('.liste input[type=file]').setInputFiles({ name: 'Heft.pdf', mimeType: 'application/pdf', buffer });
+  await p.locator('.dia').tap();
+  await p.locator('.schwebt .cg-wrap').waitFor();
+  soll(!(await p.locator('.pruefen').count()), 'fragt vor dem Brett nach');
+  await p.locator('.zweifel', { hasText: 'Wer am Zug ist' }).waitFor();
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-handy-zweifel.png` });
+  await p.locator('.zweifel').tap();
+  await p.locator('.wahl.offen').getByRole('button', { name: 'Schwarz' }).tap();
+  await bis(async () => (await buchBrett2(p)) === 'Schwarz am Zug' && !(await p.locator('.wahl.offen').count()), 'Zugrecht nicht festgelegt');
+  // die Antwort ist gemerkt
+  await p.locator('.schwebt').getByRole('button', { name: /^Brett schließen/ }).tap();
+  await p.waitForTimeout(800);
+  await p.locator('.dia').tap();
+  await bis(async () => (await buchBrett2(p)) === 'Schwarz am Zug', 'Zugrecht vergessen');
+  soll(!(await p.locator('.zweifel').count()), 'fragt noch einmal');
   return p;
 };
 

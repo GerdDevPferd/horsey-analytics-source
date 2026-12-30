@@ -18,6 +18,20 @@
     tipp: boolean;
     text: string;
   }
+  export interface Schwebend {
+    /** was an der erkannten Stellung nicht sicher ist */
+    zweifel: { zug: boolean; felder: string[] } | null;
+    /** wer am Zug ist, festlegen; fehlt bei Stellungen, die aus einer Zugfolge kommen */
+    onzug?: (seite: 'w' | 'b') => void;
+    groesse: number;
+    ongroesse: (g: number) => void;
+  }
+  /** Brettgrößen am Handy, Anteil der Bildschirmbreite */
+  export const GROESSEN = [
+    [0.54, 'bu.klein'],
+    [0.72, 'bu.mittel'],
+    [0.97, 'bu.gross'],
+  ] as const;
 </script>
 
 <script lang="ts">
@@ -46,8 +60,10 @@
     /** false: die Tasten gehören gerade dem Buch */
     tasten?: boolean;
     raten?: Raten | null;
+    /** am Handy: ziehbares Brett über der Seite (Leon 30.12.), alles Weitere hinter dem Knopf „Optionen“ */
+    schwebend?: Schwebend | null;
   }
-  let { stand = $bindable(), raten = $bindable(null), onaendern, onanalyse, onaufbauen, onzu, tasten = true }: Props = $props();
+  let { stand = $bindable(), raten = $bindable(null), onaendern, onanalyse, onaufbauen, onzu, tasten = true, schwebend = null }: Props = $props();
   const ansichtAktiv = istAktiv();
   let eingabe = $state<HTMLDivElement | null>(null);
 
@@ -113,6 +129,8 @@
     for (let i = stand.akt; N[i]?.u; i = N[i]!.p!) aus.unshift(i);
     return aus;
   });
+  let optionen = $state(false);
+  const kreise = $derived<DrawShape[]>(stand.akt || raten ? [] : (schwebend?.zweifel?.felder ?? []).map((f) => ({ orig: f as DrawShape['orig'], brush: 'yellow' })));
   const AKTION: Record<string, () => unknown> = {
     anfang: () => waehle(0),
     zurueck: () => waehle(node.p),
@@ -159,7 +177,7 @@
 <svelte:window onkeydown={taste} />
 
 {#snippet knopf(name: string, icon: string, titel: string, aus = false)}
-  <button class="ik" title={titel} aria-label={titel} disabled={aus} onclick={AKTION[name]}><Icon name={icon} size={16} /></button>
+  <button class="ik" title={titel} aria-label={titel} disabled={aus} onclick={AKTION[name]}><Icon name={icon} size={schwebend ? 24 : 16} /></button>
 {/snippet}
 
 {#snippet zug(id: number, mitNr: boolean)}
@@ -177,6 +195,68 @@
   {/if}
 {/snippet}
 
+{#snippet ratenTeil()}
+  <div class="raten" aria-live="polite">
+    <div>{raten!.text} {#if naechster === undefined}{t('bu.ratenEnde')}{:else if pos.turn[0] === raten!.seite}{t(raten!.seite === 'w' ? 'bu.ratenW' : 'bu.ratenS')}{/if}</div>
+    {#if raten!.gesamt}<div class="muted">{t('bu.ratenStand', { x: raten!.richtig, y: raten!.gesamt })}</div>{/if}
+  </div>
+  <div class="wege">
+    <button disabled={naechster === undefined || raten!.tipp || pos.turn[0] !== raten!.seite} onclick={() => raten && (raten = { ...raten, tipp: true, geholfen: true })}>{t('bu.ratenTipp')}</button>
+    <button disabled={naechster === undefined || pos.turn[0] !== raten!.seite} onclick={() => { raten!.geholfen = true; weiter(''); }}>{t('bu.ratenLoesung')}</button>
+    <button onclick={() => (raten = null)}>{t('bu.ratenAus')}</button>
+  </div>
+{/snippet}
+
+{#snippet zugliste()}
+  <div class="zuege" bind:this={liste}>
+    {#if raten}{#each pfad as id, i (id)}{@render zug(id, !i)}{/each}
+    {:else if N[0]!.k.length}{@render linie(0, true)}{:else}<span class="muted">{t('bu.brettLeer')}</span>{/if}
+  </div>
+{/snippet}
+
+{#if schwebend}
+<div class="bb frei">
+  <div class="oben ziehbar">
+    <span class="muted">{t('bu.s')} {stand.seite}</span>
+    <i></i>
+    <button class="ik" title={t('bu.brettZu')} aria-label={t('bu.brettZu')} onclick={onzu}>×</button>
+  </div>
+  <div class="brett"><Board {pos} orientation={stand.dreh ? 'black' : 'white'} {lastMove} onmove={ziehen} keyinput={false} griff={false} {zeichnung} shapes={[...tipp, ...kreise]} onzeichnung={zeichnen} /></div>
+  <div class="reihe ziehbar">
+    {@render knopf('zurueck', 'prev', t('an.prev'), !stand.akt || !!raten)}
+    {@render knopf('vor', 'next', t('an.next'), !node.k.length || !!raten)}
+    <span class="zugtext">{node.s ? nr(N[node.p!]!.f) + zeigeSan(node.s) : t(pos.turn === 'white' ? 'bu.wZieht' : 'bu.sZieht')}</span>
+    <button class="ik" class:an={optionen} title={t('bu.optionen')} aria-label={t('bu.optionen')} aria-expanded={optionen} onclick={() => (optionen = !optionen)}><Icon name="regler" size={20} /></button>
+  </div>
+  {#if raten}
+    <div class="mehr">{@render ratenTeil()}</div>
+  {:else}
+    {#if schwebend.zweifel && !optionen}
+      <button class="zweifel" onclick={() => (optionen = true)}>{t(schwebend.zweifel.felder.length ? 'bu.zweifelFelder' : 'bu.zweifelZug')}</button>
+    {/if}
+    {#if optionen}
+      <div class="mehr">
+        {#if schwebend.onzug}
+          {@const am = N[0]!.f.split(' ')[1]}
+          <div class="wahl" class:offen={schwebend.zweifel?.zug}><span>{t('sa.amZug')}</span>
+            {#each [['w', 'ed.white'], ['b', 'ed.black']] as const as [s, k] (s)}<button class:primary={am === s && !schwebend.zweifel?.zug} aria-pressed={am === s} onclick={() => schwebend!.onzug!(s)}>{t(k)}</button>{/each}
+          </div>
+        {/if}
+        <div class="wahl"><span>{t('bu.groesse')}</span>
+          {#each GROESSEN as [g, k] (g)}<button class:primary={schwebend.groesse === g} aria-pressed={schwebend.groesse === g} onclick={() => schwebend!.ongroesse(g)}>{t(k)}</button>{/each}
+        </div>
+        <div class="wege">
+          <button onclick={onaufbauen}>{t('sa.titel')}</button>
+          <button onclick={AKTION.drehen}>{t('nk.drehen')}</button>
+          {#if naechster !== undefined}<button title={t('bu.ratenT')} onclick={() => { optionen = false; ratenStart(); }}>{t('bu.raten')}</button>{/if}
+          <button onclick={onanalyse}>{t('bu.inAnalyse')}</button>
+        </div>
+        {#if N[0]!.k.length}{@render zugliste()}{/if}
+      </div>
+    {/if}
+  {/if}
+</div>
+{:else}
 <div class="bb">
   <div class="brett"><Board {pos} orientation={stand.dreh ? 'black' : 'white'} {lastMove} onmove={ziehen} inputZiel={eingabe} griff={false} {zeichnung} shapes={tipp} onzeichnung={zeichnen} /></div>
   <!-- Leon 24.12.: wie unter den anderen Brettern nur zurück, vor, drehen; der Rest steht im Menü ⚙︎ oben rechts -->
@@ -190,15 +270,7 @@
   </div>
   <!-- Leon 28.12.: das Diagramm landet ohne Nachfrage hier, deshalb beide Wege weiter direkt am Brett -->
   {#if raten}
-    <div class="raten" aria-live="polite">
-      <div>{raten.text} {#if naechster === undefined}{t('bu.ratenEnde')}{:else if pos.turn[0] === raten.seite}{t(raten.seite === 'w' ? 'bu.ratenW' : 'bu.ratenS')}{/if}</div>
-      {#if raten.gesamt}<div class="muted">{t('bu.ratenStand', { x: raten.richtig, y: raten.gesamt })}</div>{/if}
-    </div>
-    <div class="wege">
-      <button disabled={naechster === undefined || raten.tipp || pos.turn[0] !== raten.seite} onclick={() => raten && (raten = { ...raten, tipp: true, geholfen: true })}>{t('bu.ratenTipp')}</button>
-      <button disabled={naechster === undefined || pos.turn[0] !== raten.seite} onclick={() => { raten!.geholfen = true; weiter(''); }}>{t('bu.ratenLoesung')}</button>
-      <button onclick={() => (raten = null)}>{t('bu.ratenAus')}</button>
-    </div>
+    {@render ratenTeil()}
   {:else}
     <div class="wege">
       {#if naechster !== undefined}<button title={t('bu.ratenT')} onclick={ratenStart}>{t('bu.raten')}</button>{/if}
@@ -206,11 +278,9 @@
       <button onclick={onanalyse}>{t('bu.inAnalyse')}</button>
     </div>
   {/if}
-  <div class="zuege" bind:this={liste}>
-    {#if raten}{#each pfad as id, i (id)}{@render zug(id, !i)}{/each}
-    {:else if N[0]!.k.length}{@render linie(0, true)}{:else}<span class="muted">{t('bu.brettLeer')}</span>{/if}
-  </div>
+  {@render zugliste()}
 </div>
+{/if}
 
 <style>
   .bb {
@@ -295,15 +365,101 @@
     border-left: 2px solid var(--line);
     font-size: 13px;
   }
-  @media (max-width: 700px) {
-    .bb {
-      height: auto;
-    }
-    .brett {
-      width: 100%;
-    }
-    .zuege {
-      min-height: 60px;
-    }
+  /* ziehbares Brett am Handy */
+  .frei {
+    gap: 0;
+    height: auto;
+  }
+  .frei .brett {
+    width: 100%;
+  }
+  .oben {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: 30px;
+    padding-left: 8px;
+    font-size: 12px;
+  }
+  .oben i {
+    width: 40px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--muted);
+    opacity: 0.6;
+  }
+  .oben .ik {
+    justify-self: end;
+    width: 44px;
+    height: 30px;
+    border: none;
+    background: none;
+    font-size: 20px;
+  }
+  .frei .reihe {
+    gap: 0;
+  }
+  .frei .reihe .ik {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: min(48px, 24%);
+    padding: 0;
+    height: 44px;
+    border: none;
+    background: none;
+  }
+  .frei .reihe .ik.an {
+    color: var(--accent);
+  }
+  .zugtext {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .zweifel {
+    margin: 0 8px 8px;
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    white-space: normal;
+    font-size: 13px;
+  }
+  .mehr {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 8px 8px;
+    font-size: 13px;
+  }
+  .wahl {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+  .wahl span {
+    flex: 1 0 100%;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .wahl button {
+    flex: 1;
+    padding: 6px 4px;
+  }
+  .wahl.offen button {
+    border-color: var(--accent);
+  }
+  .frei .wege button {
+    flex: 1 1 auto;
+    padding: 6px 8px;
+  }
+  .frei .zuege {
+    flex: none;
+    max-height: 96px;
   }
 </style>
