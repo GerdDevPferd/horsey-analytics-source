@@ -466,6 +466,12 @@
   // Leon 22.12.: Regelblatt zuklappbar, bleibt gemerkt
   let blattAuf = $state(LS('blatt') === '1');
   $effect(() => { LS('blatt', blattAuf ? '1' : '0'); });
+  /** Am Handy steht das Blatt unter der Partie: beim Einblenden hinrollen, sonst scheint nichts zu passieren */
+  async function blattUmschalten() {
+    blattAuf = !blattAuf;
+    await tick();
+    if (blattAuf && matchMedia('(max-width: 900px)').matches) blattEl?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
   /** Was hinter „Mehr Einstellungen“ vom Üblichen abweicht, steht auch zugeklappt da */
   const abweichend = $derived([
     repModus !== 'aus' && t('rg.rep') + ': ' + t(repModus === 'spielen' ? 'rg.repSpielen' : 'rg.repAbfragen'),
@@ -480,7 +486,7 @@
   anmelden({
     titel: () => t('tr.play'),
     ord: 1,
-    punkte: () => (art === 'regeln' ? [{ icon: 'log', text: t('rg.blatt'), tun: () => (blattAuf = !blattAuf) }] : []),
+    punkte: () => (art === 'regeln' ? [{ icon: 'log', text: t('rg.blatt'), tun: blattUmschalten }] : []),
   });
 </script>
 
@@ -630,6 +636,8 @@
       {#if !ergebnis}
       <button title={t('rg.hinweisT')} disabled={!dranIch || denkt || hinweisRechnet} onclick={blattHinweis}>{t('rg.hinweis')}</button>
       <button onclick={aufgeben}>{t('rg.aufgeben')}</button>
+      <!-- Leon 30.12.: zugeklappt verschwindet das Blatt während der Partie ganz, darum hier der Weg zurück -->
+      {#if art === 'regeln'}<button class="mit" aria-pressed={blattAuf} onclick={blattUmschalten}><Icon name="log" size={16} />{t('rg.blatt')}</button>{/if}
       {/if}
       <!-- Leon 27.12.: nach der Partie sind Analyse und Export die nächsten Schritte und stehen darum mit Namen da -->
       <button class:ikon={!ergebnis} class="mit" title={t('rg.analyse')} aria-label={t('rg.analyse')} disabled={!zuege.length} onclick={zurAnalyse}><Icon name="brett" size={16} />{#if ergebnis}{t('rg.analyseKurz')}{/if}</button>

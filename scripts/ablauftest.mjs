@@ -913,6 +913,27 @@ const ABLAEUFE = {
     soll((await drin.locator('select').count()) === 6, 'Stufe für den Regel-Check fehlt bei Stockfish');
     return p;
   },
+  async 'Regelblatt: lässt sich während der Partie aus- und wieder einblenden'() {
+    let p;
+    for (const [name, geraet] of [['pc', PC], ['handy', IPHONE]]) {
+      p = await seite({ geraet });
+      await gehe(p, 'trainer/play');
+      await p.locator('.ed-l').getByRole('button', { name: 'Neue Partie' }).click();
+      const knopf = p.locator('.ed-r').getByRole('button', { name: 'Regelblatt' });
+      const zeile = p.locator('.ed-l .b-zeile').first();
+      await knopf.click();
+      await bis(() => zeile.isVisible(), `${name}: Regelblatt klappt nicht auf`);
+      await bis(() => zeile.evaluate((e) => e.getBoundingClientRect().top < innerHeight - 40), `${name}: Regelblatt steht außerhalb des Bildes`);
+      await p.locator('.ed-l .b-titel .auf').click();
+      await bis(async () => !(await zeile.count()), `${name}: Regelblatt klappt nicht zu`);
+      await bildVon(p, `regelblatt-zu-${name}`);
+      await knopf.click();
+      await bis(() => zeile.isVisible(), `${name}: Regelblatt kommt nicht zurück`);
+      await p.waitForTimeout(600);
+      await bildVon(p, `regelblatt-auf-${name}`);
+    }
+    return p;
+  },
   async 'Volle Reiter: Selteneres eingeklappt, wirkt und nennt Abweichungen'() {
     const p = await seite();
     const mehr = p.locator('.am-knopf');

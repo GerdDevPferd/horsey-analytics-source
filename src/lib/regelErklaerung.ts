@@ -132,7 +132,7 @@ ${nachBereich(`
 
 <h3>Lernhilfen</h3>
 <ul>
-<li><b>Regelblatt</b> (aufklappen): alle Regeln, die auf der gewählten Stufe gelten, in der Reihenfolge, in der er sie durchgeht; „ab 6“ davor heißt, dass die Zeile in dieser Fassung ab Stufe 6 gilt, die Farbe am Rand zeigt den Bereich. Die Regel des letzten Gegnerzugs leuchtet auf.</li>
+<li><b>Regelblatt</b> (aufklappen): alle Regeln, die auf der gewählten Stufe gelten, in der Reihenfolge, in der er sie durchgeht; „ab 6“ davor heißt, dass die Zeile in dieser Fassung ab Stufe 6 gilt, die Farbe am Rand zeigt den Bereich. Die Regel des letzten Gegnerzugs leuchtet auf. Während der Partie blendet der Knopf „Regelblatt“ neben dem Brett es ein und aus.</li>
 <li><b>Zugliste</b>: bei jedem Zug des Rule-Bots der Name der Regel und darunter die Begründung, bei deinen Zügen der Regel-Check. So kannst du auch frühere Züge nachlesen.</li>
 <li><b>Was würde der Bot ziehen?</b> zeigt für deine Stellung den Regelzug der gewählten Stufe als Pfeil mit Begründung.</li>
 <li><b>Regel-Check</b>: nach deinem Zug ✓, wenn er zur Regel passt, und ?, wenn der Gegner danach Material gewinnen oder matt setzen kann (mit Feld). Darunter steht, was sich durch deinen Zug geändert hat, z. B. „Läufer auf c4 ist jetzt ungedeckt“, „Dein König hat weniger Bauernschutz“, „Springer auf dem Vorposten d5“ oder „Doppelbauer auf der c-Linie“ (höchstens drei, das Wichtigste zuerst: Drohungen auf Material, dann die Stellung). Übliche Bauernzüge der Eröffnung und Doppelbauern, die beim Zurückschlagen gleich wieder verschwinden, zählen dabei nicht. Gegen den Rule-Bot gilt seine Stufe; unter „Stufe für deine Züge“ kannst du eine andere wählen. Beim Spiel gegen Maia oder Stockfish gilt die eingestellte Regel-Stufe.</li>
@@ -247,7 +247,7 @@ ${nachBereich(`
 
 <h3>Learning aids</h3>
 <ul>
-<li><b>Rule sheet</b> (click to open): all rules that apply on the chosen level, in the order it goes through them; “6+” in front means the line applies in this form from level 6, and the color at the edge shows the section. The rule behind the bot’s last move lights up.</li>
+<li><b>Rule sheet</b> (click to open): all rules that apply on the chosen level, in the order it goes through them; “6+” in front means the line applies in this form from level 6, and the color at the edge shows the section. The rule behind the bot’s last move lights up. During a game, the “Rule sheet” button next to the board shows and hides it.</li>
 <li><b>Move list</b>: the name of the rule for each Rule-Bot move with the reason below, and the rule check for your moves. That way you can also read up on earlier moves.</li>
 <li><b>What would the bot play?</b> shows the rule move of the chosen level for your position as an arrow with the reason.</li>
 <li><b>Rule check</b>: after your move ✓ if it matches the rule, and ? if the opponent can then win material or mate (with the square). Below that it shows what your move changed, e.g. “Bishop on c4 is now undefended”, “Your king has less pawn cover”, “Knight on the outpost d5” or “Doubled pawns on the c-file” (at most three, most important first: threats to win material, then the position). Normal opening pawn moves and doubled pawns that disappear with the expected recapture do not count. Against the Rule-Bot its own level applies; you can pick another one under “Level for your moves”. When playing Maia or Stockfish, the selected rule level is used.</li>
