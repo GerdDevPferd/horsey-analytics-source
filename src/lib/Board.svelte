@@ -274,12 +274,7 @@
     }, 0);
   });
 
-  const roles: [Role, string, string][] = [
-    ['queen', '♕', '♛'],
-    ['knight', '♘', '♞'],
-    ['rook', '♖', '♜'],
-    ['bishop', '♗', '♝'],
-  ];
+  const roles = ['queen', 'knight', 'rook', 'bishop'] as const;
   const promoLeft = $derived(promo ? ((orientation === 'white' ? promo.file : 7 - promo.file) * 12.5) : 0);
   const promoTop = $derived(promo && (promo.dest[1] === '8') !== (orientation === 'black'));
 </script>
@@ -300,8 +295,9 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="promo-bg" onclick={() => choose(null)}>
       <div class="promo" class:top={promoTop} style:left="{promoLeft}%">
-        {#each roles as [role, w, b]}
-          <button onclick={(e) => { e.stopPropagation(); choose(role); }}>{promo.color === 'white' ? w : b}</button>
+        {#each roles as role (role)}
+          <!-- cg-wrap: Bild aus dem gewählten Figurensatz, wie auf dem Brett (Leon 30.12.) -->
+          <button class="cg-wrap" aria-label={t(`bt.um.${role}`)} onclick={(e) => { e.stopPropagation(); choose(role); }}><piece class="{role} {promo.color}"></piece></button>
         {/each}
       </div>
     </div>
@@ -475,11 +471,18 @@
   }
   .promo button {
     aspect-ratio: 1;
-    font-size: clamp(20px, 5vw, 44px);
-    line-height: 1;
+    box-sizing: border-box;
     padding: 0;
+    border: none;
     border-radius: 50%;
-    background: #f4f4f4;
-    color: #111;
+    background: #b0b0b0;
+  }
+  .promo button:hover:not(:disabled) {
+    background: #d59020;
+  }
+  /* so groß wie die Figuren auf dem Brett */
+  .promo piece {
+    width: 100%;
+    height: 100%;
   }
 </style>

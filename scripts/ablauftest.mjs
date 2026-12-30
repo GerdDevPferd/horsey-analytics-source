@@ -26,7 +26,7 @@ const GAENGIG = ['e2e4', 'd2d4', 'e7e5', 'c7c5', 'g1f3', 'b8c6', 'd7d6', 'd7d5',
 function datenbank(fen) {
   const p = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
   const zuege = [];
-  for (const [from, ziele] of p.allDests()) for (const to of ziele) zuege.push({ from, to });
+  for (const [from, ziele] of p.allDests()) for (const to of ziele) zuege.push({ from, to, promotion: p.board.get(from).role === 'pawn' && (to < 8 || to > 55) ? 'queen' : undefined });
   const rang = (m) => (GAENGIG.indexOf(makeUci(m)) + 100) % 100;
   zuege.sort((a, b) => rang(a) - rang(b));
   const moves = zuege.slice(0, 3).map((m, i) => {
@@ -289,6 +289,42 @@ async function rivalinLaden(geraet, mehr = {}) {
 const bildVon = async (p, n) => process.env.BILDER && (await p.screenshot({ path: `${process.env.BILDER}/${n}.png` }));
 
 const ABLAEUFE = {
+  ...Object.fromEntries([['PC', PC], ['Handy', IPHONE]].map(([geraet, g]) => [`Umwandlung: Auswahl zeigt die Brettfiguren ${geraet}`, async () => {
+    // Stellung 2r4k/1P6/8/8/8/8/6p1/K4R2: b7xc8 bzw. g2xf1 wandelt um, einmal mit gedrehtem Brett
+    let p;
+    for (const satz of ['standard', 'merida'])
+      for (const [link, von, nach, farbe] of [['#analysis/line-/2r4k.1P6.8.8.8.8.6p1.K4R2_w_-_-_0_1/w', [1, 1], [2, 0], 'white'], ['#analysis/line-/2r4k.1P6.8.8.8.8.6p1.K4R2_b_-_-_0_1/b', [1, 1], [2, 0], 'black'], ['#analysis/line-/2r4k.1P6.8.8.8.8.6p1.K4R2_w_-_-_0_1/b', [6, 6], [5, 7], 'white']]) {
+        if (p) await p.context().close();
+        p = await seite({ geraet: g, kv: { optionen: { figuren: satz } } });
+        await gehe(p, link.slice(1));
+        const brett = p.locator('main .board-wrap:visible').first();
+        await brett.locator('cg-board piece').first().waitFor();
+        const k = await brett.boundingBox();
+        const feld = ([x, y]) => p.mouse.click(k.x + ((x + 0.5) * k.width) / 8, k.y + ((y + 0.5) * k.height) / 8);
+        await feld(von);
+        await feld(nach);
+        const wahl = brett.locator('.promo button');
+        await wahl.first().waitFor();
+        await p.waitForTimeout(400);
+        const bilder = await brett.evaluate((el, f) => [...el.querySelectorAll('.promo piece')].map((x) => {
+          const rolle = x.classList[0];
+          const muster = document.createElement('piece');
+          muster.className = `${rolle} ${f}`;
+          el.querySelector('cg-board').append(muster);
+          const [a, b] = [getComputedStyle(x), getComputedStyle(muster)];
+          const [r, s] = [x.getBoundingClientRect(), muster.getBoundingClientRect()];
+          const gleich = a.backgroundImage !== 'none' && a.backgroundImage === b.backgroundImage && Math.abs(r.width - s.width) < 1 && Math.abs(r.height - s.height) < 1;
+          muster.remove();
+          return `${rolle} ${gleich}`;
+        }), farbe);
+        soll(bilder.join() === 'queen true,knight true,rook true,bishop true', `${satz} ${farbe}: ${bilder}`);
+        if (process.env.BILDER) await brett.screenshot({ path: `${process.env.BILDER}/umwandlung-${geraet}-${satz}-${farbe}-${von[0]}.png` });
+        await p.getByRole('button', { name: 'Springer', exact: true }).click();
+        await brett.locator(`cg-board piece.knight.${farbe}`).waitFor();
+        soll(!(await wahl.count()), 'Auswahl bleibt offen');
+      }
+    return p;
+  }])),
   ...Object.fromEntries([['PC', PC], ['Handy', IPHONE]].map(([geraet, g]) => [`Gegner: Spielerseite ${geraet}`, async () => {
     const eigene = { id: 'ich1', link: 'https://lichess.org/ich1', zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: 'rivalin', ergebnis: '1-0', tempo: 'Blitz', plattform: 'lichess', moves: 'e4 c5' };
     const p = await rivalinLaden(g, { kv: { games: { partien: { ich1: eigene } }, 'lc-autostart': false } });
