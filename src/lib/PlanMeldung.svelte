@@ -13,11 +13,11 @@
 
   const name = (m: { art: string; titel?: string }) => m.titel?.trim() || t(('pl.art.' + m.art) as never);
   const weg = (id: string) => (planMeldung.liste = planMeldung.liste.filter((x) => x.id !== id));
-  // nach 12 Sekunden von selbst ausblenden
+  // nach einer Minute von selbst ausblenden (Leon 30.12.: soll länger bleiben, vorher 12 Sekunden)
   $effect(() => {
     const ids = planMeldung.liste.map((m) => m.id);
     if (!ids.length) return;
-    const tm = setTimeout(() => ids.forEach(weg), 12_000);
+    const tm = setTimeout(() => ids.forEach(weg), 60_000);
     return () => clearTimeout(tm);
   });
 </script>

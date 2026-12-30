@@ -3652,6 +3652,44 @@ ABLAEUFE['Trainingsplan: anderes Fenster davor hält die Zeit an'] = async () =>
   return p;
 };
 
+// Leon 30.12.: kein Popup nach dem Eröffnungstraining. Nach dem (Neu-)Laden galt alles als „schon vorher geschafft“,
+// was bei der ersten Gutschrift fertig war, also auch ein Ziel, das genau mit dieser ersten Minute erreicht wurde
+ABLAEUFE['Trainingsplan: Meldung auch, wenn das Ziel in der ersten Minute nach dem Laden erreicht wird'] = async () => {
+  const d = new Date();
+  const heute = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const p = await seite({
+    kv: {
+      trainingsplan: { an: true, uebertragen: false, buecher: [], seit: heute, zeit: 1, aufgaben: [{ id: 'e', art: 'eroeffnungen', ziel: 15, zeitraum: 'tag', tage: [] }, { id: 't', art: 'taktik', ziel: 5, zeitraum: 'tag', tage: [] }] },
+      'plan-log': { [heute]: { '@eroeffnungen': { sek: 14.5 * 60 }, '@taktik': { sek: 300 } } },
+    },
+  });
+  await gehe(p, 'trainer/openings');
+  await p.waitForTimeout(500);
+  await p.clock.install();
+  const ueben = async () => {
+    await p.reload();
+    await p.locator('.tabs').first().waitFor();
+    await p.clock.runFor(10000);
+    await p.keyboard.press('Shift');
+    await p.clock.runFor(56000);
+  };
+  await ueben();
+  const karte = p.locator('.pm .karte');
+  await karte.first().waitFor({ timeout: 5000 });
+  soll((await karte.count()) === 1 && /Eröffnungen/.test(await karte.innerText()), 'nur die eben geschaffte Aufgabe melden: ' + (await karte.allInnerTexts()).join(' | '));
+  // bleibt eine Minute stehen, dann weg (das Speichern nach 3 s ist damit auch durch)
+  await p.clock.runFor(45000);
+  soll((await karte.count()) === 1, 'Meldung verschwindet zu früh');
+  await p.clock.runFor(20000);
+  await bis(async () => !(await karte.count()), 'Meldung bleibt stehen');
+  await p.waitForTimeout(300);
+  // nach dem nächsten Laden ist sie schon geschafft: keine zweite Meldung
+  await ueben();
+  await p.waitForTimeout(300);
+  soll(!(await karte.count()), 'meldet nach dem Neuladen noch einmal');
+  return p;
+};
+
 const nur = process.argv.slice(2).join(' ').toLowerCase();
 const fehler = [];
 let gut = 0;

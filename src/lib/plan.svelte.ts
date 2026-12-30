@@ -210,6 +210,7 @@ export function zeitMessen() {
     if (art === 'analyse' && !analyseJetzt.partie) return;
     const gut = besuche.takt(art, art === 'analyse' ? analyseJetzt.partie : '', Date.now(), letzteEingabe);
     if (!gut) return;
+    schonFertigMerken();
     const t = heute();
     const tag = (plan.log[t] ??= {});
     const e = (tag['@' + art] ??= {});
@@ -245,10 +246,13 @@ export const ZIEL_HASH: Partial<Record<Art, string>> = {
 type Naechste = { art: Art; titel?: string; hash: string };
 export const planMeldung = $state({ liste: [] as { id: string; art: Art; titel?: string; ziel: number; minuten: boolean; naechste?: Naechste; alle: boolean }[] });
 let gemeldet: { tag: string; ids: string[] } | null = null;
-function fertigPruefen() {
+/** Beim ersten Mal des Tages (App frisch gestartet) merken, was schon vorher geschafft war: das wird nicht gemeldet.
+ *  Muss vor der Gutschrift laufen, sonst bleibt ein Ziel stumm, das genau mit ihr erreicht wird (Leon 30.12.) */
+function schonFertigMerken() {
   const t = heute();
-  const erst = !gemeldet || gemeldet.tag !== t;
-  if (erst) gemeldet = { tag: t, ids: [] };
+  if (gemeldet?.tag !== t) gemeldet = { tag: t, ids: heuteAufgaben().filter((s) => s.fertig).map((s) => s.a.id) };
+}
+function fertigPruefen() {
   const alle = heuteAufgaben();
   // Leon 21.12.: in der Meldung zur nächsten offenen Aufgabe verlinken statt zum Plan
   const naechsteVon = (id: string): Naechste | undefined => {
@@ -259,8 +263,7 @@ function fertigPruefen() {
     // nur, was die App selbst misst (Partien zählt sie beim Laden der Auswertung)
     if (!s.fertig || gemeldet!.ids.includes(s.a.id) || !(GEMESSEN.includes(s.a.art) || (s.a.art === 'frei' && !s.a.haken))) continue;
     gemeldet!.ids.push(s.a.id);
-    // beim ersten Blick des Tages (App frisch gestartet) nicht melden, was schon vorher geschafft war
-    if (!erst) planMeldung.liste = [...planMeldung.liste, { id: s.a.id, art: s.a.art, titel: s.a.titel, ziel: s.ziel, minuten: !zaehltPartien(s.a), naechste: naechsteVon(s.a.id), alle: alle.every((x) => x.fertig) }];
+    planMeldung.liste = [...planMeldung.liste, { id: s.a.id, art: s.a.art, titel: s.a.titel, ziel: s.ziel, minuten: !zaehltPartien(s.a), naechste: naechsteVon(s.a.id), alle: alle.every((x) => x.fertig) }];
   }
 }
 
