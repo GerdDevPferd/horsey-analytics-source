@@ -19,6 +19,8 @@ const MIN_CP = 200;
 const MAX_ZUEGE = 6;
 const MATE = 10000;
 const MATE_TH = MATE - 1000;
+const KURZES_MATT = MATE - 5; // Matt-Aufgaben höchstens bis Matt in 5, längere Matts zählen wie jeder andere Gewinn
+const GLEICH = 20; // so viele Prozentpunkte darf ein anderer Zug beim Lösen schlechter sein, ohne als Fehler zu zählen
 export const ARTEN = ['verpasst', 'gefunden', 'gegner', 'fremd'] as const;
 export type Art = (typeof ARTEN)[number];
 export type Stufe = 'streng' | 'mittel' | 'locker';
@@ -47,6 +49,12 @@ export interface Aufgabe {
   wert0: number;
   halbzug: number;
   motive: string[];
+  /** Lösung nachträglich gekürzt, weil danach mehrere Züge gewinnen (bleibt auch bei „Streng“ sichtbar) */
+  gekuerzt?: boolean;
+  /** letzter Zug zeigt nur noch den Gewinn nach einem Abtausch, dort gewinnen oft mehrere */
+  schluss?: boolean;
+  /** das Ende der Lösung ist auf einen offenen Abtausch geprüft */
+  endeGeprueft?: boolean;
   /** fremde Partien und importierte Rätsel (Art „fremd“): Namen beider Seiten */
   weiss?: string;
   schwarz?: string;
@@ -108,16 +116,42 @@ async function analyse(ev: Eval, pos: Position, ms: number, multipv = 2): Promis
     .map(([u, cp]) => ({ u, v: cp * s }))
     .sort((a, b) => b.v - a.v);
 }
-function einzig(lines: Line[], pos: Position): boolean {
+function einzig(lines: Line[], pos: Position, matt: boolean): boolean {
   if (!lines.length) return false;
   if (legalCount(pos) === 1) return true;
   if (lines.length < 2) return false;
   const [b, z] = [lines[0].v, lines[1].v];
-  if (b >= MATE_TH) return z >= MATE_TH ? b - z >= 3 : true;
+  // Nur ein kurzes Matt geht vor anderen Gewinnzügen. Sonst wäre im Endspiel ein Zug „der einzige“, bloß weil Stockfish
+  // dort schon ein Matt in 19 sieht und beim gleich guten zweiten noch +8 (Leon 30.12.)
+  if (b >= KURZES_MATT) return z >= MATE_TH ? b - z >= 3 : matt || wc(b) - wc(z) >= EINZIG;
   return wc(b) - wc(z) >= EINZIG;
 }
 
-async function loesung(ev: Eval, start: Position, ms: number, matt: boolean): Promise<[string[], number | null]> {
+/** Der Gegner schlägt gleich zurück (auf demselben Feld oder eine Figur), und Material ist dann noch kaum gewonnen: Die Lösung darf hier nicht enden. */
+function nochOffen(start: Position, vorAntwort: Position, letzter: string, antwort: NormalMove): boolean {
+  if (!isCapture(vorAntwort, antwort)) return false;
+  const beute = vorAntwort.board.get(antwort.to);
+  if (antwort.to !== (parseUci(letzter) as NormalMove).to && WERT[beute?.role ?? 'pawn'] < 3) return false;
+  const nach = vorAntwort.clone();
+  nach.play(antwort);
+  return material(nach, start.turn) - material(start, start.turn) < 2;
+}
+/** Antwort des Gegners und ein Zug, der den Gewinn zeigt (Leon 30.12.: Txe3 Kxe3 f4+); leer, wenn nichts offen ist */
+async function schlusszug(ev: Eval, start: Position, ende: Position, letzter: string, ms: number): Promise<string[]> {
+  if (ende.isEnd()) return [];
+  let kannSchlagen = false;
+  for (const [from, ziele] of ende.allDests()) for (const to of ziele) kannSchlagen ||= isCapture(ende, { from, to });
+  if (!kannSchlagen) return [];
+  const [ant] = await analyse(ev, ende, ms / 2, 1);
+  if (!ant || !nochOffen(start, ende, letzter, parseUci(ant.u) as NormalMove)) return [];
+  const b = ende.clone();
+  b.play(parseUci(ant.u)!);
+  if (b.isEnd()) return [];
+  const [zug] = await analyse(ev, b, ms);
+  return zug && zug.v >= MIN_CP ? [ant.u, zug.u] : [];
+}
+
+async function loesung(ev: Eval, start: Position, ms: number, matt: boolean): Promise<[string[], number | null, boolean?]> {
   const bb = start.clone();
   const loes: string[] = [];
   let wert: number | null = null;
@@ -127,8 +161,8 @@ async function loesung(ev: Eval, start: Position, ms: number, matt: boolean): Pr
     const w = lines[0].v;
     if (matt) {
       if (w < MATE_TH) return [[], null];
-      if (loes.length && w < MATE - 1 && !einzig(lines, bb)) return [[], null];
-    } else if (w < MIN_CP || !einzig(lines, bb)) break;
+      if (loes.length && w < MATE - 1 && !einzig(lines, bb, true)) return [[], null];
+    } else if (w < MIN_CP || !einzig(lines, bb, false)) break;
     if (Math.floor(loes.length / 2) + 1 > (matt ? 10 : MAX_ZUEGE)) {
       if (matt) return [[], null];
       break;
@@ -146,7 +180,8 @@ async function loesung(ev: Eval, start: Position, ms: number, matt: boolean): Pr
   const end = start.clone();
   for (const u of loes) end.play(parseUci(u)!);
   if (matt && !end.isCheckmate()) return [[], null];
-  return [loes, wert];
+  const mehr = matt || !loes.length ? [] : await schlusszug(ev, start, end, loes[loes.length - 1], ms);
+  return [[...loes, ...mehr], wert, mehr.length > 0];
 }
 
 function pinned(pos: Position, color: Color) {
@@ -301,7 +336,7 @@ export async function search(games: GameEntry[], d: TacticsData, deps: SearchDep
         if (jetzt >= MIN_CP - 50 && wc(jetzt) - wc(vorher) >= SPRUNG - 10 && (vorher <= 350 || jetzt >= MATE_TH) && legalCount(b) >= 2) {
           const pid = `${g.id}:${ply}`;
           const lines = await analyse(deps.ev, b, TK_MS);
-          let ok = lines.length > 0 && einzig(lines, b);
+          let ok = lines.length > 0 && einzig(lines, b, lines[0].v >= KURZES_MATT);
           let w0 = 0;
           let bester = '';
           const letzter = zuege[ply - 1];
@@ -312,7 +347,7 @@ export async function search(games: GameEntry[], d: TacticsData, deps: SearchDep
             const bm = parseUci(bester) as NormalMove;
             const lm = parseUci(letzter) as NormalMove;
             if (ok && isCapture(b, bm) && bm.to === lm.to && isCapture(prev, lm)) ok = false; // bloßes Zurückschlagen
-            if (ok && w0 < MATE_TH) {
+            if (ok && w0 < KURZES_MATT) {
               const vi = await analyse(deps.ev, prev, TK_MS / 2, 1);
               if (vi.length) {
                 const vw = -vi[0].v;
@@ -325,8 +360,8 @@ export async function search(games: GameEntry[], d: TacticsData, deps: SearchDep
             }
           }
           if (ok) {
-            const matt = w0 >= MATE_TH;
-            const [loes, wert] = await loesung(deps.ev, b, TK_MS, matt);
+            const matt = w0 >= KURZES_MATT;
+            const [loes, wert, schluss] = await loesung(deps.ev, b, TK_MS, matt);
             if (loes.length) {
               let gefunden = gespielt === loes[0];
               if (matt && !gefunden) {
@@ -366,6 +401,8 @@ export async function search(games: GameEntry[], d: TacticsData, deps: SearchDep
                   wert0: w0,
                   halbzug: ply,
                   motive: motive(b, loes, farbe, matt, wert),
+                  endeGeprueft: true,
+                  ...(schluss ? { schluss } : {}),
                   ...(fremd ? { weiss: g.gegner.split(' – ')[0], schwarz: g.gegner.split(' – ')[1] ?? '?' } : {}),
                 };
                 neu++;
@@ -385,9 +422,61 @@ export async function search(games: GameEntry[], d: TacticsData, deps: SearchDep
   return neu;
 }
 
+/** Anderer Zug als in der Lösung: „gleich“ = zählt als gelöst, „gewinnt“ = gewinnt klar, aber gesucht ist ein Matt */
+export type Urteil = 'gleich' | 'gewinnt' | 'falsch';
+export async function andererZug(ev: Eval, a: Aufgabe, fen: string, loesungszug: string, zug: string): Promise<Urteil> {
+  const { byMove } = await ev(fen, TK_MS, [loesungszug, zug]);
+  if (!(loesungszug in byMove) || !(zug in byMove)) return 'falsch';
+  const s = a.farbe === 'white' ? 1 : -1;
+  const [l, z] = [byMove[loesungszug] * s, byMove[zug] * s];
+  if (z < MIN_CP || wc(l) - wc(z) > GLEICH) return 'falsch';
+  // Ist das Matt noch weit weg, zählt es wie jeder andere Gewinn
+  return !a.matt || l < KURZES_MATT || (z >= MATE_TH && l - z < 3) ? 'gleich' : 'gewinnt';
+}
+
+/** Mehrere Züge gewinnen ab Halbzug `schritt` der Lösung: Sie endet dann schon beim eigenen Zug davor. Hat der Gegner
+ *  dort gerade zurückgeschlagen, bleibt dieser eine Zug noch dabei, denn erst er zeigt den Gewinn. */
+export function kuerzen(a: Aufgabe, schritt: number): Aufgabe {
+  if (a.matt || a.partie === 'import' || schritt < 2 || schritt >= a.loesung.length) return a;
+  const start = fromFen(a.fen);
+  const b = start.clone();
+  for (const u of a.loesung.slice(0, schritt - 1)) b.play(parseUci(u)!);
+  const offen = nochOffen(start, b, a.loesung[schritt - 2], parseUci(a.loesung[schritt - 1]) as NormalMove);
+  const n = offen ? schritt + 1 : schritt - 1;
+  if (n === a.loesung.length) return a;
+  const { schluss: _, ...rest } = a;
+  const loesung = a.loesung.slice(0, n);
+  return { ...rest, loesung, loesung_san: a.loesung_san.slice(0, n), motive: motive(start, loesung, a.farbe, false, a.wert ?? a.wert0), gekuerzt: true, ...(offen ? { schluss: true } : {}) };
+}
+export async function ersetzen(a: Aufgabe, neu: Aufgabe): Promise<Aufgabe> {
+  if (neu === a) return a;
+  const d = await loadTactics();
+  if (a.id in d.aufgaben) await saveTactics({ ...d, aufgaben: { ...d.aufgaben, [a.id]: neu } });
+  return neu;
+}
+export const kuerzenUndSpeichern = (a: Aufgabe, schritt: number) => ersetzen(a, kuerzen(a, schritt));
+
+/** Aufgaben von vor dem 30.12. enden manchmal mitten im Abtausch. Einmal je Aufgabe prüfen und den Schlusszug ergänzen. */
+export const endeOffen = (a: Aufgabe) => !a.endeGeprueft && !a.matt && a.partie !== 'import';
+export async function endeErgaenzen(ev: Eval, a: Aufgabe): Promise<Aufgabe> {
+  if (!endeOffen(a)) return a;
+  const start = fromFen(a.fen);
+  const b = start.clone();
+  for (const u of a.loesung) b.play(parseUci(u)!);
+  const mehr = await schlusszug(ev, start, b, a.loesung[a.loesung.length - 1], TK_MS);
+  const neu: Aufgabe = { ...a, endeGeprueft: true };
+  if (mehr.length) {
+    neu.loesung = [...a.loesung, ...mehr];
+    neu.loesung_san = sans(neu);
+    neu.motive = motive(start, neu.loesung, a.farbe, false, a.wert ?? a.wert0);
+    neu.schluss = true;
+  }
+  return neu;
+}
+
 /** Klarer Blunder: Matt in 1 oder Gewinn einer gedeckten Figur mit einem Zug (mind. 3 Bauern). */
 export function isBlunder(a: Aufgabe): boolean {
-  if (a.loesung.length !== 1) return false;
+  if (a.loesung.length !== 1 && !(a.schluss && a.loesung.length === 3)) return false;
   if (a.matt) return true;
   const b = fromFen(a.fen);
   const m = parseUci(a.loesung[0]) as NormalMove;
@@ -410,7 +499,7 @@ export function visible(d: TacticsData, s: TkSettings): Aufgabe[] {
       out.push(a);
       continue;
     }
-    if (!a.matt && eigene < 2) continue;
+    if (!a.matt && eigene < 2 && !a.gekuerzt) continue;
     if (s.stufe === 'streng' && a.matt && eigene === 1) continue;
     let b: Position;
     try {

@@ -387,16 +387,7 @@
         <span>{t('mn.anleitung')} <Help text={t('bl.hilfe')} /></span>
       </Mehr>
     </div>
-    {#if !fall || phase === 'fertig'}
-    <div class="zahlen">
-      {#if fall}<!-- die Aufgabe bleibt das Große -->{:else if reihe === 'sr'}<div class="leit"><b>{nFaellig}</b><span>{t(nFaellig === 1 ? 'gz.faellig1' : 'gz.faellig')}</span></div>
-      {:else}<div class="leit"><b>{nOffen}</b><span>{t(nOffen === 1 ? 'gz.aufgabe1' : 'gz.aufgaben')}</span></div>{/if}
-      <div class="neben">
-        {#if reihe === 'sr'}<span><b>{nOffen}</b> {t('bl.aufgaben')}</span>{/if}
-        {#if zahl.n}<span><b>{Math.round((100 * zahl.richtig) / zahl.n)} %</b> {t('bl.richtigQuote', { n: zahl.n })}</span>{/if}
-      </div>
-    </div>
-    {/if}
+    {#if !fall}{@render zahlenzeile()}{/if}
 
     {#if !geladen}
       <p class="muted">…</p>
@@ -454,8 +445,21 @@
         {/if}
       </div>
     {/if}
+    <!-- unter der Aufgabe, damit deren Text beim Auflösen nicht verrutscht (Leon 30.12.) -->
+    {#if fall && phase === 'fertig'}{@render zahlenzeile()}{/if}
   </div>
 </div>
+
+{#snippet zahlenzeile()}
+  <div class="zahlen">
+    {#if fall}<!-- die Aufgabe bleibt das Große -->{:else if reihe === 'sr'}<div class="leit"><b>{nFaellig}</b><span>{t(nFaellig === 1 ? 'gz.faellig1' : 'gz.faellig')}</span></div>
+    {:else}<div class="leit"><b>{nOffen}</b><span>{t(nOffen === 1 ? 'gz.aufgabe1' : 'gz.aufgaben')}</span></div>{/if}
+    <div class="neben">
+      {#if reihe === 'sr'}<span><b>{nOffen}</b> {t('bl.aufgaben')}</span>{/if}
+      {#if zahl.n}<span><b>{Math.round((100 * zahl.richtig) / zahl.n)} %</b> {t('bl.richtigQuote', { n: zahl.n })}</span>{/if}
+    </div>
+  </div>
+{/snippet}
 
 <style>
   .tr {

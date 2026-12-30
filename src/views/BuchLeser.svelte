@@ -231,12 +231,17 @@
   /** Das offene Diagramm noch einmal prüfen (Figuren, Zugrecht, Rochade) */
   async function nochmalAufbauen() {
     if (!stand) return;
-    const fen = stand.knoten[0]!.f;
+    const wurzel = stand.knoten[0]!.f;
+    const amDiagramm = (f: string) => lesung?.diagramme.find((x) => x.brett === f.split(' ')[0]);
+    // Steht das Diagramm mitten in einer Zugfolge des Buchs, ist es gemeint und nicht deren Anfang
+    let i: number | null | undefined = stand.akt;
+    while (i && !amDiagramm(stand.knoten[i]!.f)) i = stand.knoten[i]!.p;
+    const fen = stand.knoten[i ?? 0]!.f;
     // Diagramm dieser Seite: noch einmal lesen, damit die App aus der Korrektur lernen kann
-    const d = lesung?.diagramme.find((x) => x.brett === fen.split(' ')[0]);
+    const d = amDiagramm(fen);
     if (d && letzte?.fen !== fen) {
       const l = await lesung!.diagramm(seite, d).catch(() => null);
-      if (stand?.knoten[0]!.f !== fen) return;
+      if (stand?.knoten[0]!.f !== wurzel) return;
       if (l) letzte = { fen, dreh: l.dreh, seite, lesung: { ...l, b: d, bild: vorlage(d) } };
     }
     pruefen = { ...(letzte?.fen === fen ? letzte : { fen, dreh: stand.dreh, seite: stand.seite }), neu: false };

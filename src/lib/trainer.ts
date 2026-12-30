@@ -231,7 +231,7 @@ function log(d: TrainerData, art: string, ok: boolean, t?: number) {
   (d.stand_tage ??= {})[today()] = z;
 }
 
-/** Antwort prüfen. Falsch: Karte zurück auf Anfang, kommt in einer Minute wieder. */
+/** Antwort prüfen. Falsch: Karte zurück auf Anfang, kommt nach der eingestellten Zeit wieder. */
 export function answer(d: TrainerData, card: Card, uci: string): boolean {
   const ok = card.loesung.includes(uci);
   let x = d.karten[card.key];
@@ -254,12 +254,12 @@ export function answer(d: TrainerData, card: Card, uci: string): boolean {
   return ok;
 }
 
-/** _tk_falsch: Taktik-Aufgabe falsch – zurück auf Anfang, kommt in einer Minute wieder. */
+/** _tk_falsch: Taktik-Aufgabe falsch – zurück auf Anfang, kommt nach der eingestellten Zeit wieder. */
 export function tkFalsch(d: TrainerData, key: string) {
   const x = (d.karten[key] ??= { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 });
   x.intervall = 0;
   x.ease = Math.max(1.3, (x.ease ?? 2.5) - 0.2);
-  x.faellig = now() + 60;
+  x.faellig = now() + trEinst.fehlerSek;
   x.falsch = (x.falsch ?? 0) + 1;
   x.zuletzt = now();
   d.tag.falsch++;

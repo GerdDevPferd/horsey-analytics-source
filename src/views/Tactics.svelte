@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { istAktiv } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -29,9 +30,11 @@
   import { loadGames } from '../lib/games';
   import * as TR from '../lib/trainer';
   import * as TK from '../lib/tactics';
+  import { taktikPruefer } from '../lib/taktikPruefer';
   import * as FP from '../lib/fremdePartien';
   import * as B from '../lib/batch.svelte';
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
+  import { wiederText } from '../lib/wiederText';
 
   const en = $derived(i18n.lang === 'en');
   let d = $state.raw<TK.TacticsData>({ partien: {}, aufgaben: {}, geloescht: {} });
@@ -60,6 +63,8 @@
   let vorschau = $state<Record<number, number>>({});
   let geloescht = $state<string | null>(null);
   let anim = 0;
+  const pruefer = taktikPruefer();
+  onDestroy(() => pruefer.ende());
 
   const esc = (x: string) => escHtml(x);
   const fromFen = (f: string) => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
@@ -100,7 +105,7 @@
   });
 
   const saveTr = () => tr && TR.saveData($state.snapshot(tr) as TR.TrainerData);
-  const tageText = (n: number) => (n === 0 ? t('tr.jetzt') : t('tr.inTagen', { n, t: n === 1 ? t('tr.tag') : t('tr.tageDat') }));
+  const tageText = (n: number) => (n === 0 ? wiederText() : t('tr.inTagen', { n, t: n === 1 ? t('tr.tag') : t('tr.tageDat') }));
 
   function infoText(a: TK.Aufgabe, mitLoesung: boolean): string {
     const i = TK.info(a, ichName);
@@ -110,13 +115,27 @@
       (dt ? ' · ' + dt : '') +
       (a.tempo ? ' · ' + esc(a.tempo) : '');
     if (mitLoesung) {
-      if (a.art === 'verpasst') h += '<br>' + esc(t('tk.verpasst')) + '<b>' + esc(zeigeSan(i.gespielt)) + '</b>';
-      else if (a.art === 'gefunden') h += '<br>' + esc(t('tk.gefunden'));
-      else if (a.art === 'fremd') h += a.rating ? '<br>Rating ' + a.rating : '';
-      else h += '<br>' + esc(t('tk.nachFehler')) + esc(a.gegner) + esc(a.gegner_fand ? t('tk.gegnerJ') : t('tk.gegnerN'));
+      // Art als kurzes Wort (Leon 30.12.): Verpasst, Gefunden, Gegner, Import
+      const art = a.art === 'fremd' ? t('tk.artImport') : t(ART_NAME[a.art][0] as never);
+      h += `<br><span class="tk-art tk-${a.art}">${esc(art)}</span>`;
+      if (a.art === 'verpasst') h += esc(t('tk.verpasst')) + '<b>' + esc(zeigeSan(i.gespielt)) + '</b>';
+      else if (a.art === 'gegner') h += esc(t('tk.nachFehler')) + esc(a.gegner) + esc(a.gegner_fand ? t('tk.gegnerJ') : t('tk.gegnerN'));
+      else if (a.art === 'fremd' && a.rating) h += 'Rating ' + a.rating;
     }
     return h;
   }
+
+  function frage(a: TK.Aufgabe): string {
+    const x = tr!.karten['taktik|' + a.id];
+    const zuege = (a.loesung.length + 1) >> 1;
+    return (
+      `<b>${esc(t('tk.finde'))}${esc(a.farbe === 'white' ? t('ed.white') : t('ed.black'))}</b> · <span class=klein>${zuege}${esc(zuege === 1 ? t('tk.zug') : t('tk.zuege'))}` +
+      (x ? ` · ${esc(t('tr.iv'))} ${TR.interval(x)} ${esc(TR.interval(x) === 1 ? t('tr.tag') : t('tr.tage'))}` : ` · ${esc(t('tr.neuK'))}`) +
+      '</span>'
+    );
+  }
+  /** Lösung alter Aufgaben im Hintergrund auf ein zu frühes Ende geprüft */
+  let ergaenzt: Promise<void> = Promise.resolve();
 
   function naechste(skip = '') {
     if (laeuft || !tr) return;
@@ -141,11 +160,13 @@
     }
     const x = tr.karten['taktik|' + a.id];
     neuK = !x;
-    const zuege = (a.loesung.length + 1) >> 1;
-    aufgabe =
-      `<b>${esc(t('tk.finde'))}${esc(a.farbe === 'white' ? t('ed.white') : t('ed.black'))}</b> · <span class=klein>${zuege}${esc(zuege === 1 ? t('tk.zug') : t('tk.zuege'))}` +
-      (x ? ` · ${esc(t('tr.iv'))} ${TR.interval(x)} ${esc(TR.interval(x) === 1 ? t('tr.tag') : t('tr.tage'))}` : ` · ${esc(t('tr.neuK'))}`) +
-      '</span>';
+    aufgabe = frage(a);
+    ergaenzt = pruefer.ergaenzen(a).then((neu) => {
+      if (neu !== a) d = { ...d, aufgaben: { ...d.aufgaben, [a.id]: neu } };
+      if (A !== a) return;
+      A = neu;
+      if (aufgabe === frage(a)) aufgabe = frage(neu);
+    });
     info = infoText(a, false);
     knoepfe = 'frage';
     H = [{ f: a.fen0, m: '' }];
@@ -172,7 +193,7 @@
     const u = einKlickZug(aktPos(), sq, [A.loesung[schritt]]);
     if (u) ziehen(u.slice(0, 2), u.slice(2, 4), u[4] === 'q' ? 'queen' : undefined);
   }
-  function ziehen(orig: string, dest: string, promotion?: Role) {
+  async function ziehen(orig: string, dest: string, promotion?: Role) {
     if (!A || fertig || laeuft || !tr) return;
     const b = aktPos();
     const m = parseUci(orig + dest) as NormalMove;
@@ -185,6 +206,33 @@
     const richtig = uci === A.loesung[schritt] || nach.isCheckmate();
     const key = 'taktik|' + A.id;
     if (!richtig) {
+      // Gewinnt der Zug genauso, ist er kein Fehler (Leon 30.12.)
+      const vorher = { H, aufgabe };
+      H = [...H, { f: makeFen(nach.toSetup()), m: uci }];
+      hi = H.length - 1;
+      aufgabe = `<span class=klein>${esc(t('tk.prueft'))}</span>`;
+      laeuft = true;
+      const san = zeigeSan(makeSan(b, nm));
+      const urteil = await pruefer.pruefen(A, makeFen(b.toSetup()), A.loesung[schritt], uci);
+      laeuft = false;
+      if (urteil === 'gleich') {
+        A = await TK.kuerzenUndSpeichern(A, schritt);
+        d = { ...d, aufgaben: { ...d.aufgaben, [A.id]: A } };
+        rahmen = '#2e7d32';
+        zeich = { h: 0, shapes: [] };
+        let x: TR.CardState | null = null;
+        if (!fehler) {
+          x = TR.tkRichtig(tr, key);
+          saveTr();
+        }
+        return ende(true, x, san);
+      }
+      H = vorher.H;
+      hi = H.length - 1;
+      if (urteil === 'gewinnt') {
+        aufgabe = `<span class=ok>${esc(t('tk.auchMatt', { z: san }))}</span>`;
+        return;
+      }
       if (!fehler) {
         TR.tkFalsch(tr, key);
         saveTr();
@@ -205,6 +253,11 @@
     hi = H.length - 1;
     rahmen = '#2e7d32';
     zeich = { h: 0, shapes: [] };
+    if (schritt + 1 >= A.loesung.length && TK.endeOffen(A)) {
+      laeuft = true;
+      await ergaenzt;
+      laeuft = false;
+    }
     if (schritt + 1 >= A.loesung.length || nach.isCheckmate()) {
       let x: TR.CardState | null = null;
       if (!fehler) {
@@ -231,11 +284,11 @@
     return TK.sans(a).map((x) => esc(zeigeSan(x))).join(' ');
   }
 
-  async function ende(geloest: boolean, x: TR.CardState | null) {
+  async function ende(geloest: boolean, x: TR.CardState | null, anderer = '') {
     if (!A || !tr) return;
     fertig = true;
     const ok = geloest && !fehler;
-    let h = (ok ? `<span class=ok>${esc(t('tk.geloest'))}</span> ${esc(t('tk.loes'))}` : `<span class=falsch>${esc(t('tk.loes'))}</span> `) + `<b>${loesungSan(A)}</b>`;
+    let h = (ok ? `<span class=ok>${esc(t('tk.geloest'))}</span> ${esc(t('tk.loes'))}` : `<span class=falsch>${esc(t('tk.loes'))}</span> `) + `<b>${loesungSan(A)}</b>` + (anderer ? `<br><span class=klein>${esc(t('tk.auch', { z: anderer }))}</span>` : '');
     info = infoText(A, true);
     const mot = (A.motive ?? []).map((m) => t(`tk.m.${m}` as never)).filter(Boolean);
     motive = mot.length ? t('tk.motive') + mot.join(', ') : '';
@@ -250,7 +303,7 @@
       h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(tageText(vorschau[3]))}</span>`;
       knoepfe = 'weiter';
     } else {
-      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(t('tr.jetzt'))}</span>`;
+      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(wiederText())}</span>`;
       knoepfe = 'weiter';
     }
     aufgabe = h;
@@ -486,17 +539,7 @@
         {#if B.job.error && !B.job.busy}<span class="fehler">{B.job.error}</span>{/if}
       </div>
     </div>
-    {#if zahlen && tr && (!A || knoepfe !== 'frage')}
-      {@const erledigt = tr.tag.richtig + tr.tag.falsch}
-      <div class="zahlen">
-        {#if !A}<div class="leit"><b>{zahlen.faellig}</b><span>{t(zahlen.faellig === 1 ? 'gz.taktik1' : 'gz.taktik')}</span></div>{/if}
-        <div class="neben">
-          <span><b>{zahlen.neu}</b> {t('tk.neu')}</span>
-          <span><b>{zahlen.gelernt} / {zahlen.aufgaben}</b> {t('tr.learned')}</span>
-          {#if erledigt}<span><b>{tr.tag.richtig} / {erledigt}</b> {t('tr.richtigHeute')} ({Math.round((100 * tr.tag.richtig) / erledigt)} %)</span>{/if}
-        </div>
-      </div>
-    {/if}
+    {#if !A}{@render zahlenzeile()}{/if}
     <div class="kasten aufgabe">
       {#if !geladen}
         <div class="gross klein">{t('tr.loading')}</div>
@@ -526,8 +569,24 @@
         {#if geloescht}<div class="klein info">{t('tk.del')} <a href="#trainer/tactics" onclick={rueckgaengig}>{t('tk.undo')}</a></div>{/if}
       {/if}
     </div>
+    <!-- unter der Aufgabe, damit deren Text beim Auflösen nicht verrutscht (Leon 30.12.) -->
+    {#if A && knoepfe !== 'frage'}{@render zahlenzeile()}{/if}
   </div>
 </div>
+
+{#snippet zahlenzeile()}
+  {#if zahlen && tr}
+    {@const erledigt = tr.tag.richtig + tr.tag.falsch}
+    <div class="zahlen" class:unten={!!A}>
+      {#if !A}<div class="leit"><b>{zahlen.faellig}</b><span>{t(zahlen.faellig === 1 ? 'gz.taktik1' : 'gz.taktik')}</span></div>{/if}
+      <div class="neben">
+        <span><b>{zahlen.neu}</b> {t('tk.neu')}</span>
+        <span><b>{zahlen.gelernt} / {zahlen.aufgaben}</b> {t('tr.learned')}</span>
+        {#if erledigt}<span><b>{tr.tag.richtig} / {erledigt}</b> {t('tr.richtigHeute')} ({Math.round((100 * tr.tag.richtig) / erledigt)} %)</span>{/if}
+      </div>
+    </div>
+  {/if}
+{/snippet}
 
 <style>
   /* Aufbau wie Trainer › Eröffnungen (Leon 19.12.): Brett links an derselben Stelle, rechts Kopf, Zahlen, Aufgabe */
@@ -553,6 +612,7 @@
   .klein { font-size: 12.5px; color: var(--muted); }
   .fehler { color: #c62828; }
   .zahlen { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .zahlen.unten { padding: 16px 0 0; border: 0; border-top: 1px solid var(--line); }
   .tr .tr-r .kasten.kasten { border-top: none; }
   .aufgabe { padding: 2px 0 0; }
   .gross { font-size: 20px; line-height: 1.4; }
@@ -560,6 +620,10 @@
   .gross :global(.falsch) { color: #c62828; font-weight: 600; }
   .gross :global(.klein) { font-size: 12.5px; color: var(--muted); }
   .info { margin-top: 8px; }
+  .info :global(.tk-art) { display: inline-block; margin: 4px 8px 0 0; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; font-weight: 600; line-height: 1.6; }
+  .info :global(.tk-verpasst) { color: #c62828; }
+  .info :global(.tk-gefunden) { color: #2e7d32; }
+  .info :global(.tk-gegner) { color: #ef6c00; }
   .knoepfe { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
   .noten { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
   .noten button { display: flex; flex-direction: column; align-items: center; min-width: 78px; line-height: 1.25; }

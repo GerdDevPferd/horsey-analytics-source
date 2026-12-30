@@ -63,6 +63,7 @@
   import { buildIndex, loadGames, checkGame, type RepIndex } from '../lib/games';
   import { wunschAbholen, wunschOffen } from '../lib/startHeld';
   import { trSettings, saveTrSettings, istHandy } from '../lib/trainerSettings.svelte';
+  import { wiederText } from '../lib/wiederText';
 
   type Modus = 'wiederholen' | 'taktik' | 'kritisch' | 'fallen' | 'blunder' | 'besser' | 'woodpecker' | 'buch' | 'endspiele' | 'verwerten' | 'spielen' | 'plan' | 'fortschritt';
   const MODI: Modus[] = ['wiederholen', 'taktik', 'kritisch', 'fallen', 'blunder', 'besser', 'woodpecker', 'buch', 'endspiele', 'verwerten', 'spielen', 'plan', 'fortschritt'];
@@ -253,7 +254,7 @@
   }
 
   const ivText = (n: number) => `${n} ${n === 1 ? t('tr.tag') : t('tr.tage')}`;
-  const tageText = (n: number) => (n === 0 ? t('tr.jetzt') : t('tr.inTagen', { n, t: n === 1 ? t('tr.tag') : t('tr.tageDat') }));
+  const tageText = (n: number) => (n === 0 ? wiederText() : t('tr.inTagen', { n, t: n === 1 ? t('tr.tag') : t('tr.tageDat') }));
 
   function startPos(c: TR.Card): Position {
     return Chess.fromSetup(parseFen(c.start).unwrap()).unwrap();
@@ -478,7 +479,7 @@
         (richtig ? `<span class=ok>${esc(t('tr.richtig'))}${esc(t('tr.imZweiten'))}</span>` : `<span class=falsch>${esc(t('tr.falsch'))}</span>`) +
         ` ${esc(t('tr.loes'))}<b>${loesungText(c)}</b>` +
         (c.kom ? `<br><i>${esc(c.kom)}</i>` : '') +
-        `<br><span class=klein>${esc(t('tr.wieder'))}${esc(t('tr.jetzt'))}</span>`;
+        `<br><span class=klein>${esc(t('tr.wieder'))}${esc(wiederText())}</span>`;
       knoepfe = 'weiter';
       return;
     }
@@ -525,7 +526,7 @@
         }, trSettings.autoWeiter * 1000);
       }
     } else {
-      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(t('tr.jetzt'))}</span>`;
+      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(wiederText())}</span>`;
       knoepfe = 'weiter';
     }
     aufgabe = h;

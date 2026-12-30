@@ -639,6 +639,67 @@ const ABLAEUFE = {
     await bis(async () => (await ort()) === '#trainer/endgames', `Klick: ${await ort()}`);
     return p;
   },
+  async 'Taktik: anderer Gewinnzug zählt als gelöst, falscher Zug nicht'() {
+    // Leons Stellung vom 30.12.: Nach Lxc5+ Tb6 gewinnt Lxb6 so leicht wie Kxe4
+    const a = { id: 'a:40', partie: 'a', link: '', gegner: 'Gegnerin', zeit: 1, tempo: 'Blitz', farbe: 'white', art: 'gefunden', gegner_fand: null, gespielt: 'Bxc5+', gespielt_uci: 'e3c5', fen0: '8/1k6/8/2pK4/1r2p3/4B3/5P2/8 b - - 0 40', letzter: 'b7a7', fen: '8/k7/8/2pK4/1r2p3/4B3/5P2/8 w - - 1 41', loesung: ['e3c5', 'b4b6', 'd5e4', 'a7b8', 'c5b6'], loesung_san: ['Bxc5+', 'Rb6', 'Kxe4', 'Kb8', 'Bxb6'], matt: false, wert: 800, wert0: 500, halbzug: 40, motive: ['gabel', 'lang', 'vorteil'] };
+    const kv = (p, k) => p.evaluate((k) => new Promise((ok) => (indexedDB.open('horsey-analytics').onsuccess = (e) => (e.target.result.transaction('kv').objectStore('kv').get(k).onsuccess = (x) => ok(x.target.result)))), k);
+    for (const geraet of [PC, IPHONE]) {
+      const p = await seite({ geraet, kv: { 'trainer-settings': { rating: true, fehlerMin: 10 }, tactics: { partien: { a: 1 }, aufgaben: { 'a:40': a }, geloescht: {} } } });
+      await gehe(p, 'trainer/tactics');
+      const text = p.locator('.aufgabe .gross');
+      const ziehen = async (von, nach) => {
+        await p.waitForTimeout(900);
+        const b = await p.locator('.tr cg-board').boundingBox();
+        for (const q of [von, nach]) await p.mouse.click(b.x + (b.width * (q.charCodeAt(0) - 96.5)) / 8, b.y + (b.height * (8.5 - +q[1])) / 8);
+      };
+      await text.getByText('Finde den besten Zug für Weiß').waitFor();
+      const oben = (await text.boundingBox()).y;
+      await ziehen('e3', 'c5');
+      await text.getByText('Richtig – weiter.').waitFor();
+      if (geraet === IPHONE) {
+        await ziehen('c5', 'f8'); // verschenkt den Turm
+        await text.getByText(/Nicht die Lösung/).waitFor();
+        const karte = (await kv(p, 'trainer')).karten['taktik|a:40'];
+        soll(karte.falsch === 1, 'falscher Zug zählt nicht');
+        soll(Math.abs(karte.faellig - Date.now() / 1000 - 600) < 30, 'kommt nicht nach den eingestellten 10 Minuten wieder');
+        await p.waitForTimeout(700);
+        await p.getByRole('button', { name: 'Lösung zeigen' }).click();
+        await text.getByText('Kommt wieder: in 10 Min.').waitFor();
+        return p;
+      }
+      await ziehen('c5', 'b6');
+      await text.getByText('Lxb6+ gewinnt genauso.').waitFor();
+      await p.locator('.tr .zahlen').waitFor();
+      soll((await p.locator('.aufgabe .tk-art').innerText()) === 'Gefunden', 'Art der Aufgabe fehlt');
+      soll((await text.boundingBox()).y === oben, 'Text verrutscht beim Auflösen');
+      soll(/Gelöst! Lösung: Lxc5\+ /.test(flach(await text.innerText()) + ' '), 'Lösung nicht gekürzt: ' + (await text.innerText()));
+      if (process.env.BILDER) await p.screenshot({ path: process.env.BILDER + '/taktik-anderer-zug.png' });
+      const karte = (await kv(p, 'trainer')).karten['taktik|a:40'];
+      soll(karte.richtig === 1 && !karte.falsch, 'zählt nicht als richtig: ' + JSON.stringify(karte));
+      soll((await kv(p, 'tactics')).aufgaben['a:40'].loesung.length === 1, 'kürzere Lösung nicht gespeichert');
+      soll(!p.fehler.length, p.fehler.join());
+      await p.context().close();
+    }
+  },
+  async 'Taktik: alte Lösung endet nicht mitten im Abtausch'() {
+    // Leons Stellung vom 30.12.: gespeichert war nur Txe3, nach Kxe3 gewinnen a5 und f4+
+    const a = { id: 'a:41', partie: 'a', link: '', gegner: 'Gegner', zeit: 1, tempo: 'Rapid', farbe: 'black', art: 'verpasst', gegner_fand: null, gespielt: 'Kf6', gespielt_uci: 'g5f6', fen0: '8/1p6/p1p1r3/2Pp1pkp/1P1P4/P2R1PP1/5K2/8 w - - 0 41', letzter: 'd3e3', fen: '8/1p6/p1p1r3/2Pp1pkp/1P1P4/P3RPP1/5K2/8 b - - 1 41', loesung: ['e6e3'], loesung_san: ['Rxe3'], matt: false, wert: 500, wert0: 500, halbzug: 81, motive: ['kurz'] };
+    const p = await seite({ kv: { 'tk-settings': { stufe: 'locker' }, tactics: { partien: { a: 1 }, aufgaben: { 'a:41': a }, geloescht: {} } } });
+    await gehe(p, 'trainer/tactics');
+    const text = p.locator('.aufgabe .gross');
+    const ziehen = async (von, nach) => {
+      await p.waitForTimeout(900);
+      const b = await p.locator('.tr cg-board').boundingBox();
+      for (const q of [von, nach]) await p.mouse.click(b.x + (b.width * (104.5 - q.charCodeAt(0))) / 8, b.y + (b.height * (+q[1] - 0.5)) / 8);
+    };
+    await text.getByText('Finde den besten Zug für Schwarz').waitFor();
+    await ziehen('e6', 'e3');
+    await text.getByText('Richtig – weiter.').waitFor();
+    await ziehen('f5', 'f4');
+    await text.getByText('Gelöst!').waitFor();
+    soll(/Txe3 Kxe3 (a5|f4\+)/.test(flach(await text.innerText())), 'Lösung ohne Schlusszug: ' + (await text.innerText()));
+    return p;
+  },
   async 'Handy: Unterreiter von Taktik und Werkzeuge'() {
     const p = await seite({ geraet: IPHONE });
     await gehe(p, 'trainer/tactics');

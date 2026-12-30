@@ -1,10 +1,12 @@
 <script lang="ts">
   // Schritt 4: die Taktiken der Partie lösen, auch die deines Gegners. Zählt wie im Taktik-Tab.
   import { onDestroy } from 'svelte';
+  import { makeSan } from 'chessops/san';
   import { parseUci } from 'chessops/util';
   import DwRahmen from './DwRahmen.svelte';
   import * as DW from './durcharbeiten';
   import * as TK from './tactics';
+  import { taktikPruefer } from './taktikPruefer';
   import * as TR from './trainer';
   import { lernstandGeaendert } from './durchSpeicher.svelte';
   import { t, zeigeSan } from './i18n.svelte';
@@ -20,18 +22,30 @@
   let fehler = $state(false);
   let meldung = $state('');
   let ok = $state<boolean | null>(null);
+  let prueft = $state(false);
+  /** im Lauf gekürzte Lösungen */
+  let kuerzer = $state.raw<Record<string, TK.Aufgabe>>({});
+  /** anderer Zug, der genauso gewinnt wie der Zug der Lösung */
+  let auch = $state('');
   /** Mattzug, der nicht der Zug der Lösung ist */
   let anders = $state<string | null>(null);
+  let endstand = $state.raw<{ fen: string; zug: string } | null>(null);
   /** falscher Zug, kurz gezeigt, dann springt die Figur zurück */
   let daneben = $state<string | null>(null);
-  const a = $derived(aufgaben[i]);
+  const a = $derived(kuerzer[aufgaben[i].id] ?? aufgaben[i]);
+  const pruefer = taktikPruefer();
 
   const uhren = new Set<ReturnType<typeof setTimeout>>();
   const spaeter = (ms: number, f: () => void) => {
     const u = setTimeout(() => (uhren.delete(u), f()), ms);
     uhren.add(u);
   };
-  onDestroy(() => uhren.forEach(clearTimeout));
+  let weg = false;
+  onDestroy(() => {
+    weg = true;
+    uhren.forEach(clearTimeout);
+    pruefer.ende();
+  });
 
   const fens = $derived.by(() => {
     const out = [a.fen];
@@ -39,18 +53,24 @@
     return out;
   });
   const extra = $derived(daneben ?? anders);
-  const fen = $derived(schritt < 0 ? a.fen0 : extra ? DW.nachZug(fens[schritt], extra) : fens[schritt]);
-  const letzter = $derived(schritt < 0 ? undefined : (extra ?? (schritt ? a.loesung[schritt - 1] : a.letzter)));
-  const dran = $derived(!fertig && !daneben && schritt >= 0 && schritt % 2 === 0);
+  const fen = $derived(endstand ? endstand.fen : schritt < 0 ? a.fen0 : extra ? DW.nachZug(fens[schritt], extra) : fens[schritt]);
+  const letzter = $derived(endstand ? endstand.zug : schritt < 0 ? undefined : (extra ?? (schritt ? a.loesung[schritt - 1] : a.letzter)));
+  const dran = $derived(!fertig && !prueft && !daneben && schritt >= 0 && schritt % 2 === 0);
   const zuege = $derived((a.loesung.length + 1) >> 1);
   const loesung = $derived(TK.sans(a).map((x) => zeigeSan(x)).join(' '));
   const partiezug = $derived(Math.floor(a.halbzug / 2) + 1 + (a.halbzug % 2 ? '…' : '.') + ' ' + zeigeSan(TK.info(a, '').gespielt));
 
+  /** Lösung alter Aufgaben im Hintergrund auf ein zu frühes Ende geprüft */
+  let ergaenzt: Promise<void> = Promise.resolve();
   function beginnen() {
     schritt = -1;
     fertig = fehler = false;
-    ok = anders = daneben = null;
-    meldung = '';
+    ok = anders = daneben = endstand = null;
+    meldung = auch = '';
+    const vorher = a;
+    ergaenzt = pruefer.ergaenzen(vorher).then((neu) => {
+      if (neu !== vorher && !weg) kuerzer = { ...kuerzer, [neu.id]: neu };
+    });
     spaeter(600, () => (schritt = 0));
   }
   beginnen();
@@ -69,21 +89,53 @@
     if (!fehler) merken(false);
     fehler = true;
   }
-  function spielen(u: string) {
+  async function spielen(u: string) {
     if (!dran) return;
     const p = DW.stellung(fens[schritt]);
     p.play(parseUci(u)!);
     const matt = p.isCheckmate();
     if (u !== a.loesung[schritt] && !matt) {
+      const vor = fens[schritt];
+      const san = zeigeSan(makeSan(DW.stellung(vor), parseUci(u)!));
+      prueft = true;
+      daneben = u;
+      ok = null;
+      meldung = t('tk.prueft');
+      const urteil = await pruefer.pruefen(a, vor, a.loesung[schritt], u);
+      if (weg) return;
+      prueft = false;
+      if (urteil === 'gleich') {
+        // Brett bleibt nach dem gespielten Zug stehen
+        endstand = { fen: DW.nachZug(vor, u), zug: u };
+        daneben = null;
+        auch = san;
+        const kurz = await TK.kuerzenUndSpeichern(a, schritt);
+        if (kurz !== a) {
+          kuerzer = { ...kuerzer, [a.id]: kurz };
+          lernstandGeaendert();
+        }
+        return ende();
+      }
+      if (urteil === 'gewinnt') {
+        daneben = null;
+        ok = true;
+        meldung = t('tk.auchMatt', { z: san });
+        return;
+      }
       falsch();
       ok = false;
       meldung = t('tk.falsch');
-      daneben = u;
       spaeter(500, () => (daneben = null));
       return;
     }
     if (u !== a.loesung[schritt]) anders = u;
     else schritt++;
+    if (!matt && schritt >= a.loesung.length && TK.endeOffen(a)) {
+      prueft = true;
+      await ergaenzt;
+      if (weg) return;
+      prueft = false;
+    }
     if (matt || schritt >= a.loesung.length) return ende();
     ok = true;
     meldung = t('tk.weiter');
@@ -135,6 +187,7 @@
   {#if meldung}<p class="meldung" class:ok={ok === true} class:nein={ok === false}>{meldung}</p>{/if}
   {#if fertig}
     <p class="meldung">{t('tk.loes')}<b>{loesung}</b></p>
+    {#if auch}<p class="erkl">{t('tk.auch', { z: auch })}</p>{/if}
     <p class="erkl">{ausgang}</p>
     <div class="knoepfe"><button type="button" class="primary" onclick={weiter}>{t(i + 1 < aufgaben.length ? 'dw.tkNaechste' : 'dw.weiter')}</button></div>
   {:else}
