@@ -6,6 +6,7 @@ import { parsePgn } from 'chessops/pgn';
 import { buildCards, type TrainerData } from '../src/lib/trainer';
 import { buildIndex, checkGame, type GameEntry } from '../src/lib/games';
 import { held, letzteAbweichung, type Angaben } from '../src/lib/startHeld';
+import type { Stand } from '../src/lib/plan.svelte';
 import type { LoadedRep } from '../src/lib/repertoires';
 
 const games = [...parsePgn('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O *')];
@@ -70,5 +71,27 @@ describe('Startseite: die eine Hauptsache', () => {
   it('achtet auf Abgewähltes', () => {
     const zeigt = { faellig: false, partien: false, luecken: false };
     expect(held(a({ daten: daten({ 0: -1 }), partien: [ABW], luecken: 3, zeigt }))).toBeNull();
+  });
+});
+
+describe('Startseite: weiter im Trainingsplan', () => {
+  const st = (art: Stand['a']['art'], fertig = false): Stand => ({ a: { id: art, art, ziel: 15, zeitraum: 'tag', tage: [] }, ziel: 15, uebertrag: 0, erledigt: fertig ? 15 : 0, fertig });
+  const faellig = daten({ 1: -1 });
+
+  it('Eröffnungen im Plan geschafft: nächste offene Aufgabe, auch wenn noch Stellungen fällig sind', () => {
+    const plan = [st('taktik', true), st('eroeffnungen', true), st('frei'), st('partien'), st('endspiele'), st('buecher')];
+    expect(held(a({ daten: faellig, partien: [ABW], plan }))).toMatchObject({ art: 'plan', ziel: '#trainer/endgames' });
+  });
+  it('Eröffnungen noch offen: erst die fälligen Stellungen', () => {
+    expect(held(a({ daten: faellig, plan: [st('taktik'), st('eroeffnungen')] }))?.art).toBe('faellig');
+    expect(held(a({ daten: faellig, plan: [st('taktik')] }))?.art).toBe('faellig');
+  });
+  it('nichts mehr zu üben: nächste Aufgabe, auch ohne Eröffnungen im Plan', () => {
+    expect(held(a({ plan: [st('eroeffnungen'), st('taktik')] }))).toMatchObject({ art: 'plan', ziel: '#trainer/tactics' });
+    expect(held(a({ plan: [st('taktik')] }))?.art).toBe('plan');
+  });
+  it('Plan geschafft oder kein Plan: wie bisher', () => {
+    expect(held(a({ daten: faellig, plan: [st('eroeffnungen', true), st('taktik', true)] }))?.art).toBe('faellig');
+    expect(held(a({ daten: faellig, plan: [] }))?.art).toBe('faellig');
   });
 });

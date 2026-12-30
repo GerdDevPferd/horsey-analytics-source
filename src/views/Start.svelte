@@ -39,7 +39,7 @@
   import * as SS from '../lib/startseite';
   import * as SH from '../lib/startHeld';
   import MiniBrett from '../lib/MiniBrett.svelte';
-  import { plan, planLaden, heuteAufgaben, partienZaehler } from '../lib/plan.svelte';
+  import { plan, planLaden, heuteAufgaben, partienZaehler, zaehltPartien } from '../lib/plan.svelte';
   import { makeSan } from 'chessops/san';
   import { parseUci } from 'chessops/util';
   import { trSettings, loadTrSettings } from '../lib/trainerSettings.svelte';
@@ -197,6 +197,14 @@
   });
   const zeigtTaktik = $derived(hat('lernen', 'vorbereiten'));
 
+  void planLaden();
+  const planHeute = $derived.by(() => {
+    void jetzt;
+    return plan.geladen && plan.p.an && hat('lernen') && zeigt('trainer', 'plan') ? heuteAufgaben(partienZaehler(partien)) : [];
+  });
+  /** Leon 30.12.: sind die Eröffnungen erledigt, führt „Jetzt üben“ zur nächsten Aufgabe im Plan (Ansicht mit Spalten) */
+  const planWeiter = $derived(SH.naechsteAufgabe(planHeute, training ? training.faellig + training.neu : 0));
+
   // ------------------------------------------------------------ Repertoire
   const partien = $derived.by(() => {
     void run.version;
@@ -242,7 +250,7 @@
   // Ganz am Anfang führt der Einstieg; dort bleiben die Spalten mit ihren Erklärungen
   const zeilenAnsicht = $derived(opt.start_ansicht !== 'spalten' && !einstiegAn);
   const index = $derived(run.index ?? (reps.length ? G.buildIndex(reps) : null));
-  const heldFertig = $derived(bereit && folder.gelesen && (repsDa || folder.status !== 'ready'));
+  const heldFertig = $derived(bereit && folder.gelesen && (repsDa || folder.status !== 'ready') && plan.geladen);
   const held = $derived.by(() => {
     if (!zeilenAnsicht || !heldFertig) return null;
     void jetzt;
@@ -253,6 +261,7 @@
       partien: sortiert,
       check: (g) => g.check ?? (index ? G.checkGame(g, index) : undefined),
       luecken: reps.length ? (offen ?? 0) : 0,
+      plan: spalten.includes('trainer') ? planHeute : [],
       zeigt: { faellig: spalten.includes('trainer') && zeigt('trainer', 'faellig'), partien: spalten.includes('games'), luecken: spalten.includes('rep') && zeigt('rep', 'neue') },
     });
   });
@@ -261,8 +270,13 @@
   const heldText = $derived.by(() => {
     const h = held;
     if (!h) return null;
-    const w = h.art !== 'luecken' && h.pos.turn === 'white';
+    const w = 'pos' in h && h.pos.turn === 'white';
     switch (h.art) {
+      case 'plan': {
+        const { a, ziel, erledigt } = h.s;
+        const n = Math.max(1, Math.ceil(ziel - erledigt));
+        return { titel: a.titel?.trim() || t(('pl.art.' + a.art) as never), satz: zaehltPartien(a) ? zahl('sh.planPartien', n) : t('sh.planMin', { n }), knopf: t('sh.ueben'), ziel: h.ziel };
+      }
       case 'faellig':
         return { titel: zahl('sh.faellig', h.n), satz: t(w ? 'sh.weiss' : 'sh.schwarz'), knopf: t('sh.ueben'), ziel: '#trainer/openings' };
       case 'neu':
@@ -286,7 +300,7 @@
   /** Zugfolge bis zur gezeigten Stellung, für Vorlesehilfen */
   const heldWeg = $derived.by(() => {
     const h = held;
-    if (!h || h.art === 'luecken' || h.art === 'partie') return '';
+    if (!h || !('karte' in h)) return '';
     const p = TR.positionOf({ ...h.karte, weg: [] });
     return h.karte.weg
       .map((u) => {
@@ -303,7 +317,7 @@
     if (held.art === 'partie') {
       e.preventDefault();
       analyse(held.g);
-    } else if (held.art !== 'luecken') SH.trainerWunsch(held.karte.key);
+    } else if ('karte' in held) SH.trainerWunsch(held.karte.key);
   }
 
   // ------------------------------------------------------------ Rating je Plattform und Tempo (letzte 12 Wochen)
@@ -482,13 +496,11 @@
     auf = auf.includes(k) ? auf.filter((x) => x !== k) : [...auf, k];
     localStorage.setItem(LS_ZEILEN, auf.join());
   }
-  void planLaden();
-  const planHeute = $derived(plan.geladen && plan.p.an && hat('lernen') && zeigt('trainer', 'plan') ? heuteAufgaben(partienZaehler(partien)) : []);
   const ratingZeigen = $derived(zeigt('daten', 'rating') && (ratings.length > 0 || (!lichess.token && !istBeispiel)));
   const datenZeigen = $derived(!istBeispiel && zeigt('daten', 'sicherungen'));
   /** Farbe des Bereichs, zu dem Zeile und Knopf führen */
   const BEREICH: Record<string, string | undefined> = { trainer: 'trainer', rep: 'editor', games: 'games', rating: 'games' };
-  const BEREICH_ZIEL = { faellig: 'trainer', neu: 'trainer', abweichung: 'trainer', luecken: 'editor', partie: 'analysis' };
+  const BEREICH_ZIEL = { plan: 'trainer', faellig: 'trainer', neu: 'trainer', abweichung: 'trainer', luecken: 'editor', partie: 'analysis' };
   type Klapp = { k: string; icon: string; name: string; wert: string; punkt?: string };
   const klapp = $derived.by((): Klapp[] =>
     spalten.flatMap((s): Klapp[] => {
@@ -596,7 +608,7 @@
 {#snippet heldBrett()}
   {#if !heldFertig}
     <div class="hbrett leer" class:unsichtbar={!folder.gelesen} aria-hidden="true"></div>
-  {:else if held && held.art !== 'luecken' && heldText}
+  {:else if held && 'pos' in held && heldText}
     <a class="hbrett" href={heldText.ziel} onclick={heldLos} aria-label={heldWeg ? t('sh.brett', { z: heldWeg }) : heldText.knopf}>
       <MiniBrett pos={held.pos} orientation={held.farbe} pfeile={held.art === 'abweichung' ? held.pfeile : []} />
     </a>
@@ -654,11 +666,11 @@
   {/if}
 {/snippet}
 {#snippet aufgeraeumt()}
-  <div class="held" class:ohne={heldFertig && (!held || held.art === 'luecken')}>
+  <div class="held" class:ohne={heldFertig && (!held || !('pos' in held))}>
     <div class="hkopf">{@render heldKopf()}</div>
     {@render heldBrett()}
     <div class="hrest">
-      {#if heldText}<a class="button primary gross" data-bereich={BEREICH_ZIEL[held?.art ?? 'faellig']} href={heldText.ziel} onclick={heldLos}>{heldText.knopf}</a>{/if}
+      {#if heldText}<a class="button primary gross" data-bereich={held?.art === 'plan' && held.s.a.art === 'analyse' ? 'analysis' : BEREICH_ZIEL[held?.art ?? 'faellig']} href={heldText.ziel} onclick={heldLos}>{heldText.knopf}</a>{/if}
       {@render hinweise()}
       <div class="klapp">
         {#each klapp as z (z.k)}
@@ -706,7 +718,9 @@
         <div class="klein">{t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}</div>
         {/if}
         {#if zeigt('trainer', 'faellig')}
-          {#if training.faellig + training.neu > 0}
+          {#if planWeiter}
+            <a class="button primary los" href={planWeiter.ziel} title={planWeiter.s.a.titel?.trim() || t(('pl.art.' + planWeiter.s.a.art) as never)}>{t('st.trainLos')}</a>
+          {:else if training.faellig + training.neu > 0}
             <a class="button primary los" href="#trainer/openings">{t('st.trainLos')}</a>
           {:else}
             <div class="klein ok">{t('st.allesErledigt')}</div>

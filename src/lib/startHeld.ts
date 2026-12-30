@@ -1,12 +1,13 @@
 // Aufgeräumte Startseite (Leon 29.12.): oben steht genau eine Sache. Hier wird entschieden, welche.
 // Reihenfolge: fällige Stellungen, letzte Abweichung vom Repertoire, neue Stellungen lernen, Lücken im Repertoire,
-// sonst die letzte Partie.
+// sonst die letzte Partie. Mit Trainingsplan (Leon 30.12.): sind die Eröffnungen für heute erledigt, kommt die nächste offene Aufgabe.
 import { Chess, normalizeMove, type Position } from 'chessops/chess';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeSquare, makeUci, parseUci } from 'chessops/util';
 import type { NormalMove } from 'chessops/types';
 import type { CheckResult, Color, GameEntry } from './games';
 import * as TR from './trainer';
+import { ZIEL_HASH, type Stand } from './plan.svelte';
 
 export interface Pfeil {
   von: string;
@@ -16,6 +17,7 @@ export interface Pfeil {
 export type Held =
   | { art: 'faellig' | 'neu'; n: number; karte: TR.Card; pos: Position; farbe: Color }
   | { art: 'abweichung'; g: GameEntry; karte: TR.Card; pos: Position; farbe: Color; zug: number; gespielt: string; soll: string[]; pfeile: Pfeil[] }
+  | { art: 'plan'; s: Stand; ziel: string }
   | { art: 'luecken'; n: number }
   | { art: 'partie'; g: GameEntry; pos: Position; farbe: Color };
 
@@ -30,6 +32,8 @@ export interface Angaben {
   luecken: number;
   /** was in den Optionen abgewählt ist, kommt auch hier nicht vor */
   zeigt: { faellig: boolean; partien: boolean; luecken: boolean };
+  /** Aufgaben des Trainingsplans für heute; leer ohne Plan */
+  plan?: Stand[];
   jetzt?: number;
 }
 
@@ -84,8 +88,20 @@ export function letzteAbweichung(a: Angaben): Extract<Held, { art: 'abweichung' 
   return null;
 }
 
+/** Nächste offene Aufgabe des Trainingsplans, sobald die Eröffnungen für heute erledigt sind: Aufgabe im Plan geschafft
+ *  oder nichts mehr zu üben. Nur, was man in der App üben kann (keine Freiaufgaben, keine zu spielenden Partien). */
+export function naechsteAufgabe(plan: Stand[], zuUeben: number): Extract<Held, { art: 'plan' }> | null {
+  const eroeffnungen = plan.filter((s) => s.a.art === 'eroeffnungen');
+  const erledigt = eroeffnungen.length > 0 && eroeffnungen.every((s) => s.fertig);
+  if (zuUeben && !erledigt) return null;
+  const s = plan.find((x) => !x.fertig && !['eroeffnungen', 'partien'].includes(x.a.art) && ZIEL_HASH[x.a.art]);
+  return s ? { art: 'plan', s, ziel: ZIEL_HASH[s.a.art]! } : null;
+}
+
 export function held(a: Angaben): Held | null {
   const reihe = a.daten && a.zeigt.faellig ? TR.queue(a.daten, a.karten, a.neuProTag) : [];
+  const plan = naechsteAufgabe(a.plan ?? [], reihe.length);
+  if (plan) return plan;
   const alt = reihe.filter((k) => k in a.daten!.karten);
   const mitKarte = (art: 'faellig' | 'neu', liste: string[]): Held => {
     const karte = a.karten.get(liste[0])!;

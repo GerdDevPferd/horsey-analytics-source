@@ -3713,6 +3713,42 @@ ABLAEUFE['Trainingsplan: anderes Fenster davor hält die Zeit an'] = async () =>
   return p;
 };
 
+// Leon 30.12.: „Jetzt üben“ führt zur nächsten Aufgabe im Plan, wenn die Eröffnungen erledigt sind
+ABLAEUFE['Startseite: „Jetzt üben“ führt nach den Eröffnungen zur nächsten Aufgabe im Plan'] = async () => {
+  const d = new Date();
+  const heute = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const auf = (id, art, ziel) => ({ id, art, ziel, zeitraum: 'tag', tage: [] });
+  let p;
+  for (const geraet of [IPHONE, PC]) {
+    if (p) await p.context().close();
+    p = await seite({
+      geraet,
+      kv: {
+        trainingsplan: { an: true, uebertragen: false, buecher: [], seit: heute, zeit: 1, aufgaben: [auf('e', 'eroeffnungen', 15), auf('t', 'taktik', 20)] },
+        'plan-log': { [heute]: { '@eroeffnungen': { sek: 900 }, '@taktik': { sek: 300 } } },
+      },
+    });
+    await gehe(p, 'start');
+    await bis(async () => /noch 15 Min/.test(await p.locator('.hkopf').innerText()), 'nächste Aufgabe steht nicht oben');
+    if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/plan-weiter-${geraet === PC ? 'pc' : 'handy'}.png` });
+    await p.locator('.gross', { hasText: 'Jetzt üben' }).click();
+    await bis(() => p.evaluate(() => location.hash.startsWith('#trainer/tactics')), 'führt nicht zur Taktik');
+  }
+  // Ansicht mit Spalten: derselbe Knopf
+  await p.evaluate(() => localStorage.setItem('op-gruppe', 'dar'));
+  await gehe(p, 'settings');
+  await p.locator('.st-ansicht').selectOption('spalten');
+  await bis(() => p.locator('.einst').getByText('Gespeichert').first().isVisible(), 'nicht gespeichert');
+  await gehe(p, 'start');
+  await p.locator('.sp a.los.button').click();
+  await bis(() => p.evaluate(() => location.hash.startsWith('#trainer/tactics')), 'Spalten: führt nicht zur Taktik');
+  // Taktik auch geschafft: wieder die Eröffnungen
+  await gehe(p, 'start');
+  await p.locator('.ph li', { hasText: 'Taktik' }).locator('input[type=checkbox]').click();
+  await bis(async () => (await p.locator('.sp a.los.button[href="#trainer/tactics"]').count()) === 0, 'zeigt auf eine erledigte Aufgabe');
+  return p;
+};
+
 // Leon 30.12.: kein Popup nach dem Eröffnungstraining. Nach dem (Neu-)Laden galt alles als „schon vorher geschafft“,
 // was bei der ersten Gutschrift fertig war, also auch ein Ziel, das genau mit dieser ersten Minute erreicht wurde
 ABLAEUFE['Trainingsplan: Meldung auch, wenn das Ziel in der ersten Minute nach dem Laden erreicht wird'] = async () => {
