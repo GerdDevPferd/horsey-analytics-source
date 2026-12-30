@@ -28,6 +28,7 @@
   import Rundgang from './lib/Rundgang.svelte';
   import { istBeispiel } from './lib/beispiel';
   import DriveHinweis from './lib/DriveHinweis.svelte';
+  import FeedbackBitte from './lib/FeedbackBitte.svelte';
   import Feedback from './views/Feedback.svelte';
   import { neuladen, neuLadenWennFrei, sofortNeuLaden, beschaeftigt } from './lib/neuladen.svelte';
   import { berichtText } from './lib/abgleich';
@@ -258,7 +259,7 @@
 {/if}
 <Dialog />
 {#if !druck}<Suche />{/if}
-{#if !druck}<Willkommen /><Rundgang /><HandyHinweis /><DriveHinweis />{/if}
+{#if !druck}<Willkommen /><Rundgang /><HandyHinweis /><DriveHinweis /><FeedbackBitte start={view === 'start'} />{/if}
 <!-- Leon 25.12.: Meldungen stapeln sich über dem Prozess-Fenster, statt es zu verdecken -->
 <div class="ecke" bind:clientHeight={eckeHoehe}>
   <PlanMeldung />

@@ -3314,6 +3314,81 @@ ABLAEUFE['Feedback: senden, Fehler, ohne Netzdienst'] = async () => {
   return p;
 };
 
+ABLAEUFE['Feedback-Bitte: erst nach echter Nutzung, höchstens zweimal, antworten'] = async () => {
+  let p;
+  const WOCHE = 7 * 86400000;
+  const stand = (x) => ({ 'feedback-bitte': JSON.stringify({ s: 1300, tage: 1, tag: 'x', n: 0, zuletzt: 0, aus: false, ...x }) });
+  const lies = () => p.evaluate(() => JSON.parse(localStorage.getItem('feedback-bitte')));
+  const oeffnen = async (x, { bereit = true, geraet = PC, en = false } = {}) => {
+    if (p) await p.context().close();
+    p = await seite({ geraet, ls: stand(x), kv: en ? { lang: 'en' } : {} });
+    p.posts = [];
+    p.status = 200;
+    await p.route('**/api/feedback', (r) => {
+      if (r.request().method() === 'GET') return r.fulfill({ json: { bereit } });
+      p.posts.push(r.request().postDataJSON());
+      return r.fulfill({ status: p.status, json: p.status === 200 ? { ok: true } : { error: 'versand' } });
+    });
+    await p.reload();
+    return p.locator('dialog.fi');
+  };
+  const nicht = async (d, warum) => {
+    await p.waitForTimeout(2500);
+    soll(!(await d.count()), warum);
+  };
+  await nicht(await oeffnen({ s: 100, tage: 5 }), 'nach zwei Minuten gezeigt');
+  await nicht(await oeffnen({}, { bereit: false }), 'gezeigt, obwohl Senden nicht geht');
+  await nicht(await oeffnen({ n: 1, zuletzt: Date.now() - WOCHE / 2 }), 'vor einer Woche wiederholt');
+  await nicht(await oeffnen({ n: 2, zuletzt: 1 }), 'dritte Nachricht');
+
+  // Später: eine Woche Ruhe, beim zweiten Mal gibt es kein Später mehr
+  let d = await oeffnen({});
+  await d.waitFor();
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/bitte-pc.png` });
+  await d.getByRole('button', { name: 'Später' }).click();
+  await d.waitFor({ state: 'detached' });
+  soll((await lies()).n === 1 && !(await lies()).aus, 'Später nicht gemerkt');
+  await p.reload();
+  await nicht(d, 'kommt nach Später sofort wieder');
+  d = await oeffnen({ n: 1, zuletzt: Date.now() - WOCHE - 1000 });
+  await d.waitFor();
+  soll(!(await d.getByRole('button', { name: 'Später' }).count()), 'zweites Mal mit Später');
+  await d.getByRole('button', { name: 'Nein danke' }).click();
+  soll((await lies()).aus, 'Nein danke nicht gemerkt');
+
+  // nie in einer Aufgabe, erst zurück auf der Startseite; Tasten der App wirken darin nicht
+  d = await oeffnen({ n: 2 });
+  await gehe(p, 'trainer');
+  await p.evaluate((x) => localStorage.setItem('feedback-bitte', x), stand({})['feedback-bitte']);
+  await nicht(d, 'im Trainer gezeigt');
+  await gehe(p, 'start');
+  await d.waitFor();
+  await p.keyboard.press('1');
+  await p.locator('dialog.fi textarea').fill('Merger verwirrt');
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(300);
+  soll((await d.count()) && (await p.evaluate(() => /^#?(start)?$/.test(location.hash))), 'Taste wirkt außerhalb oder Text verloren');
+
+  // Handy, Englisch: Fehler behält den Text, danach gesendet und nie wieder
+  d = await oeffnen({}, { geraet: IPHONE, en: true });
+  await d.waitFor();
+  soll(await d.evaluate((x) => x.scrollWidth <= x.clientWidth && x.getBoundingClientRect().right <= innerWidth), 'zu breit');
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/bitte-handy.png` });
+  p.status = 502;
+  await d.locator('textarea').fill('Too many tabs');
+  await d.getByRole('button', { name: 'Send' }).tap();
+  await d.getByText('Sending failed').waitFor();
+  soll((await d.locator('textarea').inputValue()) === 'Too many tabs', 'Text nach Fehler weg');
+  p.status = 200;
+  await d.getByRole('button', { name: 'Send' }).tap();
+  await d.getByText('Thank you').waitFor();
+  soll(p.posts.at(-1).text === 'Too many tabs' && p.posts.at(-1).mail === '' && p.posts.at(-1).log === '', 'falsch gesendet: ' + JSON.stringify(p.posts.at(-1)));
+  await d.getByRole('button', { name: 'Close' }).tap();
+  soll((await lies()).aus, 'fragt nach der Antwort weiter');
+  return p;
+};
+
 /** Text der PDF-Seite, die an den Druckdialog geht */
 const druckseite = (p) => p.evaluate(() => document.querySelector('iframe')?.contentDocument?.body?.innerText ?? '');
 async function pgnLaden(p) {

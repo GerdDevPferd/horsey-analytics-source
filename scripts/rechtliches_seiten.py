@@ -17,7 +17,7 @@ def page(title, en, de, fn):
 <div class="lang" id="de" lang="de">
 {de}
 </div>
-<p><small>Last updated / Stand: 28 December 2026</small></p>
+<p><small>Last updated / Stand: 30 December 2026</small></p>
 </body></html>
 """
 KONTAKT_EN = "Leon Alscher, e-mail: <a href=\"mailto:KONTAKT\">KONTAKT</a>"
@@ -55,7 +55,7 @@ privacy_en = f"""<h1>Privacy policy</h1>
 </ul>
 <p>Horsey Analytics' use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <h2>Feedback form (optional)</h2>
-<p>If you send a message under <i>Feedback &amp; bug reports</i>, we receive your text, the app version, your browser type, window size and language, and, only if you add them, your e-mail address and the app's log. The log can contain file names and usernames. Before you send, the form shows the technical details and the log. Without an e-mail address, and if you name nobody in the text or log, the message does not tell us who you are.</p>
+<p>If you send a message under <i>Feedback &amp; bug reports</i> or in the message in which Leon asks for feedback, we receive your text, the app version, your browser type, window size and language, and, only if you add them, your e-mail address and the app's log. The log can contain file names and usernames. Before you send, the form shows the technical details and the log. Without an e-mail address, and if you name nobody in the text or log, the message does not tell us who you are.</p>
 <ul>
 <li><b>How it reaches us:</b> through a function of this app at Cloudflare (<code>/api/feedback</code>) and the e-mail service Resend (Resend, Inc., USA, certified under the EU-US Data Privacy Framework) to our Gmail mailbox (Google). See the privacy policies of <a href="https://resend.com/legal/privacy-policy">Resend</a> and <a href="https://policies.google.com/privacy">Google</a>.</li>
 <li><b>IP address:</b> the function does not store it or pass it on. It keeps it in memory for a short time only, to stop mass mailings.</li>
@@ -96,7 +96,7 @@ privacy_de = f"""<h1>Datenschutzerklärung</h1>
 </ul>
 <p>Die Nutzung und Weitergabe von Informationen, die Horsey Analytics über Google-APIs erhält, entspricht der <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a> einschließlich der Anforderungen zur eingeschränkten Nutzung (Limited Use).</p>
 <h2>Feedback-Formular (freiwillig)</h2>
-<p>Schickst du unter <i>Feedback &amp; Fehler melden</i> eine Nachricht ab, erhalten wir deinen Text, den Stand der App, Browsertyp, Fenstergröße und Sprache und, nur wenn du sie angibst, deine E-Mail-Adresse und das Protokoll der App. Im Protokoll können Dateinamen und Benutzernamen stehen. Die technischen Angaben und das Protokoll zeigt das Formular vor dem Absenden an. Ohne E-Mail-Adresse, und wenn in Text und Protokoll kein Name steht, erfahren wir aus der Nachricht nicht, wer du bist.</p>
+<p>Schickst du unter <i>Feedback &amp; Fehler melden</i> oder in der Nachricht, in der Leon um Feedback bittet, etwas ab, erhalten wir deinen Text, den Stand der App, Browsertyp, Fenstergröße und Sprache und, nur wenn du sie angibst, deine E-Mail-Adresse und das Protokoll der App. Im Protokoll können Dateinamen und Benutzernamen stehen. Die technischen Angaben und das Protokoll zeigt das Formular vor dem Absenden an. Ohne E-Mail-Adresse, und wenn in Text und Protokoll kein Name steht, erfahren wir aus der Nachricht nicht, wer du bist.</p>
 <ul>
 <li><b>Weg:</b> über eine Funktion dieser App bei Cloudflare (<code>/api/feedback</code>) und den E-Mail-Dienst Resend (Resend, Inc., USA, zertifiziert nach dem EU-US Data Privacy Framework) in unser Gmail-Postfach (Google). Siehe die Datenschutzerklärungen von <a href="https://resend.com/legal/privacy-policy">Resend</a> und <a href="https://policies.google.com/privacy?hl=de">Google</a>.</li>
 <li><b>IP-Adresse:</b> Die Funktion speichert sie nicht und gibt sie nicht weiter. Sie hält sie nur kurz im Arbeitsspeicher, um Massensendungen zu bremsen.</li>

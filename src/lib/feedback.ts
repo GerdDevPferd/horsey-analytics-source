@@ -3,6 +3,7 @@
 // Die Adresse steht in feedbackConfig.ts.
 import { protokoll } from './log.svelte';
 import { FEEDBACK_MAIL } from './feedbackConfig';
+import { abschalten } from './feedbackBitte';
 
 declare const __BUILD__: string;
 export const STAND = typeof __BUILD__ === 'string' ? __BUILD__ : '';
@@ -54,7 +55,9 @@ export async function senden(b: { text: string; mail: string; info: string; log:
       signal: AbortSignal.timeout(20000),
     });
     const j = await r.json();
-    return r.ok && j.ok === true ? '' : j.error || 'versand';
+    if (!r.ok || j.ok !== true) return j.error || 'versand';
+    void abschalten(); // wer geschrieben hat, wird nicht mehr darum gebeten
+    return '';
   } catch {
     return 'versand';
   }
