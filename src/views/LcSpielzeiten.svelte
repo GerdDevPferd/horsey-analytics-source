@@ -3,8 +3,7 @@
   import { t, i18n } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
   import GrafikTabelle from '../lib/GrafikTabelle.svelte';
-  import { run, ensureLoaded } from '../lib/gamesRun.svelte';
-  import * as LC from '../lib/lc';
+  import { ensureLoaded, berichtPartien } from '../lib/gamesRun.svelte';
   import { get } from '../lib/db';
   import { spielzeiten, STUNDEN, type Zeile } from '../lib/spielzeiten';
 
@@ -12,11 +11,7 @@
   let wochenStart = $state<'montag' | 'sonntag'>('montag');
   get<'montag' | 'sonntag'>('wochen-start').then((v) => v && (wochenStart = v));
 
-  const d = $derived.by(() => {
-    void run.version;
-    void run.lc.konten?.length, run.lc.ratingVon, run.lc.ratingBis;
-    return spielzeiten(Object.values(run.data?.partien ?? {}).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis)), wochenStart);
-  });
+  const d = $derived(spielzeiten(berichtPartien(), wochenStart));
   const sprache = $derived(i18n.lang === 'en' ? 'en-GB' : 'de-DE');
   // 4. Januar 2026 war ein Sonntag
   const tagName = (k: number) => new Date(2026, 0, 4 + k).toLocaleDateString(sprache, { weekday: 'long' });

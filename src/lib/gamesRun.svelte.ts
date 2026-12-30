@@ -30,6 +30,9 @@ class Run {
   /** alle Repertoire-Dateien (für „Repertoires ▾“) */
   reps = $state.raw<LoadedRep[]>([]);
   lc = $state<LC.LcSettings>(LC.lcDefaults());
+  /** Zugfolge aus der Filterleiste; gilt bis zum Schließen und wird nicht gespeichert */
+  zf = $state('');
+  zfZuege = $derived(LC.zfNorm(this.zf));
   checkedFor: string | null = null;
   abort: AbortController | null = null;
 }
@@ -42,6 +45,15 @@ async function ensureLc() {
   run.lc = await LC.loadLc();
   await kontoNamen();
   kontoFilterSetzen();
+}
+
+/** Zählt die Partie mit den Filtern der Auswertung (Zeitraum, Konten, Gegner-Rating, Zugfolge)? Jeder Reiter mit
+ *  Filterleiste nimmt genau diese Partien (Leon 30.12.: Zahlen wichen ab, weil die Partienliste Konten und Zeitraum ausließ). */
+export const imBericht = (g: G.GameEntry) => LC.imZeitraum(g, run.lc.von, run.lc.bis) && (!run.zfZuege.length || LC.zfMatch(LC.zugKette(g), run.zfZuege));
+/** die Partien der Auswertung nach den Filtern; meldet sich bei neuen Partien und geänderten Filtern */
+export function berichtPartien(): G.GameEntry[] {
+  void run.version;
+  return Object.values(run.data?.partien ?? {}).filter(imBericht);
 }
 
 export function saveLc() {

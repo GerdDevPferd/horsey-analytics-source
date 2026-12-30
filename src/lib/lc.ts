@@ -331,8 +331,7 @@ export function partieDauer(g: GameEntry): [number | null, boolean] {
 }
 
 /** Die letzten n Kalenderwochen (älteste zuerst, die letzte ist die laufende): Beginn und Beschriftung „TT.MM.“ */
-export function wochenFenster(n: number, start: 'montag' | 'sonntag' = 'montag'): { ts: number; label: string }[] {
-  const heute = new Date();
+export function wochenFenster(n: number, start: 'montag' | 'sonntag' = 'montag', heute = new Date()): { ts: number; label: string }[] {
   const wd = (heute.getDay() + 6) % 7; // Montag = 0 wie Pythons weekday()
   const versatz = start === 'sonntag' ? (wd + 1) % 7 : wd;
   const out: { ts: number; label: string }[] = [];
@@ -341,6 +340,19 @@ export function wochenFenster(n: number, start: 'montag' | 'sonntag' = 'montag')
     out.push({ ts: d.getTime(), label: `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.` });
   }
   return out;
+}
+
+/** Wochen des gewählten Zeitraums (von/bis als „JJJJ-MM“), höchstens die letzten 52 davon; ohne Zeitraum die letzten 52 */
+export function wochenImZeitraum(von: string, bis: string, start: 'montag' | 'sonntag' = 'montag', jetzt = new Date(), max = 52): { ts: number; label: string }[] {
+  const [bj, bm] = bis.split('-').map(Number);
+  const ende = bis && new Date(bj, bm, 0) < jetzt ? new Date(bj, bm, 0) : jetzt;
+  const alle = wochenFenster(max, start, ende);
+  if (!von) return alle;
+  const [vj, vm] = von.split('-').map(Number);
+  const ab = new Date(vj, vm - 1, 1).getTime();
+  // die Woche, in der der Zeitraum beginnt, gehört dazu
+  const i = alle.filter((w) => w.ts <= ab).length - 1;
+  return i > 0 ? alle.slice(i) : alle;
 }
 
 /** Tausenderpunkt wie tsd_() im alten Programm */

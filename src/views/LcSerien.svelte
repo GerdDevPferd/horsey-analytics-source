@@ -2,17 +2,12 @@
   // Auswertung › Zeit, ganz unten (Leon 29.12.): aktuelle Serie, längste Sieges- und Niederlagenserie. Rechnung in serien.ts.
   import { t, i18n } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
-  import { run } from '../lib/gamesRun.svelte';
-  import * as LC from '../lib/lc';
+  import { berichtPartien } from '../lib/gamesRun.svelte';
   import { partieLink } from '../lib/partieLink';
   import { serien, type Serie } from '../lib/serien';
   import type { GameEntry } from '../lib/games';
 
-  const d = $derived.by(() => {
-    void run.version;
-    void run.lc.konten?.length, run.lc.ratingVon, run.lc.ratingBis;
-    return serien(Object.values(run.data?.partien ?? {}).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis)));
-  });
+  const d = $derived(serien(berichtPartien()));
   const datum = (g: GameEntry) => new Date(g.zeit_ms).toLocaleDateString(i18n.lang === 'en' ? 'en-GB' : 'de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const wort = (s: Serie) => t(s.n === 1 ? `sr.${s.art}1` : `sr.${s.art}`, { n: s.n });
 </script>

@@ -5,21 +5,17 @@
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
   import Mehr from '../lib/Mehr.svelte';
-  import { run, ensureLoaded } from '../lib/gamesRun.svelte';
+  import { ensureLoaded, berichtPartien } from '../lib/gamesRun.svelte';
+  import PartienStand from '../lib/PartienStand.svelte';
   import NachrechnenStand from '../lib/NachrechnenStand.svelte';
   import LcFehlerListe from './LcFehlerListe.svelte';
   import * as FK from '../lib/fehlerKarte';
-  import * as LC from '../lib/lc';
   import type { Role } from 'chessops/types';
 
   ensureLoaded().catch(() => {});
-  const partien = $derived.by(() => {
-    void run.version;
-    // Leon 20.12.: Filter der Auswertung (Zeitraum, Konten, Gegner-Rating) gelten auch hier
-    void run.lc.konten?.length, run.lc.ratingVon, run.lc.ratingBis;
-    return Object.values(run.data?.partien ?? {}).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis));
-  });
+  const partien = $derived(berichtPartien()); // Leon 20.12.: Filter der Auswertung gelten auch hier
   const alle = $derived(FK.zuegeSammeln(partien));
+  const bewertet = $derived(partien.filter((g) => FK.zuegeSammeln([g]).length).length);
 
   const gespeichert = (() => {
     try {
@@ -101,7 +97,10 @@
   const pz = (v: number) => `${Math.round(v * 100)} %`;
 </script>
 
-{#if eigene.length}<div class="leit"><b>{pz(quoteGesamt)}</b><span>{t('gz.fehler')}</span></div>{/if}
+{#if eigene.length}
+  <div class="leit"><b>{pz(quoteGesamt)}</b><span>{t('gz.fehler')}</span></div>
+  <PartienStand n={bewertet} gesamt={partien.length} fehlt={[['ps.ohneBew', partien.length - bewertet]]} />
+{/if}
 <NachrechnenStand />
 <!-- Leon 22.12.: die Liste steht vor der Karte -->
 <LcFehlerListe {partien} stufe={f.stufe} />

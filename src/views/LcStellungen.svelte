@@ -3,14 +3,10 @@
   // Reiter „Stellungen“ wie im alten Bericht: wie oft du die Stellungen deines Repertoires erreicht hast.
   import Help from '../lib/Help.svelte';
   import { t, type Key } from '../lib/i18n.svelte';
-  import { run } from '../lib/gamesRun.svelte';
-  import { imZeitraum } from '../lib/lc';
+  import { run, berichtPartien } from '../lib/gamesRun.svelte';
   import * as R from '../lib/report';
 
-  const games = $derived.by(() => {
-    void run.version;
-    return run.data ? Object.values(run.data.partien).filter((g) => imZeitraum(g, run.lc.von, run.lc.bis)) : [];
-  });
+  const games = $derived(berichtPartien());
   const data = $derived(run.index ? R.stellungsHaeufigkeit(games, run.index) : []);
   const gesamt = $derived(data.reduce((a, f) => a + f.gesamt, 0));
   const erreicht = $derived(data.reduce((a, f) => a + f.erreicht, 0));

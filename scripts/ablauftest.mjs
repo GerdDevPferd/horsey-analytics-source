@@ -1898,14 +1898,72 @@ const ABLAEUFE = {
     await m.getByText('Weiß 2', { exact: true }).click();
     soll((await p.locator('.partie').count()) === 3, 'wirkt schon vor dem Übernehmen');
     await m.getByRole('button', { name: 'Apply' }).click();
-    // die Partienliste zeigt immer alle Konten, das Rating wirkt auch dort
-    await bis(async () => (await p.locator('.partie').count()) === 2, 'Rating wirkt nicht');
+    // Leon 30.12.: Konto und Rating gelten auch in der Partienliste; übrig ist nur die Partie von „eins“ gegen 1900
+    await bis(async () => (await p.locator('.partie').count()) === 1, 'Konto oder Rating wirkt in der Partienliste nicht');
+    // eine von der Startseite angesprungene Partie steht trotzdem in der Liste
+    await gehe(p, 'games/game-b');
+    await bis(async () => (await p.locator('.partie').count()) === 2 && /outside the filters/.test(await p.locator('[data-k=b]').innerText()), 'angesprungene Partie fehlt');
     await p.locator('.am-knopf').click();
     soll(/Accounts: eins\b/.test(await m.innerText()) && /Repertoires: 1 of 2/.test(await m.innerText()), 'Konto oder Repertoires nicht übernommen: ' + flach(await m.innerText()));
     await p.keyboard.press('Escape');
     await gehe(p, 'games/tab-forecast');
     await bis(async () => /Calculated with: Weiß(?! 2)/.test(await p.locator('main').innerText()), 'Prognose nennt die Repertoires nicht');
     return p;
+  },
+  async 'Auswertung: Filter gelten in jedem Reiter, weniger Partien haben einen Grund'() {
+    const zug = 'e4 e5 Nf3 Nc6 Bb5';
+    const uhr = [180, 180, 178, 177, 175];
+    const evals = [20, 20, 20, 20, 20];
+    const partie = (id, x) => [id, { id, zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: id, gegnerElo: 1500, ergebnis: '1-0', tempo: 'Blitz', tc: '180+0', dauer: 300, plattform: 'chesscom', konto: 'cc:zwei', moves: zug, uhr, evals, ...x }];
+    const partien = Object.fromEntries([
+      ...Array.from({ length: 23 }, (_, i) => partie('a' + i)),
+      partie('ohneBew', { evals: undefined }),
+      partie('rapid', { tempo: 'Rapid', tc: '900+0' }),
+      partie('ohneUhr', { uhr: null }),
+      partie('alt', { zeit_ms: Date.UTC(2026, 2, 5) }),
+      ...['l1', 'l2'].map((id) => partie(id, { plattform: 'lichess', konto: 'li:eins' })),
+    ]);
+    for (const geraet of [PC, IPHONE]) {
+      const p = await seite({ geraet, kv: { games: { partien }, 'lichess-name': 'eins', 'chesscom-name': 'zwei', 'lc-autostart': false }, dateien: { 'Weiß.pgn': PGN } });
+      await gehe(p, 'games/tab-list');
+      await bis(async () => (await p.locator('.partie').count()) === 29, 'nicht alle Partien da');
+      if (geraet === IPHONE) await p.locator('.am-knopf').click();
+      const f = p.locator(geraet === PC ? '.seitlich' : '.am-inhalt');
+      await f.getByText('Lichess eins').click();
+      await f.locator('input[type=month]').first().fill('2026-06');
+      await f.getByRole('button', { name: 'Übernehmen' }).click();
+      await bis(async () => (await p.locator('.partie').count()) === 26, 'Konto und Zeitraum gelten nicht in der Partienliste');
+      if (geraet === PC) soll(/lassen 26 von 29 Partien übrig/.test(await f.innerText()), 'Zahl an den Filtern fehlt: ' + flach(await f.innerText()));
+      const text = async (k) => {
+        await gehe(p, 'games/tab-' + k);
+        await p.waitForTimeout(300);
+        if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/filter-${k}-${geraet === PC ? 'pc' : 'handy'}.png` });
+        return flach(await p.locator('.inhalt').innerText());
+      };
+      const erwartet = [
+        ['phases', /25 von 26 ausgewählten Partien\. Nicht dabei: 1 ohne vollständige Bewertung\./],
+        ['time', /24 von 26 ausgewählten Partien\. Nicht dabei: 1 mit anderem Tempo, 1 ohne Uhrzeiten\./],
+        ['mistakes', /25 von 26 ausgewählten Partien\. Nicht dabei: 1 ohne Bewertung\./],
+        ['positions', /26 Partien;/],
+        ['volume', /im gewählten Zeitraum/],
+      ];
+      for (const [k, re] of erwartet) {
+        const x = await text(k);
+        soll(re.test(x), `${k}: ${x.slice(0, 600)}`);
+      }
+      soll((await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'Seite ist zu breit');
+      if (geraet === PC) {
+        // die Zugfolge gilt ebenso in jedem Reiter und bleibt beim Tippen im Reiter
+        await gehe(p, 'games/tab-phases');
+        await f.locator('.zf').fill('1.d4');
+        await bis(async () => /Noch keine Partie ganz bewertet/.test(await p.locator('.inhalt').innerText()), 'Zugfolge wirkt in Phasen nicht');
+        await f.locator('.zf').fill('');
+        await bis(async () => /25 von 26/.test(await p.locator('.inhalt').innerText()), 'Zugfolge bleibt hängen');
+      }
+      soll(!p.fehler.length, p.fehler.join());
+      if (geraet === IPHONE) return p;
+      await p.context().close();
+    }
   },
   async 'Fehler: häufigste Fehler je Repertoire, auch ohne bewertete Partien'() {
     const partie = (id, moves, x) => ({ id, link: 'https://lichess.org/' + id, zeit_ms: Date.UTC(2026, 10, 5), farbe: 'white', gegner: id, ergebnis: '0-1', tempo: 'Blitz', plattform: 'lichess', moves, ...x });
@@ -2509,7 +2567,7 @@ const ABLAEUFE = {
       const z = p.locator('.ph');
       await bis(async () => /je Partie/.test(await z.innerText()), 'Ansicht leer');
       const text = flach(await z.innerText());
-      soll(/^100 % deiner Fehler passieren im Mittelspiel 0,5 Fehler je Partie 40 von 100 Partien bewertet/.test(text), 'Kopf: ' + text.slice(0, 200));
+      soll(/^100 % deiner Fehler passieren im Mittelspiel 0,5 Fehler je Partie 40 Partien 40 von 100 ausgewählten Partien\. Nicht dabei: 60 ohne vollständige Bewertung/.test(text), 'Kopf: ' + text.slice(0, 200));
       soll(/mehr Niederlagen als sonst \(75 % statt 50 %\)/.test(text), 'Hinweis zur Auswahl: ' + text);
       soll(/Mittelspiel ab etwa Zug 3 12,5 Gegner 0,0 mehr als deine Gegner/.test(text), 'Fehlerquote: ' + text);
       soll(/Nach Zug 5 Im Schnitt \d+ % Siege \d+ % Niederlagen \d+ %/.test(text), 'Verlauf: ' + text);
@@ -2541,7 +2599,7 @@ const ABLAEUFE = {
     let offen = 0;
     await bis(async () => {
       offen += await p.locator('.schwebend[open]').count();
-      return /40 von 40 Partien bewertet/.test(flach(await z.innerText()));
+      return /Fehler je Partie 40 Partien(?! 40 von)/.test(flach(await z.innerText()));
     }, 'nicht fertig geworden', 180000); // echte Rechenarbeit: allein schon rund 50 s, auf langsamen Rechnern mehr
     soll(!offen, 'Fenster ist von selbst aufgegangen');
     await bis(async () => !(await p.locator('.schwebend').count()), 'Zeile bleibt nach dem Ende stehen');
@@ -2549,7 +2607,7 @@ const ABLAEUFE = {
     soll(/100 % deiner Fehler/.test(flach(await z.innerText())), 'Damenverlust nicht als Fehler erkannt: ' + flach(await z.innerText()).slice(0, 200));
     await p.waitForTimeout(500);
     await p.reload();
-    await bis(async () => /40 von 40 Partien bewertet/.test(flach(await z.innerText())), 'nach dem Neuladen weg');
+    await bis(async () => /Fehler je Partie 40 Partien(?! 40 von)/.test(flach(await z.innerText())), 'nach dem Neuladen weg');
     return p;
   },
   async 'Partien-Check: alter Bestand bekommt die fehlenden Partien seit dem Zeitraum'() {

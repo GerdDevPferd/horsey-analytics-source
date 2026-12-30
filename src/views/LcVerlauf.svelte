@@ -2,12 +2,13 @@
   import GrafikTabelle from '../lib/GrafikTabelle.svelte';
   // Reiter „Verlauf & Ausbeute“ wie im alten Bericht: oben die fünf Kennzahlen-Karten (_lc_karten),
   // darunter Repertoire-Tiefe, Verlauf der Eröffnung, Punkteausbeute und Zeitformate (baue_auswertung).
+  import PartienStand from '../lib/PartienStand.svelte';
   import Help from '../lib/Help.svelte';
   import Bars from '../lib/charts/Bars.svelte';
   import Stacked from '../lib/charts/Stacked.svelte';
   import KzCard from '../lib/charts/KzCard.svelte';
   import { t, i18n } from '../lib/i18n.svelte';
-  import { run } from '../lib/gamesRun.svelte';
+  import { run, berichtPartien } from '../lib/gamesRun.svelte';
   import * as LC from '../lib/lc';
   import { sortable } from '../lib/sortable';
   import { unsicher } from '../lib/unsicher';
@@ -19,10 +20,7 @@
   let wochenStart = $state<'montag' | 'sonntag'>('montag');
   get<'montag' | 'sonntag'>('wochen-start').then((v) => v && (wochenStart = v));
 
-  const imZr = $derived.by(() => {
-    void run.version;
-    return run.data ? Object.values(run.data.partien).filter((g) => g.zeit_ms && LC.imZeitraum(g, run.lc.von, run.lc.bis)) : [];
-  });
+  const imZr = $derived(berichtPartien().filter((g) => g.zeit_ms));
   const imRep = (l: GameEntry[]) => l.filter((g) => g.check && g.check.status !== 'nicht_im_rep');
   const partien = $derived(imRep(imZr));
   const tiefe = (g: GameEntry) => (g.check?.halbzuege ?? 0) / 2;
@@ -242,6 +240,7 @@
     </div>
   {/if}
 
+  <PartienStand n={partien.length} gesamt={imZr.length} fehlt={[['ps.rep', imZr.length - partien.length]]} />
   {#if !partien.length}
     <p class="muted">{t('lv.none')}</p>
   {:else}

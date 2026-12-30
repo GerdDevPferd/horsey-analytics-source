@@ -5,22 +5,20 @@
   // als gestapelte Säulen je Tempo, darunter die Monate mit Partien, Stunden, Ø Dauer und Aufteilung nach Tempo.
   import Help from '../lib/Help.svelte';
   import { t } from '../lib/i18n.svelte';
-  import { run } from '../lib/gamesRun.svelte';
+  import { run, berichtPartien } from '../lib/gamesRun.svelte';
   import * as LC from '../lib/lc';
   import { get } from '../lib/db';
 
   const SERIEN_FARBEN = ['#2f6fd6', '#c62828', '#2e7d32', '#b08a00', '#6a4fb3', '#00838f'];
-  const NW = 52;
   let wochenStart = $state<'montag' | 'sonntag'>('montag');
   get<'montag' | 'sonntag'>('wochen-start').then((v) => v && (wochenStart = v));
   const fmt = (v: number) => LC.fx(v, 1).replace('.', ',');
 
   const vol = $derived.by(() => {
-    void run.version;
-    // nur der Konten-Filter (Konten ▾); das Spielvolumen hat sein eigenes Wochenfenster
-    const partien = run.data ? Object.values(run.data.partien).filter((g) => LC.imZeitraum(g, '', '')) : [];
+    const partien = berichtPartien();
     if (!partien.length) return null;
-    const fenster = LC.wochenFenster(NW, wochenStart);
+    const fenster = LC.wochenImZeitraum(run.lc.von, run.lc.bis, wochenStart);
+    const NW = fenster.length;
     const tempi: string[] = [];
     for (const g of partien) {
       const tp = LC.tempoVon(g);
@@ -83,6 +81,7 @@
     return { fenster, serien, ges, zeilen, echt, geschaetzt };
   });
 
+  const zeitraum = $derived(!!(run.lc.von || run.lc.bis));
   const hinweis = $derived(
     vol ? t('lsv.hint', { n: vol.echt }) + (vol.geschaetzt ? t('lsv.hintEst', { n: vol.geschaetzt }) : '') + t('lsv.hintEnd') : '',
   );
@@ -98,10 +97,10 @@
     if (hi === 0) hi = 1;
     const pad = hi * 0.08;
     const hi2 = hi + pad;
-    const n = NW;
+    const n = vol.fenster.length;
     const x = (i: number) => L + ((B - L - R) * (i + 0.5)) / n;
     const y = (v: number) => O + (H - O - U) * (1 - v / hi2);
-    const bw = ((B - L - R) / n) * 0.7;
+    const bw = Math.min(40, ((B - L - R) / n) * 0.7);
     return { x, y, bw, ticks: [0, hi2 / 2, hi], labels: [...new Set([0, n >> 1, n - 1])].sort((a, b) => a - b) };
   });
 </script>
@@ -110,14 +109,14 @@
   {#if !vol}
     <p class="muted">{t('le.none')}</p>
   {:else}
-    <div class="leit"><b>{fmt(vol.ges)}</b><span>{t('lsv.h')} {t('gz.stunden')}</span></div>
-    <div class="neben"><span>{t('gz.woche', { h: fmt(vol.ges / NW) })}</span></div>
+    <div class="leit"><b>{fmt(vol.ges)}</b><span>{t('lsv.h')} {t(zeitraum ? 'gz.stundenZr' : 'gz.stunden')}</span></div>
+    <div class="neben"><span>{t('gz.woche', { h: fmt(vol.ges / vol.fenster.length) })}</span></div>
     <GrafikTabelle id="lsv">
     {#snippet kopf()}{t('lsv.title')}<Help text={hinweis} />{/snippet}
     {#snippet grafik()}
     <div class="gk">
       <div class="t">
-        <b>{t('lsv.chartTitle')}</b>
+        <b>{t(zeitraum ? 'lsv.chartTitleZr' : 'lsv.chartTitle')}</b>
         <span class="klein">{t('lsv.weekFrom', { d: wochenStart === 'sonntag' ? t('lsv.sunday') : t('lsv.monday') })}</span>
       </div>
       {#if chart}

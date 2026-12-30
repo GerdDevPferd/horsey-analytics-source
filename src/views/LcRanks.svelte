@@ -8,16 +8,12 @@
   import Board from '../lib/Board.svelte';
   import Help from '../lib/Help.svelte';
   import { t, zeigeZuege as zz } from '../lib/i18n.svelte';
-  import { run, saveLc } from '../lib/gamesRun.svelte';
-  import { imZeitraum } from '../lib/lc';
+  import { run, saveLc, berichtPartien } from '../lib/gamesRun.svelte';
   import { partieLink } from '../lib/partieLink';
   import { openInEditor } from '../lib/nav';
   import * as R from '../lib/report';
 
-  const games = $derived.by(() => {
-    void run.version;
-    return run.data ? Object.values(run.data.partien).filter((g) => imZeitraum(g, run.lc.von, run.lc.bis)) : [];
-  });
+  const games = $derived(berichtPartien());
   const nov = $derived(run.index ? R.novelties(games, run.index) : []);
   const end = $derived(run.index ? R.ends(games, run.index) : []);
   const schwelle = $derived(run.lc.schwelle);

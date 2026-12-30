@@ -2,10 +2,11 @@
   // Reiter „Eröffnungen“ wie im alten Bericht (eroeffnungen_tabelle): je Farbe Streudiagramm und Tabelle
   // „Bewertung je Eröffnung“ an allen Messpunkten + Δ 5 Züge danach, gewichtet sortierbar, Zeile → Partien.
   import EroeffnungHover from '../lib/EroeffnungHover.svelte';
+  import PartienStand from '../lib/PartienStand.svelte';
   import Help from '../lib/Help.svelte';
   import Scatter from '../lib/charts/Scatter.svelte';
   import { t } from '../lib/i18n.svelte';
-  import { run } from '../lib/gamesRun.svelte';
+  import { run, berichtPartien } from '../lib/gamesRun.svelte';
   import * as LC from '../lib/lc';
   import { ownResult, type Color, type GameEntry } from '../lib/games';
   import { sortable } from '../lib/sortable';
@@ -24,12 +25,8 @@
     farbe = f;
     localStorage.setItem('eroeff-farbe', f === 'white' ? 'w' : 's');
   }
-  const games = $derived.by(() => {
-    void run.version;
-    return run.data
-      ? Object.values(run.data.partien).filter((g) => g.check && g.check.status !== 'nicht_im_rep' && LC.imZeitraum(g, run.lc.von, run.lc.bis))
-      : [];
-  });
+  const auswahl = $derived(berichtPartien());
+  const games = $derived(auswahl.filter((g) => g.check && g.check.status !== 'nicht_im_rep'));
   const gruppen = $derived(LC.eroeffnungenZuordnen(games));
   const txt = (w: number) => LC.einheitText(w, ein);
   const dTxt = (w: number) => (ein === 'cp' ? (w >= 0 ? '+' : '') + LC.fx(w, 2) : (w >= 0 ? '+' : '') + LC.fx(w, 1) + ' %');
@@ -112,10 +109,11 @@
       <button class:akt={farbe === 'black'} onclick={() => setFarbe('black')}>♚ {t('ed.black')}</button>
     </span>
   </div>
+  <PartienStand n={games.length} gesamt={auswahl.length} fehlt={[['ps.rep', auswahl.length - games.length]]} />
   {#if !gruppen.size}
     <p class="hinweis"><i>{t('le.none')}</i></p>
   {:else}
-    {#key [farbe, ein, mass, run.version, run.lc.von, run.lc.bis].join('|')}
+    {#key [farbe, ein, mass, run.version, run.lc.von, run.lc.bis, run.zf].join('|')}
       {#if tabelle.max}
         <Scatter
           punkte={tabelle.streu}

@@ -2,11 +2,12 @@
   import GrafikTabelle from '../lib/GrafikTabelle.svelte';
   // Reiter „Bewertung“ wie im alten Bericht (bewertung_auswertung + genauigkeit_auswertung):
   // drei Messpunkte je Gruppe und Zeitformat, Linien je Zeitformat, „Nach dem Repertoire“, Balken je Gruppe/Monat.
+  import PartienStand from '../lib/PartienStand.svelte';
   import Help from '../lib/Help.svelte';
   import DivBars from '../lib/charts/DivBars.svelte';
   import Lines from '../lib/charts/Lines.svelte';
   import { t, i18n } from '../lib/i18n.svelte';
-  import { run } from '../lib/gamesRun.svelte';
+  import { run, berichtPartien } from '../lib/gamesRun.svelte';
   import * as LC from '../lib/lc';
   import { sortable } from '../lib/sortable';
   import type { GameEntry } from '../lib/games';
@@ -14,12 +15,8 @@
   const ein = $derived(run.lc.bewEinheit);
   const mass = $derived(run.lc.bewMass);
   const en = $derived(i18n.lang === 'en');
-  const games = $derived.by(() => {
-    void run.version;
-    return run.data
-      ? Object.values(run.data.partien).filter((g) => g.check && g.check.status !== 'nicht_im_rep' && LC.imZeitraum(g, run.lc.von, run.lc.bis))
-      : [];
-  });
+  const auswahl = $derived(berichtPartien());
+  const games = $derived(auswahl.filter((g) => g.check && g.check.status !== 'nicht_im_rep'));
   const analysiert = $derived(games.filter((g) => LC.MESSPUNKTE.some((mp) => LC.bewertung(g, mp))));
   const vonLichess = $derived(analysiert.filter((g) => g.evals?.length).length);
   const MP_NAME = $derived<Record<LC.Messpunkt, string>>({ rep: t('lb.mpRep'), z10: t('lb.mpZ10'), li: t('lb.mpLi') });
@@ -131,12 +128,13 @@
 <div class="bericht-tab">
   {#if gesamt[1]}<div class="leit"><b>{txt(gesamt[0])}</b><span>{t(LEIT[mpWahl][mass === 'median' ? 1 : 0])}</span></div>{/if}
   <h3>{t('lb.title')}<Help text={hint} /></h3>
+  <PartienStand n={games.length} gesamt={auswahl.length} fehlt={[['ps.rep', auswahl.length - games.length]]} />
   <p class="klein">{@html t('lb.count', { a: analysiert.length, n: games.length, li: vonLichess, sf: analysiert.length - vonLichess })}</p>
   {#if !analysiert.length}
     <p class="hinweis"><i>{t('lb.none')}</i></p>
   {:else}
     {@render messpunktWahl('oben')}
-    {#key [ein, mass, run.version, run.lc.von, run.lc.bis].join('|')}
+    {#key [ein, mass, run.version, run.lc.von, run.lc.bis, run.zf].join('|')}
       {#each tabellen as tab, ti}
         {#if ti === 1 && serien.length}
           <h4 class="tab-titel">{t('lb.linesTitle')}<Help text={t('lb.linesHint')} /></h4>

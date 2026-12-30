@@ -31,7 +31,7 @@
   import * as LC from '../lib/lc';
   import * as R from '../lib/report';
   import * as B from '../lib/batch.svelte';
-  import { run, aeltereFehlen, ensureLoaded, pruefen, saveLc, names, cancel, kontoNamen, kontoFilterSetzen } from '../lib/gamesRun.svelte';
+  import { run, berichtPartien, aeltereFehlen, ensureLoaded, pruefen, saveLc, names, cancel, kontoNamen, kontoFilterSetzen } from '../lib/gamesRun.svelte';
   import { openInEditor } from '../lib/nav';
   import LcBewertung from './LcBewertung.svelte';
   import LcFehlerKarte from './LcFehlerKarte.svelte';
@@ -162,14 +162,24 @@
   let show = $state<Record<string, boolean>>({ abweichung: true, neuerung: true, ende: true, nicht_im_rep: true });
   let fColor = $state<'' | G.Color>('');
   let fOpening = $state('');
-  let zf = $state('');
+  // Zugfolge: gilt kurz nach dem Tippen in jedem Reiter
+  let zf = $state(run.zf);
+  let zfUhr: ReturnType<typeof setTimeout>;
+  function zfSetzen(v: string, warten = 0) {
+    zf = v;
+    clearTimeout(zfUhr);
+    zfUhr = setTimeout(() => (run.zf = v), warten);
+  }
   let limit = $state(60);
 
-  const list = $derived.by(() => {
+  const list = $derived(berichtPartien().sort((a, b) => b.zeit_ms - a.zeit_ms));
+  /** alle geladenen Partien; ohne Datum stehen sie nur in der Datenbank */
+  const geladen = $derived.by(() => {
     void run.version;
-    const data = run.data;
-    return data ? Object.values(data.partien).filter(LC.imRating).sort((a, b) => b.zeit_ms - a.zeit_ms) : [];
+    return Object.values(run.data?.partien ?? {}).filter((g) => g.zeit_ms || g.plattform !== 'eigen');
   });
+  /** von der Startseite angesprungene Partie: steht auch dann in der Liste, wenn die Filter sie weglassen */
+  let sprung = $state('');
   const jeStatus = $derived.by(() => {
     const n = { abweichung: 0, neuerung: 0, ende: 0, nicht_im_rep: 0 };
     for (const g of list) if (g.check) n[g.check.status]++;
@@ -204,17 +214,17 @@
     const op = LC.eroeffnungName(g);
     return op === basis || op.startsWith(basis + ':') || op.startsWith(basis + ',');
   }
-  const zfTokens = $derived(LC.zfNorm(zf));
-  const filtered = $derived(
+  const imFilter = $derived(
     list.filter(
       (g) =>
         (!voll ? EINFACH_ZEIGT.includes(g.check?.status ?? 'nicht_im_rep') : show[g.check?.status ?? 'nicht_im_rep'] !== false) &&
         (!fColor || g.farbe === fColor) &&
-        passtOpening(g) &&
-        (!zfTokens.length || LC.zfMatch(LC.zugKette(g), zfTokens)),
+        passtOpening(g),
     ),
   );
-  const zfCount = $derived(zfTokens.length ? list.filter((g) => LC.zfMatch(LC.zugKette(g), zfTokens)).length : null);
+  const zusatz = $derived(sprung && !imFilter.some((g) => g.id === sprung) ? geladen.find((g) => g.id === sprung) : undefined);
+  const filtered = $derived(zusatz ? [...imFilter, zusatz].sort((a, b) => b.zeit_ms - a.zeit_ms) : imFilter);
+  const zfCount = $derived(run.zfZuege.length ? list.length : null);
   $effect(() => {
     void filtered;
     limit = 60;
@@ -251,6 +261,7 @@
   /** ein Knopf für Repertoires, Zeitraum, Gegner-Rating und Konten (Leon 22.12.) */
   async function uebernehmen() {
     optOpen = false;
+    sprung = '';
     const reps = repSel.length === allReps.length ? [] : [...repSel];
     const vorher = $state.snapshot(run.lc.repertoires);
     const repsNeu = reps.length !== vorher.length || reps.some((p) => !vorher.includes(p));
@@ -312,7 +323,7 @@
   });
   const rtShort = $derived(run.lc.ratingVon || run.lc.ratingBis ? `: ${run.lc.ratingVon || '…'}–${run.lc.ratingBis || '…'}` : '');
   const eigeneElo = $derived.by(() => {
-    const r = list.find((g) => g.eigeneElo)?.eigeneElo;
+    const r = geladen.reduce<G.GameEntry | null>((a, g) => (g.eigeneElo && g.zeit_ms > (a?.zeit_ms ?? -1) ? g : a), null)?.eigeneElo;
     return r ? Math.round(r / 50) * 50 : 0;
   });
   function rtWahl(v: number, b: number) {
@@ -387,6 +398,7 @@
 
   function jumpTo(id: string) {
     showTab('partien');
+    sprung = id;
     const i = filtered.findIndex((g) => g.id === id);
     if (i < 0) return;
     limit = Math.max(limit, i + 20);
@@ -520,7 +532,7 @@
 {#snippet zfFilter()}
       <!-- Leon 19.12.: Zugfolgen-Filter (Move order) im Optionen-Knopf statt daneben -->
       <div class="zf-zeile">
-        <input type="search" class="zf" bind:value={zf} placeholder={t('gm.zf')} title={t('gm.zfT')} oninput={() => zf && showTab('partien')} />
+        <input type="search" class="zf" value={zf} placeholder={t('gm.zf')} title={t('gm.zfT')} oninput={(e) => { zfSetzen(e.currentTarget.value, 250); if (zf && !filterbar) showTab('partien'); }} />
         {#if zfCount !== null}<span class="small muted">{t('gm.count', { n: zfCount })}</span>{/if}
       </div>
 {/snippet}
@@ -595,6 +607,7 @@
     {@render partienFilter()}
     {@render repFilter()}
     {@render zfFilter()}
+    {#if gefiltert && !geaendert}<p class="small muted uebrig">{t('gm.uebrig', { n: LC.tsd(list.length), m: LC.tsd(geladen.length) })}</p>{/if}
     {#if geaendert}<div class="opt-fuss"><button class="primary" onclick={uebernehmen} disabled={ungueltig || working} title={t('gm.applyT')}>{t('gm.apply')}</button></div>{/if}
   </aside>
 {/snippet}
@@ -633,7 +646,7 @@
     <!-- Leon 15.12.: Prüfen ist ein Haken-Knopf, alle Einstellungen hinter dem Zahnrad -->
     <button class="primary ik pruefen" onclick={check} disabled={working} title={t('gm.check') + ': ' + t('gm.checkT')} aria-label={t('gm.check')}><Icon name="check" size={18} stroke={2.4} /></button>
     {#if working}<button class="warn" onclick={abort} title={t('gm.cancelT')}>{t('gm.cancel')}</button>{/if}
-    {#if zf}<button class="zf-chip small" title={t('gm.zfT')} onclick={() => (zf = '')}>{zf} · {t('gm.count', { n: zfCount ?? 0 })} ✕</button>{/if}
+    {#if zf && filterbar}<button class="zf-chip small" title={t('gm.zfT')} onclick={() => zfSetzen('')}>{zf} · {t('gm.count', { n: zfCount ?? 0 })} ✕</button>{/if}
     <!-- Stand des letzten Laufs bzw. Fortschritt rechts in derselben Zeile statt eigener Zeilen (Leon 13.12.) -->
     <span class="stand" title={t('gm.title', { name: user || '–' })}>
       {@render standText()}
@@ -657,10 +670,10 @@
       </TabLeiste>
       {/key}
     </div>
-    {#if breit.current && !seitlich && (working || zf)}
+    {#if breit.current && !seitlich && (working || (zf && filterbar))}
       <div class="lauf-zeile">
         {#if working}<button class="warn" onclick={abort} title={t('gm.cancelT')}>{t('gm.cancel')}</button><span class="small muted">{@render standText()}</span>{/if}
-        {#if zf}<button class="zf-chip small" title={t('gm.zfT')} onclick={() => (zf = '')}>{zf} · {t('gm.count', { n: zfCount ?? 0 })} ✕</button>{/if}
+        {#if zf && filterbar}<button class="zf-chip small" title={t('gm.zfT')} onclick={() => zfSetzen('')}>{zf} · {t('gm.count', { n: zfCount ?? 0 })} ✕</button>{/if}
       </div>
     {/if}
 
@@ -735,11 +748,11 @@
             <option value={n}>{n === LC.EROEFFNUNG_UNBEKANNT ? t('gm.other') : n.replace(/ \(übrige\)$/, ' ' + t('gm.rest'))} ({k})</option>
           {/each}
         </select>
-        {#if fColor || fOpening}<span class="n">{t('gm.nOfGames', { n: filtered.length, m: list.length })}</span>{/if}
+        {#if fColor || fOpening}<span class="n">{t('gm.nOfGames', { n: imFilter.length, m: list.length })}</span>{/if}
       </div>
 
       {#if !list.length}
-        <p class="muted">{t('gm.none')}</p>
+        <p class="muted">{t(geladen.length ? 'gm.keineImFilter' : 'gm.none')}</p>
       {:else if !voll && !filtered.length}
         <p class="muted">{t('gm.keineAbw')}</p>
       {/if}
@@ -763,6 +776,7 @@
               <span class="sym" title={c ? statusName(st) : ''}>{SYM[st]}</span>
               {#if c && zugInfo(c)}<span class="zugnr">{zugInfo(c)}</span>{/if}
               {fmtDate(g.zeit_ms)} · <Paarung farbe={g.farbe} gegner={g.gegner} ergebnis={g.ergebnis} ich={g.meta?.[g.farbe] ?? (g.plattform === 'chesscom' ? ccUser : user)} /> · {g.ergebnis} · {g.tempo}
+              {#if g === zusatz}<span class="badge">{t('gm.ausserhalb')}</span>{/if}
               {#if vm.neu}<span class="badge neu">{t('gm.new')}</span>{/if}
               {#if vm.vorher}<span class="badge geaendert">{t('gm.changed', { s: statusName(vm.vorher) })}</span>{/if}
               <span class="pk">

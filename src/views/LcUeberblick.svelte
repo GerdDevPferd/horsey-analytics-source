@@ -4,7 +4,7 @@
   import { t, i18n } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
   import EroeffnungHover from '../lib/EroeffnungHover.svelte';
-  import { run, ensureLoaded } from '../lib/gamesRun.svelte';
+  import { run, ensureLoaded, berichtPartien } from '../lib/gamesRun.svelte';
   import { url } from '../lib/adressen';
   import * as KP from '../lib/kernpunkte';
   import * as LC from '../lib/lc';
@@ -12,11 +12,7 @@
   let { erlaubt }: { erlaubt: string[] } = $props();
 
   ensureLoaded().catch(() => {});
-  const partien = $derived.by(() => {
-    void run.version;
-    void run.lc.konten?.length, run.lc.ratingVon, run.lc.ratingBis;
-    return Object.values(run.data?.partien ?? {}).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis));
-  });
+  const partien = $derived(berichtPartien());
   const e = $derived(KP.kernpunkte(partien));
   const reihe = (x: KP.Aussage) => LC.TEMPO_REIHE[x.tempo] ?? 9;
   // erst das Sichere, dann nach Tempo mit den meisten Partien

@@ -5,7 +5,7 @@
   import Icon from '../lib/Icon.svelte';
   import GrafikTabelle from '../lib/GrafikTabelle.svelte';
   import FazitLabels from '../lib/FazitLabels.svelte';
-  import { run, ensureLoaded } from '../lib/gamesRun.svelte';
+  import { run, ensureLoaded, imBericht } from '../lib/gamesRun.svelte';
   import { beiWechsel } from '../lib/ansicht.svelte';
   import * as FZ from '../lib/fazit.svelte';
   import { fazitNachholen } from '../lib/fazitNachholen';
@@ -37,8 +37,7 @@
   const alle = $derived.by(() => {
     void run.version;
     // Filter aus dem Zahnrad gelten auch hier; Sätze ohne geladene Partie bleiben immer stehen
-    void run.lc.konten?.length, run.lc.ratingVon, run.lc.ratingBis;
-    return FS.zeilen(FZ.fazit.d.saetze, run.data?.partien ?? {}).filter((z) => !z.g || LC.imZeitraum(z.g, run.lc.von, run.lc.bis));
+    return FS.zeilen(FZ.fazit.d.saetze, run.data?.partien ?? {}).filter((z) => !z.g || imBericht(z.g));
   });
   const labels = $derived(FZ.labelListe());
   const nachId = $derived(new Map(labels.map((l) => [l.id, l])));

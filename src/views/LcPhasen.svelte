@@ -4,7 +4,8 @@
   import { t, i18n } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
   import GrafikTabelle from '../lib/GrafikTabelle.svelte';
-  import { run, ensureLoaded } from '../lib/gamesRun.svelte';
+  import { run, ensureLoaded, berichtPartien } from '../lib/gamesRun.svelte';
+  import PartienStand from '../lib/PartienStand.svelte';
   import NachrechnenStand from '../lib/NachrechnenStand.svelte';
   import * as PH from '../lib/phasen';
   import type { Phase, Stufe } from '../lib/fehlerKarte';
@@ -13,11 +14,8 @@
   import { url } from '../lib/adressen';
 
   ensureLoaded().catch(() => {});
-  const gefiltert = $derived.by(() => {
-    void run.version;
-    void run.lc.konten?.length, run.lc.ratingVon, run.lc.ratingBis;
-    return Object.values(run.data?.partien ?? {}).filter((g) => ownResult(g) && LC.imZeitraum(g, run.lc.von, run.lc.bis));
-  });
+  const auswahl = $derived(berichtPartien());
+  const gefiltert = $derived(auswahl.filter(ownResult));
   // einmal rechnen; Tempo, Farbe und Fehlerstärke filtern danach nur noch
   const alleWerte = $derived(PH.auswerten(gefiltert));
 
@@ -109,6 +107,7 @@
   {:else if !alleWerte.length}
     <h3>{t('ph.leer')}</h3>
     <p class="muted">{t('ph.leerWie')}</p>
+    <PartienStand n={werte.length} gesamt={auswahl.length} fehlt={[['ps.bewertung', alle.length - werte.length], ['ps.wahl', gefiltert.length - alle.length], ['ps.ergebnis', auswahl.length - gefiltert.length]]} />
     <NachrechnenStand />
   {:else}
     {#if schlimmste && jePartie > 0}
@@ -118,8 +117,9 @@
     {/if}
     <div class="neben">
       <span><b>{zahl(jePartie)}</b> {t('ph.jePartieN')}</span>
-      <span><b>{werte.length}</b> {t('ph.bewertet', { n: alle.length })}</span>
+      <span><b>{werte.length}</b> {t('gz.partien')}</span>
     </div>
+    <PartienStand n={werte.length} gesamt={auswahl.length} fehlt={[['ps.bewertung', alle.length - werte.length], ['ps.wahl', gefiltert.length - alle.length], ['ps.ergebnis', auswahl.length - gefiltert.length]]} />
     <NachrechnenStand />
     <div class="filter">
       {#if tempi.length > 1}

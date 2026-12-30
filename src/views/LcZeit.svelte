@@ -2,9 +2,10 @@
   // Auswertung › Zeit (Leon 25.12.): Restzeit im Vergleich zum Gegner, Punkte nach Uhrstand, Niederlagen auf Zeit in
   // besserer Stellung, Bedenkzeit im Repertoire (neutral, ohne Urteil) und danach. Rechnung in zeitnutzung.ts.
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
+  import PartienStand from '../lib/PartienStand.svelte';
   import Help from '../lib/Help.svelte';
   import GrafikTabelle from '../lib/GrafikTabelle.svelte';
-  import { run, ensureLoaded, pruefen } from '../lib/gamesRun.svelte';
+  import { run, ensureLoaded, pruefen, berichtPartien } from '../lib/gamesRun.svelte';
   import { istBeispiel } from '../lib/beispiel';
   import * as ZN from '../lib/zeitnutzung';
   import * as LC from '../lib/lc';
@@ -12,11 +13,7 @@
   import { partieOeffnen } from '../lib/partieLink';
 
   ensureLoaded().catch(() => {});
-  const gefiltert = $derived.by(() => {
-    void run.version;
-    void run.lc.konten?.length, run.lc.ratingVon, run.lc.ratingBis;
-    return Object.values(run.data?.partien ?? {}).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis));
-  });
+  const gefiltert = $derived(berichtPartien());
   const mitUhr = $derived(gefiltert.filter(ZN.hatUhr));
   const fehlen = $derived(istBeispiel ? 0 : gefiltert.filter((g) => g.uhr === undefined && g.tc !== '-').length);
 
@@ -98,6 +95,7 @@
     {#if !partien.length || !leit}
       <h3>{t('zn.leer')}</h3>
       <p class="muted">{t('zn.leerWie')}</p>
+      <PartienStand n={partien.length} gesamt={gefiltert.length} fehlt={[['ps.tempo', mitUhr.length - partien.length], ['ps.uhr', gefiltert.length - mitUhr.length]]} />
     {:else}
       <div class="leit"><b>{diff > 0 ? '+' : diff < 0 ? '−' : ''}{dauer(Math.abs(diff))}</b><span>{t('zn.leit', { z: leit.zug })}</span></div>
       <div class="neben">
@@ -105,6 +103,7 @@
         <span><b>{ende.gewonnen}</b> {t('zn.zeitsiege')}</span>
         <span><b>{ende.verloren}</b> {t('zn.zeitniederlagen')}</span>
       </div>
+      <PartienStand n={partien.length} gesamt={gefiltert.length} fehlt={[['ps.tempo', mitUhr.length - partien.length], ['ps.uhr', gefiltert.length - mitUhr.length]]} />
       <div class="filter">
         <span class="seg-ik txt" role="group" aria-label={t('zn.tempo')}>
           {#each tempi as [k, n] (k)}<button class:an={tempo === k} aria-pressed={tempo === k} title={`${n} ${t('gz.partien')}`} onclick={() => tempoSetzen(k)}>{k}</button>{/each}
