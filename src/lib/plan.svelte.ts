@@ -186,6 +186,8 @@ export class Besuche {
   }
 }
 const besuche = new Besuche();
+/** erste Übung, auch ohne Trainingsplan (zeitMessen meldet sie einmal) */
+const ersteUebung = new Besuche();
 /** Leon 29.12.: Zeit läuft nur, solange die App das aktive Fenster ist; ein anderes Fenster davor hält sie an, auch wenn man die App noch sieht.
  *  Auf Touch-Geräten zählt nur die Sichtbarkeit: dort meldet hasFocus nicht verlässlich, und Fenster nebeneinander sind die Ausnahme */
 export function appAktiv(d: Pick<Document, 'visibilityState' | 'hasFocus'> = document, maus = matchMedia('(hover: hover) and (pointer: fine)').matches): boolean {
@@ -194,16 +196,21 @@ export function appAktiv(d: Pick<Document, 'visibilityState' | 'hasFocus'> = doc
 let letzteEingabe = Date.now();
 let gestartet = false;
 /** Messung starten (einmal, aus main.ts) */
-export function zeitMessen() {
+export function zeitMessen(beiErsterUebung?: () => void) {
   if (gestartet) return;
   gestartet = true;
   const merk = () => (letzteEingabe = Date.now());
   for (const e of ['pointerdown', 'keydown', 'wheel']) addEventListener(e, merk, { passive: true, capture: true });
   planLaden();
   setInterval(() => {
-    if (!plan.geladen || !plan.p.an || !appAktiv()) return;
+    if (!appAktiv()) return;
     const art = artDerAnsicht(location.hash);
     if (!art) return;
+    if (beiErsterUebung && art !== 'analyse' && ersteUebung.takt(art, '', Date.now(), letzteEingabe)) {
+      beiErsterUebung();
+      beiErsterUebung = undefined;
+    }
+    if (!plan.geladen || !plan.p.an) return;
     // beim Lesen bleibt man oft länger ohne Eingabe auf einer Seite
     if (Date.now() - letzteEingabe > (art === 'buecher' ? RUHE_BUCH : RUHE) * 1000) return;
     // Leon 21.12.: Partieanalyse zählt nur, wenn eine eigene Partie im Analysebrett offen ist

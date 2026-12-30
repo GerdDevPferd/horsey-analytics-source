@@ -44,9 +44,10 @@
   import { parseUci } from 'chessops/util';
   import { trSettings, loadTrSettings } from '../lib/trainerSettings.svelte';
   import { partieOeffnen } from '../lib/partieLink';
+  import { handyHinweisOffen } from '../lib/HandyHinweis.svelte';
   import { istBeispiel, beispielEntfernen } from '../lib/beispiel';
   import { rundgangStarten } from '../lib/rundgang.svelte';
-  import { inst, installieren, hinweisZeigen, hinweisWeg, browser } from '../lib/installieren.svelte';
+  import { inst, installieren, installHinweis, hinweisGezeigt, hinweisWeg, getrennt } from '../lib/installieren.svelte';
   import * as FIDE from '../lib/fideSchaetzung';
 
   const en = $derived(i18n.lang === 'en');
@@ -151,7 +152,11 @@
       newestBackup().then((x) => (z.ordner = x));
     }
   });
-  let hinweisAn = $state(hinweisZeigen);
+  // Hinweis zur Installation: erst nach dem Willkommen und nach „Für den PC gebaut“, nie zwei zugleich
+  const hinweisAn = $derived(!istBeispiel && !willkommen.offen && installHinweis() && !handyHinweisOffen());
+  $effect(() => {
+    if (hinweisAn) hinweisGezeigt();
+  });
   // alle Minute: Alter neu einfärben
   $effect(() => {
     const id = setInterval(() => (jetzt = Date.now()), 60_000);
@@ -803,9 +808,9 @@
     </div>
   {:else if hinweisAn}
     <div class="bsp">
-      <span>{t('st.instText')}{#if !inst.event}{' '}{t(('wk.inst_' + browser) as never)}{/if}</span>
-      {#if inst.event}<button class="primary" onclick={() => (installieren(), (hinweisAn = false))}>{t('wk.instKnopf')}</button>{/if}
-      <button onclick={() => (hinweisWeg(), (hinweisAn = false))}>{t('st.instNein')}</button>
+      <span>{t(getrennt ? 'in.hinweisSafari' : 'st.instText')}</span>
+      <button class="primary" onclick={installieren}>{t(inst.event ? 'wk.instKnopf' : 'in.zeigen')}</button>
+      <button onclick={hinweisWeg}>{t('st.instNein')}</button>
     </div>
   {/if}
 {/snippet}

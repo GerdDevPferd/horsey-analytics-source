@@ -1,23 +1,28 @@
-<script lang="ts">
-  // Leon 15.12.: auf dem Handy einmal sagen, dass die App für den PC gebaut ist und was dort weniger gut geht.
-  // Leon 22.12.: nur ein Satz, der Rest zum Ausklappen, und erst, wenn ein eigenes Repertoire da ist.
-  // Erscheint nur bei schmalem Bildschirm, nach dem Willkommen, bis man „Verstanden“ tippt (localStorage handy-hinweis).
-  import { t } from './i18n.svelte';
+<script module lang="ts">
   import { willkommen } from './modus.svelte';
   import { istBeispiel } from './beispiel';
   import { folder } from './files.svelte';
 
   const KEY = 'handy-hinweis';
   const schmal = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 700px)').matches;
-  let gesehen = $state((() => { try { return !!localStorage.getItem(KEY); } catch { return true; } })());
+  const stand = $state({ gesehen: (() => { try { return !!localStorage.getItem(KEY); } catch { return true; } })() });
+  export const handyHinweisOffen = () => schmal && !stand.gesehen && !willkommen.offen && !istBeispiel && folder.files.length > 0;
+</script>
+
+<script lang="ts">
+  // Leon 15.12.: auf dem Handy einmal sagen, dass die App für den PC gebaut ist und was dort weniger gut geht.
+  // Leon 22.12.: nur ein Satz, der Rest zum Ausklappen, und erst, wenn ein eigenes Repertoire da ist.
+  // Erscheint nur bei schmalem Bildschirm, nach dem Willkommen, bis man „Verstanden“ tippt (localStorage handy-hinweis).
+  import { t } from './i18n.svelte';
+
   function ok() {
-    gesehen = true;
+    stand.gesehen = true;
     try { localStorage.setItem(KEY, String(Date.now())); } catch { /* egal */ }
   }
   const punkte = ['hh.p1', 'hh.p2', 'hh.p3', 'hh.p4'] as const;
 </script>
 
-{#if schmal && !gesehen && !willkommen.offen && !istBeispiel && folder.files.length}
+{#if handyHinweisOffen()}
   <div class="hh panel" role="dialog" aria-label={t('hh.titel')}>
     <p>{t('hh.gut')}</p>
     <details>

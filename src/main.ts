@@ -14,8 +14,8 @@ import { einstiegRest } from './lib/einstiegRest';
 import { initLichess } from './lib/lichess.svelte';
 import { requestPersistence } from './lib/db';
 import { profileAufraeumen } from './lib/profile';
-import { beispielAufraeumen } from './lib/beispiel';
-import './lib/installieren.svelte'; // merkt sich das Angebot des Browsers, bevor eine Ansicht offen ist
+import { beispielAufraeumen, istBeispiel } from './lib/beispiel';
+import { erfolgDa, erfolgMerken } from './lib/installieren.svelte'; // merkt sich das Angebot des Browsers, bevor eine Ansicht offen ist
 import { initFolder, loadExtraOrdner, sichernAlle } from './lib/files.svelte';
 import { loadExplorerFilter } from './lib/explorer.svelte';
 import { loadTrSettings } from './lib/trainerSettings.svelte';
@@ -65,7 +65,7 @@ async function start() {
   // Abgleich PC ↔ Handy über Google Drive: beim Start und wenn die App in den Hintergrund geht
   driveStart();
   // Trainingsplan: Übungszeit in Trainer, Taktik, Endspielen, Spielen und Analyse messen
-  zeitMessen();
+  zeitMessen(istBeispiel || erfolgDa() ? undefined : erfolgMerken);
   bildschirmWache();
   nachrechnenStarten();
   setInterval(ablaufPruefen, 60_000);

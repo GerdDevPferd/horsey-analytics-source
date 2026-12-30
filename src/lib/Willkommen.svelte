@@ -1,18 +1,22 @@
 <script lang="ts">
   // Willkommen beim ersten Start (Leon 14.12., gekürzt 22.12.): Sprache → Wofür → eigene Partien, Beispiel oder PGN.
   // Name (Startseite › Profil ▾), Design und Spielstärke stehen in den Optionen; die Stärke ergibt sich sonst aus dem
-  // Rating der geladenen Partien. Das Installieren bietet die Startseite erst nach ein paar Tagen an.
+  // Rating der geladenen Partien. Am iPhone/iPad kommt vor den Daten das Installieren (Leon 30.12.): Safari und die App
+  // auf dem Home-Bildschirm speichern getrennt. Sonst bietet es die Startseite nach dem ersten Erfolg an.
   import { willkommen } from './modus.svelte';
   import { t, i18n, setLang } from './i18n.svelte';
   import { importieren, chooseFolder, folder } from './files.svelte';
   import { einstiegRest } from './einstiegRest';
   import { istBeispiel } from './beispiel';
+  import { browser, inst, hinweisWeg } from './installieren.svelte';
+  import InstallSchritte from './InstallSchritte.svelte';
   import ProfilWahl from './ProfilWahl.svelte';
   import Einstieg from './Einstieg.svelte';
 
-  const SCHRITTE = ['sprache', 'zweck', 'daten'] as const;
+  const mitApp = browser === 'ios' && !inst.laeuft;
+  const SCHRITTE = mitApp ? (['sprache', 'app', 'zweck', 'daten'] as const) : (['sprache', 'zweck', 'daten'] as const);
   // Rückkehr von der Lichess-Anmeldung: weiter beim letzten Schritt
-  let i = $state(einstiegRest?.willkommen ? 2 : 0);
+  let i = $state(einstiegRest?.willkommen ? SCHRITTE.length - 1 : 0);
   const schritt = $derived(SCHRITTE[i]);
   let hochgeladen = $state(0);
   let repLaeuft = $state(false);
@@ -34,7 +38,10 @@
     i = 0;
     if (!location.hash) location.hash = '#start';
   }
-  const weiter = () => (i < SCHRITTE.length - 1 ? i++ : fertig());
+  function weiter() {
+    if (schritt === 'app') hinweisWeg(); // im Browser weitergemacht: nicht noch einmal fragen, der Eintrag unter „Mehr“ bleibt
+    i < SCHRITTE.length - 1 ? i++ : fertig();
+  }
   async function hochladen(fl: FileList | null) {
     if (!fl?.length) return;
     hochgeladen = await importieren([...fl]);
@@ -63,6 +70,11 @@
           <button class:an={i18n.lang === 'en' && !i18n.auto} onclick={() => setLang('en')}>English</button>
         </div>
         <p class="hinweis">🔒 {t('wk.datenschutzKurz')} <a href="./privacy.html" target="_blank" rel="noopener">{t('re.datenschutz')}</a> · <a href="./terms.html" target="_blank" rel="noopener">{t('re.bedingungen')}</a></p>
+      {:else if schritt === 'app'}
+        <h2>{t('in.wkTitel')}</h2>
+        <p class="lead">{t('in.wkText')}</p>
+        <InstallSchritte daten={false} />
+        <p class="hinweis">{t('in.wkWarum')}</p>
       {:else if schritt === 'zweck'}
         <h2>{t('wk.zweckT')}</h2>
         <p class="lead">{t('wk.zweck')}</p>
@@ -86,6 +98,8 @@
         <span class="luecke"></span>
         {#if schritt === 'daten' && !hatDaten}
           <button class="link" disabled={repLaeuft} onclick={fertig}>{t('wk.ohne')}</button>
+        {:else if schritt === 'app'}
+          <button onclick={weiter}>{t('in.imBrowser')}</button>
         {:else}
           <!-- steht das Ergebnis da, ist dessen Knopf der wichtigste -->
           <button class:primary={!geladen || schritt !== 'daten'} disabled={repLaeuft} onclick={weiter}>{schritt !== 'daten' ? t('wk.weiter') : t(geladen ? 'wk.zurStart' : 'wk.los')}</button>

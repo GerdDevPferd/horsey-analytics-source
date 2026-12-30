@@ -4,6 +4,7 @@
   import { t, i18n } from './i18n.svelte';
   import { willkommen } from './modus.svelte';
   import { istBeispiel } from './beispiel';
+  import { installHinweis } from './installieren.svelte';
   import { get } from './db';
   import * as FB from './feedback';
   import * as BI from './feedbackBitte';
@@ -36,7 +37,7 @@
   });
 
   // ------------------------------------------------------------ Zeigen
-  const frei = () => start && !offen && document.visibilityState === 'visible' && !willkommen.offen && !document.querySelector('[role=dialog], .dlg');
+  const frei = () => start && !offen && document.visibilityState === 'visible' && !willkommen.offen && !installHinweis() && !document.querySelector('[role=dialog], .dlg');
   async function vielleicht() {
     if (istBeispiel || !frei() || !BI.faellig(BI.lesen(), Date.now())) return;
     if (await get(BI.DB_AUS)) return void BI.abschalten();

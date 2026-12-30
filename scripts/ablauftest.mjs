@@ -125,6 +125,7 @@ async function erstesErgebnis(geraet, eigenes, { alles, linien } = {}) {
   await p.goto(url);
   await p.getByRole('button', { name: 'Deutsch' }).click();
   await p.locator('.karte .unten .primary').click();
+  if (await p.locator('.karte ol').count()) await p.locator('.karte .unten button').last().click(); // iPhone: im Browser weitermachen
   if (alles) await p.locator('.karte label.alles input').check();
   await p.locator('.karte .unten .primary').click();
   if (eigenes) {
@@ -160,10 +161,17 @@ async function rundgang(geraet, locale) {
   await p.getByRole('button', { name: en ? 'English' : 'Deutsch' }).click();
   await bild('1-willkommen');
   await p.locator('.karte .unten .primary').click();
+  const iphone = geraet.userAgent?.includes('iPhone');
+  if (iphone) {
+    // Leon 30.12.: am iPhone vor den Daten zur Installation einladen, überspringbar
+    await p.locator('.karte ol li').nth(2).waitFor();
+    await bild('1b-app');
+    await p.locator('.karte .unten button').last().click();
+  }
   await bild('2-zweck');
   await p.locator('.karte .unten .primary').click();
   await bild('3-daten');
-  soll((await p.locator('.punkte span').count()) === 3, 'nicht drei Schritte');
+  soll((await p.locator('.punkte span').count()) === (iphone ? 4 : 3), 'falsche Zahl von Schritten');
   await Promise.all([p.waitForEvent('load'), p.locator('.karte').getByRole('button', { name: en ? 'Take the tour' : 'Rundgang mitmachen' }).click()]);
   const karte = p.locator('.rg');
   await karte.waitFor();
@@ -773,6 +781,72 @@ const ABLAEUFE = {
       if (p.fehler.length) throw new Error('Seitenfehler: ' + p.fehler.join(' | '));
       await p.context().close();
     }
+  },
+  async 'Installieren: Hinweis nach dem ersten Erfolg, Eintrag in der Leiste'() {
+    const angebot = (p, wahl) => p.evaluate((outcome) => {
+      const e = new Event('beforeinstallprompt', { cancelable: true });
+      e.prompt = async () => void (window.gefragt = (window.gefragt ?? 0) + 1);
+      e.userChoice = Promise.resolve({ outcome });
+      dispatchEvent(e);
+    }, wahl);
+    // PC: ohne Erfolg kein Hinweis, der Eintrag links unten ist da und öffnet ohne Angebot die Anleitung
+    let p = await seite();
+    const eintrag = p.locator('nav [data-nav=installieren]:visible');
+    await angebot(p, 'dismissed');
+    await eintrag.waitFor();
+    await p.waitForTimeout(500);
+    soll(!(await p.locator('.bsp').count()), 'Hinweis vor dem ersten Erfolg');
+    await eintrag.click();
+    await bis(() => p.evaluate(() => window.gefragt === 1), 'Fenster des Browsers öffnet nicht');
+    await eintrag.click();
+    await p.locator('.id').waitFor();
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/inst-pc-anleitung.png` });
+    await p.keyboard.press('Escape');
+    soll(!(await p.locator('.id').count()), 'Anleitung bleibt offen');
+    await p.context().close();
+    // erste Übung: eine Minute im Trainer, auch ohne Trainingsplan
+    p = await seite({ vorher: () => { const alt = setInterval; window.setInterval = (f, ms, ...x) => alt(f, ms === 5000 ? 50 : ms, ...x); } });
+    await angebot(p, 'accepted');
+    await gehe(p, 'trainer/openings');
+    await p.waitForTimeout(200);
+    await p.mouse.click(640, 400);
+    await bis(() => p.evaluate(() => !!localStorage.getItem('erster-erfolg')), 'erste Übung nicht gemerkt');
+    await gehe(p, 'start');
+    await p.locator('.bsp').waitFor();
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/inst-pc-hinweis.png` });
+    await p.locator('.bsp .primary').click();
+    await bis(async () => (await p.evaluate(() => window.gefragt === 1)) && !(await p.locator('.bsp').count()), 'Installieren-Knopf wirkt nicht');
+    await p.evaluate(() => dispatchEvent(new Event('appinstalled')));
+    await bis(async () => !(await p.locator('nav [data-nav=installieren]').count()), 'Eintrag bleibt nach dem Installieren');
+    await p.context().close();
+    // höchstens an drei Tagen
+    p = await seite({ ls: { 'erster-erfolg': '1', 'install-gezeigt': JSON.stringify(['a', 'b', 'c']) } });
+    await angebot(p, 'accepted');
+    await p.waitForTimeout(500);
+    soll(!(await p.locator('.bsp').count()), 'Hinweis kommt am vierten Tag noch');
+    await p.context().close();
+    // iPhone: Anleitung unter „Mehr“; der Hinweis wartet auf „Für den PC gebaut“
+    p = await seite({ geraet: IPHONE, ls: { 'handy-hinweis': '' } });
+    await p.locator('.hh').waitFor();
+    soll(!(await p.locator('.bsp').count()), 'zwei Hinweise zugleich');
+    await p.locator('.hh .primary').click();
+    await p.locator('.bsp').waitFor();
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/inst-iphone-hinweis.png` });
+    await p.locator('.bsp button').last().click();
+    soll(!(await p.locator('.bsp').count()), 'Nein danke wirkt nicht');
+    await p.locator('[data-nav=mehr]').click();
+    soll((await p.locator('.mehr-pop button').first().innerText()).trim() === 'App installieren', 'nicht der oberste Eintrag');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/inst-iphone-mehr.png` });
+    await p.locator('.mehr-pop button').first().click();
+    soll((await p.locator('.id li').count()) === 3, 'Anleitung fehlt');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/inst-iphone-anleitung.png` });
+    await p.locator('.id .primary').click();
+    await p.context().close();
+    // als App vom Home-Bildschirm: kein Eintrag, kein Hinweis
+    p = await seite({ geraet: IPHONE, vorher: () => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }) });
+    await p.locator('[data-nav=mehr]').click();
+    soll(!(await p.locator('.bsp, .mehr-pop [data-nav=installieren]').count()), 'Eintrag in der installierten App');
+    return p;
   },
   async 'Handy: Tableisten nur waagerecht, nichts ragt rechts hinaus, Rollstand bleibt'() {
     const p = await seite({ geraet: IPHONE_SE });
@@ -3319,9 +3393,9 @@ ABLAEUFE['Feedback-Bitte: erst nach echter Nutzung, höchstens zweimal, antworte
   const WOCHE = 7 * 86400000;
   const stand = (x) => ({ 'feedback-bitte': JSON.stringify({ s: 1300, tage: 1, tag: 'x', n: 0, zuletzt: 0, aus: false, ...x }) });
   const lies = () => p.evaluate(() => JSON.parse(localStorage.getItem('feedback-bitte')));
-  const oeffnen = async (x, { bereit = true, geraet = PC, en = false } = {}) => {
+  const oeffnen = async (x, { bereit = true, geraet = PC, en = false, inst = '1' } = {}) => {
     if (p) await p.context().close();
-    p = await seite({ geraet, ls: stand(x), kv: en ? { lang: 'en' } : {} });
+    p = await seite({ geraet, ls: { ...stand(x), 'install-nein': inst }, kv: en ? { lang: 'en' } : {} });
     p.posts = [];
     p.status = 200;
     await p.route('**/api/feedback', (r) => {
@@ -3340,6 +3414,8 @@ ABLAEUFE['Feedback-Bitte: erst nach echter Nutzung, höchstens zweimal, antworte
   await nicht(await oeffnen({}, { bereit: false }), 'gezeigt, obwohl Senden nicht geht');
   await nicht(await oeffnen({ n: 1, zuletzt: Date.now() - WOCHE / 2 }), 'vor einer Woche wiederholt');
   await nicht(await oeffnen({ n: 2, zuletzt: 1 }), 'dritte Nachricht');
+  await nicht(await oeffnen({}, { geraet: IPHONE, inst: '' }), 'zugleich mit dem Hinweis zum Installieren');
+  soll(await p.locator('.bsp').isVisible(), 'Hinweis zum Installieren fehlt');
 
   // Später: eine Woche Ruhe, beim zweiten Mal gibt es kein Später mehr
   let d = await oeffnen({});

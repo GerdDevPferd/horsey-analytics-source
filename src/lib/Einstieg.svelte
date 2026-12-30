@@ -12,6 +12,7 @@
   import { istBeispiel } from './beispiel';
   import Pferd from './Pferd.svelte';
   import { opt } from './options.svelte';
+  import { erfolgMerken } from './installieren.svelte';
   import ErstesErgebnis from './ErstesErgebnis.svelte';
   import LichessLogo from './LichessLogo.svelte';
   import ChesscomLogo from './ChesscomLogo.svelte';
@@ -82,6 +83,7 @@
       ctl?.abort(); // ein Konto gescheitert: das andere nicht weiter laden
       stand = null;
       ctl = null;
+      if ((erg as EinstiegErgebnis | null)?.partien) erfolgMerken();
       onfertig?.(!!(erg as EinstiegErgebnis | null)?.partien);
     }
   }

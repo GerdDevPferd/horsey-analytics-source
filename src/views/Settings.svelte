@@ -29,7 +29,7 @@
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
   import { loadData, saveData, mergeImport, type TrainerData } from '../lib/trainer';
 
-  import { inst, installieren, installiert, browser } from '../lib/installieren.svelte';
+  import { inst, installieren } from '../lib/installieren.svelte';
   import { STAERKEN, staerkeLesen, staerkeMerken } from '../lib/staerke';
   import { loadGames, saveGames, importOld } from '../lib/games';
   import { nach, nachrechnenSetzen } from '../lib/nachrechnen.svelte';
@@ -972,12 +972,10 @@
     <div class="zeile">
       <span class="lab">{t('start.install')}</span>
       <span class="feld">
-        {#if installiert}
+        {#if inst.laeuft}
           {t('start.installed')}
-        {:else if inst.event}
-          <button type="button" onclick={installieren}>{t('start.install')}</button>
         {:else}
-          <span class="muted">{t(('wk.inst_' + browser) as never)}</span>
+          <button type="button" onclick={installieren}>{t('start.install')}</button>
         {/if}
       </span>
     </div>

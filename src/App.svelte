@@ -24,6 +24,8 @@
   import { modus, hat } from './lib/modus.svelte';
   import ProfilWahl from './lib/ProfilWahl.svelte';
   import Willkommen from './lib/Willkommen.svelte';
+  import InstallDialog from './lib/InstallDialog.svelte';
+  import { inst, installieren } from './lib/installieren.svelte';
   import HandyHinweis from './lib/HandyHinweis.svelte';
   import Rundgang from './lib/Rundgang.svelte';
   import { istBeispiel } from './lib/beispiel';
@@ -190,6 +192,12 @@
       </button>
     {/each}
     <div class="luecke"></div>
+    {#if !inst.laeuft}
+      <!-- Leon 30.12.: verschwindet in der installierten App -->
+      <button class="nav klein nurgross" data-nav="installieren" onclick={installieren} title={t('in.eintrag')} aria-label={t('in.eintrag')}>
+        <Icon name="installieren" size={18} stroke={1.75} />
+      </button>
+    {/if}
     {#each unten as v (v)}
       <button class="nav klein nurgross" class:active={view === v} onclick={() => goTo(v)} title={v === 'hilfe' ? `${labels[v]()} (${TB.zeige(TB.belegung('hilfe'), i18n.lang === 'en')})` : v === 'export' ? `${labels[v]()} (${TB.zeige(TB.belegung('nav5'), i18n.lang === 'en')})` : labels[v]()} aria-label={labels[v]()}>
         <Icon name={icons[v]} size={18} stroke={1.75} />
@@ -221,6 +229,7 @@
       </button>
       {#if mehrOffen}
         <div class="mehr-pop panel" role="dialog" aria-label={t('nav.mehr')}>
+          {#if !inst.laeuft}<button class="mp" data-nav="installieren" onclick={() => { mehrOffen = false; installieren(); }}><Icon name="installieren" size={20} stroke={1.75} /> {t('in.eintrag')}</button>{/if}
           {#each unten as v (v)}
             <button class="mp" class:akt={view === v} onclick={() => { mehrOffen = false; if (v !== view) goTo(v); }}><Icon name={icons[v]} size={20} stroke={1.75} /> {labels[v]()}</button>
           {/each}
@@ -259,7 +268,7 @@
 {/if}
 <Dialog />
 {#if !druck}<Suche />{/if}
-{#if !druck}<Willkommen /><Rundgang /><HandyHinweis /><DriveHinweis /><FeedbackBitte start={view === 'start'} />{/if}
+{#if !druck}<Willkommen /><Rundgang /><HandyHinweis /><DriveHinweis /><FeedbackBitte start={view === 'start'} /><InstallDialog />{/if}
 <!-- Leon 25.12.: Meldungen stapeln sich über dem Prozess-Fenster, statt es zu verdecken -->
 <div class="ecke" bind:clientHeight={eckeHoehe}>
   <PlanMeldung />
