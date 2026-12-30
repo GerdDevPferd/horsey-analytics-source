@@ -41,7 +41,7 @@ Gib diese Datei nicht weiter und schicke sie niemandem.
 - Beenden: Strg+C. Laufende Partien spielt er noch zu Ende. Schließt du
   das Fenster einfach, verliert er sie auf Zeit.
 
-Der Bot nimmt an:   3 bis 30 Minuten Bedenkzeit, normales Schach, höchstens
+Der Bot nimmt an:   2+1 bis 30 Minuten Bedenkzeit, normales Schach, höchstens
                     3 Partien gleichzeitig (alle Konten zusammen).
 Der Bot lehnt ab:   Bullet, Fernschach, Varianten. Gewertete Partien gegen
                     andere Bots nur, wenn er sie selbst suchen soll (Punkt 5).
@@ -98,21 +98,25 @@ drückst. Lichess empfiehlt das auch, bis alles sicher läuft.
 Beim ersten Start fragt das Programm, ob der Bot selbst gewertete Partien
 gegen andere Bots suchen soll. Bei Ja:
 
-- Er fordert Bots heraus, gewertet, auf Stufe 13, im Schnellschach (10+0) und
-  im Blitz (5+0). Zuerst kommt das Tempo dran, dessen Rating noch vorläufig ist,
-  sonst das mit weniger Partien. Einer der 3 Plätze
+- Er fordert Bots heraus, gewertet, auf Stufe 13, im Schnellschach (10+0),
+  im Blitz (5+0) und im Bullet (2+1). Zuerst kommt das Tempo dran, dessen Rating
+  noch vorläufig ist, sonst das mit den wenigsten Partien am letzten Tag. Einer der 3 Plätze
   bleibt immer für Menschen frei: Er spielt also bis zu zwei Partien gegen Bots
   zugleich, und eine, wenn schon ein Mensch gegen ihn spielt.
 - Nach jedem Beginn und Ende einer Partie wartet er 30 Sekunden.
 - Er nimmt den Bot mit dem kleinsten Wert aus
   (Rating-Abstand + 50) x (bisherige Partien gegeneinander + 1)²,
   höchstens 500 Punkte entfernt. Es zählt auch, wenn der andere gefordert hat.
+  Rating und Partien zählen je Tempo: Wer im Blitz schon oft gegen ihn gespielt
+  hat, kann im Bullet trotzdem gleich drankommen.
 - Solange sein Rating vorläufig ist (auf Lichess mit Fragezeichen), sucht er
   Gegner um die geschätzte Stärke seiner Stufe, bei Stufe 13 um 2000, im Blitz
-  um 1770.
+  um 1770 und im Bullet um 1950.
 - Bots, die ihre 100 Partien am Tag schon hatten, überspringt er.
-- Höchstens 70 Partien in 24 Stunden, denselben Bot frühestens nach 6 Stunden
-  wieder.
+- Höchstens 70 Partien in 24 Stunden, denselben Bot im selben Tempo
+  frühestens nach 6 Stunden wieder.
+- Wird seine Zeit knapp, rechnet er weniger Züge voraus: unter 30 Sekunden zwei
+  statt drei, unter 10 Sekunden einen.
 - Lehnt ein Bot ab oder antwortet nicht, fragt er nach 30 Sekunden einen
   anderen, nach zehn vergeblichen Versuchen in Folge nur noch alle 5 Minuten.
   Dauert eine Pause länger als eine Minute, steht im Fenster, wann es weitergeht.
@@ -133,8 +137,9 @@ letzten steht ein Komma:
 
   "gewerteteStufe": 13,
   "sucheBots": true,         false = nicht suchen
-  "bedenkzeit": "10+0, 5+0", Minuten + Sekunden pro Zug. Nur "10+0" heißt:
-                             kein Blitz gegen Bots.
+  "bedenkzeit": "10+0, 5+0, 2+1",
+                             Minuten + Sekunden pro Zug. Ohne "2+1" sucht er
+                             kein Bullet. Kürzer als 2+1 spielt er nie.
   "botPartienAmTag": 70,     höchstens 90, Lichess erlaubt 100
   "nachTagesgrenze": "ablehnen"
                              Was er macht, wenn ihn nach diesen Partien noch ein

@@ -25,7 +25,7 @@ const ENGINE = join(HIER, 'engine.mjs');
 const BASIS = process.env.LICHESS_URL ?? 'https://lichess.org';
 const TOKEN_SEITE = 'https://lichess.org/account/oauth/token/create?scopes[]=bot:play&description=Rule-Bot';
 
-/** Bis hierher sind alte Voreinstellungen schon angehoben: 2 = 70 statt 20 Bot-Partien am Tag, 3 = auch Blitz, 4 = Stufe 13 statt 11, 5 = neue Regeln ab Stufe 6 */
+/** Bis hierher sind alte Voreinstellungen schon angehoben: 2 = 70 statt 20 Bot-Partien am Tag, 3 = auch Blitz, 4 = Stufe 13 statt 11, 5 = neue Regeln ab Stufe 6, 6 = auch Bullet */
 interface Einstellungen { fassung?: number; gleichzeitigePartien: number; konten: KontoEinstellung[] }
 interface Profil { username: string; title?: string; count?: { all?: number } }
 
@@ -132,21 +132,22 @@ async function start() {
   const m = new Maschine(ENGINE);
   const hoechste = await m.hoechsteStufe();
   m.ende();
-  const e = lade<Einstellungen>(KONTEN, { fassung: 5, gleichzeitigePartien: 3, konten: [] });
+  const e = lade<Einstellungen>(KONTEN, { fassung: 6, gleichzeitigePartien: 3, konten: [] });
   // Jeweils nur einmal: Wer danach selbst wieder den alten Wert einträgt, behält ihn
   const fassung = e.fassung ?? 1;
-  if (fassung < 5) {
-    e.fassung = 5;
+  if (fassung < 6) {
+    e.fassung = 6;
     // Ab Stufe 6 gelten andere Regeln: Bisherige Messpartien dieser Stufen zählen nicht mehr, bleiben aber in einer eigenen Datei
     const alt = lade<Record<string, MessStand>>(MESSUNG, {});
-    if (Object.values(alt).some((m) => Object.values(m.ergebnisse).some((x) => x.stufe > 5))) {
+    if (fassung < 5 && Object.values(alt).some((m) => Object.values(m.ergebnisse).some((x) => x.stufe > 5))) {
       speichere(join(ORT, 'messung-alte-stufen.json'), alt);
       for (const m of Object.values(alt)) { m.ergebnisse = Object.fromEntries(Object.entries(m.ergebnisse).filter(([, x]) => x.stufe <= 5)); m.laufend = {}; delete m.gemeldet; }
       speichere(MESSUNG, alt);
       console.log('Die Stufen ab 6 haben neue Regeln und werden neu gemessen. Die bisherigen Messpartien stehen in messung-alte-stufen.json.');
     }
     if (fassung < 2) for (const k of e.konten) if (k.botPartienAmTag === 20) { k.botPartienAmTag = BOT_PARTIEN; console.log(`${k.name} spielt jetzt bis zu ${BOT_PARTIEN} statt 20 Partien am Tag gegen Bots.`); }
-    if (fassung < 3) for (const k of e.konten) if (k.bedenkzeit === '10+0') { k.bedenkzeit = BEDENKZEITEN; console.log(`${k.name} spielt gegen Bots jetzt auch Blitz (5+0).`); }
+    if (fassung < 3) for (const k of e.konten) if (k.bedenkzeit === '10+0') { k.bedenkzeit = '10+0, 5+0'; console.log(`${k.name} spielt gegen Bots jetzt auch Blitz (5+0).`); }
+    if (fassung < 6) for (const k of e.konten) if (k.bedenkzeit === '10+0, 5+0') { k.bedenkzeit = BEDENKZEITEN; console.log(`${k.name} spielt gegen Bots jetzt auch Bullet (2+1).`); }
     // Wer Bots sucht, spielte bisher auf der damals höchsten Stufe
     if (fassung < 4) for (const k of e.konten) if (k.sucheBots && k.gewerteteStufe === 11) { k.gewerteteStufe = hoechste; console.log(`${k.name} spielt gewertet jetzt auf Stufe ${hoechste} statt 11.`); }
     speichere(KONTEN, e);
@@ -161,7 +162,7 @@ async function start() {
   await frageBotSuche(e, hoechste);
   await frageMessung(e);
   for (const k of e.konten) {
-    if (k.bedenkzeit !== undefined && !liesBedenkzeiten(k.bedenkzeit)) throw new Error(`konten.json: bedenkzeit von ${k.name} muss wie "10+0" oder "10+0, 5+0" aussehen (je 3 bis 30 Minuten, höchstens 30 Sekunden pro Zug).`);
+    if (k.bedenkzeit !== undefined && !liesBedenkzeiten(k.bedenkzeit)) throw new Error(`konten.json: bedenkzeit von ${k.name} muss wie "10+0" oder "10+0, 5+0, 2+1" aussehen (je 2+1 bis 30 Minuten, höchstens 30 Sekunden pro Zug).`);
     if (k.zuschauer !== undefined && !['alle', 'menschen', 'aus'].includes(k.zuschauer)) throw new Error(`konten.json: zuschauer von ${k.name} muss "alle", "menschen" oder "aus" sein.`);
     if (k.nachTagesgrenze !== undefined && !['ablehnen', 'annehmen'].includes(k.nachTagesgrenze)) throw new Error(`konten.json: nachTagesgrenze von ${k.name} muss "ablehnen" oder "annehmen" sein.`);
     if (k.messStufen !== undefined && !(typeof k.messStufen === 'string' && liesStufen(k.messStufen, hoechste))) throw new Error(`konten.json: messStufen von ${k.name} muss wie "${MESS_STUFEN}" aussehen, mit Stufen von 1 bis ${hoechste}. "" heißt: nicht messen.`);

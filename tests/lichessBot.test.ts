@@ -16,7 +16,7 @@ import { leereMessung, leistung, liesStufen, Messung } from '../packages/lichess
 import { ablehnen, bediene, Plaetze, type Herausforderung, type KontoEinstellung } from '../packages/lichess-bot/src/konto';
 import { Lichess, LichessFehler, ZEITEN } from '../packages/lichess-bot/src/lichess';
 import { leererStand, liesBedenkzeit, liesBedenkzeiten, pause, Suche, TAG, waehleBedenkzeit, waehleGegner, zielRating, type BotProfil } from '../packages/lichess-bot/src/suche';
-import { kurzschrift } from '../packages/lichess-bot/src/partie';
+import { kurzschrift, stufeNachUhr } from '../packages/lichess-bot/src/partie';
 import { stufe, STUFEN, waehle } from '../packages/regel-engine/src/engine';
 import { erklaere, erklaereKurz } from '../packages/regel-engine/src/texte';
 
@@ -119,7 +119,8 @@ describe('Herausforderungen', () => {
     expect(ablehnen(h({ rated: true, challenger: { id: 'b', name: 'b', title: 'BOT' } }), 9, false)).toBe('casual');
     expect(ablehnen(h({ variant: { key: 'chess960' } }), 9, false)).toBe('standard');
     expect(ablehnen(h({ timeControl: { type: 'clock', limit: 60, increment: 0 } }), 9, false)).toBe('tooFast');
-    expect(ablehnen(h({ timeControl: { type: 'clock', limit: 120, increment: 2 } }), 9, false)).toBe(null);
+    expect(ablehnen(h({ timeControl: { type: 'clock', limit: 120, increment: 0 } }), 9, false)).toBe('tooFast');
+    expect(ablehnen(h({ timeControl: { type: 'clock', limit: 120, increment: 1 } }), 9, false)).toBe(null);
     expect(ablehnen(h({ timeControl: { type: 'correspondence' } }), 9, false)).toBe('tooSlow');
     expect(ablehnen(h(), 9, true)).toBe('later');
     // Mit Bot-Suche: gewertet gegen Bots ja, aber nur, solange ein Platz für Menschen frei bleibt; Menschen sind davon nicht betroffen
@@ -135,7 +136,8 @@ describe('Bot-Suche', () => {
   it('liest die Bedenkzeit', () => {
     expect(liesBedenkzeit('10+0')).toEqual({ limit: 600, increment: 0, tempo: 'rapid' });
     expect(liesBedenkzeit('3+2')?.tempo).toBe('blitz');
-    for (const s of ['1+0', '60+0', '10', 'zehn']) expect(liesBedenkzeit(s), s).toBe(null);
+    expect(liesBedenkzeit('2+1')).toEqual({ limit: 120, increment: 1, tempo: 'bullet' });
+    for (const s of ['1+0', '2+0', '60+0', '10', 'zehn']) expect(liesBedenkzeit(s), s).toBe(null);
   });
   it('spielt erst das Tempo mit vorläufigem Rating, dann das mit weniger Partien', () => {
     expect(liesBedenkzeiten('10+0, zehn')).toBe(null);
@@ -147,6 +149,28 @@ describe('Bot-Suche', () => {
     expect(tempo(p(20), p(25, true))).toBe('blitz');
     expect(tempo(p(20), p(25))).toBe('rapid');
     expect(tempo(p(20))).toBe('blitz');
+    // Ein neues Tempo holt den Rückstand nicht auf einmal auf: Gefestigt zählen die Partien am letzten Tag
+    const drei = liesBedenkzeiten('10+0, 5+0, 2+1')!;
+    const heute = (n: Record<string, number>) => waehleBedenkzeit(drei, { rapid: p(150), blitz: p(157), bullet: p(20) }, (t) => n[t] ?? 0).tempo;
+    expect([heute({}), heute({ bullet: 1 }), heute({ bullet: 1, rapid: 1 }), heute({ bullet: 1, rapid: 1, blitz: 1 })]).toEqual(['bullet', 'rapid', 'blitz', 'bullet']);
+  });
+  it('rechnet bei knapper Uhr weniger Züge voraus', () => {
+    expect([undefined, 60_000, 29_000, 9_000].map((r) => stufeNachUhr(13, r))).toEqual([13, 13, 12, 11]);
+    expect(stufeNachUhr(6, 5_000)).toBe(6);
+  });
+  it('zählt Partien und Wartezeit je Gegner nach Tempo getrennt, ältere Dateien aus den Partien auf Lichess', async () => {
+    const g = (id: string, speed: string, gegner: string, title: string | undefined = 'BOT', status = 'mate') => ({ id, speed, status, players: { white: { user: { id: 'ich', title: 'BOT' } }, black: { user: { id: gegner, title } } } });
+    const fertige = [g('a', 'rapid', 'b1'), g('b', 'blitz', 'b1'), g('c', 'blitz', 'b1'), g('d', 'blitz', 'b2', 'BOT', 'aborted'), g('e', 'blitz', 'mensch', undefined)];
+    const alt = { partien: { c: { zeit: 1_000_000_000 - 3_600_000, gegner: 'b1' } }, gespielt: { b1: 3 }, gesperrt: {}, fruehestens: 0, fehlversuche: 0 };
+    const a = aufbau(() => 'ok', alt, 20, undefined, fertige);
+    // b1 hat gerade Blitz gespielt und kommt im Schnellschach erst nach allen dran, die dort noch keine Partie haben
+    for (const n of ['B2', 'B3', 'B4', 'B5', 'B6', 'B1']) { await a.schritt(); expect(a.gefordert.at(-1)).toBe(n); a.s.beginnt(a.nr(), n, 'rapid'); a.plaetze.gib(a.nr()); a.vor(1000); }
+    expect(a.stand.jeTempo).toMatchObject({ 'b1@rapid': 2, 'b1@blitz': 2, 'b2@rapid': 1 });
+    expect(a.stand.partien.c.tempo).toBe('blitz');
+    expect(a.stand).not.toHaveProperty('gespielt');
+    // jetzt hat jeder in den letzten 6 Stunden Schnellschach gespielt
+    await a.schritt();
+    expect(a.gefordert).toHaveLength(6);
   });
   it('sperrt bei „falsche Bedenkzeit“ nur dieses Tempo', async () => {
     const a = aufbau(() => 'ok');
@@ -177,7 +201,7 @@ describe('Bot-Suche', () => {
   });
 
   /** Suche mit eigener Uhr; antwort bestimmt, was Lichess auf eine Herausforderung sagt */
-  const aufbau = (antwort: (name: string) => unknown, stand = leererStand(), amTag = 20, messung?: Messung) => {
+  const aufbau = (antwort: (name: string) => unknown, stand = leererStand(), amTag = 20, messung?: Messung, fertige: unknown[] = []) => {
     let uhr = 1_000_000_000;
     let nr = 0;
     const gefordert: string[] = [];
@@ -195,7 +219,7 @@ describe('Bot-Suche', () => {
         if (r instanceof Error) throw r;
         return { id: `p${++nr}` };
       },
-      stream: async function* () { for (const n of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'Zweitkonto']) yield bot(n, 1900); },
+      stream: async function* (pfad: string) { if (pfad.startsWith('/api/games/user/')) { yield* fertige; return; } for (const n of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'Zweitkonto']) yield bot(n, 1900); },
     } as unknown as Lichess;
     const plaetze = new Plaetze(3);
     const s = new Suche({ ich: 'Ich', eigene: ['Ich', 'Zweitkonto'], lichess, plaetze, stufe: 11, bedenkzeit: '10+0', amTag, stand, messung, speichere: () => {}, melde: (z) => { zeilen.push(z); }, jetzt: () => uhr });
@@ -242,7 +266,7 @@ describe('Bot-Suche', () => {
     expect(m.beginnt('fremd', nein)).toBe(undefined);
     const gegner = await naechste();
     expect(m.beginnt(a.nr(), gegner)).toBe(9);
-    a.s.beginnt(a.nr(), gegner);
+    a.s.beginnt(a.nr(), gegner, 'rapid');
     // Stufe 9 ist versorgt: gewertet weiter. Nach einem Neustart bleibt die laufende Partie auf ihrer Stufe
     expect(m.offen().map((x) => x.stufe)).toEqual([1]);
     const neu = new Messung({ stufen: [1, 9], partien: 1, stand: JSON.parse(JSON.stringify(stand)), speichere: () => {}, melde: () => {}, bereit: () => true });
@@ -272,7 +296,7 @@ describe('Bot-Suche', () => {
       const id = a.nr(), gegner = a.gefordert[i];
       const nr = m.beginnt(id, gegner)!;
       expect(m.spieltGerade(gegner.toLowerCase())).toBe(true);
-      a.s.beginnt(id, gegner);
+      a.s.beginnt(id, gegner, 'rapid');
       wer[nr].push(gegner);
       m.fertig(id, { zeit: '', konto: 'Ich', gegner, bot: true, tempo: 'rapid', stufe: nr, gegnerRating: 1900, punkte: i % 4 < 2 ? 1 : 0 });
       a.plaetze.gib(id);
@@ -296,7 +320,7 @@ describe('Bot-Suche', () => {
   });
   it('hält die Tagesgrenze auch nach einem Neustart ein', async () => {
     const a = aufbau(() => 'ok', leererStand(), 2);
-    for (let i = 0; i < 2; i++) { await a.schritt(); a.s.beginnt(a.nr(), a.gefordert[i]); a.plaetze.gib(a.nr()); a.vor(1000); }
+    for (let i = 0; i < 2; i++) { await a.schritt(); a.s.beginnt(a.nr(), a.gefordert[i], 'rapid'); a.plaetze.gib(a.nr()); a.vor(1000); }
     const b = aufbau(() => 'ok', JSON.parse(JSON.stringify(a.stand)), 2);
     b.vor(2000);
     await b.schritt();
@@ -306,16 +330,16 @@ describe('Bot-Suche', () => {
     expect(b.gefordert).toHaveLength(1);
   });
   it('zählt Partien gegeneinander dauerhaft, übernimmt alte Dateien und lässt Abbrüche weg', async () => {
-    const alt = { ...leererStand(), partien: { p0: { zeit: 1_000_000_000 - 2 * TAG, gegner: 'b1' } } };
+    const alt = { ...leererStand(), partien: { p0: { zeit: 1_000_000_000 - 2 * TAG, gegner: 'b1', tempo: 'rapid' } }, jeTempo: { 'b1@rapid': 1 } };
     const a = aufbau(() => 'ok', alt);
-    a.s.beginnt('fremd', 'B2');
-    a.s.beginnt('fremd', 'B2');
-    a.s.beginnt('ab', 'B3');
-    a.s.abgebrochen('B3');
+    a.s.beginnt('fremd', 'B2', 'rapid');
+    a.s.beginnt('fremd', 'B2', 'rapid');
+    a.s.beginnt('ab', 'B3', 'rapid');
+    a.s.abgebrochen('ab', 'B3', 'rapid');
     a.vor(30 * TAG);
-    a.s.beginnt('neu', 'B1');
+    a.s.beginnt('neu', 'B1', 'rapid');
     expect(a.stand.partien).not.toHaveProperty('p0');
-    expect(a.stand.gespielt).toEqual({ b1: 2, b2: 1, b3: 0 });
+    expect(a.stand.jeTempo).toEqual({ 'b1@rapid': 2, 'b2@rapid': 1, 'b3@rapid': 0 });
     a.vor(2 * TAG);
     for (const n of ['B3', 'B4', 'B5', 'B6', 'B2', 'B1']) { await a.schritt(); expect(a.gefordert.at(-1)).toBe(n); a.s.abgelehnt(a.nr(), 'later'); a.vor(pause(9)); }
   });
@@ -378,14 +402,14 @@ describe('Bot-Suche', () => {
     a.vor(uhr - a.jetzt());
     await schweigt(7);
     await schweigt(7);
-    a.s.beginnt('partie', 'B1');
+    a.s.beginnt('partie', 'B1', 'rapid');
     a.vor(TAG);
     await schweigt(1);
     expect(a.stand.stumm).toEqual({ b1: 1 });
     expect(new Set(a.gefordert)).toEqual(new Set(['B1']));
   });
   it('hält einen von drei Plätzen für Menschen frei', async () => {
-    const los = async (a: ReturnType<typeof aufbau>) => { await a.schritt(); if (a.gefordert.length) a.s.beginnt(a.nr(), a.gefordert.at(-1)!); };
+    const los = async (a: ReturnType<typeof aufbau>) => { await a.schritt(); if (a.gefordert.length) a.s.beginnt(a.nr(), a.gefordert.at(-1)!, 'rapid'); };
     const allein = aufbau(() => 'ok');
     for (let i = 0; i < 4; i++) await los(allein);
     expect(allein.gefordert).toHaveLength(2);
@@ -429,7 +453,7 @@ class Schein {
     this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
   }
   stopp() { this.server.closeAllConnections(); this.server.close(); }
-  stand(id: string) { const p = this.partien.get(id)!; return { type: 'gameState', moves: p.moves.join(' '), status: p.status, wtime: 1, btime: 1, winc: 0, binc: 0 }; }
+  stand(id: string) { const p = this.partien.get(id)!; return { type: 'gameState', moves: p.moves.join(' '), status: p.status, wtime: 300_000, btime: 300_000, winc: 0, binc: 0 }; }
   sende(id: string, e: unknown) { this.partien.get(id)!.strom!.write(JSON.stringify(e) + '\n'); }
   /** Der Mensch spielt Weiß */
   mensch(id: string, zug: string) { this.partien.get(id)!.moves.push(zug); this.sende(id, this.stand(id)); }
@@ -577,7 +601,7 @@ describe('Bot-Programm', () => {
     prozess.kill('SIGKILL');
     schein.ereignisse.clear();
     const e = JSON.parse(readFileSync(datei, 'utf8'));
-    expect(e.konten[0].bedenkzeit).toBe('10+0, 5+0');
+    expect(e.konten[0].bedenkzeit).toBe('10+0, 5+0, 2+1');
     e.konten[0].botPartienAmTag = 20;
     e.konten[1].bedenkzeit = '10+0';
     // so sieht die Datei der vorigen Zip aus
@@ -586,7 +610,7 @@ describe('Bot-Programm', () => {
     los();
     await bis(() => schein.ereignisse.size === 2, 'wieder online');
     expect(liesN()).toEqual([20, 35]);
-    expect(JSON.parse(readFileSync(datei, 'utf8')).konten[1].bedenkzeit).toBe('10+0, 5+0');
+    expect(JSON.parse(readFileSync(datei, 'utf8')).konten[1].bedenkzeit).toBe('10+0, 5+0, 2+1');
   }, 30_000);
 
   it('misst die Stufen mit neuen Regeln neu und hebt die alten Messpartien auf', async () => {

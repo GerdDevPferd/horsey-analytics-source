@@ -2,20 +2,22 @@
 import { Lichess, LichessFehler } from './lichess';
 import type { Plaetze } from './konto';
 import type { Messung } from './messung';
+import { ABGEBROCHEN } from './menschen';
 import { stufe } from '../../regel-engine/src/engine';
 
 const STUNDE = 3_600_000;
 export const TAG = 24 * STUNDE;
-/** So lange kommt derselbe Bot nach einer Partie oder einem „später“ nicht dran. Ein ganzer Tag ließe bei 70 Partien
+/** So lange kommt derselbe Bot nach einer Partie im selben Tempo oder einem „später“ nicht dran. Ein ganzer Tag ließe bei 70 Partien
  *  zu wenige nahe Gegner übrig; Wiederholungen bremst schon die Formel. */
 const WIEDER = 6 * STUNDE;
 
 /** Steht in bot-suche.json, damit ein Neustart weder Tageszähler noch Sperren zurücksetzt */
 export interface SucheStand {
-  /** Partien gegen Bots: id → Beginn und Gegner */
-  partien: Record<string, { zeit: number; gegner: string }>;
-  /** Name → alle bisherigen Partien gegeneinander, egal wer herausgefordert hat; fehlt in Dateien der ersten Fassung */
-  gespielt?: Record<string, number>;
+  /** Partien gegen Bots: id → Beginn, Gegner und Tempo (fehlt in älteren Dateien, bis Lichess es nachliefert) */
+  partien: Record<string, { zeit: number; gegner: string; tempo?: string }>;
+  /** „name@blitz“ → alle bisherigen Partien gegeneinander in diesem Tempo, egal wer herausgefordert hat (Leon 30.12.);
+   *  fehlt in älteren Dateien und wird dann einmal aus den Partien auf Lichess gezählt */
+  jeTempo?: Record<string, number>;
   /** Bots, die abgelehnt oder nicht geantwortet haben: Name → gesperrt bis; „name@blitz“ nur für dieses Tempo */
   gesperrt: Record<string, number>;
   /** Bots, die nicht geantwortet haben: Name → wie oft in Folge; eine Partie löscht den Eintrag */
@@ -27,7 +29,7 @@ export interface SucheStand {
   /** Fehlversuche in Folge, für wachsende Pausen */
   fehlversuche: number;
 }
-export const leererStand = (): SucheStand => ({ partien: {}, gesperrt: {}, fruehestens: 0, fehlversuche: 0 });
+export const leererStand = (): SucheStand => ({ partien: {}, jeTempo: {}, gesperrt: {}, fruehestens: 0, fehlversuche: 0 });
 
 export interface BotProfil {
   username: string;
@@ -37,24 +39,26 @@ export interface BotProfil {
 }
 
 /** „10+0“ → Sekunden; null, wenn es kein Format ist, das der Bot auch selbst annimmt */
-export interface Bedenkzeit { limit: number; increment: number; tempo: 'blitz' | 'rapid' | 'classical' }
+export interface Bedenkzeit { limit: number; increment: number; tempo: 'bullet' | 'blitz' | 'rapid' | 'classical' }
+/** Kürzeste erwartete Dauer in Sekunden (Startzeit + 40 Züge Zuschlag): 2+1. Bei weniger entscheidet die Leitung, nicht die Spielstärke */
+export const KUERZESTE = 160;
 export function liesBedenkzeit(s: string): Bedenkzeit | null {
   const m = s.trim().match(/^(\d{1,2})\s*\+\s*(\d{1,2})$/);
   if (!m) return null;
   const limit = Number(m[1]) * 60, increment = Number(m[2]);
   const dauer = limit + 40 * increment;
-  if (limit < 60 || dauer < 180 || limit > 1800 || increment > 30) return null;
-  return { limit, increment, tempo: dauer < 480 ? 'blitz' : dauer < 1500 ? 'rapid' : 'classical' };
+  if (limit < 60 || dauer < KUERZESTE || limit > 1800 || increment > 30) return null;
+  return { limit, increment, tempo: dauer < 180 ? 'bullet' : dauer < 480 ? 'blitz' : dauer < 1500 ? 'rapid' : 'classical' };
 }
-/** „10+0, 5+0“ → beide; null, wenn eine davon nicht stimmt */
+/** „10+0, 5+0, 2+1“ → alle; null, wenn eine davon nicht stimmt */
 export function liesBedenkzeiten(s: string): Bedenkzeit[] | null {
   const l = s.split(',').map(liesBedenkzeit);
   return l.every((x) => x !== null) ? l : null;
 }
-/** Welche Bedenkzeit als Nächstes: erst die mit vorläufigem Rating, dann die mit weniger Partien. So bekommt jedes Rating, unter dem
- *  Menschen den Bot fordern können, einen echten Wert (Leon 25.12.). */
-export function waehleBedenkzeit(l: Bedenkzeit[], perfs: BotProfil['perfs']): Bedenkzeit {
-  const rang = (b: Bedenkzeit) => { const p = perfs?.[b.tempo]; return (p && !p.prov ? 1e9 : 0) + (p?.games ?? 0); };
+/** Welche Bedenkzeit als Nächstes: erst die mit vorläufigem Rating, dann die mit weniger Partien am letzten Tag. So bekommt jedes Rating,
+ *  unter dem Menschen den Bot fordern können, einen echten Wert (Leon 25.12.), und ein neues Tempo verdrängt danach die anderen nicht. */
+export function waehleBedenkzeit(l: Bedenkzeit[], perfs: BotProfil['perfs'], heute: (tempo: string) => number = () => 0): Bedenkzeit {
+  const rang = (b: Bedenkzeit) => { const p = perfs?.[b.tempo]; return (p && !p.prov ? 1e9 + heute(b.tempo) * 1e6 : 0) + (p?.games ?? 0); };
   return l.reduce((a, b) => (rang(b) < rang(a) ? b : a));
 }
 
@@ -67,9 +71,11 @@ const WEITESTER = 500;
 const kostenAus = (abstand: number, partien: number) => (abstand + 50) * (partien + 1) ** 2;
 
 /** Um dieses Rating herum wird gesucht. Neue Bot-Konten beginnen bei 3000: Solange das Rating vorläufig ist,
- *  zählt darum die gemessene Stärke der Stufe (im Blitz rund 230 niedriger, siehe STUFEN). */
+ *  zählt darum die gemessene Stärke der Stufe (im Blitz rund 230 niedriger, siehe STUFEN).
+ *  Bullet: Bei 135 Bots mit gefestigten Ratings lag es am 30.12. im Mittel 50 unter dem Schnellschach. */
+const ABSCHLAG: Record<string, number> = { blitz: 230, bullet: 50 };
 export const zielRating = (nr: number, tempo: string, p?: { rating: number; prov?: boolean }) =>
-  p && !p.prov ? p.rating : stufe(nr).elo - (tempo === 'blitz' ? 230 : 0);
+  p && !p.prov ? p.rating : stufe(nr).elo - (ABSCHLAG[tempo] ?? 0);
 
 /** Gegner mit wenigen bisherigen Partien und nahem Rating */
 export function waehleGegner(bots: BotProfil[], tempo: string, ziel: number, gesperrt: (name: string) => boolean, gespielt: (name: string) => number = () => 0): BotProfil | null {
@@ -125,15 +131,33 @@ export class Suche {
   constructor(private o: SucheOpt) {
     this.jetzt = o.jetzt ?? Date.now;
     if (!o.stand.gebremst) { o.stand.fruehestens = 0; o.stand.fehlversuche = 0; }
-    if (!o.stand.gespielt) {
-      o.stand.gespielt = {};
-      for (const p of Object.values(o.stand.partien)) this.zaehle(p.gegner, 1);
-    }
   }
 
-  private zaehle(gegner: string, n: number) {
-    const g = this.o.stand.gespielt!, name = gegner.toLowerCase();
-    g[name] = Math.max(0, (g[name] ?? 0) + n);
+  private zaehle(gegner: string, tempo: string, n: number) {
+    // Noch nicht von Lichess geholt: holeAlte zählt diese Partie dann mit
+    const g = this.o.stand.jeTempo, name = `${gegner}@${tempo}`.toLowerCase();
+    if (g) g[name] = Math.max(0, (g[name] ?? 0) + n);
+  }
+
+  /** Ältere Dateien kennen das Tempo der Partien nicht. Einmal alle Partien des Kontos durchgehen und je Tempo zählen */
+  private async holeAlte() {
+    const { o } = this, s = o.stand;
+    const alle = new Map<string, { gegner: string; tempo: string }>();
+    type Seite = { user?: { id: string; title?: string } };
+    for await (const g of o.lichess.stream<{ id: string; speed: string; status: string; players: { white: Seite; black: Seite } }>(`/api/games/user/${o.ich}?moves=false`)) {
+      const er = [g.players.white.user, g.players.black.user].find((u) => u && u.id !== o.ich.toLowerCase());
+      if (er?.title === 'BOT' && !ABGEBROCHEN.has(g.status)) alle.set(g.id, { gegner: er.id, tempo: g.speed });
+    }
+    for (const [id, p] of Object.entries(s.partien)) {
+      p.tempo ??= alle.get(id)?.tempo;
+      // läuft gerade und fehlt darum noch auf Lichess
+      if (p.tempo && !alle.has(id)) alle.set(id, { gegner: p.gegner, tempo: p.tempo });
+    }
+    s.jeTempo = {};
+    for (const p of alle.values()) this.zaehle(p.gegner, p.tempo, 1);
+    delete (s as { gespielt?: unknown }).gespielt;
+    o.speichere();
+    o.melde(`Bisherige Partien gegen Bots je Tempo gezählt (${alle.size}).`);
   }
 
   /** Partien gegen Bots in den letzten 24 Stunden (so zählt auch Lichess) */
@@ -141,10 +165,10 @@ export class Suche {
   get tagVoll() { return this.heute() >= this.o.amTag; }
 
   /** Eine Partie gegen einen Bot hat begonnen, gesucht oder angenommen */
-  beginnt(id: string, gegner: string) {
+  beginnt(id: string, gegner: string, tempo: string) {
     const s = this.o.stand;
     delete s.stumm?.[gegner.toLowerCase()];
-    if (!s.partien[id]) { s.partien[id] = { zeit: this.jetzt(), gegner: gegner.toLowerCase() }; this.zaehle(gegner, 1); }
+    if (!s.partien[id]) { s.partien[id] = { zeit: this.jetzt(), gegner: gegner.toLowerCase(), tempo }; this.zaehle(gegner, tempo, 1); }
     for (const [k, p] of Object.entries(s.partien)) if (p.zeit < this.jetzt() - 7 * TAG) delete s.partien[k];
     for (const [k, bis] of Object.entries(s.gesperrt)) if (bis < this.jetzt()) delete s.gesperrt[k];
     if (this.offen?.id === id) { this.offen = null; s.fehlversuche = 0; }
@@ -152,7 +176,7 @@ export class Suche {
   }
 
   /** Abgebrochen: zählt nicht als Partie gegeneinander, und derselbe Bot kommt eine Woche nicht dran */
-  abgebrochen(gegner: string) { this.zaehle(gegner, -1); this.sperre(gegner, 7 * TAG); this.o.speichere(); }
+  abgebrochen(id: string, gegner: string, tempo: string) { this.zaehle(gegner, tempo, -1); delete this.o.stand.partien[id]?.tempo; this.sperre(gegner, 7 * TAG); this.o.speichere(); }
 
   private sperre(name: string, dauer: number) { this.o.stand.gesperrt[name.toLowerCase()] = this.jetzt() + dauer; }
   private fehlschlag(mindestens = 0, gebremst = false) {
@@ -235,6 +259,7 @@ export class Suche {
     const { o } = this;
     let name = '';
     try {
+      if (!o.stand.jeTempo) await this.holeAlte();
       const ich = await o.lichess.anfrage<BotProfil>('GET', '/api/account', undefined, true);
       if (!this.bots || this.bots.zeit < this.jetzt() - 5 * 60_000) {
         const liste: BotProfil[] = [];
@@ -244,17 +269,19 @@ export class Suche {
       const bots = this.bots.liste;
       const s = o.stand;
       const eigene = new Set(o.eigene.map((x) => x.toLowerCase()));
-      const neulich = new Set(Object.values(s.partien).filter((p) => p.zeit > this.jetzt() - WIEDER).map((p) => p.gegner));
+      const seit = (ms: number) => Object.values(s.partien).filter((p) => p.zeit > this.jetzt() - ms);
+      const neulich = new Set(seit(WIEDER).map((p) => `${p.gegner}@${p.tempo}`));
       // Messpartien kennen keine Wartezeit bis zum nächsten Mal gegen denselben Bot, dort sorgt allein die Formel für Abwechslung
       const waehle = (tempo: string, ziel: number, messStufe?: number) => waehleGegner(bots, tempo, ziel,
-        (n) => eigene.has(n) || (messStufe === undefined ? neulich.has(n) : o.messung!.spieltGerade(n))
+        (n) => eigene.has(n) || (messStufe === undefined ? neulich.has(`${n}@${tempo}`) : o.messung!.spieltGerade(n))
           || [n, `${n}@${tempo}`, ...(messStufe === undefined ? [] : [`${n}@frei`])].some((x) => (s.gesperrt[x] ?? 0) > this.jetzt()),
-        (n) => (messStufe === undefined ? s.gespielt![n] ?? 0 : o.messung!.gespielt(messStufe, n)));
+        (n) => (messStufe === undefined ? s.jeTempo![`${n}@${tempo}`] ?? 0 : o.messung!.gespielt(messStufe, n)));
       // Fehlen Messpartien, gehen sie vor; findet sich für keine Stufe ein Gegner, sucht er gewertet weiter
       let zeit = MESSZEIT, g: BotProfil | null = null, mess: number | undefined;
       for (const m of o.messung?.offen() ?? []) if ((g = waehle(zeit.tempo, m.ziel, m.stufe))) { mess = m.stufe; break; }
-      if (!g) {
-        zeit = waehleBedenkzeit(liesBedenkzeiten(o.bedenkzeit)!, ich.perfs);
+      // Ist im fälligen Tempo niemand passend, kommt das nächste
+      for (let l = liesBedenkzeiten(o.bedenkzeit)!; !g && l.length; l = l.filter((x) => x !== zeit)) {
+        zeit = waehleBedenkzeit(l, ich.perfs, (tempo) => seit(TAG).filter((p) => p.tempo === tempo).length);
         g = waehle(zeit.tempo, zielRating(o.stufe, zeit.tempo, ich.perfs?.[zeit.tempo]));
       }
       if (!g) { o.melde('Gerade ist kein passender Bot online.'); this.fehlschlag(15 * 60_000); return false; }
@@ -267,8 +294,8 @@ export class Suche {
       }, true);
       const id = h.id ?? h.challenge?.id;
       if (!id) throw new Error('Lichess nennt keine Partie-Kennung');
-      const bisher = mess === undefined ? s.gespielt![name.toLowerCase()] ?? 0 : o.messung!.gespielt(mess, name.toLowerCase());
-      o.melde(`fordert ${name} heraus (${g.perfs![zeit.tempo]!.rating}, ${zeit.limit / 60}+${zeit.increment}, ${mess === undefined ? 'gewertet' : `ungewertet, Messung Stufe ${mess}`}, bisher ${bisher} ${bisher === 1 ? 'Partie' : 'Partien'} gegeneinander)`);
+      const bisher = mess === undefined ? s.jeTempo![`${name.toLowerCase()}@${zeit.tempo}`] ?? 0 : o.messung!.gespielt(mess, name.toLowerCase());
+      o.melde(`fordert ${name} heraus (${g.perfs![zeit.tempo]!.rating}, ${zeit.limit / 60}+${zeit.increment}, ${mess === undefined ? 'gewertet' : `ungewertet, Messung Stufe ${mess}`}, bisher ${bisher} ${bisher === 1 ? 'Partie' : 'Partien'} gegeneinander${mess === undefined ? ' in diesem Tempo' : ''})`);
       // Die Partie kann schon laufen, bevor diese Antwort da ist
       if (s.partien[id]) { s.fehlversuche = 0; o.speichere(); return false; }
       o.plaetze.nimm(id);

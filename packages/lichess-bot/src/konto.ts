@@ -1,7 +1,7 @@
 // Ein Bot-Konto: Herausforderungen annehmen oder ablehnen und Partien starten.
 import { Lichess, LichessFehler, warte, wartezeit } from './lichess';
 import { spiele, type Wunsch } from './partie';
-import { Suche, type SucheStand } from './suche';
+import { KUERZESTE, Suche, type SucheStand } from './suche';
 import type { Ergebnis } from './auswertung';
 import type { MenschPartie } from './menschen';
 import { liesStufen, Messung, MESS_PARTIEN, type MessStand } from './messung';
@@ -21,8 +21,8 @@ type Ereignis =
 export const BOT_PARTIEN = 70;
 /** Mehr Partien zwischen Bots lässt Lichess am Tag nicht zu */
 export const LICHESS_BOT_PARTIEN = 100;
-/** Schnellschach und Blitz, denn in beiden nimmt der Bot auch Menschen an */
-export const BEDENKZEITEN = '10+0, 5+0';
+/** Schnellschach, Blitz und Bullet, denn in allen nimmt der Bot auch Menschen an */
+export const BEDENKZEITEN = '10+0, 5+0, 2+1';
 
 export interface KontoEinstellung {
   name: string;
@@ -42,7 +42,7 @@ export interface KontoEinstellung {
   botPartienAmTag?: number;
   /** Herausforderungen anderer Bots, wenn botPartienAmTag erreicht ist; annehmen gilt bis zur Grenze von Lichess. fehlt = ablehnen */
   nachTagesgrenze?: 'ablehnen' | 'annehmen';
-  /** Bedenkzeiten dieser Partien, Minuten+Sekunden, mit Komma getrennt; fehlt = 10+0 und 5+0 */
+  /** Bedenkzeiten dieser Partien, Minuten+Sekunden, mit Komma getrennt; fehlt = 10+0, 5+0 und 2+1 */
   bedenkzeit?: string;
   /** misst diese Stufen in ungewerteten Partien gegen Bots, mit Komma getrennt; '' = nein, fehlt = noch nicht gefragt */
   messStufen?: string;
@@ -55,8 +55,7 @@ export function ablehnen(h: Herausforderung, gewerteteStufe: number | null, voll
   if (h.variant.key !== 'standard' && !(h.variant.key === 'fromPosition' && !h.rated)) return 'standard';
   if (h.timeControl.type !== 'clock') return 'tooSlow';
   const { limit = 0, increment = 0 } = h.timeControl;
-  // Bullet lohnt nicht: dort entscheidet die Leitung, nicht die Spielstärke
-  if (limit + 40 * increment < 180) return 'tooFast';
+  if (limit + 40 * increment < KUERZESTE) return 'tooFast';
   if (limit > 1800 || increment > 30) return 'tooSlow';
   const bot = h.challenger?.title === 'BOT';
   // Ohne Bot-Suche gegen andere Bots nur frei, damit das Rating die Stärke gegen Menschen zeigt
@@ -122,9 +121,9 @@ export async function bediene(o: KontoOpt): Promise<void> {
       frei: konto.freieStufe, erklaereGewertet: konto.erklaereGewertet ?? false, zuschauer: konto.zuschauer ?? 'alle',
       wunsch: o.wuensche.lies, merke: o.wuensche.merke, melde: o.melde,
       messStufe: (gegner) => messung.beginnt(id, gegner),
-      beginnt: (gegner, bot) => { if (bot) suche?.beginnt(id, gegner); },
+      beginnt: (gegner, bot, tempo) => { if (bot) suche?.beginnt(id, gegner, tempo); },
       fertig: (e) => {
-        if (e.punkte === null) { messung.fertig(id, null); if (e.bot) suche?.abgebrochen(e.gegner); return; }
+        if (e.punkte === null) { messung.fertig(id, null); if (e.bot) suche?.abgebrochen(id, e.gegner, e.tempo); return; }
         const ergebnis: Ergebnis = { zeit: new Date().toISOString(), konto: konto.name, gegner: e.gegner, bot: e.bot, tempo: e.tempo, stufe: e.stufe, gegnerRating: e.gegnerRating, punkte: e.punkte };
         if (!e.bot) o.menschNeu?.(id, {
           zeit: new Date(e.beginn).toISOString(), gegner: e.gegner, gegnerRating: e.gegnerRating, gewertet: e.gewertet,

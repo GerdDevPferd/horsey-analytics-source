@@ -9,7 +9,7 @@ import { lies, teile, TEXT, type Sprache } from './chat';
 import { ABGEBROCHEN, bedenkzeit } from './menschen';
 
 interface Spieler { id?: string; name?: string; title?: string | null; rating?: number; aiLevel?: number }
-interface Stand { type: 'gameState'; moves: string; status: string; winner?: string }
+interface Stand { type: 'gameState'; moves: string; status: string; winner?: string; /** Restzeit in Millisekunden */ wtime?: number; btime?: number }
 interface Voll { type: 'gameFull'; rated: boolean; speed?: string; clock?: { initial: number; increment: number } | null; createdAt?: number; white: Spieler; black: Spieler; initialFen: string; state: Stand }
 interface Zeile { type: 'chatLine'; room: string; username: string; text: string }
 type Ereignis = Voll | Stand | Zeile | { type: 'opponentGone' };
@@ -39,10 +39,14 @@ export interface PartieOpt {
   /** Stufe, falls diese ungewertete Partie eine Messpartie ist; dann gilt sie fest */
   messStufe?: (gegner: string) => number | undefined;
   /** Gegner steht fest */
-  beginnt: (gegner: string, bot: boolean) => void;
+  beginnt: (gegner: string, bot: boolean, tempo: string) => void;
   /** Partie zu Ende; punkte null = abgebrochen */
   fertig: (e: { gegner: string; bot: boolean; gewertet: boolean; tempo: string; stufe: number; gegnerRating: number | null; punkte: number | null; weiss: boolean; bedenkzeit: string | null; beginn: number }) => void;
 }
+
+/** In Zeitnot rechnet er weniger Züge voraus: unter 30 s wie Stufe 12, unter 10 s wie Stufe 11. Sonst verlöre er im Bullet oder auf einem
+ *  gerade ausgelasteten PC durch die Uhr (3 von 182 Partien der Stufe 13 hätten vom 27. bis 30.12. bei 2+1 zu viel Zeit gebraucht) */
+export const stufeNachUhr = (stufe: number, rest: number | undefined) => rest === undefined ? stufe : Math.min(stufe, rest < 10_000 ? 11 : rest < 30_000 ? 12 : stufe);
 
 const LAEUFT = new Set(['created', 'started']);
 
@@ -120,7 +124,7 @@ export async function spiele(o: PartieOpt): Promise<void> {
     geplant = setTimeout(versuche, Math.max(0, rest()));
   };
 
-  const ziehe = async (moves: string) => {
+  const ziehe = async ({ moves, wtime, btime }: Stand) => {
     if (!voll || bearbeitet === moves) return;
     const zuege = moves ? moves.split(' ') : [];
     const schwarzBeginnt = voll.initialFen !== 'startpos' && voll.initialFen.split(' ')[1] === 'b';
@@ -131,7 +135,7 @@ export async function spiele(o: PartieOpt): Promise<void> {
     danach = null;
     try {
       if (!maschine?.lebt) maschine = new Maschine(o.engine);
-      const a = await maschine.denke(voll.initialFen, zuege, stufe);
+      const a = await maschine.denke(voll.initialFen, zuege, stufeNachUhr(stufe, weissAmZug ? wtime : btime));
       if (zuEnde) return;
       await lichess.anfrage('POST', `/api/bot/game/${id}/move/${a.zug}`);
       zuletzt = a;
@@ -172,7 +176,7 @@ export async function spiele(o: PartieOpt): Promise<void> {
   };
 
   const stand = (s: Stand) => {
-    if (LAEUFT.has(s.status)) { void ziehe(s.moves); return; }
+    if (LAEUFT.has(s.status)) { void ziehe(s); return; }
     zuEnde = true;
     danach?.();
     danach = null;
@@ -206,7 +210,7 @@ export async function spiele(o: PartieOpt): Promise<void> {
               ruhig = w.ruhig ?? false;
               gegnerIstBot = g.title === 'BOT';
               gegnerRating = g.rating ?? null;
-              o.beginnt(gegner, gegnerIstBot);
+              o.beginnt(gegner, gegnerIstBot, e.speed ?? '?');
               if (LAEUFT.has(e.state.status)) o.melde(`Partie ${id} gegen ${gegner}, ${e.rated ? 'gewertet' : gemessen ? 'Messung' : 'frei'}, Stufe ${stufe}`);
             }
             stand(e.state);
