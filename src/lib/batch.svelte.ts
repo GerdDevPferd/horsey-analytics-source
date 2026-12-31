@@ -2,6 +2,7 @@
 //   rateGames  – Bewertung am Repertoire-Ende für Partien ohne Lichess-Analyse
 //   runPrognosis – Prognose „fehlerfreies Repertoire“
 import { opt } from './options.svelte';
+import { fehlerText } from './netz';
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeFen, parseFen } from 'chessops/fen';
@@ -66,7 +67,7 @@ function sauber<A extends unknown[], R>(f: (...a: A) => Promise<R>): (...a: A) =
     try {
       return await f(...a);
     } catch (e) {
-      const text = String((e as Error)?.message ?? e);
+      const text = fehlerText(e);
       if (job.abort) log(`Nach dem Abbrechen: ${text}`);
       else job.error = text;
       return undefined;
@@ -135,7 +136,7 @@ async function rateGames_() {
       if (i % 20 === 19) await G.saveGames(run.data);
     }
   } catch (err) {
-    job.error = String((err as Error).message ?? err);
+    job.error = fehlerText(err);
   } finally {
     await G.saveGames(run.data);
     run.version++;
@@ -251,7 +252,7 @@ async function runPrognosis_(filter: ProgFilter, quelle: 'db' | 'sf' = 'db'): Pr
     return data;
   } catch (err) {
     await store(data); // schon bewertete Stellungen behalten; „Neu berechnen“ macht dort weiter
-    if (!(err instanceof P.Aborted)) job.error = String((err as Error).message ?? err);
+    if (!(err instanceof P.Aborted)) job.error = fehlerText(err);
     return data;
   } finally {
     Object.assign(job, { busy: false, kind: '', text: '' });
@@ -302,7 +303,7 @@ async function runWeak_(reps: LoadedRep[], onSaved: (d: WK.WeakData) => void) {
     }
     d.zeit = Date.now();
   } catch (err) {
-    job.error = String((err as Error).message ?? err);
+    job.error = fehlerText(err);
   } finally {
     await WK.saveWeak(d);
     onSaved({ ...d });
@@ -377,7 +378,7 @@ async function runTraps_(reps: LoadedRep[], filterSig: string, onSaved: (d: FA.T
     });
     d.zeit = Date.now();
   } catch (err) {
-    job.error = err instanceof NeedsLogin ? t('fa.needLogin') : String((err as Error).message ?? err);
+    job.error = err instanceof NeedsLogin ? t('fa.needLogin') : fehlerText(err);
   } finally {
     await FA.saveTraps(d);
     onSaved({ ...d });
@@ -420,7 +421,7 @@ async function runCritical_(cards: Card[], onSaved: (d: KR.CriticalData) => void
     });
     if (!job.abort) d.zeit = Date.now();
   } catch (err) {
-    job.error = String((err as Error).message ?? err);
+    job.error = fehlerText(err);
   } finally {
     await KR.saveCritical(d);
     onSaved({ ...d });
@@ -488,7 +489,7 @@ async function runTactics_(onSaved: (d: TK.TacticsData) => void, fremde?: G.Game
       save: sichern,
     }, !!fremde);
   } catch (err) {
-    job.error = String((err as Error).message ?? err);
+    job.error = fehlerText(err);
   } finally {
     await sichern();
     Object.assign(job, { busy: false, kind: '', text: '' });
@@ -531,7 +532,7 @@ async function runEndgames_(onSaved: (d: ES.EsData) => void, fremde?: G.GameEntr
     });
     for (const a of Object.values(d.aufgaben)) if (namen.has(a.partie) && !a.ichName) a.ichName = namen.get(a.partie);
   } catch (err) {
-    job.error = String((err as Error).message ?? err);
+    job.error = fehlerText(err);
   } finally {
     await sichern(d, true);
     Object.assign(job, { busy: false, kind: '', text: '' });
@@ -565,7 +566,7 @@ async function runVorteil_(onSaved: (d: VT.VorteilDaten) => void) {
     });
     d.zeit = Date.now();
   } catch (err) {
-    job.error = String((err as Error).message ?? err);
+    job.error = fehlerText(err);
   } finally {
     await sichern(d);
     Object.assign(job, { busy: false, kind: '', text: '' });
@@ -593,7 +594,7 @@ async function runBlunderVor_(max = 30) {
     await e.whenReady();
     await BL.neuesteVorbereiten(faelle, (...a) => e.evalOnce(...a), menschlichWennDa, max, () => job.abort, (i, n) => (job.text = t('bl.vorN', { i, n })));
   } catch (err) {
-    job.error = String((err as Error).message ?? err);
+    job.error = fehlerText(err);
   } finally {
     Object.assign(job, { busy: false, kind: '', text: '' });
   }

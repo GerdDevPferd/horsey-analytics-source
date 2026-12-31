@@ -19,6 +19,7 @@ import { alleDateien, folder } from './files.svelte';
 import { alsGesichertMerken, bauen } from './komplettSicherung';
 import { geraetName } from './weitergeben';
 import { t as txt } from './i18n.svelte';
+import { fehlerText, holen, istNetzFehler, NetzFehler, WARTEN_MS } from './netz';
 import {
   freieStaende, HAUPT, istStand, neuerName, uebernehmen, zielDatei, zuordnungAendern, zuordnungLoeschen, zuordnungen, zuordnungenSetzen, type Stand,
 } from './driveProfile';
@@ -125,19 +126,25 @@ function tokenMerken(t: string, sek: unknown) {
 /** Ist die dauerhafte Anmeldung bei Cloudflare eingerichtet (Client-Secret hinterlegt)? */
 let dauerhaftP: Promise<boolean> | null = null;
 function dauerhaftMoeglich(): Promise<boolean> {
-  dauerhaftP ??= fetch(TAUSCH, { cache: 'no-store' })
+  dauerhaftP ??= holen(TAUSCH, { cache: 'no-store' }, '', 8000)
     .then((r) => (r.ok ? r.json() : { dauerhaft: false }))
     .then((j: { dauerhaft?: boolean }) => !!j.dauerhaft)
-    .catch(() => false);
+    .catch(() => {
+      dauerhaftP = null; // nicht erreichbar heißt nicht „nicht eingerichtet“
+      return false;
+    });
   return dauerhaftP;
 }
 
 async function tauschen(body: Record<string, string>): Promise<{ access_token?: string; expires_in?: number; refresh_token?: string; error?: string }> {
-  const r = await fetch(TAUSCH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await holen(TAUSCH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'Google');
+  // Störung bei Google oder Cloudflare (501 = kein Client-Secret): Die Anmeldung selbst gilt noch
+  if (r.status === 429 || (r.status >= 500 && r.status !== 501)) throw new NetzFehler('Google');
   return r.json().catch(() => ({ error: String(r.status) }));
 }
 
-/** gültiges Zugangs-Token; ist es abgelaufen, still über den Refresh-Token erneuern */
+/** gültiges Zugangs-Token; ist es abgelaufen, still über den Refresh-Token erneuern. '' = neu anmelden nötig;
+ *  wirft einen NetzFehler, wenn Google nur nicht erreichbar ist */
 let erneuern: Promise<string> | null = null;
 async function frischesToken(): Promise<string> {
   await codeTausch;
@@ -153,8 +160,6 @@ async function frischesToken(): Promise<string> {
       }
       // Zugriff widerrufen oder Token abgelaufen: dann wieder normal anmelden
       if (j.error === 'invalid_grant') localStorage.removeItem(LS_REFRESH);
-      return '';
-    } catch {
       return '';
     } finally {
       erneuern = null;
@@ -178,34 +183,45 @@ async function codeEinloesen(code: string, still: boolean, mitOrdner = false) {
     } else if (still) drive.stillFehler = true;
     else drive.fehler = j.error ?? 'fehler';
   } catch (e) {
-    drive.fehler = String((e as Error).message ?? e);
+    drive.fehler = fehlerText(e, 'Google');
   }
   merken();
 }
 
 const ruecksprung = () => location.origin + location.pathname;
 
-/** Zur Google-Anmeldung weiterleiten; still = ohne Rückfrage, falls man bei Google schon angemeldet ist */
-export function anmelden(still = false, mitOrdner = false) {
-  if (!driveMoeglich) return;
-  void (async () => {
-    // mit eingerichteter Cloudflare-Funktion: Code-Ablauf mit Refresh-Token (bleibt dauerhaft angemeldet)
-    const code = await dauerhaftMoeglich();
-    const state = crypto.getRandomValues(new Uint32Array(4)).join('-');
-    sessionStorage.setItem(SS, JSON.stringify({ state, hash: location.hash, still, code, mitOrdner }));
-    const u = new URL(AUTH);
-    u.search = new URLSearchParams({
-      client_id: GOOGLE_CLIENT_ID,
-      redirect_uri: ruecksprung(),
-      response_type: code ? 'code' : 'token',
-      scope: mitOrdner || drive.ordner ? `${SCOPE} ${SCOPE_ORDNER}` : SCOPE,
-      include_granted_scopes: 'true',
-      state,
-      // Google gibt den Refresh-Token nur bei ausdrücklicher Zustimmung heraus
-      ...(still ? { prompt: 'none' } : code ? { prompt: 'consent', access_type: 'offline' } : mitOrdner ? { prompt: 'consent' } : {}),
-    }).toString();
-    location.href = u.toString();
-  })();
+/** Antwortet Google? navigator.onLine reicht nicht: Im WLAN ohne Internet ist es true, und die Weiterleitung endete auf
+ *  einer Fehlerseite des Browsers statt in der App. */
+const googleDa = (ms: number) => holen('https://www.googleapis.com/discovery/v1/apis?name=drive&fields=kind', { cache: 'no-store' }, 'Google', ms).then(() => true, () => false);
+
+/** Zur Google-Anmeldung weiterleiten; still = ohne Rückfrage, falls man bei Google schon angemeldet ist.
+ *  false = Google ist nicht erreichbar, die App bleibt offen (Grund in drive.fehler, außer bei still) */
+export async function anmelden(still = false, mitOrdner = false): Promise<boolean> {
+  if (!driveMoeglich) return false;
+  if (!still) drive.fehler = '';
+  // mit eingerichteter Cloudflare-Funktion: Code-Ablauf mit Refresh-Token (bleibt dauerhaft angemeldet)
+  const [da, code] = await Promise.all([googleDa(still ? 4000 : 8000), dauerhaftMoeglich()]);
+  if (!da) {
+    sessionStorage.removeItem('drive-jetzt');
+    if (!still) drive.fehler = new NetzFehler('Google').message;
+    return false;
+  }
+  if (still) sessionStorage.setItem('drive-still-versucht', '1');
+  const state = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  sessionStorage.setItem(SS, JSON.stringify({ state, hash: location.hash, still, code, mitOrdner }));
+  const u = new URL(AUTH);
+  u.search = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID,
+    redirect_uri: ruecksprung(),
+    response_type: code ? 'code' : 'token',
+    scope: mitOrdner || drive.ordner ? `${SCOPE} ${SCOPE_ORDNER}` : SCOPE,
+    include_granted_scopes: 'true',
+    state,
+    // Google gibt den Refresh-Token nur bei ausdrücklicher Zustimmung heraus
+    ...(still ? { prompt: 'none' } : code ? { prompt: 'consent', access_type: 'offline' } : mitOrdner ? { prompt: 'consent' } : {}),
+  }).toString();
+  location.href = u.toString();
+  return true;
 }
 
 /**
@@ -252,12 +268,15 @@ export function rueckkehrAuswerten() {
 }
 
 async function api(url: string, init: RequestInit = {}): Promise<Response> {
-  const r = await fetch(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${await frischesToken()}` } });
+  // Hochladen meldet keinen Fortschritt: je nach Größe länger warten (50 kB/s)
+  const ms = WARTEN_MS + (init.body instanceof Blob ? init.body.size / 50 : 0);
+  const r = await holen(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${await frischesToken()}` } }, 'Google Drive', ms);
   if (r.status === 401) {
     localStorage.removeItem(LS_TOKEN);
     throw new Error('anmelden');
   }
   if (!r.ok) {
+    if (r.status >= 500) throw new Error(txt('gm.antwortFehler', { p: 'Google Drive', n: r.status }));
     const j = (await r.json().catch(() => null)) as { error?: { errors?: { reason?: string }[] } } | null;
     throw new Error(`Google Drive: ${r.status} ${j?.error?.errors?.[0]?.reason ?? ''}`.trim());
   }
@@ -322,7 +341,7 @@ export async function standWaehlen(ziel: string | 'neu' | 'aus') {
     drive.aus = false;
     drive.zuletzt = undefined;
   } catch (e) {
-    const m = (e as Error).message;
+    const m = fehlerText(e, 'Google Drive');
     if (m !== 'anmelden') drive.fehler = m;
     return;
   }
@@ -365,10 +384,11 @@ async function standLesen(b: Blob, datei: string): Promise<Paket> {
   }
 }
 async function abgleichenInnen(versuch = 0, ueberschreiben = false): Promise<Bericht | null> {
-  if (!driveMoeglich || !drive.an || drive.aus || !(await frischesToken())) return null;
+  if (!driveMoeglich || !drive.an || drive.aus || !zugang()) return null;
   drive.laeuft = true;
   drive.fehler = '';
   try {
+    if (!(await frischesToken())) return null;
     await vonFrueher();
     const staende = await staendeHolen();
     const z = zuordnungen()!;
@@ -434,7 +454,7 @@ async function abgleichenInnen(versuch = 0, ueberschreiben = false): Promise<Ber
     if (drive.ordner) await ordnerAuffrischen(datei);
     return bericht ?? berichtLeer();
   } catch (e) {
-    const m = (e as Error).message;
+    const m = fehlerText(e, 'Google Drive');
     drive.fehler = m === 'anmelden' ? '' : m;
     return null;
   } finally {
@@ -445,7 +465,7 @@ async function abgleichenInnen(versuch = 0, ueberschreiben = false): Promise<Ber
 /** Sichtbarer Ordner: Erlaubnis bei Google holen; angelegt wird er beim Abgleich nach der Rückkehr */
 export function ordnerEinschalten() {
   sessionStorage.setItem('drive-jetzt', '1');
-  anmelden(false, true);
+  void anmelden(false, true);
 }
 /** nicht mehr auffrischen; der Ordner in Drive bleibt, wie er ist */
 export function ordnerAusschalten() {
@@ -473,11 +493,22 @@ async function ordnerAuffrischen(stand: string) {
     ordnerMerken({ link, ...(neu && !neu.ohne.includes(PROFIL) ? { sicherung: { ...zeiten, [PROFIL]: Date.now() } } : {}) });
     if (neu && !neu.ohne.includes(PROFIL)) alsGesichertMerken();
   } catch (e) {
-    const m = (e as Error).message;
+    const m = fehlerText(e, 'Google Drive');
     // Häkchen bei Google nicht gesetzt: ausschalten, damit nicht jeder Abgleich daran scheitert
     const erlaubnis = m.includes('insufficientPermissions');
     if (erlaubnis) ordnerMerken({ an: false });
     drive.ordnerFehler = erlaubnis ? 'erlaubnis' : m === 'anmelden' ? '' : m;
+  }
+}
+
+/** gültiges Token? false mit drive.fehler = Google nicht erreichbar, false ohne = neu anmelden */
+async function tokenOderFehler(): Promise<boolean> {
+  drive.fehler = '';
+  try {
+    return !!(await frischesToken());
+  } catch (e) {
+    drive.fehler = fehlerText(e, 'Google');
+    return false;
   }
 }
 
@@ -486,15 +517,16 @@ async function ordnerAuffrischen(stand: string) {
  *  gleicht beimStart() ab. */
 export async function jetztAbgleichen(): Promise<Bericht | null> {
   if (!driveMoeglich || drive.aus) return null;
-  if (!(await frischesToken())) {
+  if (!(await tokenOderFehler())) {
+    if (drive.fehler) throw new Error(drive.fehler);
     drive.an = true;
     merken();
     sessionStorage.setItem('drive-jetzt', '1');
-    anmelden();
+    if (!(await anmelden())) throw new Error(drive.fehler);
     return null;
   }
   const b = await abgleichen();
-  if (b === null && !zugang()) anmelden();
+  if (b === null && !zugang() && !(await anmelden())) throw new Error(drive.fehler);
   if (b === null && drive.fehler) throw new Error(drive.fehler);
   return b;
 }
@@ -504,14 +536,15 @@ export async function beimStart() {
   const jetzt = !!sessionStorage.getItem('drive-jetzt');
   sessionStorage.removeItem('drive-jetzt');
   if (!driveMoeglich || !drive.an || drive.aus || (!drive.auto && !jetzt)) return;
-  if (await frischesToken()) {
+  await codeTausch;
+  const schonFehler = drive.fehler; // von der Rückkehr aus der Anmeldung
+  if (await tokenOderFehler()) {
     await abgleichen();
     return;
   }
-  if (!drive.stillFehler && !sessionStorage.getItem('drive-still-versucht') && navigator.onLine) {
-    sessionStorage.setItem('drive-still-versucht', '1');
-    anmelden(true);
-  }
+  if (drive.fehler) return;
+  drive.fehler = schonFehler;
+  if (!drive.stillFehler && !sessionStorage.getItem('drive-still-versucht') && navigator.onLine) await anmelden(true);
 }
 
 /** Beim Wechsel in den Hintergrund (Handy weggelegt, anderes Fenster): eigenen Stand hochladen */
@@ -537,9 +570,16 @@ export async function trennen(dateiLoeschen: boolean) {
     if (dateiLoeschen && (await frischesToken())) {
       for (const s of await staendeHolen()) await api(`${API}/${s.id}`, { method: 'DELETE' });
     }
+  } catch (e) {
+    // sonst blieben die Stände in Drive liegen, obwohl sie gelöscht werden sollten
+    if (!istNetzFehler(e)) throw e;
+    drive.fehler = fehlerText(e, 'Google Drive');
+    return;
+  }
+  try {
     // Refresh-Token widerrufen beendet auch alle Zugangs-Tokens
     const t = refreshToken() || token();
-    if (t) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t)}`, { method: 'POST' }).catch(() => {});
+    if (t) await holen(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t)}`, { method: 'POST' }, 'Google', 8000).catch(() => {});
   } finally {
     localStorage.removeItem(LS_TOKEN);
     localStorage.removeItem(LS_REFRESH);
@@ -551,3 +591,9 @@ export async function trennen(dateiLoeschen: boolean) {
     merken();
   }
 }
+
+/** drive.fehler als Satz (einige Gründe sind nur Kürzel) */
+export const driveFehlerText = (e: unknown = new Error(drive.fehler)) => {
+  const m = fehlerText(e, 'Google Drive');
+  return m === 'abgelehnt' ? txt('gd.abgelehnt') : m === 'beschaedigt' ? txt('gd.beschaedigt') : m;
+};

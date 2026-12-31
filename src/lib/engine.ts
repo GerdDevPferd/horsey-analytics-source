@@ -5,6 +5,9 @@ import { parseFen } from 'chessops/fen';
 import { parseUci, makeUci } from 'chessops/util';
 
 import { opt } from './options.svelte';
+import { NetzFehler } from './netz';
+import { t } from './i18n.svelte';
+import { engineFehler } from './engineFehler.svelte';
 
 /** Stockfish: CPU-Kerne aus den Optionen (0 = automatisch: alle außer einem, höchstens 8) */
 export const kerne = () => {
@@ -40,8 +43,13 @@ export const engineBeschaeftigt = () => rechnend.size > 0;
 const beendet = () => new DOMException('Stockfish beendet', 'AbortError');
 
 export class Engine {
-  private worker: Worker;
-  private ready: Promise<void>;
+  private worker!: Worker;
+  private ready!: Promise<void>;
+  /** Stockfish ließ sich nicht laden oder ist abgestürzt; der nächste Zugriff startet ihn neu */
+  private defekt = 0;
+  private readonly datei: string;
+  /** mit setOption gesetzt, gilt nach einem Neustart weiter */
+  private readonly optionen = new Map<string, string | number>();
   private sucht = false;
   private get searching() {
     return this.sucht;
@@ -66,19 +74,35 @@ export class Engine {
   readonly info: EngineInfo;
   multiPv = 3;
 
-  /** leise: für das Nachrechnen im Hintergrund, nur ein Kern und wenig Speicher */
-  constructor(private readonly leise = false) {
+  /** leise: für das Nachrechnen im Hintergrund, nur ein Kern und wenig Speicher. meldet: ein Ausfall steht als Meldung
+   *  unten rechts; false, wenn die Ansicht das selbst zeigt */
+  constructor(private readonly leise = false, private readonly meldet = !leise) {
     const multi = globalThis.crossOriginIsolated === true && typeof SharedArrayBuffer !== 'undefined';
     const file = multi ? 'stockfish-19-lite.js' : 'stockfish-19-lite-single.js';
     const threads = multi && !leise ? kerne() : 1;
     this.info = { multiThreaded: multi, threads };
-    this.worker = new Worker(`${import.meta.env.BASE_URL}engine/${file}`);
-    this.worker.onmessage = (e: MessageEvent) => this.onLine(String(e.data));
+    this.datei = file;
+    this.starten();
+  }
+
+  private starten() {
+    const { multiThreaded: multi, threads } = this.info;
+    const leise = this.leise;
+    this.defekt = 0;
+    this.lines = [];
+    const w = (this.worker = new Worker(`${import.meta.env.BASE_URL}engine/${this.datei}`));
+    w.onmessage = (e: MessageEvent) => this.onLine(String(e.data));
+    w.onerror = (e) => {
+      e.preventDefault?.();
+      if (this.worker === w) this.ausgefallen(e.message);
+    };
     this.ready = new Promise((resolve, reject) => {
       this.beimEnde.add(reject);
       const wait = (e: MessageEvent) => {
         if (String(e.data) === 'readyok') {
-          this.worker.removeEventListener('message', wait);
+          this.geladen = true;
+          engineFehler.text = '';
+          w.removeEventListener('message', wait);
           this.beimEnde.delete(reject);
           resolve();
         }
@@ -91,10 +115,36 @@ export class Engine {
     this.send(`setoption name Hash value ${leise ? 16 : 64}`);
     this.send('setoption name UCI_ShowWDL value true');
     this.send(`setoption name MultiPV value ${this.multiPv}`);
+    for (const [name, value] of this.optionen) this.send(`setoption name ${name} value ${value}`);
     this.send('isready');
   }
 
+  private geladen = false;
+  /** Datei nicht geladen (meist kein Internet) oder abgestürzt: Wartende erfahren es, statt ewig „wird geladen“ zu sehen */
+  private ausgefallen(grund?: string) {
+    console.warn('Stockfish ausgefallen:', grund);
+    this.defekt = Date.now();
+    this.worker.terminate();
+    this.searching = false;
+    this.pending = null;
+    this.once = null;
+    this.abgebrochen = false;
+    const fehler = this.geladen ? new Error(t('en.absturz')) : new NetzFehler('Stockfish');
+    this.geladen = false;
+    if (this.meldet) engineFehler.text = fehler.message;
+    const warten = [...this.beimEnde];
+    this.beimEnde.clear();
+    for (const f of warten) f(fehler);
+  }
+  /** nach einem Ausfall neu anfangen, aber nicht öfter als alle zwei Sekunden */
+  private wiederDa(): boolean {
+    if (this.defekt && Date.now() - this.defekt > 2000) this.starten();
+    return !this.defekt;
+  }
+
+  /** wirft, wenn Stockfish nicht zu laden war; ein späterer Aufruf versucht es neu */
   whenReady(): Promise<void> {
+    this.wiederDa();
     return this.ready;
   }
 
@@ -109,6 +159,7 @@ export class Engine {
 
   /** Startet die Analyse einer Stellung; eine laufende wird vorher beendet. */
   analyse(fen: string, depth = 40, movetime?: number) {
+    if (!this.wiederDa()) return;
     this.pending = { fen, go: movetime ? `movetime ${movetime}` : `depth ${depth}` };
     if (this.searching) {
       this.abgebrochen = true;
@@ -135,6 +186,7 @@ export class Engine {
       () =>
         new Promise<EvalResult>((ok, reject) => {
           if (this.tot) return reject(beendet());
+          if (!this.wiederDa()) return reject(new NetzFehler('Stockfish'));
           this.beimEnde.add(reject);
           const resolve = (r: EvalResult) => {
             this.beimEnde.delete(reject);
@@ -161,6 +213,7 @@ export class Engine {
 
   /** UCI-Option setzen (z. B. Spielstärke für den Reiter „Spielen“) */
   setOption(name: string, value: string | number) {
+    this.optionen.set(name, value);
     this.send(`setoption name ${name} value ${value}`);
   }
 
@@ -195,6 +248,7 @@ export class Engine {
   }
 
   private send(cmd: string) {
+    if (this.defekt) return;
     this.worker.postMessage(cmd);
   }
 

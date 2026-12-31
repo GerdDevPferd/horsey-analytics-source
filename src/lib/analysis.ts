@@ -8,6 +8,7 @@ import { parseUci, makeUci } from 'chessops/util';
 import { aendern, get, set } from './db';
 import { AN_WEG, analysenZusammen, ohneGeloeschte, type AnWeg } from './zusammen';
 import { hauptOrdner } from './files.svelte';
+import { dateiSchreiben } from './dateiSchreiben';
 
 /** Knoten: f = FEN, u = Zug dorthin (UCI, chessops-Schreibweise), s = SAN, p = Elternknoten, k = Kinder (erstes = Hauptlinie). */
 export interface Knoten {
@@ -370,9 +371,7 @@ export async function anPgnSchreiben(a: Saved, alle: Saved[]) {
     const stamm = name.slice(0, -4);
     const alt = a.datei;
     for (let i = 2; belegt.has(name) || (name !== alt && (await gibt(o, name))); i++) name = `${stamm} (${i}).pgn`;
-    const w = await (await o.getFileHandle(name, { create: true })).createWritable();
-    await w.write(anPgn(a));
-    await w.close();
+    await dateiSchreiben(await o.getFileHandle(name, { create: true }), anPgn(a));
     a.datei = name;
     if (alt && alt !== name && (await gibt(o, alt))) await o.removeEntry(alt);
   } catch (ex) {

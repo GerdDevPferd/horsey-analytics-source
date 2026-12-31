@@ -3,6 +3,7 @@
   // Beim Regel-Gegner steht nach jedem Zug, welche Regel gegriffen hat; die Zeile leuchtet im Regelblatt auf.
   // „Was würde das Blatt ziehen?“ zeigt den Regelzug für dich, der Regel-Check bewertet deinen Zug.
   import { onDestroy, tick, untrack } from 'svelte';
+  import { fehlerText } from '../lib/netz';
   import { Chess, normalizeMove } from 'chessops/chess';
   import { parseFen, makeFen, INITIAL_FEN } from 'chessops/fen';
   import { makeSanAndPlay } from 'chessops/san';
@@ -191,7 +192,7 @@
       zuege = [...zuege, { uci, san, wer: 'gegner', regel, ausRep: repZuege.length > 0 }];
       endeTesten();
     } catch (ex) {
-      meldung = String(ex);
+      meldung = fehlerText(ex);
     } finally {
       if (meinLauf === lauf) denkt = false;
     }
@@ -229,7 +230,7 @@
       const pruefStufe = checkStufe;
       regelCheck(makeFen(pos.toSetup()), pruefStufe, verlauf(), uci).then((pruef) => {
         zuege = zuege.map((z) => (z === meiner ? { ...z, pruef, pruefStufe } : z));
-      }).catch((ex) => { meldung = String(ex); });
+      }).catch((ex) => { meldung = fehlerText(ex); });
     }
     hinweis = null;
     zuege = [...zuege, meiner];
@@ -298,7 +299,7 @@
         if (meinLauf !== lauf) return;
         repBuch = b;
       } catch (ex) {
-        meldung = t('rg.repLadeFehler', { fehler: String(ex) });
+        meldung = t('rg.repLadeFehler', { fehler: fehlerText(ex) });
       }
     }
     hinweis = null;
@@ -368,7 +369,7 @@
       const e = await regelZug(makeFen(pos.toSetup()), stufeNr, verlauf(), false);
       if (meinLauf === lauf && fuer.length === zuege.length) hinweis = e;
     } catch (ex) {
-      meldung = String(ex);
+      meldung = fehlerText(ex);
     } finally {
       hinweisRechnet = false;
     }
@@ -425,7 +426,7 @@
           zuege = zuege.map((z, j) => (j === i ? { ...z, pruef, pruefStufe: st } : z));
         }
       } catch (ex) {
-        if (!weg) expFehler = String(ex);
+        if (!weg) expFehler = fehlerText(ex);
       }
       if (!weg) stand = null;
     });

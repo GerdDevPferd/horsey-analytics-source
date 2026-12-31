@@ -1,10 +1,11 @@
 // Ableiten (wie ab_* im alten Programm): aus den Lichess-Partien eines Kontos ein Repertoire bauen – die häufigsten
 // eigenen Züge und die häufigsten Antworten der Gegner.
+import { holen } from './netz';
 import { Chess, type Position } from 'chessops/chess';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import { makeFen } from 'chessops/fen';
-import { ndjson, chesscomHolen } from './games';
+import { ndjson, chesscomHolen, monatLesen, STROM_MS, STUMM_MAX } from './games';
 import { parsePgn, makePgn, ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
 import { get, set } from './db';
 import { t } from './i18n.svelte';
@@ -89,7 +90,7 @@ export async function fetchAccount(
   if (until !== null) params.set('until', String(until));
   const headers: Record<string, string> = { Accept: 'application/x-ndjson' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(name)}?${params}`, { headers, signal });
+  const res = await holen(`https://lichess.org/api/games/user/${encodeURIComponent(name)}?${params}`, { headers, signal }, 'Lichess', STROM_MS);
   if (res.status === 404) throw new Error('notfound');
   if (!res.ok) throw new Error(t(res.status === 429 ? 'gm.liZuViele' : 'gm.antwortFehler', { p: 'Lichess', n: res.status }));
   const acc: Account = { name, zeit: Date.now(), spiele: [], quelle: q, fertig: false };
@@ -156,22 +157,34 @@ export async function fetchAccountChesscom(
   const me = name.toLowerCase();
   const max = Math.min(MAX_GAMES, q.anzahl);
   const fehlend: string[] = [];
+  let stumm = 0;
   try {
     for (const url of archive.reverse()) {
       if (acc.spiele.length >= max) break;
       let r: Response | null = null;
+      if (stumm >= STUMM_MAX) {
+        fehlend.push(url.split('/').slice(-2).join('-'));
+        continue;
+      }
       try {
         // fehlt schon ein Monat, bei den übrigen nicht jedes Mal lange warten
         r = await chesscomHolen(url, signal, fehlend.length ? [2000] : undefined);
+        stumm = 0;
       } catch (e) {
         if ((e as Error).name === 'AbortError') throw e;
+        stumm++;
       }
       if (r?.status === 404 || r?.status === 410) continue; // diesen Monat gibt es dort nicht (mehr)
       if (!r?.ok) {
         fehlend.push(url.split('/').slice(-2).join('-'));
         continue;
       }
-      const games = (((await r.json()).games ?? []) as Record<string, any>[]).sort((a, b) => (b.end_time ?? 0) - (a.end_time ?? 0));
+      const j = await monatLesen(r);
+      if (!j) {
+        fehlend.push(url.split('/').slice(-2).join('-'));
+        continue;
+      }
+      const games = ((j.games ?? []) as Record<string, any>[]).sort((a, b) => (b.end_time ?? 0) - (a.end_time ?? 0));
       for (const g of games) {
         if (acc.spiele.length >= max) break;
         if ((g.rules ?? 'chess') !== 'chess' || !g.pgn || !KLASSE[g.time_class]) continue;

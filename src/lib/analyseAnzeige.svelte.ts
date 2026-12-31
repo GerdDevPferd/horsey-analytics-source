@@ -36,9 +36,8 @@ export async function bedrohungRechnen(fen: string, imSchach: boolean) {
   const nf = imSchach ? null : nullzugFen(fen);
   if (!nf) return;
   eng ??= new Engine();
-  await eng.whenReady();
-  const r = await eng.evalOnce(nf, 600);
-  if (n !== lauf || !r.best || !anzeige.bedrohungAn) return;
+  const r = await eng.whenReady().then(() => eng!.evalOnce(nf, 600)).catch(() => null);
+  if (!r || n !== lauf || !r.best || !anzeige.bedrohungAn) return;
   anzeige.bedrohung = { fen, orig: r.best.slice(0, 2), dest: r.best.slice(2, 4) };
 }
 

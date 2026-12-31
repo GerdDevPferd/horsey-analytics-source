@@ -105,6 +105,8 @@
         const neu = await BL.guteSuchen(g, (...a) => vorEngine!.evalOnce(...a), menschlich, 1, 3, () => vorAus);
         if (neu.length) gute = [...gute, ...neu];
       }
+    } catch (e) {
+      console.warn('Vorrechnen:', e);
     } finally {
       vorLaeuft = false;
     }
@@ -222,7 +224,7 @@
     const meinLauf = lauf;
     rechnet = true;
     const v = await BL.vorbereitet(f.id);
-    const best = v?.best ?? (await sf().evalOnce(f.fens[f.ply], 1200, undefined, 1)).best;
+    const best = v?.best ?? (await sf().evalOnce(f.fens[f.ply], 1200, undefined, 1).catch(() => null))?.best ?? null;
     if (meinLauf !== lauf) return;
     besterZug = best;
     rechnet = false;
@@ -243,8 +245,15 @@
     eigenerZug = u;
     zeigePly = f.ply + 1;
     rechnet = true;
-    const r = await BL.zugPruefen((...a) => sf().evalOnce(...a), f.fens[f.ply], u, besterZug);
+    const r = await BL.zugPruefen((...a) => sf().evalOnce(...a), f.fens[f.ply], u, besterZug).catch(() => null);
     if (meinLauf !== lauf) return;
+    if (!r) {
+      // Stockfish ausgefallen (Meldung unten rechts): Zug zurück, noch einmal versuchen
+      eigenerZug = '';
+      zeigePly = f.ply;
+      rechnet = false;
+      return;
+    }
     besterZug = r.best;
     rechnet = false;
     const p = posVor(f, f.ply);
@@ -260,8 +269,12 @@
     const meinLauf = lauf;
     rechnet = true;
     // vorgerechnet (Partien-Check oder Hintergrund) → sofort; sonst jetzt rechnen und für später merken
-    const v = await BL.vorbereiten(f, (...a) => sf().evalOnce(...a), menschlich);
+    const v = await BL.vorbereiten(f, (...a) => sf().evalOnce(...a), menschlich).catch(() => null);
     if (meinLauf !== lauf) return;
+    if (!v) {
+      rechnet = false;
+      return;
+    }
     const w = BL.wahl(f, v);
     if (!w) {
       // Stockfish hält den Partiezug doch für gut, und es gibt keine Falle: überspringen

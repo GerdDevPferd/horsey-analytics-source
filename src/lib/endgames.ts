@@ -2,6 +2,7 @@
 // deinen Partien, die du laut Bewertung gewonnen (≥ +3) oder remis (≥ −1) hattest und trotzdem schlechter beendet hast;
 // gegen Stockfish in voller Stärke nachspielen. Bis 7 Steine fragt das Programm die Lichess-Tablebase.
 import { Chess, type Position } from 'chessops/chess';
+import { fehlerText } from './netz';
 import { epd, fenOf, fromFen } from './stellung';
 import { makeFen, parseFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
@@ -533,7 +534,7 @@ export async function lage(fen: string, ich: 'w' | 'b', ev: Ev, hist?: string[])
         wert: mate !== undefined ? `#${mate}` : `${cp >= 0 ? '+' : ''}${(cp / 100).toFixed(1)}`.replace('.', ','),
       };
     } catch (ex) {
-      return { fehler: String(ex) };
+      return { fehler: fehlerText(ex) };
     }
   }
   LAGE_CACHE.set(key, erg);
@@ -729,7 +730,7 @@ export async function hinweis(fen: string, ich: 'w' | 'b', ev: Ev): Promise<{ vo
     try {
       r = await ev(fen, 800, undefined, 5);
     } catch (ex) {
-      return { fehler: String(ex) };
+      return { fehler: fehlerText(ex) };
     }
     const lines = r.lines;
     if (!lines.length) return { fehler: 'Kein Zug.' };

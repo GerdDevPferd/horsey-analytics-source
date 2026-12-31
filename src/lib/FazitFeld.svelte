@@ -1,6 +1,7 @@
 <script lang="ts">
   // „Das nehme ich mit“ (Leon 23.12.): Satz zur Partie. Beim Verlassen des Feldes wird er mit der ganzen Review gespeichert.
   import { onDestroy, untrack } from 'svelte';
+  import { fehlerText } from './netz';
   import { t } from './i18n.svelte';
   import * as FZ from './fazit.svelte';
   import FazitLabels from './FazitLabels.svelte';
@@ -36,7 +37,7 @@
       await sichernAussen(partie, text);
     } catch (e) {
       geaendert = true;
-      fehler = String((e as Error).message ?? e);
+      fehler = fehlerText(e);
     }
     laeuft = false;
   }

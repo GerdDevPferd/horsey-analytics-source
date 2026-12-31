@@ -67,6 +67,8 @@
         if (b) best[id] = b;
       }
       setzen({ ...r, best });
+    } catch (e) {
+      console.warn('Review:', e); // Stockfish ausgefallen: Meldung unten rechts
     } finally {
       sucht = false;
     }
@@ -79,7 +81,13 @@
     fortschritt = { n: 0, von: 0 };
     const pr = starte(t('rv.titel'), () => (abbruch = true));
     eng ??= new Engine();
-    await eng.whenReady();
+    try {
+      await eng.whenReady();
+    } catch (e) {
+      pr.fehler(e);
+      laeuft = false;
+      return;
+    }
     const partie = partieId;
     const setzen = onaendern;
     const linie = N;

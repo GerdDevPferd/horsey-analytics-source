@@ -1,5 +1,6 @@
 <script lang="ts">
   import { adresse, url } from '../lib/adressen';
+  import { fehlerText } from '../lib/netz';
   import { istAktiv } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -172,7 +173,7 @@
     try {
       ohneErg = await RA.ohneSelteneErstellen(rare, rbReps);
     } catch (e) {
-      ohneErg = [{ farbe: 'white', datei: '', ziel: null, entfernt: 0, text: String((e as Error).message ?? e) }];
+      ohneErg = [{ farbe: 'white', datei: '', ziel: null, entfernt: 0, text: fehlerText(e) }];
     } finally {
       ohneLaeuft = false;
     }
@@ -787,7 +788,7 @@
     } catch (e) {
       if (my !== gen) return;
       aheadState = e instanceof NeedsLogin ? 'login' : 'error';
-      aheadText = String((e as Error).message ?? e);
+      aheadText = fehlerText(e);
     }
   }
   async function aheadHolen(my: number, f: RbFilter, suchen: (stat: (fen: string) => Promise<PS.Stat | null>) => Promise<Map<string, PS.Ahead>>) {
@@ -876,7 +877,7 @@
       if (my !== rareGen) return pr.fertig(t('pr.abgebrochen'));
       pr.fehler(e);
       rareState = 'error';
-      rareText = String((e as Error).message ?? e);
+      rareText = fehlerText(e);
     }
   }
   async function saveRare(e: Event) {

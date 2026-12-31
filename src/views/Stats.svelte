@@ -1,6 +1,7 @@
 <script lang="ts">
   // Repertoire › Auswertung (wie seite_repstat im alten Programm).
   import { grafikBreite } from '../lib/handy.svelte';
+  import { fehlerText } from '../lib/netz';
   import { onMount } from 'svelte';
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import FilterMenu from '../lib/FilterMenu.svelte';
@@ -112,7 +113,7 @@
     try {
       await zahlenHolen([...missing], filt(), () => offen && refreshStats());
     } catch (e) {
-      error = e instanceof NeedsLogin ? t('rs.needLogin') : String((e as Error).message ?? e);
+      error = e instanceof NeedsLogin ? t('rs.needLogin') : fehlerText(e, 'Lichess');
     }
   }
   function cancel() {

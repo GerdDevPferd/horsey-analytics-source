@@ -1,6 +1,7 @@
 // Abdeckung und Repertoire-Check ohne offene Seite (Startseite › Daten und Sicherungen, Leon 20.12.)
 // und das Holen fehlender Datenbank-Zahlen, das beim Tabwechsel weiterläuft.
 import { Chess } from 'chessops/chess';
+import { fehlerText } from './netz';
 import { parseFen } from 'chessops/fen';
 import { get, set } from './db';
 import { t } from './i18n.svelte';
@@ -37,7 +38,7 @@ async function zahlenHolenInnen(todo: string[], f: RbFilter, zwischendurch?: () 
     }
     pr.fertig(my === holen.gen ? t('rs.fetching', { i: todo.length, n: todo.length }) : t('pr.abgebrochen'));
   } catch (e) {
-    holen.fehler = e instanceof NeedsLogin ? t('rs.needLogin') : String((e as Error).message ?? e);
+    holen.fehler = e instanceof NeedsLogin ? t('rs.needLogin') : fehlerText(e, 'Lichess');
     pr.fehler(holen.fehler);
     throw e;
   } finally {

@@ -9,6 +9,7 @@ import type { GameEntry, GamesData } from './games';
 import { WEISS, SCHWARZ } from './beispiel/repertoire';
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
+import { dateiSchreiben } from './dateiSchreiben';
 
 export const BEISPIEL_ID = 'beispiel';
 /** Ist gerade das Beispiel offen? Ein Profilwechsel lädt neu, deshalb reicht es einmal je Start. */
@@ -133,9 +134,7 @@ export async function beispielStarten(en: boolean, seite = '#start'): Promise<vo
   await wurzel.removeEntry(ORDNER, { recursive: true }).catch(() => {});
   const dir = await wurzel.getDirectoryHandle(ORDNER, { create: true });
   for (const f of dateien) {
-    const w = await (await dir.getFileHandle(f.name + '.pgn', { create: true })).createWritable();
-    await w.write(f.text);
-    await w.close();
+    await dateiSchreiben(await dir.getFileHandle(f.name + '.pgn', { create: true }), f.text);
   }
   const db = await profilDb(BEISPIEL_ID);
   await db.clear('kv');

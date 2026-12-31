@@ -4,6 +4,7 @@
 //   abweichung  – du hast einen anderen Zug gespielt als im Repertoire
 //   neuerung    – der Gegner hat einen Zug gespielt, den dein Repertoire nicht kennt
 //   nicht_im_rep – Startstellung nicht im Repertoire (z. B. Farbe ohne Repertoire)
+import { holen, NetzFehler } from './netz';
 import { schlaf } from './takt.svelte';
 import type { Ladestand } from './ladestand';
 import type { Meta } from './analysis';
@@ -168,6 +169,23 @@ export function ownResult(g: GameEntry): 'S' | 'R' | 'N' | '' {
 
 // ------------------------------------------------------------------ Laden
 
+/** So lange darf Lichess beim Verschicken von Partien stumm sein (sucht erst, schickt dann stückweise) */
+export const STROM_MS = 45_000;
+
+/** Bleibt Chess.com so viele Monate hintereinander ganz stumm, die übrigen nicht mehr fragen */
+export const STUMM_MAX = 3;
+
+/** Monatsarchiv von Chess.com; null = beim Laden abgerissen */
+export async function monatLesen(r: Response): Promise<{ games?: unknown[] } | null> {
+  try {
+    return await r.json();
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    console.warn(`Chess.com: ${(e as Error).message}`);
+    return null;
+  }
+}
+
 export async function* ndjson(res: Response): AsyncGenerator<Record<string, unknown>> {
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
@@ -231,7 +249,7 @@ export async function fetchExtras(games: GameEntry[], token: string, onProgress?
     const part = games.slice(i, i + 300);
     const headers: Record<string, string> = { Accept: 'application/x-ndjson', 'Content-Type': 'text/plain' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch('https://lichess.org/api/games/export/_ids?moves=false&tags=false&clocks=true', { method: 'POST', headers, body: part.map((g) => g.id).join(','), signal });
+    const res = await holen('https://lichess.org/api/games/export/_ids?moves=false&tags=false&clocks=true', { method: 'POST', headers, body: part.map((g) => g.id).join(','), signal }, 'Lichess', STROM_MS);
     if (!res.ok) break;
     const byId = new Map(part.map((g) => [g.id, g]));
     for await (const raw of ndjson(res)) {
@@ -262,7 +280,7 @@ export async function fetchLichess(
   if (untilMs) params.set('until', String(untilMs));
   const headers: Record<string, string> = { Accept: 'application/x-ndjson' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?${params}`, { headers, signal });
+  const res = await holen(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?${params}`, { headers, signal }, 'Lichess', STROM_MS);
   if (res.status === 404) throw new Error(t('ei.nichtGefunden', { name: user, p: 'Lichess' }));
   if (res.status === 429) throw new Error(t('gm.liZuViele'));
   if (!res.ok) throw new Error(t('gm.antwortFehler', { p: 'Lichess', n: res.status }));
@@ -311,11 +329,12 @@ export async function chesscomHolen(url: string, signal?: AbortSignal, pausen: n
     let r: Response | null = null;
     let grund = '';
     try {
-      r = await fetch(url, { signal });
+      r = await holen(url, { signal }, 'Chess.com');
       if (r.status !== 429 && r.status < 500) return r;
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
       grund = (e as Error).message;
+      if (e instanceof NetzFehler && e.zeit) versuch = pausen.length; // schon lange genug gewartet
     }
     // ganz ohne Netz hilft kein Warten
     if (versuch >= pausen.length || (!r && globalThis.navigator?.onLine === false)) {
@@ -358,7 +377,9 @@ export async function fetchChesscomUhren(user: string, games: GameEntry[], onPro
     const r = await chesscomHolen(`https://api.chess.com/pub/player/${encodeURIComponent(user.toLowerCase())}/games/${m}`, signal);
     if (r.status === 404 || r.status === 410) continue;
     if (!r.ok) return;
-    for (const g of ((await r.json()).games ?? []) as Record<string, any>[]) {
+    const j = await monatLesen(r);
+    if (!j) return;
+    for (const g of (j.games ?? []) as Record<string, any>[]) {
       const da = offen.get(`cc-${String(g.url).split('/').pop()}`);
       if (!da || !g.pgn) continue;
       Object.assign(da, ccExtras(g));
@@ -392,21 +413,33 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
   }
   const collected: GameEntry[] = [];
   const luecken: string[] = [];
+  let stumm = 0;
   console.info(`Chess.com: ${archives.length} Monatsarchive für ${user}${sinceMs ? ' seit ' + new Date(sinceMs).toLocaleDateString() : ''}`);
   for (const url of archives.reverse()) {
     let r: Response | null = null;
+    if (stumm >= STUMM_MAX) {
+      luecken.push(url.split('/').slice(-2).join('-'));
+      continue;
+    }
     try {
       // fehlt schon ein Monat, bei den übrigen nicht jedes Mal lange warten
       r = await chesscomHolen(url, signal, luecken.length ? [2000] : undefined);
+      stumm = 0;
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
+      stumm++;
     }
     if (r?.status === 404 || r?.status === 410) continue; // diesen Monat gibt es dort nicht (mehr)
     if (!r?.ok) {
       luecken.push(url.split('/').slice(-2).join('-'));
       continue;
     }
-    const games = ((await r.json()).games ?? []) as Record<string, any>[];
+    const j = await monatLesen(r);
+    if (!j) {
+      luecken.push(url.split('/').slice(-2).join('-'));
+      continue;
+    }
+    const games = (j.games ?? []) as Record<string, any>[];
     for (const g of games) {
       if ((g.rules ?? 'chess') !== 'chess' || !CC_CLASS[g.time_class] || !g.pgn) continue;
       // Optionen › Zeitformate (wie lade_chesscom: Chess.com-Klasse muss in der Liste stehen)
@@ -450,14 +483,14 @@ export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: G
 
 /** Lichess-Analysen (Bewertungskurve + Beginn des Mittelspiels) für gespeicherte Partien nachholen,
  *  bis 300 Partien je Anfrage (wie lade_bewertungen im alten Programm). Liefert die Zahl der analysierten Partien. */
-export async function fetchEvals(games: GameEntry[], token: string, onProgress?: (done: number, total: number) => void): Promise<number> {
+export async function fetchEvals(games: GameEntry[], token: string, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<number> {
   let found = 0;
   for (let i = 0; i < games.length; i += 300) {
     const part = games.slice(i, i + 300);
     const params = new URLSearchParams({ moves: 'false', tags: 'false', evals: 'true', division: 'true', clocks: 'false', opening: 'false' });
     const headers: Record<string, string> = { Accept: 'application/x-ndjson', 'Content-Type': 'text/plain' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(`https://lichess.org/api/games/export/_ids?${params}`, { method: 'POST', headers, body: part.map((g) => g.id).join(',') });
+    const res = await holen(`https://lichess.org/api/games/export/_ids?${params}`, { method: 'POST', headers, body: part.map((g) => g.id).join(','), signal }, 'Lichess', STROM_MS);
     if (!res.ok) break; // Rest beim nächsten Lauf
     const byId = new Map(part.map((g) => [g.id, g]));
     for await (const raw of ndjson(res)) {

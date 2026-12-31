@@ -1,6 +1,7 @@
 <script lang="ts">
   // Datenbank › Eigene Partien › Hinzufügen (Leon 28.12.): PGN hochladen oder einfügen, sagen, wer man ist, übernehmen
   import { untrack } from 'svelte';
+  import { fehlerText } from './netz';
   import type { Tab } from './analysis';
   import { t } from './i18n.svelte';
   import * as P from './partieAufnahme';
@@ -31,7 +32,7 @@
       ich = new Set(bekannt.length ? bekannt : da[0] && l.length > 1 && da[0].n >= l.length * 0.9 ? [da[0].key] : []);
       status = l.length ? '' : t('ep.keinePgn');
     } catch (e) {
-      status = String((e as Error).message ?? e);
+      status = fehlerText(e);
     }
   }
   async function ausDateien(l: FileList | File[] | null) {
@@ -52,7 +53,7 @@
       await namenMerken(namen.filter((x) => ich.has(x.key)).map((x) => x.name));
       onfertig([t(r.neu.length === 1 ? 'ep.dazu1' : 'ep.dazu', { n: r.neu.length }), r.doppelt ? t('ep.doppelt', { n: r.doppelt }) : '', r.ungueltig ? t('ep.ungueltig', { n: r.ungueltig }) : ''].filter(Boolean).join(' '));
     } catch (e) {
-      status = String((e as Error).message ?? e);
+      status = fehlerText(e);
     } finally {
       arbeitet = false;
     }

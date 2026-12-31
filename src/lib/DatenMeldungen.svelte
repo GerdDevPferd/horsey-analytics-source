@@ -2,11 +2,13 @@
   // Was sonst still scheitern würde (Prüfung vom 30.12.): Speicher voll oder gesperrt, unlesbare Repertoire-Dateien,
   // gescheiterte Sicherungskopien, und auf der Startseite die Erinnerung an die Komplett-Sicherung (Leon 13.12.).
   import { t, i18n } from './i18n.svelte';
+  import { fehlerText } from './netz';
   import { speicher } from './speicher.svelte';
   import { cachesLeeren } from './db';
   import { extraZugriff, folder, regrant, sicherung, sichernAlle } from './files.svelte';
   import { opt } from './options.svelte';
-  import { drive, abgleichen, neuHochladen } from './drive.svelte';
+  import { drive, abgleichen, jetztAbgleichen, neuHochladen } from './drive.svelte';
+  import { engineFehler } from './engineFehler.svelte';
   import { istBeispiel } from './beispiel';
   import { willkommen } from './modus.svelte';
   import * as KS from './komplettSicherung';
@@ -30,6 +32,14 @@
   $effect(() => {
     if (!speicher.fehler) geleert = -1;
   });
+
+  // ---- Drive-Abgleich scheitert seit mehr als einem Tag: der Grund stand sonst nur in den Optionen
+  let driveWeg = $state(false);
+  const driveSteht = $derived(
+    start && !driveWeg && drive.an && drive.auto && !drive.aus && drive.fehler && drive.fehler !== 'beschaedigt' && drive.fehler !== 'abgelehnt' && drive.zuletzt && Date.now() - drive.zuletzt > 86400000
+      ? new Date(drive.zuletzt).toLocaleDateString(i18n.lang === 'en' ? 'en-GB' : 'de-DE')
+      : '',
+  );
 
   // ---- unlesbare Repertoires: bis zum nächsten Laden ausblendbar
   let gesehen = $state('');
@@ -80,7 +90,7 @@
     try {
       if (await KS.sichern(false)) erinnern = false;
     } catch (e) {
-      ksFehler = String(e);
+      ksFehler = fehlerText(e);
     } finally {
       sichert = false;
     }
@@ -116,6 +126,19 @@
     <span>{t('gd.beschaedigt')}</span>
     <button class="primary" disabled={drive.laeuft} onclick={() => neuHochladen()}>{t('gd.neuHochladen')}</button>
     <button onclick={() => (drive.fehler = '')} aria-label={t('dm.zu')} title={t('dm.zu')}>✕</button>
+  </div>
+{/if}
+{#if engineFehler.text}
+  <div class="dm panel warn" role="alert">
+    <span>{engineFehler.text}</span>
+    <button onclick={() => (engineFehler.text = '')} aria-label={t('dm.zu')} title={t('dm.zu')}>✕</button>
+  </div>
+{/if}
+{#if driveSteht}
+  <div class="dm panel warn" role="alert">
+    <span>{t('dm.driveSteht', { d: driveSteht })}<br /><small class="muted">{drive.fehler}</small></span>
+    <button class="primary" disabled={drive.laeuft} onclick={() => void jetztAbgleichen().catch(() => {})}>{t('gd.jetzt')}</button>
+    <button onclick={() => (driveWeg = true)} aria-label={t('dm.zu')} title={t('dm.zu')}>✕</button>
   </div>
 {/if}
 {#if unlesbar && unlesbar !== gesehen}

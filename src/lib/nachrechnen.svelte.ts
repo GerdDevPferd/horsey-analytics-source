@@ -152,14 +152,24 @@ async function schleife() {
     }
     engine ??= new Engine(true);
     const e = engine;
-    await e.whenReady();
-    const w = await durchrechnen(g, async (fen) => {
-      await warten();
-      const t0 = performance.now();
-      const { cp } = await e.evalKnoten(fen, KNOTEN);
-      nach.tempo += (performance.now() - t0 - nach.tempo) / 50;
-      return cp;
-    });
+    let w: Awaited<ReturnType<typeof durchrechnen>>;
+    try {
+      await e.whenReady();
+      w = await durchrechnen(g, async (fen) => {
+        await warten();
+        const t0 = performance.now();
+        const { cp } = await e.evalKnoten(fen, KNOTEN);
+        nach.tempo += (performance.now() - t0 - nach.tempo) / 50;
+        return cp;
+      });
+    } catch (x) {
+      // Stockfish nicht zu laden (offline) oder abgestürzt: später weiter, nicht für immer aufhören
+      console.warn('Nachrechnen:', x);
+      e.destroy();
+      engine = null;
+      await schlaf(60_000);
+      continue;
+    }
     if (w) {
       neu[g.id] = w;
       nach.fertig = Object.keys(neu).length;

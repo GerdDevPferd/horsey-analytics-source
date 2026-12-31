@@ -1,5 +1,6 @@
 <script lang="ts">
   import { partieLink } from './partieLink';
+  import { fehlerText } from './netz';
   // Pläne (Leons Liste 24, überarbeitet 13.12.): häufige Figurenziele und Szenarien aus der Lichess-Datenbank
   // und/oder geladenen Partien. Hover/Klick zeigt das Szenario auf dem Brett (andere Figuren verblassen).
   import type { Position } from 'chessops/chess';
@@ -105,7 +106,7 @@
           if (!r.db?.unvollstaendig) break;
         }
       } catch (x) {
-        if (!abbruch.ab) fehler = x instanceof NeedsLogin ? t('pl.login') : String((x as Error)?.message ?? x);
+        if (!abbruch.ab) fehler = x instanceof NeedsLogin ? t('pl.login') : fehlerText(x, 'Lichess');
       }
       if (!abbruch.ab) laedt = false;
     }, 400);

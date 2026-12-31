@@ -4,6 +4,7 @@
   // unsicher sind, geht vorher „Stellung aufbauen“ auf. Übersehene Diagramme: umrahmen oder doppelt antippen.
   // Aus Korrekturen lernt die Erkennung für dieses Buch.
   import { onDestroy, tick, untrack, type ComponentProps } from 'svelte';
+  import { fehlerText } from '../lib/netz';
   import { t, zeigeSan } from '../lib/i18n.svelte';
   import Help from '../lib/Help.svelte';
   import Icon from '../lib/Icon.svelte';
@@ -321,7 +322,7 @@
         () => (ab = true),
       );
     } catch (e) {
-      if ((e as Error)?.name !== 'AbortError') message(String((e as Error)?.message ?? e));
+      if ((e as Error)?.name !== 'AbortError') message(fehlerText(e));
     }
   }
   /** am Handy: der nächste Wisch umrahmt ein Diagramm, statt die Seite zu schieben */
@@ -434,8 +435,9 @@
   const listeSpeichern = () => set('buecher', JSON.parse(JSON.stringify(buecher)));
 
   async function pdfjs() {
-    const lib = await import('pdfjs-dist');
-    const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+    // die Fassung für ältere Browser: Die normale braucht Safari 26.2, davor blieb jedes Buch bei „lade …“ stehen
+    const lib = await import('pdfjs-dist/legacy/build/pdf.min.mjs');
+    const worker = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
     lib.GlobalWorkerOptions.workerSrc = worker;
     return lib;
   }
@@ -492,7 +494,7 @@
       await tick();
       await zeichnen();
     } catch (x) {
-      message(String((x as Error).message ?? x));
+      message(fehlerText(x));
     } finally {
       laedt = '';
     }
@@ -694,7 +696,7 @@
     try {
       l = await lesung.diagramm(von, b, { unten: untenWahl, zug: zugWahl });
     } catch (e) {
-      message(String((e as Error)?.message ?? e));
+      message(fehlerText(e));
       return;
     }
     // inzwischen geblättert oder geschlossen

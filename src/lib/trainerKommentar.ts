@@ -18,7 +18,7 @@ export async function kommentarSetzen(c: Card, text: string, reps: LoadedRep[]):
   let gesamt = 0;
   for (const r of reps) {
     if (r.color !== c.farbe) continue;
-    const { text: alt, lastModified } = await readFile(r.file);
+    const { text: alt, stand } = await readFile(r.file);
     const games = parseFile(alt);
     let n = 0;
     for (const g of games) {
@@ -49,7 +49,7 @@ export async function kommentarSetzen(c: Card, text: string, reps: LoadedRep[]):
       }
     }
     if (n) {
-      await writeFile(r.file, pgnText(games), lastModified);
+      await writeFile(r.file, pgnText(games), stand);
       gesamt += n;
     }
   }

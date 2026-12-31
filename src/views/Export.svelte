@@ -1,5 +1,6 @@
 <script lang="ts">
   import LichessLogo from '../lib/LichessLogo.svelte';
+  import { fehlerText } from '../lib/netz';
   import { starte } from '../lib/prozesse.svelte';
   // Reiter Export wie seite_export im alten Programm: Repertoire Report (PDF), Berichte, Taktiken (PGN),
   // Lichess-Studie je Repertoire-Datei bzw. alle Repertoires; Ausgabe der Studien-Übertragung darunter.
@@ -89,7 +90,7 @@
       await ST.exportieren(reps, pfad, neu, links[pfad] ?? '', schreib);
       pr.fertig();
     } catch (ex) {
-      ausgabe += 'Fehler: ' + (ex instanceof Error ? ex.message : String(ex)) + '\n';
+      ausgabe += 'Fehler: ' + (ex instanceof Error ? ex.message : fehlerText(ex)) + '\n';
       pr.fehler(ex);
     }
     laeuft = false;

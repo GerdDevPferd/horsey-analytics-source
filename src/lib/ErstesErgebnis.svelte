@@ -146,7 +146,7 @@
   const sucht = $derived(!abw?.haeufigste && teuer === undefined);
   const nr = (s: EE.Stelle, san: string) => `${s.pos.fullmoves}.${s.pos.turn === 'black' ? '..' : ''}${zeigeSan(san)}`;
 
-  const name = (q: Quelle) => (q.plattform === 'chesscom' ? 'Chess.com' : 'Lichess');
+  const name = (q: Pick<Quelle, 'plattform'>) => (q.plattform === 'chesscom' ? 'Chess.com' : 'Lichess');
   const herkunft = (q: Quelle) =>
     q.begrenzt && q.seit
       ? t('ee.qNeueste', { p: name(q), n: q.n, d: new Date(q.seit * 1000).toLocaleDateString(i18n.lang) })
@@ -177,6 +177,7 @@
     {#each erg.quellen as q (q.plattform)}<span>{herkunft(q)}</span>{/each}
     <span>{t('ee.qTempi')}</span>
     {#each erg.quellen.filter((q) => q.fehlend.length) as q (q.plattform)}<span class="fehlt" role="alert">{t('ee.qFehlt', { p: name(q), m: q.fehlend.join(', ') })}</span>{/each}
+    {#each erg.ausgefallen as q (q.plattform)}<span class="fehlt" role="alert">{t('ee.qAus', { p: name(q), m: q.grund })}</span>{/each}
   </p>
   {#if abw}
     {#if abw.zuerst}

@@ -13,6 +13,7 @@ import { epd } from './trainer';
 import type { Color, RepIndex } from './games';
 import type { Stat } from './positions';
 import { frischLesen } from './files.svelte';
+import { dateiSchreiben } from './dateiSchreiben';
 
 export const MIN_DATA = 20;
 
@@ -308,17 +309,13 @@ export async function ohneSelteneErstellen(
         zielName = `${stem} (without rare).pgn`;
       }
       const h = await dir.getFileHandle(zielName, { create: true });
-      const w = await h.createWritable();
-      await w.write(writeFile(games));
-      await w.close();
+      await dateiSchreiben(h, writeFile(games));
       // .info (En Croissant) mitkopieren, Name angepasst
       try {
         const info = JSON.parse(await (await (await dir.getFileHandle(`${stem}.info`)).getFile()).text());
         for (const k of ['name', 'title']) if (typeof info[k] === 'string') info[k] = zielName.slice(0, -4);
         const ih = await dir.getFileHandle(zielName.slice(0, -4) + '.info', { create: true });
-        const iw = await ih.createWritable();
-        await iw.write(JSON.stringify(info));
-        await iw.close();
+        await dateiSchreiben(ih, JSON.stringify(info));
       } catch {
         /* keine .info */
       }

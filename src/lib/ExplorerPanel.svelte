@@ -1,5 +1,6 @@
 <script lang="ts">
   import LichessLogo from './LichessLogo.svelte';
+  import { fehlerText } from './netz';
   import type { Position } from 'chessops/chess';
   import { makeFen } from 'chessops/fen';
   import { parseUci } from 'chessops/util';
@@ -67,7 +68,7 @@
     let cancelled = false;
     masterGames(f, (u) => makeSan(p, parseUci(u)!))
       .then((m) => { if (!cancelled) muster = m; })
-      .catch((e) => { if (!cancelled) musterFehler = e instanceof NeedsLogin ? t('ex.login') : String((e as Error).message ?? e); });
+      .catch((e) => { if (!cancelled) musterFehler = e instanceof NeedsLogin ? t('ex.login') : fehlerText(e, 'Lichess'); });
     return () => { cancelled = true; };
   });
   function toggleMuster(e: Event) {
@@ -92,7 +93,7 @@
       const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
       (onmaster ?? ((s, u, b, n, d) => openInAnalysis(s, u, b, n, d)))(start, ucis, bis, name, pos.turn === 'black');
     } catch (e) {
-      message(String((e as Error).message ?? e));
+      message(fehlerText(e, 'Lichess'));
     }
   }
 
@@ -151,7 +152,7 @@
         if (cancelled) return;
         result = null;
         if (e instanceof NeedsLogin) needsLogin = true;
-        else error = String((e as Error).message ?? e);
+        else error = fehlerText(e, 'Lichess');
       } finally {
         if (!cancelled) loading = false;
       }

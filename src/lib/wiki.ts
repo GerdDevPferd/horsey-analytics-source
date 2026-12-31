@@ -1,6 +1,7 @@
 // Eröffnungserklärungen aus dem Wikibook „Chess Opening Theory“ – wie Lichess (ui/analyse wiki.ts):
 // Seitentitel aus der Zugfolge („1._e4/1...c5“), höchstens 30 Halbzüge, fehlende Seiten bleiben leer.
 import { get, set } from './db';
+import { holen } from './netz';
 
 const WIKI = 'https://en.wikibooks.org';
 const ARGS = 'redirects&origin=*&action=query&prop=extracts&formatversion=2&format=json&stable=1';
@@ -66,22 +67,22 @@ export async function wikiLaden(sans: string[]): Promise<string | null> {
   if (mem.has(pfad)) return mem.get(pfad)!;
   // kürzere Zugfolge ohne Seite → längere auch nicht (wie Lichess)
   for (let n = sans.length - 1; n > 0; n--) if (mem.get(wikiPfad(sans.slice(0, n))) === '') return '';
-  const gespeichert = await get<{ t: number; html: string }>(`wiki|${pfad}`);
-  if (gespeichert && Date.now() - gespeichert.t < TAGE * 864e5) {
+  const gespeichert = await get<{ t: number; html: string; v?: number }>(`wiki|${pfad}`);
+  // ohne v und leer: kann von einer Störung stammen, die früher als „keine Seite“ gemerkt wurde
+  if (gespeichert && (gespeichert.html || gespeichert.v) && Date.now() - gespeichert.t < TAGE * 864e5) {
     const html = sicher(String(gespeichert.html)); // kann aus einer fremden Sicherung stammen
     mem.set(pfad, html);
     return html;
   }
   const titel = `Chess_Opening_Theory/${pfad}`;
   try {
-    const res = await fetch(`${WIKI}/w/api.php?titles=${encodeURIComponent(titel).replace(/%2F/g, '/')}&${ARGS}`);
-    let html = '';
-    if (res.ok) {
-      const page = (await res.json())?.query?.pages?.[0];
-      if (page && !page.missing && !page.invalid && page.extract) html = aufbereiten(page.extract, titel);
-    }
+    const res = await holen(`${WIKI}/w/api.php?titles=${encodeURIComponent(titel).replace(/%2F/g, '/')}&${ARGS}`, {}, 'Wikibooks');
+    if (!res.ok) return null; // Störung heißt nicht „keine Seite“: nichts merken
+    const page = (await res.json())?.query?.pages?.[0];
+    if (!page) return null;
+    const html = !page.missing && !page.invalid && page.extract ? aufbereiten(page.extract, titel) : '';
     mem.set(pfad, html);
-    set(`wiki|${pfad}`, { t: Date.now(), html });
+    set(`wiki|${pfad}`, { t: Date.now(), html, v: 1 });
     return html;
   } catch {
     return null;

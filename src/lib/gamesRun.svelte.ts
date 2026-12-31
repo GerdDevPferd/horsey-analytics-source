@@ -2,6 +2,7 @@
 // „Prüfen“ läuft wie im alten Programm: neue Partien laden (Lichess, Chess.com, ggf. ältere für den Zeitraum),
 // mit dem Repertoire abgleichen, Lichess-Analysen nachholen, dann Stockfish für Partien ohne Lichess-Analyse.
 import { einreihen } from './prozesse.svelte';
+import { fehlerText, holen } from './netz';
 import { eroeffnungenErgaenzen } from './eroeffnungsTabelle';
 import { get, set } from './db';
 import { istBeispiel } from './beispiel';
@@ -66,7 +67,7 @@ export async function ensureLoaded() {
   if (!run.data) {
     run.data = await G.loadGames();
     // ältere Chess.com-Partien hatten den Namen aus der Chess.com-Adresse (mit Zügen): einmal aus der Lichess-Liste neu
-    if (await eroeffnungenErgaenzen(Object.values(run.data.partien))) await G.saveGames(run.data);
+    if (await eroeffnungenErgaenzen(Object.values(run.data.partien))) await G.saveGames(run.data).catch(() => {}); // die Meldung zeigt db.ts
   }
   if (folder.status === 'ready' && run.checkedFor !== folder.name + ':' + folder.files.length) {
     run.checkedFor = folder.name + ':' + folder.files.length;
@@ -186,6 +187,10 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<{ weiter: boo
   const opt = run.lc;
   let n = 0;
   let ccFehler = '';
+  let liFehler = '';
+  /** Konten, von denen gar nichts kam */
+  let ausgefallen = 0;
+  let gescheitert = false;
   const add = (g: G.GameEntry) => {
     if (data.partien[g.id] || istGeloescht(data, g.id)) return;
     if (run.index) g.check = G.checkGame(g, run.index);
@@ -228,7 +233,15 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<{ weiter: boo
       for (const [i, name] of konten.lichess.entries()) {
         const key = 'li:' + name.toLowerCase();
         run.progress = t('gm.loadingLichess') + (konten.lichess.length > 1 ? ` (${name})` : '');
-        await nachladen(key, i === 0, (a, auf) => G.fetchLichess(name, a.nach && a.nach + 1, lichess.token, auf, signal, a.vor));
+        try {
+          await nachladen(key, i === 0, (a, auf) => G.fetchLichess(name, a.nach && a.nach + 1, lichess.token, auf, signal, a.vor));
+        } catch (e) {
+          // ein Lichess-Fehler soll Chess.com nicht verhindern (und umgekehrt); Meldung am Ende
+          if ((e as Error).name === 'AbortError') throw e;
+          liFehler = fehlerText(e, 'Lichess');
+          ausgefallen++;
+          console.error(liFehler);
+        }
       }
       for (const [i, name] of konten.chesscom.entries()) {
         const key = 'cc:' + name.toLowerCase();
@@ -238,10 +251,12 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<{ weiter: boo
         } catch (e) {
           // Chess.com-Fehler sollen den Lichess-Teil nicht verhindern; Meldung am Ende
           if ((e as Error).name === 'AbortError') throw e;
-          ccFehler = e instanceof G.ChesscomLuecke ? t('gm.ccFehlt', { m: e.monate.join(', ') }) : String((e as Error).message ?? e);
+          ccFehler = e instanceof G.ChesscomLuecke ? t('gm.ccFehlt', { m: e.monate.join(', ') }) : fehlerText(e, 'Chess.com');
+          if (!(e instanceof G.ChesscomLuecke)) ausgefallen++;
           console.error(ccFehler);
         }
       }
+      if (ausgefallen && ausgefallen === konten.lichess.length + konten.chesscom.length) throw new Error([liFehler, ccFehler].filter(Boolean).join(' '));
       data.zuletzt_geladen = Date.now();
       await eroeffnungenErgaenzen(Object.values(data.partien));
       console.info(`Partien: ${n} neue Partien`);
@@ -249,13 +264,20 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<{ weiter: boo
       const open = Object.values(data.partien).filter(
         (g) => g.plattform === 'lichess' && (g.evals === undefined || (opt.bewertungenNeu && g.evals === null)),
       );
-      if (open.length) {
-        run.progress = t('gm.loadingEvals', { n: open.length });
-        await G.fetchEvals(open, lichess.token, (i, k) => (run.progress = t('gm.loadingEvalsN', { i, n: k })));
-      }
       // Bedenkzeit, Spieldauer (Spielvolumen) und Uhrzeiten (Zeit) für Partien, die das noch nicht haben
       const ohne = Object.values(data.partien).filter((g) => g.plattform === 'lichess' && (g.tc === undefined || g.uhr === undefined));
-      if (ohne.length) await G.fetchExtras(ohne, lichess.token, (i, k) => (run.progress = t('gm.loadingExtras', { i, n: k })), signal);
+      if (!liFehler)
+        try {
+          if (open.length) {
+            run.progress = t('gm.loadingEvals', { n: open.length });
+            await G.fetchEvals(open, lichess.token, (i, k) => (run.progress = t('gm.loadingEvalsN', { i, n: k })), signal);
+          }
+          if (ohne.length) await G.fetchExtras(ohne, lichess.token, (i, k) => (run.progress = t('gm.loadingExtras', { i, n: k })), signal);
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') throw e;
+          liFehler = fehlerText(e, 'Lichess'); // die Partien sind da, der Rest kommt beim nächsten Lauf
+          console.error(liFehler);
+        }
       for (const [i, name] of konten.chesscom.entries()) {
         const key = 'cc:' + name.toLowerCase();
         const offen = Object.values(data.partien).filter((g) => g.plattform === 'chesscom' && g.uhr === undefined && (g.konto ? g.konto === key : i === 0));
@@ -268,12 +290,12 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<{ weiter: boo
         }
       }
       // Rating-Verlauf je Tempo (Startseite „Rating je Tempo“), wie zusatzdaten_nachladen im alten Programm
-      if (ln) {
+      if (ln && !liFehler) {
         try {
-          const r = await fetch(`https://lichess.org/api/user/${encodeURIComponent(ln)}/rating-history`, {
+          const r = await holen(`https://lichess.org/api/user/${encodeURIComponent(ln)}/rating-history`, {
             headers: lichess.token ? { Authorization: `Bearer ${lichess.token}` } : {},
             signal,
-          });
+          }, 'Lichess');
           const verlauf = r.ok ? await r.json() : null;
           if (Array.isArray(verlauf) && verlauf.length) await set('rating-history', { stand: Date.now(), verlauf });
         } catch (e) {
@@ -285,18 +307,22 @@ async function pruefenInnen(mode: 'voll' | 'repertoires'): Promise<{ weiter: boo
     await G.saveGames(data);
     const counted = mode === 'voll' ? await countInTrainer() : 0;
     run.progress = (mode === 'voll' ? t('gm.done', { n }) : t('gm.rechecked', { n: changed })) + (counted ? ' ' + t('gm.counted', { n: counted }) : '');
-    if (ccFehler) run.error = ccFehler;
+    if (liFehler || ccFehler) run.error = [liFehler, ccFehler].filter(Boolean).join(' ');
   } catch (e) {
-    if ((e as Error).name !== 'AbortError') run.error = String((e as Error).message ?? e);
+    if ((e as Error).name !== 'AbortError') {
+      run.error = fehlerText(e);
+      gescheitert = true;
+    }
     else run.progress = t('gm.aborted');
-    await G.saveGames(data);
+    // Speicher voll: hier nicht noch einmal werfen, sonst bricht die Ansicht ab, die den Lauf angestoßen hat
+    await G.saveGames(data).catch((x) => (run.error ||= fehlerText(x)));
   } finally {
     run.busy = false;
     run.abort = null;
     run.version++;
   }
   // danach Stockfish für Partien ohne Lichess-Analyse (der Bericht ist schon fertig, Abbrechen schadet nicht)
-  return { weiter: mode === 'voll' && !opt.ohneStockfish && optionen.lc_lokale_analyse && (!run.error || run.error === ccFehler), neu: n };
+  return { weiter: mode === 'voll' && !opt.ohneStockfish && optionen.lc_lokale_analyse && (!run.error || !gescheitert), neu: n };
 }
 
 /** Für die Startseite (Autostart): wie „Prüfen“. */

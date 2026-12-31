@@ -1,6 +1,7 @@
 // Laufende Prozesse (wie log_bereich im alten Programm): kleine schwebende Anzeige unten rechts,
 // solange etwas läuft oder bei Fehlern; jeder Schritt steht außerdem im Protokoll.
 import { log } from './log.svelte';
+import { fehlerText } from './netz';
 import { t } from './i18n.svelte';
 import { anteilAus } from './pferd';
 
@@ -91,7 +92,7 @@ export function starte(name: string, abbrechen?: () => void): Griff {
     fehler(e) {
       const x = p();
       if (!x || !x.laeuft) return;
-      const t = String((e as Error)?.message ?? e);
+      const t = fehlerText(e);
       x.laeuft = false;
       x.ende = Date.now();
       x.fehler = t;
@@ -171,14 +172,14 @@ export function unfertigVerwerfen() {
 /** einen fehlgeschlagenen Lauf neu starten */
 export async function erneut(m: Merk) {
   const { fortsetzen } = await import('./fortsetzen');
-  await fortsetzen(m).catch((e) => log(`✗ ${m.name ?? m.key}: ${String((e as Error)?.message ?? e)}`));
+  await fortsetzen(m).catch((e) => log(`✗ ${m.name ?? m.key}: ${fehlerText(e)}`));
 }
 export async function unfertigAufnehmen() {
   const l = $state.snapshot(unfertig.liste) as Merk[];
   unfertigVerwerfen();
   const laufend = new Set([...aktiv.values()].map(merkSig));
   const { fortsetzen } = await import('./fortsetzen');
-  for (const m of l) if (!laufend.has(merkSig(m))) void fortsetzen(m).catch((e) => log(`✗ ${m.name ?? m.key}: ${String((e as Error)?.message ?? e)}`));
+  for (const m of l) if (!laufend.has(merkSig(m))) void fortsetzen(m).catch((e) => log(`✗ ${m.name ?? m.key}: ${fehlerText(e)}`));
 }
 
 /** f erst ausführen, wenn alle vorher eingereihten Läufe fertig sind. Abgebrochen, solange es wartet: undefined.

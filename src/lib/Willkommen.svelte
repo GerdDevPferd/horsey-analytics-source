@@ -4,6 +4,7 @@
   // Name (Startseite › Profil ▾), Design und Spielstärke stehen in den Optionen; die Stärke ergibt sich sonst aus dem
   // Rating der geladenen Partien. Am iPhone/iPad kommt vor den Daten das Installieren (Leon 30.12.): Safari und die App
   // auf dem Home-Bildschirm speichern getrennt. Sonst bietet es die Startseite nach dem ersten Erfolg an.
+  import { fehlerText } from './netz';
   import { willkommen } from './modus.svelte';
   import { t, i18n, setLang } from './i18n.svelte';
   import { importieren, chooseFolder, folder } from './files.svelte';
@@ -57,9 +58,15 @@
     if (schritt === 'app') hinweisWeg(); // im Browser weitergemacht: nicht noch einmal fragen, der Eintrag unter „Mehr“ bleibt
     i < SCHRITTE.length - 1 ? i++ : fertig();
   }
+  let ladeFehler = $state('');
   async function hochladen(fl: FileList | null) {
     if (!fl?.length) return;
-    hochgeladen = await importieren([...fl]);
+    ladeFehler = '';
+    try {
+      hochgeladen = await importieren([...fl]);
+    } catch (e) {
+      ladeFehler = fehlerText(e);
+    }
   }
   const hatOrdnerwahl = typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
   const ordnerDa = $derived(folder.status === 'ready' && !!folder.name && !folder.intern);
@@ -102,6 +109,7 @@
           {#if hatOrdnerwahl}<button onclick={chooseFolder}>{t('wk.repOrdner')}</button>{/if}
         </div>
         {#if hochgeladen}<p class="ok">✓ {t('wk.repOk', { n: hochgeladen })}</p>{/if}
+        {#if ladeFehler}<p role="alert">{ladeFehler}</p>{/if}
         {#if ordnerDa}<p class="ok">✓ {folder.name}</p>{/if}
       {/if}
 

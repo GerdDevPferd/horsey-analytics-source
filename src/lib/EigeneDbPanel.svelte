@@ -2,6 +2,7 @@
   // Zugquelle „Eigene Datenbanken“ (Leon 19.12., Punkt 19): Auswahl einer Datenbank oder eines Labels,
   // Züge mit Statistik wie bei Lichess, darunter Partien, die die Stellung erreicht haben; Verwaltung aufklappbar.
   import type { Position } from 'chessops/chess';
+  import { fehlerText } from './netz';
   import type { Move } from 'chessops/types';
   import { parseUci } from 'chessops/util';
   import { t, zeigeSan } from './i18n.svelte';
@@ -46,7 +47,7 @@
         const r = await E.zuegeAn(p, a);
         if (!weg) result = r;
       } catch (e) {
-        if (!weg) fehler = String((e as Error).message ?? e);
+        if (!weg) fehler = fehlerText(e);
       } finally {
         if (!weg) laedt = false;
       }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { istAktiv } from '../lib/ansicht.svelte';
+  import { fehlerText } from '../lib/netz';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
   // Trainer › Endspiele › Lektionen (Leon 13.12.): systematischer Endspielkurs. Links Kapitel und Lektionen mit Sternen,
@@ -292,7 +293,9 @@
       const z = await S.gegnerZug(S.fenVon(b), ev);
       if (z && lauf && lauf.start === start && lauf.zuege.length === n) lauf = { ...lauf, zuege: [...lauf.zuege, z] };
     } catch (ex) {
-      meldung = 'Engine: ' + String(ex);
+      meldung = 'Engine: ' + fehlerText(ex);
+      denkt = false;
+      return; // sonst fragte nachZug() gleich wieder
     }
     denkt = false;
     await nachZug();

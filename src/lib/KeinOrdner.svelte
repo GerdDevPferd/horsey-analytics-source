@@ -3,6 +3,8 @@
   // eigenen Partien, dann PGN-Dateien in den Browser laden; ein Ordner ist nur eine Möglichkeit unter mehreren.
   import { t } from './i18n.svelte';
   import { folder, chooseFolder, importieren } from './files.svelte';
+  import { message } from './dialog.svelte';
+  import { fehlerText } from './netz';
   import Einstieg from './Einstieg.svelte';
 
   /** sagt neuen Nutzern, was dieser Reiter kann, solange er leer ist (Leon 22.12.) */
@@ -12,7 +14,7 @@
     const inp = e.target as HTMLInputElement;
     const fs = [...(inp.files ?? [])];
     inp.value = '';
-    if (fs.length) await importieren(fs);
+    if (fs.length) await importieren(fs).catch((x) => message(fehlerText(x)));
   }
 </script>
 

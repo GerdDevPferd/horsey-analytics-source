@@ -78,7 +78,7 @@
         // nach einem Fehler meldet sich die andere Plattform vielleicht noch einmal
         if (ctl === dieser) stand = s;
       }, dieser.signal);
-      if (!erg.partien) fehler = t('ei.keine');
+      if (!erg.partien) fehler = [t('ei.keine'), ...erg.ausgefallen.map((a) => t('ee.qAus', { p: a.plattform === 'chesscom' ? 'Chess.com' : 'Lichess', m: a.grund }))].join(' ');
     } catch (err) {
       const m = (err as Error).message;
       if ((err as Error).name === 'AbortError') fehler = '';

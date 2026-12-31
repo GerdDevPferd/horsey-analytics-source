@@ -3,6 +3,7 @@
   // „Für den PC gebaut“ (erst beim nächsten Start, damit nicht zwei Fenster übereinander stehen), solange Drive
   // nicht verbunden ist. „Nicht jetzt“ blendet ihn für immer aus (localStorage drive-hinweis); Optionen › Abgleich bleibt.
   import { t } from './i18n.svelte';
+  import { message } from './dialog.svelte';
   import { willkommen } from './modus.svelte';
   import * as GD from './drive.svelte';
 
@@ -15,9 +16,9 @@
     gesehen = true;
     try { localStorage.setItem(KEY, String(Date.now())); } catch { /* egal */ }
   }
-  function verbinden() {
+  async function verbinden() {
     weg();
-    GD.anmelden();
+    if (!(await GD.anmelden())) void message(GD.drive.fehler);
   }
 </script>
 

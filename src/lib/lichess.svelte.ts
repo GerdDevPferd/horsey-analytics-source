@@ -1,6 +1,8 @@
 // Anmeldung bei Lichess per OAuth mit PKCE: ganz ohne eigenen Server.
 // Lichess braucht keine vorher registrierte App; client_id ist frei wählbar.
+import { t } from './i18n.svelte';
 import { get, set, del } from './db';
+import { fehlerText, holen } from './netz';
 import { restMerken, type EinstiegRest } from './einstiegRest';
 
 const LICHESS = 'https://lichess.org';
@@ -73,7 +75,7 @@ async function initLichessInnen() {
     const { verifier, state } = JSON.parse(saved);
     if (code && params.get('state') === state) {
       try {
-        const res = await fetch(`${LICHESS}/api/token`, {
+        const res = await holen(`${LICHESS}/api/token`, {
           method: 'POST',
           body: new URLSearchParams({
             grant_type: 'authorization_code',
@@ -82,12 +84,12 @@ async function initLichessInnen() {
             redirect_uri: redirectUri(),
             client_id: CLIENT_ID,
           }),
-        });
-        if (!res.ok) throw new Error(`Lichess: ${res.status}`);
+        }, 'Lichess');
+        if (!res.ok) throw new Error(t('gm.antwortFehler', { p: 'Lichess', n: res.status }));
         const data = await res.json();
         await set('lichess-token', data.access_token as string);
       } catch (e) {
-        lichess.error = String(e);
+        lichess.error = fehlerText(e, 'Lichess');
       }
     } else {
       lichess.error = params.get('error_description') ?? params.get('error') ?? 'Anmeldung abgebrochen';
@@ -105,11 +107,13 @@ async function loadAccount() {
       await forget();
       return;
     }
-    const acc = await res.json();
-    lichess.username = acc.username ?? '';
+    // Störung oder zu viele Anfragen: Auch dann kommt JSON, aber ohne Namen
+    const acc = res.ok ? await res.json() : null;
+    if (!acc?.username) throw new Error(`Lichess: ${res.status}`);
+    lichess.username = acc.username;
     await set('lichess-username', lichess.username);
   } catch {
-    // offline: den zuletzt bekannten Namen zeigen
+    // nicht erreichbar: den zuletzt bekannten Namen zeigen
     lichess.username = (await get<string>('lichess-username')) ?? '';
   }
 }
@@ -117,7 +121,7 @@ async function loadAccount() {
 export function api(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (lichess.token) headers.set('Authorization', `Bearer ${lichess.token}`);
-  return fetch(`${LICHESS}${path}`, { ...init, headers });
+  return holen(`${LICHESS}${path}`, { ...init, headers }, 'Lichess');
 }
 
 export async function logout() {

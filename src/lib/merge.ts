@@ -179,7 +179,7 @@ export function analyse(games: T.PgnGame[], color: Color, alt: Map<string, Set<s
 
 /** Entscheidungen umsetzen; schreibt die Zieldatei (vorher gesichert). */
 export async function apply(file: RepFile, color: Color, newGames: T.PgnGame[], dec: Record<string, Decision>, chapterName: string): Promise<{ added: number; removed: number }> {
-  const { text, lastModified } = await readFile(file);
+  const { text, stand } = await readFile(file);
   const target = T.parseFile(text);
   const alt = altMap(target);
   // 1. abgewählte eigene Züge bei Konflikten
@@ -276,6 +276,6 @@ export async function apply(file: RepFile, color: Color, newGames: T.PgnGame[], 
     at.set(c, child);
     return true;
   });
-  if (added || removed) await writeFile(file, T.writeFile(target), lastModified);
+  if (added || removed) await writeFile(file, T.writeFile(target), stand);
   return { added, removed };
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { istAktiv } from '../lib/ansicht.svelte';
+  import { fehlerText } from '../lib/netz';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
   import { partieLink } from '../lib/partieLink';
@@ -154,7 +155,7 @@
       const r = await ev(st.fen, ES.ES_ZEIT);
       if (r.best && spiel) spiel = { ...spiel, zuege: [...spiel.zuege, r.best] };
     } catch (ex) {
-      meldung = 'Engine: ' + String(ex);
+      meldung = 'Engine: ' + fehlerText(ex);
     }
     denkt = false;
     await aktualisieren();

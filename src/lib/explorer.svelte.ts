@@ -1,4 +1,6 @@
 // Lichess-Datenbank (Opening Explorer). Seit 2025 nur mit Lichess-Anmeldung.
+import { t } from './i18n.svelte';
+import { holen } from './netz';
 import { lichess, lichessBereit } from './lichess.svelte';
 import { get, set } from './db';
 import { schlaf } from './takt.svelte';
@@ -173,7 +175,7 @@ export async function datenbankAbfrage<T>(url: string, o: AbfrageOptionen = {}, 
       log(`Lichess-Datenbank: zu viele Anfragen, eine Minute Pause, danach höchstens ${takt().grenze} je Minute`);
       throw new RateLimited('Lichess: zu viele Anfragen, bitte kurz warten');
     }
-    if (!res.ok) throw new Error(`Lichess: ${res.status}`);
+    if (!res.ok) throw new Error(t('gm.antwortFehler', { p: 'Lichess', n: res.status }));
     return (await res.json()) as T;
   }, o);
 }
@@ -253,8 +255,8 @@ export async function masterGames(fen: string, sanOf: (uci: string) => string): 
 
 /** Züge einer Meisterpartie (UCI) und ihr Name „Weiß – Schwarz, Jahr“. */
 export async function masterPgn(id: string): Promise<{ pgn: string; name: string }> {
-  const res = await fetch(`https://explorer.lichess.ovh/masters/pgn/${encodeURIComponent(id)}`, { headers: lichess.token ? { Authorization: `Bearer ${lichess.token}` } : {} });
-  if (!res.ok) throw new Error(`Partie nicht geladen (HTTP ${res.status})`);
+  const res = await holen(`https://explorer.lichess.ovh/masters/pgn/${encodeURIComponent(id)}`, { headers: lichess.token ? { Authorization: `Bearer ${lichess.token}` } : {} }, 'Lichess');
+  if (!res.ok) throw new Error(t('gm.antwortFehler', { p: 'Lichess', n: res.status }));
   const pgn = await res.text();
   const h = (k: string) => pgn.match(new RegExp(`\\[${k} "([^"]*)"\\]`))?.[1] ?? '?';
   return { pgn, name: `${h('White')} – ${h('Black')}, ${h('Date').slice(0, 4)}` };

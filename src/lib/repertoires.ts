@@ -9,7 +9,10 @@ export interface LoadedRep {
   games: PgnGame[];
 }
 
-const cache = new Map<string, { lastModified: number; rep: LoadedRep }>();
+/** gelesen: wann. Safari stempelt Dateien nur auf ganze Sekunden: Lag das Lesen zu nah an der letzten Änderung, kann danach
+ *  noch eine mit demselben Stempel gekommen sein, dann entscheidet der Inhalt. */
+const cache = new Map<string, { geaendert: number; gelesen: number; stand: number; rep: LoadedRep }>();
+const SICHER_MS = 2000;
 
 export async function loadAll(): Promise<LoadedRep[]> {
   const out: LoadedRep[] = [];
@@ -18,14 +21,20 @@ export async function loadAll(): Promise<LoadedRep[]> {
     try {
       const file = await f.handle.getFile();
       const hit = cache.get(f.path);
-      if (hit && hit.lastModified === file.lastModified) {
+      if (hit && hit.geaendert === file.lastModified && hit.gelesen - hit.geaendert > SICHER_MS) {
         out.push(hit.rep);
         continue;
       }
-      const { text, lastModified } = await readFile(f);
+      const gelesen = Date.now();
+      const { text, stand, geaendert } = await readFile(f);
+      if (hit && hit.stand === stand) {
+        cache.set(f.path, { ...hit, geaendert, gelesen });
+        out.push(hit.rep);
+        continue;
+      }
       const games = parseFile(text);
       const rep = { file: f, name: f.name, color: colorOf(games, f.name), games };
-      cache.set(f.path, { lastModified, rep });
+      cache.set(f.path, { geaendert, gelesen, stand, rep });
       out.push(rep);
     } catch (e) {
       console.warn(`Repertoire ${f.path} nicht lesbar:`, e);

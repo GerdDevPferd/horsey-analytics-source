@@ -18,7 +18,7 @@
   import ChesscomLogo from '../lib/ChesscomLogo.svelte';
   import LichessLogo from '../lib/LichessLogo.svelte';
   import * as PF from '../lib/profile';
-  import { promptText } from '../lib/dialog.svelte';
+  import { message, promptText } from '../lib/dialog.svelte';
   import { Chess } from 'chessops/chess';
   import { t, i18n, zeigeSan } from '../lib/i18n.svelte';
   import { get, set } from '../lib/db';
@@ -472,8 +472,9 @@
     laeuft = r.key;
     try {
       await r.tun();
-    } catch {
-      /* Fehler zeigen die Vorgänge selbst (Protokoll) */
+    } catch (e) {
+      // die übrigen Vorgänge zeigen ihre Fehler selbst (Protokoll)
+      if (r.key === 'drive') void message(t('gd.fehlgeschlagen', { m: GD.driveFehlerText(e) }));
     } finally {
       laeuft = '';
       await zeitenLesen();

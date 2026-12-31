@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type * as G from '../lib/generator';
+  import { fehlerText } from '../lib/netz';
   import type { Engine as EngineT } from '../lib/engine';
   import { mitCloud } from '../lib/cloud';
   import { gewinnchance } from '../lib/gewinn';
@@ -300,7 +301,7 @@
       }
       pr.fehler(x);
       if (x instanceof NeedsLogin) message(t('ex.login'));
-      else message(String((x as Error).message ?? x));
+      else message(fehlerText(x));
     } finally {
       laeuft = '';
       await sfSichern();

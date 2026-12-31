@@ -4,6 +4,8 @@
 import { aktivesProfil, STANDARD_ID } from './profile';
 import { get, set, del } from './db';
 import { weitergeben } from './weitergeben';
+import { dateiSchreiben } from './dateiSchreiben';
+import { fehlerText } from './netz';
 
 type Perm = 'granted' | 'denied' | 'prompt';
 interface PermHandle {
@@ -124,9 +126,7 @@ export async function inOrdnerVerschieben(): Promise<number> {
       vorhanden = false;
     }
     if (vorhanden) continue;
-    const w = await (await d.getFileHandle(name, { create: true })).createWritable();
-    await w.write(f.daten as unknown as BufferSource);
-    await w.close();
+    await dateiSchreiben(await d.getFileHandle(name, { create: true }), f.daten);
     n++;
   }
   dir = ziel;
@@ -152,9 +152,7 @@ export async function importieren(dateien: File[]): Promise<number> {
     let d = dir;
     for (const teil of rel) d = await d.getDirectoryHandle(teil, { create: true });
     const h = await d.getFileHandle(name, { create: true });
-    const w = await h.createWritable();
-    await w.write(await f.arrayBuffer());
-    await w.close();
+    await dateiSchreiben(h, await f.arrayBuffer());
     if (/\.pgn$/i.test(name)) n++;
   }
   await scan();
@@ -211,9 +209,7 @@ async function schreibeIn(ziel: FileSystemDirectoryHandle, dateien: { pfad: stri
     const name = teile.pop()!;
     let d = ziel;
     for (const t of teile) d = await d.getDirectoryHandle(t, { create: true });
-    const w = await (await d.getFileHandle(name, { create: true })).createWritable();
-    await w.write(f.text);
-    await w.close();
+    await dateiSchreiben(await d.getFileHandle(name, { create: true }), f.text);
   }
 }
 
@@ -298,8 +294,27 @@ export async function scan() {
 
 export interface Loaded {
   text: string;
-  lastModified: number;
+  /** Kennzahl des Inhalts für writeFile. Früher der Zeitstempel der Datei: Safari kennt davon nur ganze Sekunden, zwei
+   *  Änderungen in derselben Sekunde sahen gleich aus. */
+  stand: number;
+  /** Zeitstempel der Datei */
+  geaendert: number;
 }
+
+/** Kennzahl eines Textes (cyrb53) */
+function textStand(s: string): number {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return 4294967296 * (2097151 & b) + (a >>> 0);
+}
+const ohneBom = (s: string) => (s.charCodeAt(0) === 0xfeff ? s.slice(1) : s);
 
 /**
  * Datei lesen, robust gegen gleichzeitiges Schreiben: Chrome wirft „InvalidStateError … state had changed
@@ -324,9 +339,8 @@ export async function frischLesen<T>(handle: FileSystemFileHandle, lesen: (f: Fi
 
 export async function readFile(f: RepFile): Promise<Loaded> {
   const { wert, file } = await frischLesen(f.handle, (x) => x.text());
-  let text = wert;
-  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-  return { text, lastModified: file.lastModified };
+  const text = ohneBom(wert);
+  return { text, stand: textStand(text), geaendert: file.lastModified };
 }
 
 const backedUp = new Set<string>();
@@ -344,23 +358,20 @@ export class ChangedOutside extends Error {}
  * „Web-Backups/<Name>/<Name> Datum.pgn.bak“ (die Endung .bak sieht das alte Programm nicht als Repertoire).
  * Wurde die Datei inzwischen von außen geändert (z. B. im alten Programm), wird nichts geschrieben.
  */
-export async function writeFile(f: RepFile, text: string, expectedModified: number, immerSichern = false): Promise<number> {
-  const { wert: alt, file: current } = await frischLesen(f.handle, (x) => x.arrayBuffer());
-  if (current.lastModified !== expectedModified) throw new ChangedOutside(f.path);
+export async function writeFile(f: RepFile, text: string, erwartet: number, immerSichern = false): Promise<number> {
+  const { wert: alt } = await frischLesen(f.handle, (x) => x.arrayBuffer());
+  if (textStand(new TextDecoder().decode(alt)) !== erwartet) throw new ChangedOutside(f.path);
   const root = immerSichern || !backedUp.has(f.path) ? await backupRoot() : null;
   if (root) {
     const sub = await root.getDirectoryHandle(sicherungsName(f.path), { create: true });
     const bak = await sub.getFileHandle(`${f.name} ${stamp()}.pgn.bak`, { create: true });
-    const w = await bak.createWritable();
-    await w.write(alt);
-    await w.close();
+    await dateiSchreiben(bak, alt);
     backedUp.add(f.path);
   }
-  const w = await f.handle.createWritable();
-  await w.write(text);
-  await w.close();
+  await dateiSchreiben(f.handle, text);
   dateiStand.n++;
-  return (await f.handle.getFile()).lastModified;
+  // so, wie es beim Lesen zurückkommt
+  return textStand(new TextDecoder().decode(new TextEncoder().encode(text)));
 }
 
 /** Zeitpunkt der neuesten Sicherung im Unterordner „Web-Backups“ (0 = keine) – für die Startseite. */
@@ -555,9 +566,7 @@ export async function sichernAlle(a: Aufheben): Promise<{ neu: number; weg: numb
           { create: true },
         );
         try {
-          const w = await kopie.createWritable();
-          await w.write(text);
-          await w.close();
+          await dateiSchreiben(kopie, text);
         } catch (e) {
           // sonst bliebe eine leere Sicherung liegen, gälte als die neueste und verdrängte beim Aufräumen eine echte
           await unter.removeEntry(kopie.name).catch(() => {});
@@ -589,10 +598,13 @@ export async function neuesRepertoire(name: string, farbe: 'white' | 'black', zu
     /* gibt es noch nicht – gut */
   }
   const h = await dir.getFileHandle(`${n}.pgn`, { create: true });
-  const w = await h.createWritable();
   const esc = n.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  await w.write(ganzeDatei ?? `[Event "${esc}"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "*"]\n[Orientation "${farbe}"]\n\n${zuege}\n`);
-  await w.close();
+  try {
+    await dateiSchreiben(h, ganzeDatei ?? `[Event "${esc}"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n[Black "?"]\n[Result "*"]\n[Orientation "${farbe}"]\n\n${zuege}\n`);
+  } catch (e) {
+    await dir.removeEntry(`${n}.pgn`).catch(() => {}); // sonst bliebe ein leeres Repertoire liegen
+    return { fehler: fehlerText(e) };
+  }
   await scan();
   return { pfad: `${n}.pgn` };
 }
@@ -614,9 +626,7 @@ export async function repertoireLoeschen(f: RepFile): Promise<string | null> {
     }
     const ext = n.slice(n.lastIndexOf('.'));
     const kopie = await ziel.getFileHandle(`${sicherungsName(f.path)} ${st}${ext}`, { create: true });
-    const w = await kopie.createWritable();
-    await w.write((await frischLesen(handle, (x) => x.arrayBuffer())).wert);
-    await w.close();
+    await dateiSchreiben(kopie, (await frischLesen(handle, (x) => x.arrayBuffer())).wert);
     await f.dirHandle.removeEntry(n);
   }
   await scan();
@@ -633,9 +643,7 @@ export async function exportSchreiben(unter: string, name: string, inhalt: strin
       const ex = await h.getDirectoryHandle('Exports', { create: true });
       const sub = await ex.getDirectoryHandle(unter, { create: true });
       const fh = await sub.getFileHandle(name, { create: true });
-      const w = await fh.createWritable();
-      await w.write(blob);
-      await w.close();
+      await dateiSchreiben(fh, blob);
       return `${h.name}/Exports/${unter}/${name}`;
     } catch {
       /* dann herunterladen */
@@ -651,9 +659,7 @@ export async function andereFassungSichern(pfad: string, text: string, woher: st
   if (!root) return false;
   const name = sicherungsName(pfad);
   const sub = await root.getDirectoryHandle(name, { create: true });
-  const w = await (await sub.getFileHandle(`${name} ${stamp()} (${safeName(woher)}).pgn.bak`, { create: true })).createWritable();
-  await w.write(text);
-  await w.close();
+  await dateiSchreiben(await sub.getFileHandle(`${name} ${stamp()} (${safeName(woher)}).pgn.bak`, { create: true }), text);
   return true;
 }
 
@@ -661,8 +667,7 @@ export async function andereFassungSichern(pfad: string, text: string, woher: st
 export async function dateiAbgleichen(pfad: string, text: string, immerSichern = false): Promise<void> {
   const f = folder.files.find((x) => x.path === pfad);
   if (f) {
-    const jetzt = (await f.handle.getFile()).lastModified;
-    await writeFile(f, text, jetzt, immerSichern);
+    await writeFile(f, text, (await readFile(f)).stand, immerSichern);
     return;
   }
   await dateienSchreiben([{ pfad, text }], true);

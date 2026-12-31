@@ -1978,6 +1978,7 @@ const ABLAEUFE = {
     await h.reload();
     await h.waitForTimeout(800);
     soll(!(await hinweis.count()), 'Hinweis kommt wieder');
+    await gleicheAb(h, drive); // sonst heilt ein noch laufendes Hochladen den Stand, bevor das Handy ihn liest
     const d = drive.dateien.find((x) => x.name === HAUPTSTAND);
     Object.assign(d, { inhalt: d.inhalt.subarray(0, d.inhalt.length >> 1), modifiedTime: new Date((drive.uhr += 1000)).toISOString() });
     const n = drive.hochgeladen;
@@ -3017,7 +3018,7 @@ const ABLAEUFE = {
     await bis(() => drive.dateien.some((d) => d.inhalt), 'kein erster Abgleich');
     // Handy: Partien-Check beim Start ist an (Standard); er lädt eine neue Partie, geklickt wird nichts
     const { 'lc-autostart': _, ...kv } = lernDaten('a');
-    const h = await seite({ geraet: IPHONE, drive, netz, ls: DRIVE_LS, kv: { ...kv, 'lichess-name': 'Test', 'lc-autostart': true } });
+    const h = await seite({ geraet: IPHONE, drive, netz, ls: DRIVE_LS, kv: { ...kv, 'lichess-name': 'Test', 'lc-autostart': true, 'trainer-settings': { fromGames: false } } }); // sonst zählt die Partie auch im Trainer
     await bis(async () => (await profilDaten(h, 'standard')).partien.includes('neu1'), 'Handy lädt die Partie nicht', 30000);
     await h.mouse.wheel(0, 600);
     await h.waitForTimeout(1500);
@@ -4523,6 +4524,20 @@ ABLAEUFE['Speicher voll: Trainer läuft weiter, Meldung mit „Platz schaffen“
   await bis(async () => !(await meldungen(p).count()), 'Meldung bleibt');
   return p;
 };
+ABLAEUFE['Speicher voll beim Start: Partien erscheinen trotzdem'] = async () => {
+  const p = await seite({ vorher: `(${STOERUNG})(); window.__voll = !!localStorage.getItem('voll');`, kv: { 'lichess-name': 'Test', 'lc-autostart': true } });
+  await p.evaluate(() => localStorage.setItem('voll', '1'));
+  let versuche = 0; // der Partien-Check beim Start speichert auch, wenn er scheitert
+  p.on('console', (m) => (versuche += m.text().includes('(schreiben, games)') ? 1 : 0));
+  await p.reload();
+  await gehe(p, 'games');
+  await bis(() => versuche > 0, 'Partien nicht gespeichert', 15000);
+  await p.waitForTimeout(500);
+  await meldungen(p).getByText('Speichern fehlgeschlagen').waitFor();
+  await bis(async () => /Partien laden/.test(await p.locator('main').innerText()), 'Auswertung bleibt leer', 10000);
+  soll(!p.fehler.some((x) => /voll/.test(x)), 'unbehandelter Schreibfehler: ' + p.fehler);
+  return p;
+};
 ABLAEUFE['Speicher voll: Analyse gilt nicht als gespeichert'] = async () => {
   const p = await seite({ vorher: STOERUNG });
   await gehe(p, 'analysis');
@@ -4658,6 +4673,89 @@ ABLAEUFE['Startseite: Erinnerung an die Komplett-Sicherung, „Später“ und �
   const [d] = await Promise.all([p.waitForEvent('download'), meldungen(p).getByRole('button', { name: 'Jetzt sichern' }).click()]);
   soll(/Sicherung/.test(d.suggestedFilename()), 'keine Datei');
   await bis(async () => !(await meldungen(p).count()), 'Erinnerung bleibt nach dem Sichern');
+  return p;
+};
+
+// ---- Prüfung vom 31.12.: Ausfälle (kein Internet, Lichess, Google) und ältere Safari-Fassungen
+/** Fremde Dienste sind weg (WLAN ohne Internet: navigator.onLine bleibt true) */
+const OHNE_NETZ = () => undefined;
+ABLAEUFE['Ausfall: Drive leitet ohne Internet nicht zu Google weiter und nennt den Grund'] = async () => {
+  const drive = new DriveAttrappe();
+  const alt = String(Date.now() - 3 * 86400000);
+  const p = await seite({ netz: OHNE_NETZ, ls: { ...DRIVE_LS, 'drive-token': JSON.stringify({ token: 'x', ablauf: 1 }), 'drive-profile': JSON.stringify({ standard: { datei: 'horsey-abgleich.json.gz', zuletzt: +alt } }) } });
+  let weg = 0;
+  p.on('request', (r) => r.url().startsWith('https://accounts.google.com') && weg++);
+  await p.reload();
+  await p.waitForTimeout(1500);
+  await gehe(p, 'settings');
+  await p.evaluate(() => { localStorage.setItem('op-gruppe', 'web'); dispatchEvent(new Event('op-gruppe')); });
+  await p.getByRole('button', { name: 'Jetzt abgleichen' }).click();
+  await p.getByText('Keine Verbindung zu Google').first().waitFor();
+  soll(!weg && p.url().startsWith(url), 'zu Google weitergeleitet');
+  // Google ist wieder da: jetzt darf die Anmeldung kommen
+  await p.context().route('https://www.googleapis.com/**', (r) => drive.antworten(r));
+  await p.context().route('https://accounts.google.com/**', (r) => r.fulfill({ body: 'Anmeldung' }));
+  await p.getByRole('button', { name: 'Jetzt abgleichen' }).click();
+  await p.getByText('Anmeldung').waitFor();
+  return p;
+};
+ABLAEUFE['Ausfall: Safari vor 26 legt Repertoires an'] = async () => {
+  const p = await seite({ vorher: () => { if (localStorage.getItem('alt')) delete FileSystemFileHandle.prototype.createWritable; } });
+  await p.evaluate(() => localStorage.setItem('alt', '1'));
+  await p.reload();
+  soll((await p.evaluate(() => 'createWritable' in FileSystemFileHandle.prototype)) === false, 'createWritable noch da');
+  await gehe(p, 'editor');
+  await p.locator('.nk-b, .ed').first().waitFor();
+  const neu = p.locator('.am-inhalt').getByRole('button', { name: '+ Repertoire' });
+  await p.locator('.am-knopf').click();
+  await neu.click();
+  await p.locator('.dlg input').fill('Alt');
+  await p.locator('.dlg .primary').click();
+  await p.locator('.dlg button', { hasText: 'Weiß' }).click();
+  await bis(async () => /\[Event "Alt"\]/.test((await datei(p, 'Alt.pgn')) ?? ''), 'Repertoire nicht angelegt');
+  return p;
+};
+ABLAEUFE['Ausfall: Stockfish nicht zu laden, sagt es und läuft nach „Erneut versuchen“'] = async () => {
+  const p = await seite({ leer: false });
+  let zu = true;
+  await p.context().route('**/engine/*.wasm', (r) => (zu ? r.abort() : r.continue()));
+  await p.reload();
+  await gehe(p, 'analysis');
+  await p.getByRole('tab', { name: 'Stockfish' }).or(p.getByRole('button', { name: 'Stockfish', exact: true })).first().click();
+  await p.getByText('Keine Verbindung zu Stockfish').first().waitFor();
+  zu = false;
+  await p.waitForTimeout(2100);
+  await p.getByRole('main').getByRole('button', { name: 'Erneut versuchen' }).click();
+  await p.getByText('Keine Verbindung zu Stockfish').first().waitFor({ state: 'detached' });
+  await bis(async () => !(await p.getByText('Stockfish wird geladen').count()), 'lädt noch immer');
+  p.fehler = [];
+  return p;
+};
+ABLAEUFE['Ausfall: Lichess antwortet nicht, Partien von Chess.com kommen trotzdem'] = async () => {
+  const cc = (i) => ({ url: 'https://www.chess.com/game/live/' + i, rules: 'chess', time_class: 'blitz', end_time: Math.round(Date.now() / 1000) - i * 3600, white: { username: 'ich', result: i % 3 ? 'win' : 'resigned' }, black: { username: 'er', result: i % 3 ? 'resigned' : 'win' }, pgn: '[Event "x"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0' });
+  const jetzt = new Date();
+  const m = `https://api.chess.com/pub/player/ich/games/${jetzt.getUTCFullYear()}/${String(jetzt.getUTCMonth() + 1).padStart(2, '0')}`;
+  const netz = (u) => {
+    if (u.pathname.endsWith('/games/archives')) return { archives: [m] };
+    if (u.href === m) return { games: Array.from({ length: 12 }, (_, i) => cc(i + 1)) };
+  };
+  // Einstieg
+  const q = await seite({ netz, kv: { 'lichess-token': '', 'repertoire-intern': false } });
+  await gehe(q, 'start');
+  const f = q.locator('.einstieg form').first();
+  await f.waitFor();
+  await f.locator('input').nth(0).fill('ich');
+  await f.locator('input').nth(1).fill('ich');
+  await f.locator('.primary').click();
+  await q.getByText(/Von Lichess kamen keine Partien: Keine Verbindung zu Lichess/).waitFor({ timeout: 30000 });
+  soll(!q.fehler.length, q.fehler.join());
+  await q.context().close();
+  // Partien-Check
+  const p = await seite({ netz, kv: { 'lichess-name': 'ich', 'chesscom-name': 'ich', 'lc-autostart': false } });
+  await gehe(p, 'games');
+  await p.locator('.pruefen:visible').first().click();
+  await p.getByText('Keine Verbindung zu Lichess').first().waitFor({ timeout: 30000 });
+  await bis(async () => Object.keys((await profilDaten(p, 'standard')).partien).length === 12, 'Chess.com fehlt');
   return p;
 };
 

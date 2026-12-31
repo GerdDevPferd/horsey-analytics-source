@@ -1,6 +1,7 @@
 <script lang="ts">
   // „Mit Beispiel ausprobieren“ (Leon 22.12.): legt das Beispiel-Profil an; davor wird nichts Eigenes angefasst.
   import { t, i18n } from './i18n.svelte';
+  import { fehlerText } from './netz';
   import { beispielStarten, istBeispiel } from './beispiel';
   import { rundgangStarten } from './rundgang.svelte';
 
@@ -15,7 +16,7 @@
       const en = i18n.lang === 'en';
       await (rundgang ? rundgangStarten(en) : beispielStarten(en));
     } catch (e) {
-      fehler = t('bs.fehler', { m: String((e as Error).message ?? e) });
+      fehler = t('bs.fehler', { m: fehlerText(e) });
       laeuft = false;
     }
   }

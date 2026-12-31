@@ -1,5 +1,6 @@
 <script lang="ts">
   import { varianteHeraus } from '../lib/ergaenzen';
+  import { fehlerText } from '../lib/netz';
   import { spaltenZeilen } from '../lib/notation';
   // Handy: welcher der zwei Tab-Bereiche offen ist (auf dem PC sind immer beide offen, die Klasse wirkt nur ≤700px)
   let bereich = $state<'oben' | 'unten'>(localStorage.getItem('ed-bereich') === 'oben' ? 'oben' : 'unten');
@@ -86,7 +87,7 @@
 
   let file = $state<RepFile | null>(null);
   let games = $state.raw<T.PgnGame[]>([]);
-  let lastModified = 0;
+  let inhaltStand = 0;
   let version = $state(0);
   let selKey = $state('0:');
   let dreh = $state(false);
@@ -260,12 +261,12 @@
   // ---------------- Dateien
   async function laden(f: RepFile, ziel?: { epd?: string; key?: string }) {
     meldung = '';
-    const { text, lastModified: lm } = await readFile(f);
+    const { text, stand: lm } = await readFile(f);
     const parsed = T.parseFile(text);
     komKey = null;
     file = f;
     games = parsed.length ? parsed : T.parseFile('[Event "?"]\n\n*');
-    lastModified = lm;
+    inhaltStand = lm;
     colors[f.path] = rbEinst.farbe[f.path] ?? T.colorOf(games, f.name);
     dreh = colors[f.path] === 'black';
     version++;
@@ -305,14 +306,14 @@
     const text = T.writeFile(games);
     saveChain = saveChain.then(async () => {
       try {
-        lastModified = await writeFile(f, text, lastModified);
+        inhaltStand = await writeFile(f, text, inhaltStand);
         nachher?.();
       } catch (e) {
         if (e instanceof ChangedOutside) {
           const k = selKey;
           await laden(f, { key: k });
           meldung = t('ed.changedOutside', { file: f.name });
-        } else meldung = String(e);
+        } else meldung = fehlerText(e);
       }
     });
   }
@@ -535,7 +536,7 @@
     const inp = e.target as HTMLInputElement;
     const fs = [...(inp.files ?? [])];
     inp.value = '';
-    if (fs.length) await importieren(fs);
+    if (fs.length) await importieren(fs).catch((x) => message(fehlerText(x)));
   }
 
   async function neueDatei() {

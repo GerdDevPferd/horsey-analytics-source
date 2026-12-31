@@ -2,6 +2,7 @@
 // (Zyklus) schneller als der vorige – Ziel jeweils etwa die halbe Zeit. Sammlungen nach Thema und Stufe liegen in
 // public/puzzles (aus der Lichess-Puzzle-Datenbank, CC0, scripts/woodpecker_sammlungen.py); eigene lassen sich aus
 // einer Lichess-Puzzle-CSV importieren.
+import { holen } from './netz';
 import { get, set } from './db';
 
 /** [PuzzleId, FEN (vor dem Gegnerzug), Züge UCI (erster = Gegnerzug), Wertung, Themen] */
@@ -81,7 +82,7 @@ export async function sammlungLaden(id: string): Promise<Puzzle[]> {
   if (wp.d.eigene[id]) return wp.d.eigene[id].p;
   const c = cache.get(id);
   if (c) return c;
-  const r = await fetch(`${import.meta.env.BASE_URL}puzzles/${id}.json`);
+  const r = await holen(`${import.meta.env.BASE_URL}puzzles/${id}.json`);
   if (!r.ok) throw new Error(`${r.status}`);
   const p = ((await r.json()) as { p: Puzzle[] }).p;
   cache.set(id, p);

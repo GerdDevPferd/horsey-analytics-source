@@ -6,6 +6,7 @@
 //                     dort nicht als Gegnerzug kennt
 //   Zugumstellungen – Gegnerzüge aus deinen Partien, die über einen unbekannten Weg zurück ins Repertoire führen
 // Konflikte, Lücken und Seitenvarianten gelten je Datei (verschiedene Dateien sind getrennte Repertoires).
+import { holen } from './netz';
 import { Chess, type Position } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
@@ -244,7 +245,7 @@ export async function saveIgnored(x: Record<string, string>) {
 interface FileTree {
   rep: LoadedRep;
   games: T.PgnGame[];
-  lastModified: number;
+  stand: number;
   changed: boolean;
 }
 
@@ -255,14 +256,14 @@ async function loadTrees(color: Color | null, nur?: string[] | null, datei?: str
     if (color && rep.color !== color) continue;
     if (nur?.length && !nur.includes(rep.file.path)) continue;
     if (datei && rep.name !== datei) continue;
-    const { text, lastModified } = await readFile(rep.file);
-    out.push({ rep, games: T.parseFile(text), lastModified, changed: false });
+    const { text, stand } = await readFile(rep.file);
+    out.push({ rep, games: T.parseFile(text), stand, changed: false });
   }
   return out;
 }
 
 async function saveTrees(trees: FileTree[]) {
-  for (const t of trees) if (t.changed) await writeFile(t.rep.file, T.writeFile(t.games), t.lastModified);
+  for (const t of trees) if (t.changed) await writeFile(t.rep.file, T.writeFile(t.games), t.stand);
 }
 
 type NodeRef = { node: Node<PgnNodeData>; tree: FileTree; pos: Position; anc: Set<Node<PgnNodeData>>; sans: string[]; start: Position };
@@ -486,7 +487,7 @@ export async function loadOpeningNames(): Promise<string[]> {
   if (!namen) {
     const set_ = new Set<string>();
     for (const b of 'abcde') {
-      const r = await fetch(`https://raw.githubusercontent.com/lichess-org/chess-openings/master/${b}.tsv`);
+      const r = await holen(`https://raw.githubusercontent.com/lichess-org/chess-openings/master/${b}.tsv`, {}, 'GitHub');
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       for (const zeile of (await r.text()).split('\n').slice(1)) {
         const t = zeile.split('\t');

@@ -8,6 +8,7 @@ import { pruefen, run } from './gamesRun.svelte';
 import { staerkeAusPartien } from './staerke';
 import { loadAll } from './repertoires';
 import * as PF from './profile';
+import { fehlerText, istNetzFehler } from './netz';
 
 export type Plattform = 'lichess' | 'chesscom';
 export interface EinstiegStand {
@@ -28,6 +29,8 @@ export interface EinstiegErgebnis {
   angelegt: string[];
   /** was von welcher Plattform kam */
   quellen: Quelle[];
+  /** Plattformen, von denen nichts kam, mit dem Grund */
+  ausgefallen: { plattform: Plattform; grund: string }[];
 }
 export interface Quelle {
   plattform: Plattform;
@@ -79,24 +82,38 @@ export async function schnellstart(konten: Partial<Record<Plattform, string>>, e
   const zahlen: Partial<Record<Plattform, number>> = {};
   const nix = async () => {};
   let vorab: D.DGame[] | undefined;
-  const accs = await Promise.all(
-    liste.map(async ([p, n]) => {
+  // Fällt eine Plattform aus, geht es mit den Partien der anderen weiter
+  const antworten = await Promise.all(
+    liste.map(async ([p, n]): Promise<{ acc: D.Account } | { fehler: unknown }> => {
       const beginn = Date.now();
+      let bisher: D.DGame[] = [];
       const genug = new AbortController();
       signal.addEventListener('abort', () => genug.abort());
       const fort = (z: number, spiele: D.DGame[]) => {
         if (p === 'lichess' && z >= LICHESS_MIN && Date.now() - beginn > LICHESS_MS) genug.abort(); // behält das Geladene
         zahlen[p] = z;
+        bisher = spiele;
         if (!vorab && spiele.length >= VORAB) vorab = spiele.slice(0, VORAB);
         stand({ schritt: 'laden', partien: (zahlen.lichess ?? 0) + (zahlen.chesscom ?? 0), vorab });
       };
       try {
-        return await (p === 'chesscom' ? D.fetchAccountChesscom(n, q, signal, fort, nix) : D.fetchAccount(n, q, lichess.token, genug.signal, fort, nix));
+        return { acc: await (p === 'chesscom' ? D.fetchAccountChesscom(n, q, signal, fort, nix) : D.fetchAccount(n, q, lichess.token, genug.signal, fort, nix)) };
       } catch (e) {
-        throw (e as Error).message === 'notfound' ? new NichtGefunden(p, n) : e;
+        // verschrieben oder abgebrochen: das soll der Nutzer entscheiden
+        if ((e as Error).message === 'notfound') throw new NichtGefunden(p, n);
+        if ((e as Error).name === 'AbortError' || signal.aborted) throw e;
+        console.warn(`Einstieg, ${p}:`, e);
+        // mitten im Laden abgerissen: mit dem, was da ist, lässt sich schon arbeiten
+        if (istNetzFehler(e) && bisher.length >= VORAB) return { acc: { name: n, zeit: Date.now(), spiele: [...bisher], quelle: q, fertig: false, begrenzt: true, ...(p === 'chesscom' ? { plattform: p } : {}) } };
+        zahlen[p] = 0;
+        return { fehler: e };
       }
     }),
   );
+  const da = antworten.flatMap((a, i) => ('acc' in a ? [{ plattform: liste[i][0], acc: a.acc }] : []));
+  const ausgefallen = antworten.flatMap((a, i) => ('fehler' in a ? [{ plattform: liste[i][0], grund: fehlerText(a.fehler, liste[i][0] === 'chesscom' ? 'Chess.com' : 'Lichess') }] : []));
+  if (!da.length) throw new Error(ausgefallen.map((a) => a.grund).join(' '));
+  const accs = da.map((x) => x.acc);
   // erst merken, wenn es die Konten gibt
   for (const [p, n] of liste) await merken(p === 'chesscom' ? 'chesscom-name' : 'lichess-name', n);
   // Begrüßung mit Namen statt „Standard“ (Profilname noch leer)
@@ -107,7 +124,7 @@ export async function schnellstart(konten: Partial<Record<Plattform, string>>, e
   }
   const acc: D.Account = { ...accs[0], spiele: accs.flatMap((a) => a.spiele).sort((a, b) => (b.t ?? 0) - (a.t ?? 0)) };
   const quellen = accs.map((a, i) => ({
-    plattform: liste[i][0],
+    plattform: da[i].plattform,
     n: a.spiele.length,
     begrenzt: !!a.begrenzt,
     seit: a.spiele.reduce<number | null>((x, g) => (g.t && (x === null || g.t < x) ? g.t : x), null),
@@ -136,5 +153,5 @@ export async function schnellstart(konten: Partial<Record<Plattform, string>>, e
   void pruefen('voll')
     .then(() => staerkeAusPartien(Object.values(run.data?.partien ?? {})))
     .catch((e) => console.error(e));
-  return { partien: acc.spiele.length, ...zahl, angelegtZahl: zahl, spiele: acc.spiele, angelegt: dateien.map((d) => d.pfad), quellen };
+  return { partien: acc.spiele.length, ...zahl, angelegtZahl: zahl, spiele: acc.spiele, angelegt: dateien.map((d) => d.pfad), quellen, ausgefallen };
 }

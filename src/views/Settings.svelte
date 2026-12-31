@@ -1,5 +1,6 @@
 <script lang="ts">
   import ProfilWahl from '../lib/ProfilWahl.svelte';
+  import { fehlerText } from '../lib/netz';
   import { willkommen } from '../lib/modus.svelte';
   import * as TK from '../lib/tactics';
   import * as ES from '../lib/endgames';
@@ -59,7 +60,7 @@
   }
 
   /** falsche Datei oder Fehler beim Speichern? */
-  const importFehler = (e: unknown) => (e instanceof SyntaxError || (e as Error)?.message === 'format' ? t('set.importBad') : t('set.importSpeichern', { e: String(e) }));
+  const importFehler = (e: unknown) => (e instanceof SyntaxError || (e as Error)?.message === 'format' ? t('set.importBad') : t('set.importSpeichern', { e: fehlerText(e) }));
 
   let importMsg = $state('');
   let importErr = $state('');
@@ -71,8 +72,12 @@
     const fs = [...(inp.files ?? [])];
     inp.value = '';
     if (!fs.length) return;
-    const n = await importieren(fs);
-    ffMsg = t('ff.importiert', { n });
+    try {
+      const n = await importieren(fs);
+      ffMsg = t('ff.importiert', { n });
+    } catch (x) {
+      ffMsg = fehlerText(x);
+    }
   }
 
   // Alle eigenen Daten löschen (Leon 15.12.): zweimal nachfragen, Sicherung anbieten, dann neu laden
@@ -109,7 +114,7 @@
       await AB.paketAngekommen(p);
       hpMsg = t('hp.erstellt', { n: p.dateien.filter((d) => /\.pgn$/i.test(d.pfad)).length, mb: (f.size / 1e6).toFixed(1) });
     } catch (e) {
-      hpErr = String(e);
+      hpErr = fehlerText(e);
     } finally {
       hpLaeuft = false;
     }
@@ -133,7 +138,7 @@
       await ask(text, t('hp.neuLaden'));
       location.reload();
     } catch (err) {
-      hpErr = (err as Error).message === 'format' ? t('hp.falsch') : String(err);
+      hpErr = (err as Error).message === 'format' ? t('hp.falsch') : fehlerText(err);
     } finally {
       hpLaeuft = false;
     }
@@ -181,7 +186,7 @@
       if (r?.ohne.length) ksErr = t('ks.ohne', { p: profile().filter((p) => r.ohne.includes(p.id)).map((p) => p.name || t('pf.standard')).join(', ') });
       ksZuletzt = KS.zuletztGesichert();
     } catch (e) {
-      ksErr = String(e);
+      ksErr = fehlerText(e);
     } finally {
       ksLaeuft = false;
     }
@@ -200,7 +205,7 @@
       if ((await KS.wiederherstellen(s)).zip) await ask(t('ks.zip'), 'OK');
       location.reload();
     } catch (err) {
-      ksErr = err instanceof KS.NichtsGeaendert ? t('ks.unveraendert', { e: String(err.grund) }) : err instanceof SyntaxError || (err as Error).message === 'format' ? t('ks.falsch') : String(err);
+      ksErr = err instanceof KS.NichtsGeaendert ? t('ks.unveraendert', { e: String(err.grund) }) : err instanceof SyntaxError || (err as Error).message === 'format' ? t('ks.falsch') : fehlerText(err);
     } finally {
       ksLaeuft = false;
     }
@@ -465,7 +470,7 @@
       const n = await inOrdnerVerschieben();
       ffMsg = t('ko.verschoben', { n, name: folder.name });
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') ffMsg = String(e);
+      if ((e as Error).name !== 'AbortError') ffMsg = fehlerText(e);
     }
   }
 </script>

@@ -222,9 +222,9 @@ export async function insertLine(farbe: Color, ucis: string[]): Promise<{ name: 
       epds.push(epd(pos));
     }
   }
-  let best: { depth: number; rep: (typeof reps)[number]; games: T.PgnGame[]; gi: number; path: T.Path; lastModified: number } | null = null;
+  let best: { depth: number; rep: (typeof reps)[number]; games: T.PgnGame[]; gi: number; path: T.Path; stand: number } | null = null;
   for (const rep of reps) {
-    const { text, lastModified } = await readFile(rep.file);
+    const { text, stand } = await readFile(rep.file);
     const games = T.parseFile(text);
     const map = new Map<string, [number, T.Path]>();
     games.forEach((g, gi) => {
@@ -249,7 +249,7 @@ export async function insertLine(farbe: Color, ucis: string[]): Promise<{ name: 
     });
     if (!best || depth > best.depth) {
       const [gi, path] = depth >= 0 ? map.get(epds[depth])! : [-1, []];
-      best = { depth, rep, games, gi, path, lastModified };
+      best = { depth, rep, games, gi, path, stand };
     }
   }
   const b = best!;
@@ -275,6 +275,6 @@ export async function insertLine(farbe: Color, ucis: string[]): Promise<{ name: 
     pos = pos.clone();
     pos.play(m);
   }
-  if (added) await writeFile(b.rep.file, T.writeFile(b.games), b.lastModified);
+  if (added) await writeFile(b.rep.file, T.writeFile(b.games), b.stand);
   return { name: b.rep.name, added };
 }

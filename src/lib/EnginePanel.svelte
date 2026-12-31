@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { fehlerText } from './netz';
   import type { EngineLine as EL } from './engine';
   const besitzer: { von: object | null } = { von: null };
   /** Stockfish-Ergebnisse je Stellung (Reiterwechsel, Zurückblättern): nichts doppelt rechnen. fertig = erreichtes Ziel */
@@ -79,10 +80,22 @@
         anzeige.fen = '';
       }),
   );
-  onMount(async () => {
-    await engine.whenReady();
-    ready = true;
-  });
+  let ausfall = $state('');
+  let laedt = false;
+  async function engineLaden() {
+    if (ready || laedt) return;
+    laedt = true;
+    ausfall = '';
+    try {
+      await engine.whenReady();
+      ready = true;
+    } catch (e) {
+      ausfall = fehlerText(e, 'Stockfish');
+    } finally {
+      laedt = false;
+    }
+  }
+  onMount(() => void engineLaden());
   // eine Stockfish-Instanz für alle: nur das Panel der sichtbaren Ansicht hört zu (Reiter bleiben im Speicher)
   $effect(() => {
     if (!ansichtAktiv()) return;
@@ -223,7 +236,7 @@
     praxisSatz = satz;
     praxisRechnen(f, k, (u, e) => {
       if (f === fen) praxis = { ...praxis, [u]: e };
-    });
+    }).catch(() => {}); // Stockfish ausgefallen: steht schon da
   });
   $effect(() => {
     if (!praxisAn) praxisStop();
@@ -284,7 +297,10 @@
     </span>
   </header>
   {#if !ready}
-    <p class="muted">{t('an.loading')}</p>
+    {#if ausfall}
+      <p class="muted" role="alert">{ausfall}</p>
+      <button type="button" class="small" onclick={engineLaden}>{t('an.nochmal')}</button>
+    {:else}<p class="muted">{t('an.loading')}</p>{/if}
   {:else if on}
     <ol>
       {#each lines as l (l.multipv)}
@@ -326,7 +342,7 @@
   {/if}
 </section>
 
-<svelte:window onkeydown={tasteDroh} />
+<svelte:window ononline={() => ausfall && setTimeout(engineLaden, 500)} onkeydown={tasteDroh} />
 
 <style>
   .sf-menu {

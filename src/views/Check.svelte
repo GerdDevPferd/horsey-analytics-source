@@ -1,5 +1,6 @@
 <script lang="ts">
   import KeinOrdner from '../lib/KeinOrdner.svelte';
+  import { fehlerText } from '../lib/netz';
   import { partieLink } from '../lib/partieLink';
   import { starte } from '../lib/prozesse.svelte';
   // Repertoire › Prüfen wie seite_rc + repertoire_check.py (baue_html, RC_BERICHT_SKRIPT) im alten Programm.
@@ -174,7 +175,7 @@
       pr.fertig(meldung);
     } catch (e) {
       pr.fehler(e);
-      meldung = String((e as Error).message ?? e);
+      meldung = fehlerText(e);
     } finally {
       busy = '';
     }

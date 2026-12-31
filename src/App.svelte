@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { message } from './lib/dialog.svelte';
   import { adresse } from './lib/adressen';
   import * as TB from './lib/tasten.svelte';
   import { tick } from 'svelte';
@@ -278,7 +279,7 @@
     <!-- Leon 21.12.: nach einer Stunde läuft die Google-Anmeldung ab; dann pausiert der automatische Abgleich bis zum Klick -->
     <div class="sync-meldung panel" role="status">
       <span>{t('gd.abgelaufen')}</span>
-      <button class="primary" onclick={() => GDJ.jetztAbgleichen()}>{t('gd.neuAnmelden')}</button>
+      <button class="primary" onclick={() => void GDJ.jetztAbgleichen().catch((e) => message(t('gd.fehlgeschlagen', { m: GDJ.driveFehlerText(e) })))}>{t('gd.neuAnmelden')}</button>
       <button onclick={() => GDJ.ablaufAusblenden()} aria-label="✕">✕</button>
     </div>
   {/if}

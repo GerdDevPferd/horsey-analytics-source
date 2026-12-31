@@ -5,6 +5,7 @@
 import type { Position } from 'chessops/chess';
 import type { InferenceSession } from 'onnxruntime-web';
 import { makeUci } from 'chessops/util';
+import { holen } from './netz';
 import type { Move, NormalMove } from 'chessops/types';
 
 export const MODELL_URL = 'https://huggingface.co/bqrio/maia3-onnx/resolve/main/maia3-5m.fp16.onnx';
@@ -34,7 +35,7 @@ async function modellBytes(fortschritt?: (x: number) => void): Promise<Uint8Arra
   const cache = 'caches' in globalThis ? await caches.open(CACHE) : null;
   const alt = await cache?.match(MODELL_URL);
   if (alt) return new Uint8Array(await alt.arrayBuffer());
-  const r = await fetch(MODELL_URL);
+  const r = await holen(MODELL_URL, {}, 'Hugging Face', 60_000);
   if (!r.ok || !r.body) throw new Error(`Maia-Modell: HTTP ${r.status}`);
   const gesamt = Number(r.headers.get('content-length')) || 11_000_000;
   const teile: Uint8Array[] = [];

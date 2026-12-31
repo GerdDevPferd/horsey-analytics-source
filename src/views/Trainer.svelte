@@ -1,5 +1,6 @@
 <script lang="ts">
   import { schmal, inSicht } from '../lib/handy.svelte';
+  import { fehlerText } from '../lib/netz';
   import { adresse } from '../lib/adressen';
   import { istAktiv, beiWechsel } from '../lib/ansicht.svelte';
   import { beiLernstandWechsel } from '../lib/durchSpeicher.svelte';
@@ -350,7 +351,7 @@
       else if (neuHtml) aufgabe = aufgabe.replace(/(<b>[^]*?<\/b>)/, `$1${neuHtml}`);
       komMeldung = n ? t('tr.komGespeichert', { n }) : t('tr.komNichtGefunden');
     } catch (e) {
-      komMeldung = String((e as Error).message ?? e);
+      komMeldung = fehlerText(e);
     }
     komEdit = null;
   }

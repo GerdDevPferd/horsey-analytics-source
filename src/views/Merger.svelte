@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tippt } from '../lib/tippen';
+  import { fehlerText } from '../lib/netz';
   import { istAktiv } from '../lib/ansicht.svelte';
   /** versteckt (Reiter im Speicher): keine Tasten */
   const ansichtAktiv = istAktiv();
@@ -207,7 +208,7 @@
       run.checkedFor = null;
       await recheck();
     } catch (e) {
-      meldung = String((e as Error).message ?? e);
+      meldung = fehlerText(e);
       meldungOk = false;
     } finally {
       busy = false;

@@ -66,10 +66,10 @@ export async function startRepBessern(erg: EinstiegErgebnis, stellen: Stelle[]):
   const vorher: { pfad: string; alt: string; neu: string }[] = [];
   const aus: Aenderung = { ersetzt: [], zahl: {}, zurueck: async () => false };
   for (const r of await reps(erg)) {
-    const { text, lastModified } = await readFile(r.file);
+    const { text, stand } = await readFile(r.file);
     const x = zuegeErsetzen(text, ersatz.filter((e) => e.farbe === r.color));
     if (!x.ersetzt.length) continue;
-    await writeFile(r.file, x.text, lastModified);
+    await writeFile(r.file, x.text, stand);
     vorher.push({ pfad: r.file.path, alt: text, neu: x.text });
     aus.ersetzt.push(...x.ersetzt);
     aus.zahl[r.color] = stellungenAmZug(x.text, r.color);
@@ -85,7 +85,7 @@ export async function startRepBessern(erg: EinstiegErgebnis, stellen: Stelle[]):
       const jetzt = f && (await readFile(f));
       // inzwischen bearbeitet: nichts überschreiben
       if (!f || jetzt!.text !== v.neu) alle = false;
-      else await writeFile(f, v.alt, jetzt!.lastModified);
+      else await writeFile(f, v.alt, jetzt!.stand);
     }
     await scan();
     if (alle) void fertig.then(() => nachziehen(() => kartenZurueck(karten)));

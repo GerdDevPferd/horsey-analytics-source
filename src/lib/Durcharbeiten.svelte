@@ -2,6 +2,7 @@
   // „Partie durcharbeiten“ (Leon 23.12.): die Aufgaben aus den Trainer-Tabs nacheinander zu einer eigenen Partie.
   // Während der Schritte rechnet Stockfish im Hintergrund die Review; Kurve und Zeichen kommen erst danach.
   import { onDestroy } from 'svelte';
+  import { fehlerText } from './netz';
   import { Engine } from './engine';
   import { starte } from './prozesse.svelte';
   import * as DW from './durcharbeiten';
@@ -106,7 +107,7 @@
       mehr = await aufgabenHolen(gl, new Set([...blunder, ...besser].map((f) => f.ply)), hev, () => abbruch);
       if (mehr?.neu) lernstandGeaendert();
     } catch (e) {
-      rechnet = { ...rechnet, fehler: String((e as Error).message ?? e) };
+      rechnet = { ...rechnet, fehler: fehlerText(e) };
     } finally {
       pr?.fertig(abbruch ? t('pr.abgebrochen') : '');
       pr = null;

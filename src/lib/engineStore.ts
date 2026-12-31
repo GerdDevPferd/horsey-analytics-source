@@ -4,6 +4,6 @@ import { Engine } from './engine';
 let engine: Engine | null = null;
 
 export function getEngine(): Engine {
-  engine ??= new Engine();
+  engine ??= new Engine(false, false); // EnginePanel zeigt einen Ausfall selbst
   return engine;
 }

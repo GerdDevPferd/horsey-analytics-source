@@ -1,6 +1,7 @@
 // Eröffnungsnamen für Partien ohne Lichess-Namen (Chess.com, ältere Partien) wie eroeffnungs_tabelle /
 // eroeffnung_bestimmen im alten Programm: aus der freien Lichess-Liste (github.com/lichess-org/chess-openings, CC0)
 // über die Stellung – also auch bei Zugumstellungen; der Name der tiefsten bekannten Stellung der ersten 40 Halbzüge.
+import { holen } from './netz';
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { get, set } from './db';
@@ -22,7 +23,7 @@ async function tabelleHolen(): Promise<Record<string, string>> {
   const tab: Record<string, string> = {};
   console.info('Lade die Liste der Eröffnungsnamen von Lichess (einmalig) …');
   for (const b of 'abcde') {
-    const r = await fetch(`https://raw.githubusercontent.com/lichess-org/chess-openings/master/${b}.tsv`);
+    const r = await holen(`https://raw.githubusercontent.com/lichess-org/chess-openings/master/${b}.tsv`, {}, 'GitHub');
     if (!r.ok) throw new Error(`Eröffnungsnamen: HTTP ${r.status}`);
     for (const zeile of (await r.text()).split('\n').slice(1)) {
       const teile = zeile.split('\t');
@@ -97,7 +98,7 @@ async function ecoTabelleLaden(): Promise<Record<string, string>> {
   if (gespeichert && Object.keys(gespeichert).length) return (ecoTab = gespeichert);
   const tab: Record<string, string> = {};
   for (const b of 'abcde') {
-    const r = await fetch(`https://raw.githubusercontent.com/lichess-org/chess-openings/master/${b}.tsv`);
+    const r = await holen(`https://raw.githubusercontent.com/lichess-org/chess-openings/master/${b}.tsv`, {}, 'GitHub');
     if (!r.ok) throw new Error(`Eröffnungsnamen: HTTP ${r.status}`);
     for (const zeile of (await r.text()).split('\n').slice(1)) {
       const teile = zeile.split('\t');

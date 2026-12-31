@@ -2,6 +2,7 @@
 // und auf Wunsch der Review-Grafik. Der Browser macht daraus über „Drucken › Als PDF speichern“ die Datei.
 // Das Layout ist einspaltig mit festen Millimetermaßen, damit es auf A4 und US-Letter gleich gut passt.
 import cburnett from '@lichess-org/chessground/assets/chessground.cburnett.css?raw';
+import { fehlerText } from './netz';
 import type { Knoten, Meta } from './analysis';
 import * as RV from './review';
 import { t, zeigeSan } from './i18n.svelte';
@@ -355,7 +356,7 @@ export async function drucken(html: string) {
       // Das Teilen-Menü öffnet sich nur direkt nach einem Tippen, darum die Rückfrage
       if (await ask(t('ax.pdfFertig'), t('ax.pdfTeilen'))) await weitergeben(datei);
     } catch (e) {
-      void message(t('ax.pdfFehler', { fehler: String((e as Error)?.message ?? e) }));
+      void message(t('ax.pdfFehler', { fehler: fehlerText(e) }));
     }
     return;
   }

@@ -94,7 +94,7 @@ async function neuStarten() {
 const fremd = (p: Awaited<ReturnType<AB['paketBauen']>>, mehr = {}) => ({ ...p, id: crypto.randomUUID(), geraet: 'Handy', db: [], ...mehr });
 async function bearbeiten(name: string, t: string) {
   const f = F.folder.files.find((x) => x.path === name)!;
-  await F.writeFile(f, t, (await F.readFile(f)).lastModified);
+  await F.writeFile(f, t, (await F.readFile(f)).stand);
 }
 
 beforeEach(async () => {

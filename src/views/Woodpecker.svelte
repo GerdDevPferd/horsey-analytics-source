@@ -1,6 +1,7 @@
 <script lang="ts">
   // Trainer › Woodpecker (Leon 20.12.): feste Sammlung in Zyklen lösen, jeder Zyklus schneller als der vorige
   import { onDestroy } from 'svelte';
+  import { fehlerText } from '../lib/netz';
   import { Chess, normalizeMove, type Position } from 'chessops/chess';
   import { parseFen } from 'chessops/fen';
   import { makeSan } from 'chessops/san';
@@ -52,7 +53,7 @@
           aufgabeZeigen();
         }
       })
-      .catch((e) => (ladeFehler = String(e)));
+      .catch((e) => (ladeFehler = fehlerText(e)));
   });
 
   const verlauf = $derived.by(() => {

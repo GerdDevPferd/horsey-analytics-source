@@ -2,6 +2,7 @@
   // Trainer › Endspiele › Praxis (Leon 28.12.): Endspiele mit mehr Figuren gegen den menschlichen Gegner ausspielen.
   // Themen, Vorrat und Ende in lib/endspielPraxis.ts, der Gegner (Maia mit Tablebase und Stockfish) in lib/gegner.ts.
   import { onDestroy, untrack, type Snippet } from 'svelte';
+  import { fehlerText } from '../lib/netz';
   import { normalizeMove } from 'chessops/chess';
   import { parseUci, makeUci } from 'chessops/util';
   import type { NormalMove, Role } from 'chessops/types';
@@ -178,7 +179,7 @@
       lauf = { ...lauf, zuege: [...lauf.zuege, z.uci], gegnerStand: z.nach };
       await endeTesten();
     } catch (ex) {
-      if (mein === nr) meldung = 'Engine: ' + String((ex as Error).message ?? ex);
+      if (mein === nr) meldung = 'Engine: ' + fehlerText(ex);
     } finally {
       if (mein === nr) denkt = false;
     }

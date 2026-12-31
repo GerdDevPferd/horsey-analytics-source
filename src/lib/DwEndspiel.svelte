@@ -2,6 +2,7 @@
   // Schritt 5: ein verschenktes Endspiel der Partie gegen Stockfish zu Ende spielen. Zählt wie im Endspiel-Tab.
   // Ein dort angefangenes Endspiel bleibt unberührt.
   import DwRahmen from './DwRahmen.svelte';
+  import { fehlerText } from './netz';
   import type * as DW from './durcharbeiten';
   import * as ES from './endgames';
   import { esGrund } from './esText';
@@ -28,7 +29,7 @@
     try {
       await f(() => l === lauf);
     } catch (e) {
-      if (l === lauf) fehler = String((e as Error).message ?? e);
+      if (l === lauf) fehler = fehlerText(e);
     }
   }
   const starten = () =>
