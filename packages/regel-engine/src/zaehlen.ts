@@ -24,7 +24,7 @@ export const PUNKTE = {
   koenigsnaehe: [20, 0], // eigene Figur höchstens drei Felder vom gegnerischen König
   sicheresSchach: [30, 30], // ein Schach ist möglich, bei dem die Figur nicht geschlagen werden kann
   freibauer: [50, 50], // Freibauer: je Reihe über die 4. hinaus, dazu einmal, wenn das Feld vor ihm frei und nicht angegriffen ist
-  abtausch: [10, 10], // wer mindestens einen Bauern vorn liegt: je getauschtem Figurenpaar
+  abtausch: [5, 5], // wer mindestens einen Bauern vorn liegt: je Figur, die nicht mehr auf dem Brett ist (beide Farben, ohne Bauern)
 } as const satisfies Record<string, readonly [number, number]>;
 export type Punkt = keyof typeof PUNKTE;
 export const PUNKT_IDS = Object.keys(PUNKTE) as Punkt[];
@@ -98,7 +98,7 @@ function zaehle(b: Int8Array, k: readonly number[], mat: number): boolean {
     plus('koenigslinien', offen);
     if (sicheresSchach(b, kg, s, G)) plus('sicheresSchach', 1);
   }
-  if (Math.abs(mat) >= 100) zahl[PLATZ.abtausch] = (Math.sign(mat) * (14 - figuren)) / 2;
+  if (Math.abs(mat) >= 100) zahl[PLATZ.abtausch] = Math.sign(mat) * (14 - figuren);
   return dame;
 }
 

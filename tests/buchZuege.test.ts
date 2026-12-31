@@ -36,6 +36,14 @@ describe('Züge im Buchtext', () => {
     expect(sans(g)).toEqual(['Ra8#']);
     expect(weg(g.knoten, g.zuege[0].id).wurzel).toBe(g.diagramme['3|0']);
   });
+  it('schlechter Scan: Figuren nach dem Aussehen der Zeichen, Widersprüche gelten als unsicher', () => {
+    const g = lesen([seite(1, zeilen(['1.e4 e5 2.lLlf3 lLlc6 3.ibS a6 4.ia4 lLlf6', '5.0-0 ie7 6.Elel bS 7.ib3 d6 8.c3 0-0', '9.h3 lLlb8 1 0.d4 lLlbd7']))]);
+    expect(zuege(g).at(-1)).toBe('e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1h1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8h8 h2h3 c6b8 d2d4 b8d7');
+    expect(g.zuege.slice(0, 10).some((z) => z.unsicher)).toBe(false);
+    // Im Buch steht klar ein Turm, nach f3 kann aber nur der Springer oder die Dame: raten ja, als sicher zeigen nein
+    const w = lesen([seite(1, zeilen(['1.e4 e5 2.Elf3 lLlc6 3.ibS a6 4.ia4 lLlf6', '5.0-0 ie7 6.Elel bS 7.ib3 d6 8.c3 0-0']))]);
+    expect(w.zuege.filter((z) => !z.unsicher).map((z) => w.knoten[z.id].s)).toEqual(['e4', 'e5']);
+  });
   it('Unmögliches bleibt offen statt falsch', () => {
     const g = lesen([seite(1, zeilen(['1.e4 e5', 'He should try 17.Qxh7 at once']))]);
     expect(sans(g)).toEqual(['e4', 'e5']);

@@ -4,6 +4,7 @@
   // „Was würde das Blatt ziehen?“ zeigt den Regelzug für dich, der Regel-Check bewertet deinen Zug.
   import { onDestroy, tick, untrack } from 'svelte';
   import { fehlerText } from '../lib/netz';
+  import { get, set } from '../lib/db';
   import { Chess, normalizeMove } from 'chessops/chess';
   import { parseFen, makeFen, INITIAL_FEN } from 'chessops/fen';
   import { makeSanAndPlay } from 'chessops/san';
@@ -66,7 +67,6 @@
   let check = $state(LS('check') !== '0');
   // Leon 25.12.: Stufe des Regel-Checks für die eigenen Züge, 0 = dieselbe wie der Rule-Bot
   let checkStufeWahl = $state(Number(LS('checkStufe')) || 0);
-  const checkStufe = $derived(art === 'regeln' && RG.STUFEN.some((s) => s.nr === checkStufeWahl) ? checkStufeWahl : stufeNr);
   let fenEingabe = $state('');
   // Repertoire: aus, Gegner spielt es (und fragt ab), nur abfragen
   type RepModus = 'aus' | 'spielen' | 'abfragen';
@@ -90,10 +90,19 @@
   let hinweis = $state.raw<RG.Entscheidung | null>(null);
   let gegnerName = $state('');
   let laeuft = $state(false);
-  /** Gegner beim Start dieser Partie: Exportieren lassen sich Partien gegen den Rule-Bot */
-  let partieArt = $state<Art>('regeln');
+  /** Gegner dieser Partie. Was man währenddessen im Menü wählt, gilt erst für die nächste */
+  interface Partie { art: Art; stufeNr: number; maiaElo: number; maiaArt: 'natuerlich' | 'scharf'; sfStufe: number; zufall: boolean; repModus: RepModus }
+  const gewaehlt = (): Partie => ({ art, stufeNr, maiaElo, maiaArt, sfStufe, zufall, repModus });
+  let partie = $state.raw<Partie>(gewaehlt());
   let aufgegeben = $state(false);
   let datum = $state('');
+  const spielt = $derived(laeuft && !ergebnis);
+  /** Stufe des Rule-Bots in dieser Partie; bei anderen Gegnern die gewählte Stufe des Regel-Checks */
+  const spielStufe = $derived(laeuft && partie.art === 'regeln' ? partie.stufeNr : stufeNr);
+  const checkStufe = $derived((laeuft ? partie.art : art) === 'regeln' && RG.STUFEN.some((s) => s.nr === checkStufeWahl) ? checkStufeWahl : spielStufe);
+  /** Das Regelblatt gehört während der Partie zu ihr, sonst zur Auswahl */
+  const blattStufe = $derived(spielt ? spielStufe : stufeNr);
+  const blattDa = $derived((spielt ? partie.art : art) === 'regeln');
 
   const posAus = (fen: string, ucis: string[]) => {
     const p = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
@@ -108,7 +117,7 @@
     return [letzter.uci.slice(0, 2), letzter.uci.slice(2, 4)];
   });
   const letzteRegel = $derived([...zuege].reverse().find((z) => z.regel)?.regel ?? null);
-  const leuchtet = $derived(hinweis ? RG.blattZeile(hinweis, stufeNr) : letzteRegel && art === 'regeln' ? RG.blattZeile(letzteRegel, stufeNr) : '');
+  const leuchtet = $derived(hinweis ? RG.blattZeile(hinweis, spielStufe) : letzteRegel && blattDa ? RG.blattZeile(letzteRegel, spielStufe) : '');
 
   const shapes = $derived.by((): DrawShape[] => {
     if (!hinweis) return [];
@@ -123,12 +132,14 @@
   function pruefText(z: Zug): { kl: string; txt: string } | null {
     const p = z.pruef;
     if (!p) return null;
-    if (p.matt) return { kl: 'schlecht', txt: t('rg.ck.matt') };
-    if (p.verlust > 0) return { kl: 'schlecht', txt: t('rg.ck.verlust', { n: p.verlust, feld: p.feld ?? '' }) };
-    if (p.passt) return { kl: 'gut', txt: t('rg.ck.passt', { regel: p.blatt ? regelName(p.blatt) : '' }) };
+    const folge = RR.pruefFolge(p, i18n.lang);
+    if (p.schlecht) return { kl: 'schlecht', txt: p.matt ? folge : folge + ' ' + t('rg.ck.regel') };
+    // Kostet auch der Regelzug etwas, steht das dabei; ein Fehler ist er nach dieser Stufe nicht
+    const aber = folge ? ' ' + t('rr.trotzdem', { folge }) : '';
+    if (p.passt) return { kl: 'gut', txt: t('rg.ck.passt', { regel: p.blatt ? regelName(p.blatt) : '' }) + aber };
     if (p.blatt) {
       const san = sanVon(posVor(z), p.blatt.uci);
-      return { kl: 'neutral', txt: t('rg.ck.anders', { zug: zeigeSan(san), regel: erklaere(p.blatt) }) };
+      return { kl: 'neutral', txt: t('rg.ck.anders', { zug: zeigeSan(san), regel: erklaere(p.blatt) }) + aber };
     }
     return null;
   }
@@ -167,22 +178,22 @@
       const p = pos.clone();
       let uci = '';
       let regel: RG.Entscheidung | undefined;
-      const repZuege = repModus === 'spielen' ? (repBuch.get(epdVon(p)) ?? []) : [];
+      const repZuege = partie.repModus === 'spielen' ? (repBuch.get(epdVon(p)) ?? []) : [];
       if (repZuege.length) {
         await new Promise((r) => setTimeout(r, 250));
-        uci = zufall ? repZuege[Math.floor(Math.random() * repZuege.length)] : repZuege[0];
-      } else if (art === 'regeln') {
+        uci = partie.zufall ? repZuege[Math.floor(Math.random() * repZuege.length)] : repZuege[0];
+      } else if (partie.art === 'regeln') {
         await new Promise((r) => setTimeout(r, 250));
-        const e = await regelZug(makeFen(p.toSetup()), stufeNr, verlauf(), zufall);
+        const e = await regelZug(makeFen(p.toSetup()), partie.stufeNr, verlauf(), partie.zufall);
         if (e) { uci = e.uci; regel = e; }
-      } else if (art === 'maia') {
+      } else if (partie.art === 'maia') {
         const M = await import('../lib/maia');
-        const r = await M.vorhersage(p, maiaElo, maiaElo);
-        uci = (zufall ? M.auslosen(maiaArt === 'scharf' ? M.geschaerft(r.zuege) : r.zuege) : r.zuege[0])?.uci ?? '';
+        const r = await M.vorhersage(p, partie.maiaElo, partie.maiaElo);
+        uci = (partie.zufall ? M.auslosen(partie.maiaArt === 'scharf' ? M.geschaerft(r.zuege) : r.zuege) : r.zuege[0])?.uci ?? '';
       } else {
         engine ??= new Engine();
         await engine.whenReady();
-        const s = SF[sfStufe - 1];
+        const s = SF[partie.sfStufe - 1];
         engine.setOption('Skill Level', s.skill);
         const r = await engine.evalOnce(makeFen(p.toSetup()), s.ms, undefined, 1, s.depth, true);
         uci = r.best ?? '';
@@ -222,16 +233,10 @@
     const nm = normalizeMove(pos, m);
     if (!pos.isLegal(nm)) return;
     const uci = makeUci(nm);
-    const soll = repModus !== 'aus' ? (repBuch.get(epdVon(pos)) ?? []) : [];
+    const soll = partie.repModus !== 'aus' ? (repBuch.get(epdVon(pos)) ?? []) : [];
     const rep = soll.length ? { ok: soll.includes(uci), soll } : undefined;
     const meiner: Zug = { uci, san: sanVon(pos, uci), wer: 'ich', rep };
-    if (check) {
-      // Das Ergebnis kommt nach; bis dahin kann der Zug schon zurückgenommen oder eine neue Partie begonnen sein
-      const pruefStufe = checkStufe;
-      regelCheck(makeFen(pos.toSetup()), pruefStufe, verlauf(), uci).then((pruef) => {
-        zuege = zuege.map((z) => (z === meiner ? { ...z, pruef, pruefStufe } : z));
-      }).catch((ex) => { meldung = fehlerText(ex); });
-    }
+    if (check) zugPruefen(meiner, pos, verlauf());
     hinweis = null;
     zuege = [...zuege, meiner];
     endeTesten();
@@ -239,11 +244,19 @@
     gegnerZug();
   }
 
-  /** bisherige Stellungen der Partie samt der jetzigen */
-  function verlauf(): string[] {
+  /** Regel-Check zu einem eigenen Zug. Das Ergebnis kommt nach; bis dahin kann der Zug schon zurückgenommen oder eine neue Partie begonnen sein */
+  function zugPruefen(zug: Zug, davor: Chess, bisher: string[]) {
+    const pruefStufe = checkStufe;
+    regelCheck(makeFen(davor.toSetup()), pruefStufe, bisher, zug.uci).then((pruef) => {
+      zuege = zuege.map((z) => (z === zug ? { ...z, pruef, pruefStufe } : z));
+    }).catch((ex) => { meldung = fehlerText(ex); });
+  }
+
+  /** bisherige Stellungen der Partie (nach den ersten n Zügen) samt der jetzigen */
+  function verlauf(n = zuege.length): string[] {
     const p = posAus(startFen, []);
     const out = [RG.stellungsSchluessel(p)];
-    for (const z of zuege) { p.play(parseUci(z.uci)!); out.push(RG.stellungsSchluessel(p)); }
+    for (const z of zuege.slice(0, n)) { p.play(parseUci(z.uci)!); out.push(RG.stellungsSchluessel(p)); }
     return out;
   }
 
@@ -286,6 +299,7 @@
       if (!c || !c.isOk) { meldung = t('rg.fenFalsch'); return; }
       fen = makeFen(c.unwrap().toSetup());
     }
+    partie = gewaehlt();
     startFen = fen;
     ich = farbeWahl === 'zufall' ? (Math.random() < 0.5 ? 'white' : 'black') : farbeWahl;
     zuege = [];
@@ -304,13 +318,45 @@
     }
     hinweis = null;
     gegnerName = gegnerText();
-    partieArt = art;
     aufgegeben = false;
     const h = new Date();
     datum = [h.getFullYear(), h.getMonth() + 1, h.getDate()].map((x) => String(x).padStart(2, '0')).join('-');
     laeuft = true;
     tick().then(gegnerZug);
   }
+
+  // ---------- Die Partie übersteht den Wechsel in einen anderen Bereich und das Neuladen ----------
+  const MERK = 'spiel-partie';
+  interface Gemerkt { startFen: string; ich: Color; zuege: Zug[]; partie: Partie; ergebnis: string; aufgegeben: boolean; gegnerName: string; datum: string }
+  let geholt = $state(false);
+  get<Gemerkt>(MERK).then(async (g) => {
+    if (!g || lauf) return;
+    try {
+      posAus(g.startFen, g.zuege.map((z) => z.uci));
+    } catch {
+      return;
+    }
+    const meinLauf = ++lauf;
+    ({ startFen, ich, zuege, partie, ergebnis, aufgegeben, gegnerName, datum } = g);
+    laeuft = true;
+    if (ergebnis) return;
+    if (partie.repModus !== 'aus') {
+      const b = await repLaden(ich).catch((ex) => void (meldung = t('rg.repLadeFehler', { fehler: fehlerText(ex) })));
+      if (meinLauf !== lauf) return;
+      if (b) repBuch = b;
+    }
+    // Der Regel-Check zum letzten eigenen Zug war beim Verlassen vielleicht noch nicht fertig
+    const i = zuege.map((z) => z.wer).lastIndexOf('ich');
+    if (check && i >= 0 && !zuege[i].pruef) zugPruefen(zuege[i], posVor(zuege[i]), verlauf(i));
+    await tick();
+    gegnerZug();
+  }).catch(() => {}).finally(() => (geholt = true));
+  $effect(() => {
+    if (!geholt || !laeuft) return;
+    const g: Gemerkt = { startFen, ich, zuege, partie, ergebnis, aufgegeben, gegnerName, datum };
+    set(MERK, g).catch(() => {});
+  });
+
   function gegnerText() {
     if (art === 'regeln') return t('rg.gegnerRegeln', { l: stufeNr, name: RG.stufeName(stufeNr, sp) });
     if (art === 'maia') return 'Maia ' + maiaElo + (zufall && maiaArt === 'scharf' ? ` (${t('rg.maiaScharf')})` : '');
@@ -366,7 +412,7 @@
     const meinLauf = lauf;
     hinweisRechnet = true;
     try {
-      const e = await regelZug(makeFen(pos.toSetup()), stufeNr, verlauf(), false);
+      const e = await regelZug(makeFen(pos.toSetup()), spielStufe, verlauf(), false);
       if (meinLauf === lauf && fuer.length === zuege.length) hinweis = e;
     } catch (ex) {
       meldung = fehlerText(ex);
@@ -375,7 +421,7 @@
     }
   }
   function zurAnalyse() {
-    openInAnalysis(startFen, zuege.map((z) => z.uci), zuege.length, gegnerName, ich === 'black', {}, undefined, partieArt === 'regeln' ? { meta: partieMeta(), regel: { stufe: stufeNr, z: notizen(true, true) } } : {});
+    openInAnalysis(startFen, zuege.map((z) => z.uci), zuege.length, gegnerName, ich === 'black', {}, undefined, partie.art === 'regeln' ? { meta: partieMeta(), regel: { stufe: spielStufe, z: notizen(true, true) } } : {});
   }
 
   // ---------- Export (Leon 25.12.): Partie gegen den Rule-Bot als PGN oder PDF, mit seinen Begründungen und dem Regel-Check ----------
@@ -435,7 +481,7 @@
       stand = null;
     };
   });
-  const expTexte = () => RR.regelTexte({ stufe: stufeNr, z: notizen(expBot, check) }, i18n.lang);
+  const expTexte = () => RR.regelTexte({ stufe: spielStufe, z: notizen(expBot, check) }, i18n.lang);
   const exportName = $derived(`Rule-Bot ${datum}.pgn`);
   const expPgn = () => anPgn({ name: t('rr.event'), knoten: partieKnoten(), meta: partieMeta() }, true, expTexte());
   function expPdf(o: D.DruckOptionen) {
@@ -455,7 +501,7 @@
     if (denkt) return { kl: '', txt: t('rg.denkt', { name: gegnerName }) };
     return { kl: '', txt: dranIch ? t('rg.duAmZug') : '' };
   });
-  const blattZeilen = $derived(RG.blattFuerStufe(stufeNr));
+  const blattZeilen = $derived(RG.blattFuerStufe(blattStufe));
   // Die leuchtende Zeile in Sicht rollen, aber nur im Kasten selbst, nie die ganze Seite
   let blattEl = $state<HTMLDivElement | null>(null);
   $effect(() => {
@@ -479,15 +525,18 @@
     fenEingabe.trim() && t('rg.start') + ': ' + (stellungWahl || 'FEN'),
     !zufall && t('rg.ohneZufall'),
     !check && t('rg.ohneCheck'),
-    check && checkStufe !== stufeNr && t('rr.abweichend', { n: checkStufe }),
+    check && art === 'regeln' && checkStufeWahl > 0 && checkStufeWahl !== stufeNr && t('rr.abweichend', { n: checkStufeWahl }),
   ].filter(Boolean) as string[]);
+  const andererGegner = $derived((Object.entries(gewaehlt()) as [keyof Partie, unknown][]).some(([k, v]) => {
+    const zaehlt = { stufeNr: 'regeln', maiaElo: 'maia', maiaArt: 'maia', sfStufe: 'stockfish' }[k as string] ?? partie.art;
+    return zaehlt === partie.art && partie[k] !== v;
+  }));
   let zuegeEl = $state<HTMLDivElement | null>(null);
   $effect(() => { void zuege; if (zuegeEl) zuegeEl.scrollTop = zuegeEl.scrollHeight; });
-  const spielt = $derived(laeuft && !ergebnis);
   anmelden({
     titel: () => t('tr.play'),
     ord: 1,
-    punkte: () => (art === 'regeln' ? [{ icon: 'log', text: t('rg.blatt'), tun: blattUmschalten }] : []),
+    punkte: () => (blattDa ? [{ icon: 'log', text: t('rg.blatt'), tun: blattUmschalten }] : []),
   });
 </script>
 
@@ -588,7 +637,7 @@
 {/snippet}
 
 <div class="ed">
-  <div class="ed-l" class:leer={spielt && !(art === 'regeln' && blattAuf)}>
+  <div class="ed-l" class:leer={spielt && !(blattDa && blattAuf)}>
     {#if !spielt}
     <div class="kasten">
       {@render grund()}
@@ -602,18 +651,19 @@
     {:else}
       <!-- Leon 24.12.: Während der Partie steht neben dem Brett nur die Partie; einrichten geht über das Menü ⚙︎ -->
       <Mehr titel={t('rg.neu')}>
+        {#if andererGegner}<div class="klein ab-naechster">{t('rg.abNaechster', { name: gegnerName })}</div>{/if}
         {@render grund()}
         <div class="start"><button class="primary" onclick={() => { menue.offen = false; neu(); }}>{t('rg.neu')}</button></div>
         {@render selten()}
       </Mehr>
     {/if}
     <!-- Leon 14.12.: Regelblatt nur beim Rule-Bot -->
-    {#if art === 'regeln' && (!spielt || blattAuf)}
+    {#if blattDa && (!spielt || blattAuf)}
     <div class="kasten blatt" bind:this={blattEl}>
       <div class="b-titel"><button class="auf" aria-expanded={blattAuf} onclick={() => (blattAuf = !blattAuf)}><span class="pf" class:offen={blattAuf}><Icon name="next" /></span>{t('rg.blatt')}</button> <button class="link" onclick={() => (erklOffen = true)}>{t('rg.alle')}</button></div>
       {#if blattAuf}{#each blattZeilen as b, i (b.id)}
         {#if b.teil !== blattZeilen[i - 1]?.teil}<div class="b-teil">{RG.blattTeil(b.teil, sp)}</div>{/if}
-        <div class="b-zeile" style:border-left-color={BEREICH_FARBE[RG.bereich(b.ab).id]} class:an={leuchtet === b.id}><span class="b-lv" title={t('rg.abStufeT', { n: b.ab })}>{t('rg.abStufe', { n: b.ab })}</span><span>{RG.blattText(b.id, stufeNr, sp)}</span></div>
+        <div class="b-zeile" style:border-left-color={BEREICH_FARBE[RG.bereich(b.ab).id]} class:an={leuchtet === b.id}><span class="b-lv" title={t('rg.abStufeT', { n: b.ab })}>{t('rg.abStufe', { n: b.ab })}</span><span>{RG.blattText(b.id, blattStufe, sp)}</span></div>
       {/each}{/if}
     </div>
     {/if}
@@ -638,11 +688,11 @@
       <button title={t('rg.hinweisT')} disabled={!dranIch || denkt || hinweisRechnet} onclick={blattHinweis}>{t('rg.hinweis')}</button>
       <button onclick={aufgeben}>{t('rg.aufgeben')}</button>
       <!-- Leon 30.12.: zugeklappt verschwindet das Blatt während der Partie ganz, darum hier der Weg zurück -->
-      {#if art === 'regeln'}<button class="mit" aria-pressed={blattAuf} onclick={blattUmschalten}><Icon name="log" size={16} />{t('rg.blatt')}</button>{/if}
+      {#if partie.art === 'regeln'}<button class="mit" aria-pressed={blattAuf} onclick={blattUmschalten}><Icon name="log" size={16} />{t('rg.blatt')}</button>{/if}
       {/if}
       <!-- Leon 27.12.: nach der Partie sind Analyse und Export die nächsten Schritte und stehen darum mit Namen da -->
       <button class:ikon={!ergebnis} class="mit" title={t('rg.analyse')} aria-label={t('rg.analyse')} disabled={!zuege.length} onclick={zurAnalyse}><Icon name="brett" size={16} />{#if ergebnis}{t('rg.analyseKurz')}{/if}</button>
-      {#if partieArt === 'regeln'}<button class:ikon={!ergebnis} class="mit" title={t('rr.export')} aria-label={t('rr.export')} disabled={!zuege.length || denkt} onclick={() => (exportOffen = true)}><Icon name="export" size={16} />{#if ergebnis}{t('rr.exportKurz')}{/if}</button>{/if}
+      {#if partie.art === 'regeln'}<button class:ikon={!ergebnis} class="mit" title={t('rr.export')} aria-label={t('rr.export')} disabled={!zuege.length || denkt} onclick={() => (exportOffen = true)}><Icon name="export" size={16} />{#if ergebnis}{t('rr.exportKurz')}{/if}</button>{/if}
     </div>{/if}
     <div class="kasten sp-zuege" class:leer={!zuege.length} bind:this={zuegeEl}>
       {#each zugZeilen as zl}
@@ -692,6 +742,7 @@
 
 <style>
   .klein { font-size: 12.5px; color: var(--muted); }
+  .ab-naechster { margin-bottom: 8px; color: var(--text); }
   .ed { --fit: min(var(--brett-fit), calc(var(--vh) - 130px)); display: flex; gap: 8px 32px; align-items: flex-start; }
   .kasten { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; }
   .ed-l { width: 300px; flex: none; height: calc(var(--vh) - 90px); overflow: auto; display: flex; flex-direction: column; gap: 8px; }

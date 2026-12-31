@@ -5,7 +5,7 @@
 // 6 Spannung halten · 7 Pläne · 8 Endspielwissen · 9 Eröffnungsbuch und Vorbeugen. Ab Level 7 zählt dazu die Stellung nach Punkten (PUNKT_AB, unten).
 import { Chess } from 'chessops/chess';
 import { SquareSet } from 'chessops/squareSet';
-import { attacks, ray } from 'chessops/attacks';
+import { attacks, between, ray } from 'chessops/attacks';
 import { makeUci, opposite, parseUci, squareFile, squareRank } from 'chessops/util';
 import type { Color, NormalMove, Role, Square } from 'chessops/types';
 import { makeFen } from 'chessops/fen';
@@ -14,7 +14,7 @@ import { BUCH_BAUERN } from './buchBauern';
 import { Brett, MATT_GRENZE, MATT_WERT, Pruefsuche, type Bewertung } from './suche';
 import { beitraege, MERKMALE, stellungswertGenau, type Merkmal } from './stellung';
 import { punkteJe, punkteWert, PUNKT_IDS, type Punkt } from './zaehlen';
-import { droht } from './gefahr';
+import { droht, mattZug } from './gefahr';
 
 export type Level = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export const LEVELS: Level[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -24,7 +24,7 @@ export const TEST = { aus: new Set<string>() };
 let AUS_JETZT: ReadonlySet<string> = new Set();
 const an = (id: string) => !TEST.aus.has(id) && !AUS_JETZT.has(id);
 
-export type TaktikTyp = 'schachSchlag' | 'gabel' | 'spiess' | 'fesselung' | 'abzug' | 'ueberlastung' | 'hinlenkung';
+export type TaktikTyp = 'schachSchlag' | 'gabel' | 'spiess' | 'fesselung' | 'abzug' | 'ueberlastung' | 'hinlenkung' | 'kombi';
 
 /** Regel-Kennung → Texte in i18n unter rg.r.<id> (Begründung mit Platzhaltern) und rg.n.<id> (Name). */
 export type RegelId =
@@ -49,6 +49,7 @@ export type RegelId =
   | 'taktik'
   | 'wegziehen'
   | 'decken'
+  | 'abwehren'
   | 'tuermeDoppeln'
   | 'koenigMitte'
   | 'freibauerVor'
@@ -94,12 +95,13 @@ export interface Einwand {
   statt: Entscheidung;
   /** verliert: der Zug kostet Material · matt: er wird matt gesetzt · patt: er führt zum Patt ·
    *  wiederholung: er führt, obwohl er besser steht, zu einer schon dagewesenen Stellung ·
+   *  pendeln: nach ihm stehen alle eigenen Figuren wieder wie vor Kurzem, obwohl er vorn liegt ·
    *  dauerschach: nach ihm kann der Gegner eine Stellung wiederholen, obwohl er selbst besser steht ·
    *  rettet: der gespielte Zug hält in schlechterer Stellung durch Wiederholung remis ·
    *  verpasst: der gespielte Zug gewinnt mehr · verpasstMatt: der gespielte Zug setzt matt ·
    *  stellung: gleich viel Material, aber der gespielte Zug führt zur besseren Stellung ·
    *  gefahr: nach ihm hat der Gegner einen Zug, der gegen jede Antwort Material gewinnt · gefahrMatt: … matt setzt */
-  art: 'verliert' | 'matt' | 'patt' | 'wiederholung' | 'dauerschach' | 'rettet' | 'verpasst' | 'verpasstMatt' | 'stellung' | 'gefahr' | 'gefahrMatt';
+  art: 'verliert' | 'matt' | 'patt' | 'wiederholung' | 'pendeln' | 'dauerschach' | 'rettet' | 'verpasst' | 'verpasstMatt' | 'stellung' | 'gefahr' | 'gefahrMatt';
   /** verlorene bzw. gewonnene Punkte (bei Matt: Züge bis zum Matt; bei stellung: Bauern, auf Zehntel) */
   punkte: number;
   /** was der gespielte Zug trotzdem verliert (nur bei „verliert“) */
@@ -446,13 +448,14 @@ function mattTechnik(pos: Chess, level: Level, zz: NormalMove[], rng: Rng | null
   const w = mitte(pos, best, rng);
   const nachher = kasten(nach(pos, w.m), ich);
   if (w.m.from === meinK) return ent(pos, w.m, 'koenigHeran', lv, { feld: feld(w.m.to) }, w.gleich, w.zufall);
-  return ent(pos, w.m, regel, lv, { vorher, nachher: Math.min(nachher, vorher) }, w.gleich, w.zufall);
+  return ent(pos, w.m, regel, lv, { vorher, nachher }, w.gleich, w.zufall);
 }
 
 // ---------- Taktiken ----------
 
-const TAKTIK_LEVEL: Record<TaktikTyp, Level> = { schachSchlag: 2, gabel: 3, spiess: 4, fesselung: 4, abzug: 4, ueberlastung: 5, hinlenkung: 5 };
+const TAKTIK_LEVEL: Record<TaktikTyp, Level> = { schachSchlag: 2, gabel: 3, spiess: 4, fesselung: 4, abzug: 4, ueberlastung: 5, hinlenkung: 5, kombi: 5 };
 
+/** Der beste einzelne Schlagzug mit dem Tausch auf seinem Feld */
 function besterSchlag(pos: Chess): number {
   let best = 0;
   const ctx = pos.ctx();
@@ -499,18 +502,30 @@ function klassifiziere(pos: Chess, m: NormalMove, nachZug: Chess): TaktikTyp {
       }
     }
   }
-  // geopferte Figur → Hinlenkung, sonst Überlastung
-  if (angreifer(nachZug, m.to, du, occ).nonEmpty()) return 'hinlenkung';
-  return 'ueberlastung';
+  // Hinlenkung: Der Gegner darf die gezogene Figur mit Gewinn schlagen, sie ist also geopfert
+  const hin = opfer(pos, m);
+  if (besterSchlagAuf(nachZug, m.to) > (hin ? WERT[hin] : 0)) return 'hinlenkung';
+  // Überlastung: Eine gegnerische Figur deckt allein zwei Figuren, die ich beide angreife
+  const last = new Map<Square, number>();
+  for (const z of feinde) {
+    if (z === b.kingOf(du) || angreifer(nachZug, z, ich, occ).isEmpty()) continue;
+    const deckt = [...angreifer(nachZug, z, du, occ.without(z))];
+    if (deckt.length === 1) last.set(deckt[0], (last.get(deckt[0]) ?? 0) + 1);
+  }
+  if ([...last.values()].some((n) => n >= 2)) return 'ueberlastung';
+  return nachZug.isCheck() || hin ? 'schachSchlag' : 'kombi';
 }
 
-/** Kombinationen: Nach meinem Zug gewinne ich gegen jede Antwort mindestens 2 Punkte (oder setze matt). */
+/** Kombinationen: Nach meinem Zug gewinne ich gegen jede Antwort mindestens 2 Punkte (oder setze matt). Nach der Antwort werden die
+ *  Schlagfolgen zu Ende gespielt, sonst zählte ein Schlag mit, den der Gegner gleich wieder ausgleicht. */
 function taktik(pos: Chess, level: Level, zz: NormalMove[], ohneTaktik: number, eineReicht = false): { m: NormalMove; typ: TaktikTyp; gewinn: number }[] {
   const ich = pos.turn;
   const du = opposite(ich);
   const basis = bilanz(pos, ich);
   // Kombinationen, die nur einen Bauern gewinnen: ab L5 (Leon 14.12.; vorher erst L6)
   const minG = (level >= 6 && an('bauerKombi')) || (level === 5 && an('bauerKombi5')) ? 1 : 2;
+  // was darunter liegt, zählt nicht als Kombination; so genau muss die Schlagfolge nur darüber gerechnet werden
+  const schwelle = basis + Math.max(minG - 1, ohneTaktik);
   const out: { m: NormalMove; typ: TaktikTyp; gewinn: number }[] = [];
   for (const m of zz) {
     if (istRochade(pos, m)) continue;
@@ -527,17 +542,18 @@ function taktik(pos: Chess, level: Level, zz: NormalMove[], ohneTaktik: number, 
       }
       if (!neu) continue;
     }
+    // Erst grob: Nach jeder Antwort muss es einen lohnenden Schlag geben. Nur dann die Schlagfolgen ausspielen, das dauert länger
+    const danach = zuege(a).map((r) => nach(a, r));
+    if (danach.some((b) => b.isCheckmate() || bilanz(b, ich) + besterSchlag(b) <= schwelle)) continue;
     let schlecht = Infinity;
-    for (const r of zuege(a)) {
-      const b = nach(a, r);
-      if (b.isCheckmate()) { schlecht = -MATT; break; }
-      const wert = bilanz(b, ich) + besterSchlag(b);
+    for (const b of danach) {
+      const wert = ruhe(b, level, schwelle, schlecht, RUHE_TIEFE);
       schlecht = Math.min(schlecht, wert);
-      if (schlecht - basis < minG || schlecht - basis <= ohneTaktik) break;
+      if (schlecht <= schwelle) break;
     }
     if (schlecht === Infinity) continue; // Matt/Patt wird anderswo behandelt
     const gewinn = schlecht - basis;
-    if (gewinn >= minG && gewinn > ohneTaktik) {
+    if (schlecht > schwelle) {
       let typ = klassifiziere(pos, m, a);
       if (TAKTIK_LEVEL[typ] > level && (a.isCheck() || opfer(pos, m))) typ = 'schachSchlag';
       if (TAKTIK_LEVEL[typ] <= level && an('taktik' + TAKTIK_LEVEL[typ])) out.push({ m, typ, gewinn });
@@ -728,7 +744,7 @@ export function waehle(pos: Chess, level: Level, opt: Optionen = { zufall: true 
       const g = weg.get(statt.uci);
       if (g) e.pruefung = { statt, art: g.matt ? 'gefahrMatt' : 'gefahr', punkte: g.matt ? 0 : GEFAHR_PUNKTE, rest: 0, linie: [statt.uci, g.uci], tiefe: 3 };
     }
-    if (e && opt.pruefTiefe) e = geprueft(pos, level, opt, e, opt.pruefTiefe);
+    if (e && opt.pruefTiefe) e = geprueft(pos, level, opt, e, opt.pruefTiefe, weg);
     if (e) e.fen = makeFen(pos.toSetup());
     // Stufe 1 schlägt ohne Figurenwerte; welche Figur es am Ende trifft, steht erst nach dem Gleichstand fest
     if (e?.p.l1) e.p.opfer = opfer(pos, e.move)!;
@@ -768,20 +784,31 @@ function bewertung(level: Level, opt: Optionen): Bewertung | null {
  * Regeln noch einmal von oben durch, aber nur mit den Zügen, die nach der Suche gleich viel Material halten wie der beste
  * (mit `nachsicht`: deren Stellung samt Material höchstens so viel schlechter ist).
  */
-function geprueft(pos: Chess, level: Level, opt: Optionen, e: Entscheidung, tiefe: number): Entscheidung {
+function geprueft(pos: Chess, level: Level, opt: Optionen, e: Entscheidung, tiefe: number, weg: ReadonlyMap<string, Gefahr>): Entscheidung {
   if (OHNE_PRUEFUNG.has(e.regel)) return e;
-  const s = new Pruefsuche(pos, tiefe, bewertung(level, opt), opt.verlauf);
+  // Wer nur die Stellung nach dem eigenen Zug zählt, sieht dort weder ein stilles Matt noch eine Gefahr. Solche Züge stehen nicht zur Wahl
+  const ohne = new Map(weg);
+  if (tiefe < 2) for (const [u, g] of mattInEinem(pos)) ohne.set(u, g);
+  const alle = zuege(pos).filter((m) => !ohne.has(makeUci(m)));
+  if (!alle.length) return e;
+  const g = ohne.get(e.uci);
+  if (g) {
+    const neu = geprueft(pos, level, opt, waehleKern(pos, level, opt, new Set(alle.map(makeUci)))!, tiefe, ohne);
+    return { ...neu, pruefung: { statt: e, art: g.matt ? 'gefahrMatt' : 'gefahr', punkte: g.matt ? 0 : GEFAHR_PUNKTE, rest: 0, linie: [e.uci, g.uci], tiefe: 2 } };
+  }
+  const s = new Pruefsuche(pos, tiefe, bewertung(level, opt), opt.verlauf, new Set(ohne.keys()));
   // Beim Matt gibt es nichts nachzusehen
   const mindestens = Math.abs(s.best) < MATT_GRENZE ? s.best - (opt.nachsicht ?? 0) : s.best;
-  const alle = zuege(pos);
   const zug = (uci: string) => alle.find((m) => makeUci(m) === uci)!;
   const grenze = e.regel === 'buch' ? mindestens - BUCH_NACHSICHT : mindestens;
   const gewesen = new Set(s.best > 0 ? opt.verlauf : []);
   const pendelt = pendelZug(pos, level, opt);
-  const wiederholt = (m: NormalMove) => (gewesen.size > 0 && gewesen.has(stellungsSchluessel(nach(pos, m)))) || pendelt(m);
-  if (s.haelt(e.move, grenze) && !wiederholt(e.move)) {
+  const dagewesen = (m: NormalMove) => gewesen.size > 0 && gewesen.has(stellungsSchluessel(nach(pos, m)));
+  const wiederholt = (m: NormalMove) => dagewesen(m) || pendelt(m);
+  // Der Vergleich mit einer Grenze kürzt manchmal zu stark ab; vor einem Veto zählt der genaue Wert
+  if (!wiederholt(e.move) && (s.haelt(e.move, grenze) || s.variante(e.move).wert >= grenze)) {
     // „ebenso möglich“ sind nur Züge, die die Prüfung auch bestehen
-    const auch = e.auch.filter((u) => u === e.uci || (s.haelt(zug(u), grenze) && !wiederholt(zug(u))));
+    const auch = e.auch.filter((u) => u === e.uci || (!ohne.has(u) && s.haelt(zug(u), grenze) && !wiederholt(zug(u))));
     return { ...e, auch };
   }
   const gut = alle.filter((m) => s.haelt(m, mindestens));
@@ -796,16 +823,31 @@ function geprueft(pos: Chess, level: Level, opt: Optionen, e: Entscheidung, tief
   let neu = waehleKern(pos, level, opt, nur)!;
   // Mit nur einem Zug oder nach „kleinster Verlust“ hat die Prüfung entschieden, nicht die Regel
   if (neu.regel === 'einziger' || neu.regel === 'notfall') neu = { ...neu, regel: 'pruefung', level, p: { ...neu.p, zahl: nur.size } };
-  return { ...neu, pruefung: einwand(pos, s, e, neu) };
+  if (neu.uci === e.uci) return { ...e, auch: [e.uci] };
+  return { ...neu, pruefung: einwand(pos, s, e, neu, dagewesen(e.move) ? 'wiederholung' : pendelt(e.move) ? 'pendeln' : null) };
 }
 
-function einwand(pos: Chess, s: Pruefsuche, statt: Entscheidung, neu: Entscheidung): Einwand {
+/** Züge, nach denen der Gegner in einem Zug matt setzt */
+function mattInEinem(pos: Chess): Map<string, Gefahr> {
+  const br = new Brett(pos);
+  const out = new Map<string, Gefahr>();
+  for (const m of br.legale()) {
+    const u = br.uci(m);
+    br.ziehe(m);
+    const g = mattZug(br);
+    br.zurueck();
+    if (g) out.set(u, { uci: g, matt: true });
+  }
+  return out;
+}
+
+function einwand(pos: Chess, s: Pruefsuche, statt: Entscheidung, neu: Entscheidung, schon: 'wiederholung' | 'pendeln' | null): Einwand {
   const ich = pos.turn;
   const { tiefe, best } = s;
   const v = s.variante(statt.move);
   // Punkte sind ganze Figurenwerte: was am Ende der Zugfolge auf dem Brett steht
   const stand = bilanz(pos, ich);
-  if (v.wert >= best || (v.wiederholt && v.linie.length === 1)) return { statt, art: 'wiederholung', punkte: 0, rest: 0, linie: [statt.uci], tiefe };
+  if (schon || (v.wiederholt && v.linie.length === 1)) return { statt, art: schon ?? 'wiederholung', punkte: 0, rest: 0, linie: [statt.uci], tiefe };
   if (best >= MATT_GRENZE) return { statt, art: 'verpasstMatt', punkte: Math.ceil((MATT_WERT - best) / 2), rest: 0, linie: s.variante(neu.move).linie, tiefe };
   if (v.wert <= -MATT_GRENZE) return { statt, art: 'matt', punkte: Math.floor((MATT_WERT + v.wert) / 2), rest: 0, linie: v.linie, tiefe };
   if (v.wiederholt && best < MATT_GRENZE) return { statt, art: 'dauerschach', punkte: 0, rest: 0, linie: v.linie, tiefe };
@@ -997,6 +1039,18 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
     t.m.promotion ? t.gewinn <= netto(t.m) : !!opfer(pos, t.m) && t.gewinn <= see(pos, t.m.from, t.m.to);
   const schlagAngaben = (m: NormalMove) => ({ opfer: opfer(pos, m)!, tausch: verlust(m).wert > 0 && netto(m) === 0 ? 1 : 0 });
 
+  /** Kombinationen, die mehr bringen als `ohne`. Kann sich ein Bauer gleich umwandeln, ist ein Zug, nach dem er es immer noch kann, keine */
+  const kombinationen = (zz: NormalMove[], ohne: number) => {
+    const um = Math.max(0, ...alle.filter((m) => m.promotion).map(netto));
+    return taktik(pos, level, zz, ohne).filter((t) => t.m.promotion || t.gewinn > um);
+  };
+  /** Die Taktik mit dem größten Gewinn; sind mehrere gleich gut, entscheiden wie bei jeder Regel die Punkte bzw. „Zur Mitte“ */
+  const taktikWahl = (tk: { m: NormalMove; typ: TaktikTyp; gewinn: number }[]) => {
+    const b = besteNach(tk, (x) => x.gewinn);
+    const w = wahl(b.map((x) => x.m), 'taktik', 2);
+    return { t: b.find((x) => x.m === w.move)!, w };
+  };
+
   const wasDroht = (): Entscheidung | null => {
     // 0. Was droht der Gegner? (ungedeckte/zu schwach gedeckte Figur, Matt in 1)
     const ga = gegnerAmZug(pos);
@@ -1006,27 +1060,26 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
       const b0 = besteNach(alle, netto);
       // unter gleich guten: Eröffnungszug zuerst, dann mit der schwächsten Figur
       const b = besteNach(b0, (m) => (eroeff.has(makeUci(m)) ? 50 : 0) - (level >= 3 && blockiertZentrum(pos, m) ? 10 : 0) - (level >= 2 ? WERT[pos.board.getRole(m.from)!] : 0) - (pos.board.king.has(m.from) ? 20 : 0));
-      if (netto(b[0]) > -droht.wert) {
+      if (netto(b[0]) > -droht.wert && !(droht.matt && verlust(b[0]).matt)) {
         const p = { bedroht: droht.matt ? 'king' : pos.board.getRole(droht.feld) ?? '', feld: feld(droht.feld) };
         // Die Begründung richtet sich nach dem gewählten Zug: Er kann auch eine andere Figur als den Angreifer schlagen
         const benenne = (e: Entscheidung): Entscheidung => {
           const m = e.move;
           if (droht.matt) return { ...e, regel: 'mattAbwehr', level: 1 };
           if (m.from === droht.feld) return { ...e, regel: 'wegziehen', level: 1 };
-          if (!opfer(pos, m) || !p.bedroht) return { ...e, regel: 'decken', level: 1 };
+          if (!opfer(pos, m) || !p.bedroht) return abwehrArt(pos, m, droht.feld!, !!p.bedroht, verlust(m).wert <= 0, e);
           const greiftAn = m.to === pos.epSquare || pos.kingAttackers(droht.feld!, du, pos.board.occupied).has(m.to);
-          if (greiftAn || level === 1) return { ...e, regel: 'angreiferSchlagen', level: 1 };
+          if (greiftAn) return { ...e, regel: 'angreiferSchlagen', level: 1 };
+          if (level === 1) return { ...e, regel: 'schlagen', level: 1, p: { ...e.p, l1: 1 } };
           return { ...e, regel: 'schlagen', level: 2, p: { ...e.p, ...schlagAngaben(m) } };
         };
         // ab L2: Unter den Abwehrzügen zuerst einen, der zugleich eine Taktik ist (Abwehr mit Gewinn)
         if (level >= 2) {
-          const tk = taktik(pos, level, b, 0);
+          const tk = kombinationen(b, 0);
           if (tk.length) {
-            const bt = besteNach(tk, (x) => x.gewinn);
-            const w = mitte(pos, bt.map((x) => x.m), rng);
-            const t = bt.find((x) => x.m === w.m)!;
-            if (ohneKombination(t)) return t.m.promotion ? ent(pos, w.m, 'freibauerVor', 1, {}, w.gleich, w.zufall) : benenne(ent(pos, w.m, 'decken', 1, p, w.gleich, w.zufall));
-            return ent(pos, w.m, 'taktik', TAKTIK_LEVEL[t.typ], { typ: t.typ, gewinn: t.gewinn, ...p, abwehr: droht.matt ? 1 : 2 }, w.gleich, w.zufall);
+            const { t, w } = taktikWahl(tk);
+            if (ohneKombination(t)) return t.m.promotion ? { ...w, regel: 'freibauerVor', level: 1 } : benenne({ ...w, p: { ...w.p, ...p } });
+            return { ...w, level: TAKTIK_LEVEL[t.typ], p: { ...w.p, typ: t.typ, gewinn: t.gewinn, ...p, abwehr: droht.matt ? 1 : 2 } };
           }
         }
         const weg = b.filter((m) => m.from === droht.feld);
@@ -1065,13 +1118,11 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
       });
       const ohne = ok.length ? Math.max(...ok.map(netto)) : 0;
       // Kombination (Schach/Schlag ab L2, Gabel ab L3 …) nur, wenn sie mehr bringt als der beste Schlagzug
-      const tk = taktik(pos, level, alle, ohne);
+      const tk = kombinationen(alle, ohne);
       if (tk.length) {
-        const b = besteNach(tk, (x) => x.gewinn);
-        const w = mitte(pos, b.map((x) => x.m), rng);
-        const t = b.find((x) => x.m === w.m)!;
-        if (ohneKombination(t)) return t.m.promotion ? ent(pos, w.m, 'freibauerVor', 1, {}, w.gleich, w.zufall) : ent(pos, w.m, 'schlagen', 2, schlagAngaben(w.m), w.gleich, w.zufall);
-        return ent(pos, w.m, 'taktik', TAKTIK_LEVEL[t.typ], { typ: t.typ, gewinn: t.gewinn }, w.gleich, w.zufall);
+        const { t, w } = taktikWahl(tk);
+        if (ohneKombination(t)) return t.m.promotion ? { ...w, regel: 'freibauerVor', level: 1 } : { ...w, regel: 'schlagen', level: 2, p: { ...w.p, ...schlagAngaben(t.m) } };
+        return { ...w, level: TAKTIK_LEVEL[t.typ], p: { ...w.p, typ: t.typ, gewinn: t.gewinn } };
       }
       if (ok.length) {
         const b = besteNach(ok, (m) => netto(m) * 100 + WERT[opfer(pos, m)!]);
@@ -1097,7 +1148,11 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
   if (level >= 2 && an('sicher')) {
     sicher = alle.filter((m) => verlust(m).wert <= 0);
     if (!sicher.length) {
-      const b = besteNach(alle, (m) => netto(m));
+      // Verlieren alle gleich viel, dann lieber nicht sofort matt werden
+      const b0 = besteNach(alle, netto);
+      const matt1 = mattInEinem(pos);
+      const b1 = b0.filter((m) => !matt1.has(makeUci(m)));
+      const b = b1.length ? b1 : b0;
       return wahl(b, 'notfall', 2, { verlust: -netto(b[0]) });
     }
   }
@@ -1151,7 +1206,10 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
     if ((PLAENE as readonly string[]).includes(r)) {
       if (level < 7 || !an('plaene')) return null;
       const pz = plan(pos, sicher, r as PlanId);
-      return pz && wahl(pz.l, 'plan', 7, { plan: pz.plan, ...pz.p });
+      if (!pz) return null;
+      const e = wahl(pz.l, 'plan', 7, { plan: pz.plan, ...pz.p });
+      // Es kann mehrere offene Linien geben: genannt wird die, auf die der gewählte Zug führt
+      return pz.plan === 'offeneLinie' ? { ...e, p: { ...e.p, linie: 'abcdefgh'[squareFile(e.move.to)] } } : e;
     }
     switch (r) {
       case 'tuerme': {
@@ -1180,7 +1238,8 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
           const hinter = (s: Square) => squareFile(s) === squareFile(fb) && reihe(s, ich) < reihe(fb, ich);
           const k = pos.board.kingOf(ich)!;
           if ([...pos.board.pieces(ich, 'rook')].some(hinter) || abstand(k, fb) <= 1) continue;
-          const tz = sicher.filter((m) => pos.board.rook.has(m.from) && hinter(m.to) && !hinter(m.from));
+          // Eine Figur dazwischen, und der Turm stützt den Bauern nicht
+          const tz = sicher.filter((m) => pos.board.rook.has(m.from) && hinter(m.to) && !hinter(m.from) && !between(m.to, fb).intersects(pos.board.occupied));
           if (tz.length) return wahl(tz, 'freibauerTurm', 4, { bauer: feld(fb) });
           const kz = sicher.filter((m) => m.from === k && !istRochade(pos, m) && abstand(m.to, fb) < abstand(k, fb));
           if (kz.length && damenWeg(pos)) return wahl(besteNach(kz, (m) => -abstand(m.to, fb)), 'freibauerKoenig', 4, { bauer: feld(fb) });
@@ -1261,6 +1320,25 @@ function waehleKern(pos: Chess, level: Level, opt: Optionen, nur?: ReadonlySet<s
       }
     }
   }
+}
+
+/** Wie wehrt ein Zug, der weder schlägt noch die bedrohte Figur wegzieht, die Drohung auf `ziel` ab? Nur wenn er sie wirklich deckt, heißt er „Decken“ */
+function abwehrArt(pos: Chess, m: NormalMove, ziel: Square, steht: boolean, ganz: boolean, e: Entscheidung): Entscheidung {
+  const ich = pos.turn;
+  const du = opposite(ich);
+  const a = nach(pos, m);
+  const abwehr = (wie: string): Entscheidung => ({ ...e, regel: 'abwehren', level: 1, p: { ...e.p, wie, ganz: ganz ? 1 : 0 } });
+  if (!steht) return abwehr('abzug');
+  // Bei der Rochade zieht die bedrohte Figur selbst mit
+  if (istRochade(pos, m)) return abwehr(a.board.get(ziel)?.color === ich ? 'sonst' : 'rochade');
+  const deckt = (p: Chess) => p.kingAttackers(ziel, ich, p.board.occupied.without(ziel));
+  const greift = (p: Chess) => p.kingAttackers(ziel, du, p.board.occupied).size();
+  if (greift(a) < greift(pos)) return abwehr('verstellen');
+  if (deckt(a).has(m.to) && !deckt(pos).has(m.from)) return { ...e, regel: 'decken', level: 1 };
+  if (a.isCheck()) return abwehr('schach');
+  if (deckt(a).size() > deckt(pos).size()) return abwehr('andere');
+  if (deckt(a).has(m.to)) return { ...e, regel: 'decken', level: 1 };
+  return abwehr('sonst');
 }
 
 /** „Spannung halten“: Tausch kostet das Läuferpaar oder entwickelt beim Wiederschlagen eine gegnerische Figur */
@@ -1380,14 +1458,14 @@ function plan(pos: Chess, sicher: NormalMove[], was: PlanId): PlanZug | null {
   const tuerme = [...b.pieces(ich, 'rook')];
   if (was === 'offeneLinie' && offen.length && !tuerme.some((t) => offen.includes(squareFile(t)))) {
     const l = ohneSchlag.filter((m) => b.rook.has(m.from) && offen.includes(squareFile(m.to)));
-    if (l.length) return { plan: 'offeneLinie', l, p: { linie: 'abcdefgh'[squareFile(l[0].to)] } };
+    if (l.length) return { plan: 'offeneLinie', l, p: {} };
   }
   if (was === 'siebteReihe') for (const t of tuerme) {
     if (!offen.includes(squareFile(t)) || reihe(t, ich) >= 6) continue;
-    const ziel = [...b.pieces(du, 'pawn')].some((p) => reihe(p, ich) === 6) || reihe(b.kingOf(du)!, ich) === 7;
-    if (!ziel) continue;
+    const bauern = [...b.pieces(du, 'pawn')].some((p) => reihe(p, ich) === 6);
+    if (!bauern && reihe(b.kingOf(du)!, ich) !== 7) continue;
     const l = ohneSchlag.filter((m) => m.from === t && reihe(m.to, ich) === 6);
-    if (l.length) return { plan: 'siebteReihe', l, p: {} };
+    if (l.length) return { plan: 'siebteReihe', l, p: { grund: bauern ? 'bauern' : 'koenig' } };
   }
 
   // 3. Schwachen Bauern angreifen: isoliert (oder rückständig) und nicht von einem Bauern gedeckt
@@ -1706,11 +1784,11 @@ function zeileZu(e: Entscheidung): string {
     case 'matt': case 'mattDame': case 'gefahr': return e.regel;
     case 'koenigHeran': return e.level === 5 ? 'mattTurm' : 'mattDame';
     case 'mattTurm': return 'mattTurm';
-    case 'mattAbwehr': case 'wegziehen': case 'decken': case 'angreiferSchlagen': return 'droht';
+    case 'mattAbwehr': case 'wegziehen': case 'decken': case 'abwehren': case 'angreiferSchlagen': return 'droht';
     case 'schlagen': return e.level === 1 ? 'schlagen1' : 'schlagen2';
     case 'notfall': return 'sicher';
     case 'abtausch': return 'abtausch';
-    case 'taktik': return e.p.typ === 'schachSchlag' ? 'schachSchlag' : e.p.typ === 'gabel' ? 'gabel' : (e.p.typ === 'ueberlastung' || e.p.typ === 'hinlenkung') ? 'ueberlastungHinlenkung' : 'spiessFesselungAbzug';
+    case 'taktik': return e.p.typ === 'schachSchlag' ? 'schachSchlag' : e.p.typ === 'gabel' ? 'gabel' : (e.p.typ === 'ueberlastung' || e.p.typ === 'hinlenkung' || e.p.typ === 'kombi') ? 'ueberlastungHinlenkung' : 'spiessFesselungAbzug';
     case 'rochade': case 'mittelbauer': case 'springer': case 'laeufer': case 'tuermeDoppeln': return 'eroeffnung';
     case 'koenigMitte': return 'koenigMitte';
     case 'figurVerbessern': return 'figurVerbessern';
@@ -1735,6 +1813,8 @@ export interface Pruefung {
   blatt: Entscheidung | null;
   /** dein Zug ist einer der Züge, die die Regel vorgibt */
   passt: boolean;
+  /** er verliert Material oder lässt Matt zu, und die Regel hätte das vermieden */
+  schlecht: boolean;
   /** was der Gegner nach deinem Zug gewinnen kann (Punkte, MATT = Matt in 1) */
   verlust: number;
   feld?: string;
@@ -1747,10 +1827,20 @@ export interface Pruefung {
 export function pruefe(pos: Chess, uci: string, level: Level, aus?: readonly string[], suche: Pick<Optionen, 'pruefTiefe' | 'nachsicht' | 'verlauf'> = {}): Pruefung {
   const blatt = waehle(pos, level, { zufall: false, aus, ...suche });
   const m = zuege(pos).find((x) => makeUci(x) === uci);
-  if (!m) return { blatt, passt: false, verlust: 0, matt: false, aenderungen: [] };
-  const a = nach(pos, m);
-  const v = a.isCheckmate() ? { wert: 0 } : gegnerGewinn(a, (Math.max(level, 2) as Level), true);
-  const g = (opfer(pos, m) ? WERT[opfer(pos, m)!] : 0) + (m.promotion ? 8 : 0);
-  const verlust = v.matt ? MATT : Math.max(0, v.wert - g);
-  return { blatt, passt: !!blatt && blatt.auch.includes(uci), verlust, feld: v.feld !== undefined && verlust > 0 ? feld(v.feld) : undefined, matt: !!v.matt, aenderungen: aenderungen(pos, m) };
+  if (!m) return { blatt, passt: false, schlecht: false, verlust: 0, matt: false, aenderungen: [] };
+  const nachher = (x: NormalMove) => {
+    const a = nach(pos, x);
+    const v: Verlust = a.isCheckmate() ? { wert: 0 } : gegnerGewinn(a, Math.max(level, 2) as Level, true);
+    const g = (opfer(pos, x) ? WERT[opfer(pos, x)!] : 0) + (x.promotion ? 8 : 0);
+    const verlust = v.matt ? MATT : Math.max(0, v.wert - g);
+    return { verlust, matt: !!v.matt, feld: v.feld !== undefined && verlust > 0 ? feld(v.feld) : undefined };
+  };
+  let v = nachher(m);
+  const passt = !!blatt && blatt.auch.includes(uci);
+  // Der Buchzug ist so gewollt, und wo jeder Zug etwas verliert, ist der kleinste Verlust kein Fehler
+  const erlaubt = blatt && ((passt && blatt.regel === 'buch') || (UNVERMEIDLICH.has(blatt.regel) && v.verlust <= nachher(blatt.move).verlust));
+  if (erlaubt) v = { verlust: 0, matt: false, feld: undefined };
+  return { blatt, passt, schlecht: !passt && v.verlust > 0, ...v, aenderungen: aenderungen(pos, m) };
 }
+/** Regeln, die greifen, wenn sich ein Verlust nicht vermeiden lässt */
+const UNVERMEIDLICH: ReadonlySet<RegelId> = new Set(['einziger', 'notfall', 'gefahr']);

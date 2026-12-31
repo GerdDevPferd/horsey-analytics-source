@@ -450,16 +450,28 @@
     const b: Buch = { id, name: f.name.replace(/\.pdf$/i, ''), seite: 1, seiten: 0, zeit: Date.now() };
     buecher = [b, ...buecher];
     await listeSpeichern();
-    await oeffnen(b);
+    // was sich nicht öffnen lässt, bleibt nicht als totes Buch in der Liste stehen
+    if (!(await oeffnen(b))) await vergessen(b);
   }
 
-  async function oeffnen(b: Buch) {
+  /** Passwortgeschütztes PDF: wartet auf die Eingabe, null = abgebrochen */
+  let passwort = $state<{ name: string; falsch: boolean; fertig: (p: string | null) => void } | null>(null);
+  let passwortWert = $state('');
+  function passwortAb(e: Event) {
+    e.preventDefault();
+    if (passwortWert) passwort?.fertig(passwortWert);
+  }
+
+  /** false: Mit dieser Datei lässt sich nichts anfangen */
+  async function oeffnen(b: Buch): Promise<boolean> {
+    passwort?.fertig(null);
     laedt = t('bu.laedt');
+    let abgebrochen = false;
     try {
       const blob = await get<Blob>('buch|' + b.id);
       if (!blob) {
         message(t('bu.fehlt'));
-        return;
+        return true;
       }
       const lib = await pdfjs();
       schliessen();
@@ -474,6 +486,23 @@
         iccUrl: pfad('iccs'),
       });
       ladeAufgabe = aufgabe;
+      aufgabe.onPassword = (weiter: (p: string) => void, grund: number) => {
+        laedt = '';
+        passwortWert = '';
+        passwort = {
+          name: b.name,
+          falsch: grund === lib.PasswordResponses.INCORRECT_PASSWORD,
+          fertig: (p) => {
+            passwort = null;
+            if (p !== null) {
+              laedt = t('bu.laedt');
+              return weiter(p);
+            }
+            abgebrochen = true;
+            aufgabe.destroy();
+          },
+        };
+      };
       doc = await aufgabe.promise;
       b.seiten = doc.numPages;
       buch = b;
@@ -493,14 +522,20 @@
       await listeSpeichern();
       await tick();
       await zeichnen();
+      return true;
     } catch (x) {
-      message(fehlerText(x));
+      if (abgebrochen) return false;
+      const kaputt = (x as Error)?.name === 'InvalidPDFException';
+      message(kaputt ? t('bu.kaputt', { name: b.name }) : fehlerText(x));
+      return !kaputt;
     } finally {
       laedt = '';
     }
   }
   async function entfernen(b: Buch) {
-    if (!(await ask(t('bu.wegF', { name: b.name }), t('bu.weg'), undefined, undefined, true))) return;
+    if (await ask(t('bu.wegF', { name: b.name }), t('bu.weg'), undefined, undefined, true)) await vergessen(b);
+  }
+  async function vergessen(b: Buch) {
     await del('buch|' + b.id);
     await del('buch-felder|' + b.id);
     await del('buch-brett|' + b.id);
@@ -774,7 +809,7 @@
       <b class="name">{buch.name}</b>
       <span class="nav">
         <button onclick={() => blaettern(-1)} disabled={seite <= 1} aria-label={t('bu.zurueck')}>‹</button>
-        <input type="number" min="1" max={buch.seiten} bind:value={seite} onchange={() => zeichnen()} /> / {buch.seiten}
+        <input type="number" min="1" max={buch.seiten} value={seite} aria-label={t('bu.seiteNr')} onchange={seiteWaehlen} /> / {buch.seiten}
         <button onclick={() => blaettern(1)} disabled={seite >= buch.seiten} aria-label={t('bu.weiter')}>›</button>
       </span>
       <span class="nav">
@@ -801,6 +836,15 @@
     <div class="liste">
       <label class="datei"><input type="file" accept="application/pdf,.pdf" onchange={oeffnenDatei} /> </label>
       {#if laedt}<p class="muted">{laedt}</p>{/if}
+      {#if passwort}
+        <form class="passwort" onsubmit={passwortAb}>
+          <label for="bu-passwort">{t(passwort.falsch ? 'bu.passwortFalsch' : 'bu.passwort', { name: passwort.name })}</label>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input id="bu-passwort" type="password" autocomplete="off" autofocus bind:value={passwortWert} />
+          <button class="primary" disabled={!passwortWert}>{t('bu.passwortOk')}</button>
+          <button type="button" onclick={() => passwort?.fertig(null)}>{t('bu.passwortAb')}</button>
+        </form>
+      {/if}
       {#if !buecher.length}<p class="muted">{t('bu.leer')}</p>{/if}
       {#each buecher as b (b.id)}
         <div class="zeile">
@@ -831,7 +875,8 @@
             {/if}
           {/each}
         {/if}
-        {#if zeichnet || umrahmen || lesung?.liest}<div class="muted {zeichnet ? 'zeichnet' : 'liest'}" style:right={voll ? `${rand[1] * blattB + 10}px` : undefined}>{t(umrahmen ? 'bu.umrahmenT' : zeichnet ? 'bu.laedt' : 'bu.liest')}</div>{/if}
+        {#if zeichnet || umrahmen || lesung?.liest}<div class="muted {zeichnet ? 'zeichnet' : 'liest'}" style:right={voll ? `${rand[1] * blattB + 10}px` : undefined}>{t(umrahmen ? 'bu.umrahmenT' : zeichnet ? 'bu.laedt' : 'bu.liest')}</div>
+        {:else if lesung?.seite === seite && lesung.hinweis}<div class="muted seitenhinweis" role="status" style:right={voll ? `${rand[1] * blattB + 10}px` : undefined}>{t(lesung.hinweis === 'fehler' ? 'bu.leseFehler' : 'bu.ohneText')}</div>{/if}
         {#if kasten}<div class="rahmen" bind:this={rahmenEl} style:left="{kasten.l}px" style:top="{kasten.t}px" style:width="{kasten.w}px" style:height="{kasten.h}px"></div>{/if}
       </div>
       </div>
@@ -1193,11 +1238,29 @@
     pointer-events: none;
   }
   .zeichnet,
+  .seitenhinweis,
   .liest {
     position: absolute;
     top: 8px;
     right: 10px;
     font-size: 12px;
+  }
+  .seitenhinweis {
+    max-width: min(300px, 70%);
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel);
+    pointer-events: none;
+  }
+  .passwort {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .passwort label {
+    flex: 1 0 100%;
   }
   .rahmen {
     position: absolute;

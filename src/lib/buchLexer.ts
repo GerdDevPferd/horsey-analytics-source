@@ -111,6 +111,8 @@ function feldZug(r: string, salat: boolean): { les: Lesart; n: number } | null {
     if (!b || Math.abs(b[1].charCodeAt(0) - b[2].charCodeAt(0)) !== 1) return null;
     return { les: { art: 'feld', ziele: Array.from({ length: 6 }, (_, i): Ziel => [feld(b[2], String(i + 2)), 0]), vorn: [{ figur: '', linie: 'abcdefgh'.indexOf(b[1]), schlag: true }] }, n: b[0].length };
   }
+  // „If 2“, „and it“ sind Wörter, kein Zug; „Elel“ ist Te1
+  if (salat && !/^E[l1]/.test(r) && /^\p{L}+(?:\s\S|[^\d\s])$/u.test(m[0]) && /^\p{L}?\p{Ll}+(?!\S)/u.test(r)) return null;
   let n = m[0].length;
   m[1] ??= '';
   let v = vorn(m[1], salat);
@@ -125,7 +127,8 @@ function feldZug(r: string, salat: boolean): { les: Lesart; n: number } | null {
   } else {
     z = ziele(m[2], m[3], salat);
     // „gl d7t“: Was wie ein Feld aussah, gehört noch zum Figurensymbol
-    if (!/[1-8]/.test(m[3])) {
+    // („ibS a6“ dagegen sind zwei Züge: vor dem Feld steht schon eine Figur)
+    if (!/[1-8]/.test(m[3]) && !(m[3] === 'S' && m[1])) {
       const w = new RegExp(String.raw`^\s?([x×X])?([a-h])\s?(${REIHE})`).exec(r.slice(n));
       if (w && /[1-8]/.test(w[3])) {
         z = ziele(w[2], w[3], salat);
@@ -144,8 +147,8 @@ function feldZug(r: string, salat: boolean): { les: Lesart; n: number } | null {
   // direkt dahinter darf kein Wort weitergehen
   const rest = r.slice(n);
   if (/^\d/.test(rest) || (/^\p{L}/u.test(rest) && !/^(?:\p{L}(?!\p{L})|ch\b|e\.?p)/u.test(rest))) return null;
-  // ein einzelner Buchstabe mit zweifelhafter Ziffer ohne Figur („al“, „bi“) ist Text
-  if (!m[5] && !/[1-8]/.test(m[3]) && !v.some((x) => x.figur)) return null;
+  // ein einzelner Buchstabe mit zweifelhafter Ziffer ohne Figur („al“, „bi“) ist Text, „bS“ dagegen b5
+  if (!m[5] && !/[1-8S]/.test(m[3]) && !v.some((x) => x.figur)) return null;
   return { les: { art: 'feld', ziele: z, vorn: v, wandel }, n };
 }
 
@@ -207,7 +210,9 @@ function altZug(r: string): { les: Lesart; n: number } | null {
 
 // ---------------------------------------------------------------- Text → Marken
 const NR = /(?<![\p{L}\d.\-–/§$€%])\(?([1-9lIiS][\dlIiSO]{0,2})(?:\)?\s?((?:[.,·]\s?){2,6}|…\s?|[.,]\s?…\s?)|\s?(\.)\s{0,2}|\)?[\s,]\s?)/gu;
-const zahl = (s: string) => +s.replace(/[lIi]/g, '1').replace(/S/g, '5').replace(/O/g, '0');
+/** In schlechten Scans zerfällt „11.“ zu „1 1 .“, und „1.“ am Zeilenanfang wird zu „L“ */
+const NR_SALAT = /(?<![\p{L}\d.\-–/§$€%])\(?([1-9lI]\s[\dlIiSO](?=\s?[.…])|(?<=^|\n)L(?=\.\.|[^\s.]{0,5}\s?[a-h][1-8S])|[1-9lIiS][\dlIiSO]{0,2})(?:\)?\s?((?:[.,·•]\s?){2,6}|…\s?|[.,]\s?…\s?)|\s?(\.)\s{0,2}|(?<=L)|\)?[\s,]\s?)/gu;
+const zahl = (s: string) => s === 'L' ? 1 : +s.replace(/\s/g, '').replace(/[lIi]/g, '1').replace(/S/g, '5').replace(/O/g, '0');
 
 /** Sind die Figurensymbole beim Scannen zu Zeichensalat geworden? */
 export function istSalat(texte: string[]): boolean {
@@ -259,12 +264,14 @@ export function marken(fl: Fluss, st: Stueck[], salat = false): Marke[] {
     });
     return bis;
   };
-  NR.lastIndex = 0;
-  for (let m; (m = NR.exec(T)); ) {
-    const [ganz, zif, mehr, punkt] = m;
+  const NUMMER = salat ? NR_SALAT : NR;
+  NUMMER.lastIndex = 0;
+  for (let m; (m = NUMMER.exec(T)); ) {
+    const [ganz, zif, mehr] = m;
+    const punkt = m[3] ?? (zif === 'L' && !mehr ? '.' : undefined);
     const rein = /^\d+$/.test(zif);
     if (!rein && !mehr && !punkt) {
-      NR.lastIndex = m.index + 1;
+      NUMMER.lastIndex = m.index + 1;
       continue;
     }
     const nr = zahl(zif);
@@ -273,7 +280,7 @@ export function marken(fl: Fluss, st: Stueck[], salat = false): Marke[] {
     const z = nr && nr < 250 ? zugAn(i) : null;
     // „1 e4“ ohne Punkt gibt es, „5 a6“ in Tabellen auch: nur mit klarem Zielfeld
     if (!z || (!punkt && !mehr && /\d/.test(T[i])) || (!punkt && !mehr && z.les.art === 'feld' && z.les.ziele[0][1] > 0)) {
-      NR.lastIndex = m.index + Math.max(1, zif.length);
+      NUMMER.lastIndex = m.index + Math.max(1, zif.length);
       continue;
     }
     const von = T[m.index] === '(' && !/^\(\w+\)/.test(ganz) ? m.index + 1 : m.index;
@@ -283,13 +290,14 @@ export function marken(fl: Fluss, st: Stueck[], salat = false): Marke[] {
       const w = /^(?:\s*,)?\s+|^\s*,\s*/.exec(T.slice(ende, ende + 6));
       if (w && (z.les.art === 'alt' || !w[0].includes(','))) {
         const j = ende + w[0].length;
-        if (!/^\(?[1-9lIi]\d{0,2}\s?[.)…]/.test(T.slice(j, j + 6))) {
+        // „i.d4“ ist ein Läufer, keine Zugnummer
+        if (!/^\(?[1-9lIi]\d{0,2}\s?[.)…]/.test(T.slice(j, j + 6)) || (salat && /^i\.[x×]?[a-h]/.test(T.slice(j, j + 6)))) {
           const a = zugAn(j);
           if (a) ende = setzen(j, j, a, null, null);
         }
       }
     }
-    NR.lastIndex = ende;
+    NUMMER.lastIndex = ende;
   }
   // „(4) P—Q3; (5) P—Q4“: Folgt gleich die nächste Nummer, war es der Zug von Schwarz, sonst mit Antwort dahinter der von Weiß
   aus.forEach((a, i) => {

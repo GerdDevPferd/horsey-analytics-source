@@ -34,7 +34,7 @@ interface Gemerkt {
   zeichen: Zeichen;
 }
 /** erhöhen, wenn die Erkennung besser wird: dann liest die App die Bücher neu */
-const FASSUNG = 1;
+const FASSUNG = 2;
 /** so viele Seiten zurück sucht die App nach dem Anfang der Partie */
 const ZURUECK = 8;
 
@@ -53,6 +53,10 @@ export class BuchLesung {
   /** Seite, zu der diagramme und gelesen gehören */
   seite = $state(0);
   liest = $state(false);
+  /** Was der Leser über die offene Seite wissen muss: kein Text (reines Bild) oder Lesen gescheitert */
+  hinweis = $state<'ohneText' | 'fehler' | null>(null);
+  /** Dass Text fehlt, sagt die App nur auf der ersten solchen Seite */
+  #ohneText = 0;
   #texte = new Map<number, Stueck[]>();
   #merk: Gemerkt = { v: FASSUNG, seiten: {}, zeichen: {} };
   #bereit: Promise<void>;
@@ -128,9 +132,12 @@ export class BuchLesung {
     if (this.seite === nr) await this.lesen(nr);
   }
 
+  /** Text einer anderen Seite; ist sie beschädigt, geht es ohne sie weiter */
+  #textDaneben = (nr: number): Promise<Stueck[]> => this.text(nr).catch(() => []);
+
   async #deuten(nrn: number[], mit?: number) {
     const seiten = [];
-    for (const nr of nrn) seiten.push({ nr, stuecke: await this.text(nr), diagramme: (this.#merk.seiten[nr] ?? []).map(({ x, y, w, h, brett, zug, sicher }) => ({ x, y, w, h, brett, zug, sicher })) });
+    for (const nr of nrn) seiten.push({ nr, stuecke: await (nr === mit ? this.text(nr) : this.#textDaneben(nr)), diagramme: (this.#merk.seiten[nr] ?? []).map(({ x, y, w, h, brett, zug, sicher }) => ({ x, y, w, h, brett, zug, sicher })) });
     return rechnen('zuege', { seiten, zeichen: this.#merk.zeichen, mit });
   }
 
@@ -144,7 +151,10 @@ export class BuchLesung {
       this.flaechen = [];
       this.seite = nr;
     }
+    this.hinweis = null;
     this.liest = true;
+    // Seiten davor und danach: Eine beschädigte darf diese hier nicht aufhalten
+    const daneben = (s: number) => this.diagrammeVon(s, weiter).catch(() => (weiter() ? [] : null));
     try {
       // schnelles Blättern soll nichts anstoßen
       await new Promise((r) => setTimeout(r, 180));
@@ -152,6 +162,12 @@ export class BuchLesung {
       await this.#bereit;
       const ab = Math.max(1, nr - ZURUECK);
       const nrn = Array.from({ length: nr - ab + 1 }, (_, i) => ab + i);
+      const leer = !(await this.text(nr)).some((x) => /[\p{L}\d]/u.test(x.s));
+      if (!weiter()) return;
+      if (leer && (!this.#ohneText || this.#ohneText === nr)) {
+        this.#ohneText = nr;
+        this.hinweis = 'ohneText';
+      }
       // Text allein geht schnell und reicht für ganze Partien
       let g!: Gelesen;
       const neu = async (mit: number[]) => {
@@ -177,12 +193,12 @@ export class BuchLesung {
           const s = wo.get(n)?.filter((x) => x < nr).at(-1);
           if (s && !nrn.includes(s)) extra.add(s);
         }
-        for (const s of extra) if (!(await this.diagrammeVon(s, weiter)) || !weiter()) return;
+        for (const s of extra) if (!(await daneben(s)) || !weiter()) return;
         if (extra.size && !(await neu([...[...extra].sort((a, b) => a - b), ...nrn]))) return;
       }
       for (let z = nr - 1; z >= ab && luecken() > 2; z--) {
         if (this.#merk.seiten[z]) continue;
-        const d = await this.diagrammeVon(z, weiter);
+        const d = await daneben(z);
         if (!d || !weiter()) return;
         if (d.length && !(await neu([...[...extra].sort((a, b) => a - b), ...nrn]))) return;
       }
@@ -192,9 +208,12 @@ export class BuchLesung {
       }
       this.liest = false;
       // die nächste Seite schon vorbereiten
-      if (nr < this.doc.numPages) await this.diagrammeVon(nr + 1, weiter);
+      if (nr < this.doc.numPages) await daneben(nr + 1);
     } catch (e) {
-      if (weiter()) console.warn('Buchseite nicht gelesen', e);
+      if (weiter()) {
+        console.warn('Buchseite nicht gelesen', e);
+        this.hinweis = 'fehler';
+      }
     } finally {
       if (ich === this.#lauf) this.liest = false;
     }
@@ -235,7 +254,7 @@ export class BuchLesung {
     this.#nummern ??= (async () => {
       const m = new Map<string, number[]>();
       for (let i = 1; i <= this.doc.numPages && !this.#zu; i++) {
-        const t = await this.text(i);
+        const t = await this.#textDaneben(i);
         const zeilen = t.map((x) => x.s).join(' ');
         for (const { nr } of nummern(zeilen)) if (m.get(nr)?.at(-1) !== i) m.set(nr, [...(m.get(nr) ?? []), i]);
       }

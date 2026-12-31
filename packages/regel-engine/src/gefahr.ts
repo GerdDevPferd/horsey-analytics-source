@@ -29,13 +29,14 @@ function ruhe(br: Brett, alpha: number, beta: number, tiefe: number): number {
 }
 const gewinnt = (br: Brett, ziel: number) => ruhe(br, ziel - 1, ziel, 6) >= ziel;
 
-function mattInEins(br: Brett): boolean {
+/** Ein Zug (UCI), mit dem die Seite am Zug sofort matt setzt; '' = keiner */
+export function mattZug(br: Brett): string {
   for (const m of br.zuege(false)) if (br.ziehe(m)) {
     const matt = br.schach() && !br.legale().length;
     br.zurueck();
-    if (matt) return true;
+    if (matt) return br.uci(m);
   }
-  return false;
+  return '';
 }
 
 /** Ein Zug (UCI) der Seite am Zug, nach dem sie gegen jede Antwort mindestens `ziel` Material hat (null: matt setzt); '' = keiner */
@@ -51,7 +52,7 @@ export function droht(br: Brett, ziel: number | null): string {
       if (!br.ziehe(r)) continue;
       antworten++;
       gerechnet++;
-      sicher = (ziel !== null && gewinnt(br, ziel)) || mattInEins(br);
+      sicher = (ziel !== null && gewinnt(br, ziel)) || !!mattZug(br);
       br.zurueck();
       if (!sicher) break;
     }

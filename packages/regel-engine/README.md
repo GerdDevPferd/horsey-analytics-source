@@ -13,46 +13,46 @@ printed "chess sheet" with six colour-coded levels; three more were added later.
 | 2 | The full capture rule | Piece values, capture sequences until quiet, never hang a piece, leave nothing undefended, no draw by repetition or stalemate when ahead |
 | 3 | Good squares for the pieces | Opening principles, king in the corner, improve the least mobile piece, forks |
 | 4 | Pawns | Develop before grabbing pawns, passed pawn technique, no new pawn weaknesses, attack pawns in the endgame, skewers, pins, discovered attacks |
-| 5 | A few last tricks | Check the opponent's combinations before every move, overloading, deflection, trade when ahead, K+R mate |
-| 6 | Principles | When a rule allows several moves, weighted principles decide (activity, center, rooks, king safety, pawn structure, checks and mate threats); combinations from a one-pawn gain; keep the tension |
+| 5 | A few last tricks | Check the opponent's combinations before every move, overloading, deflection, combinations from a one-pawn gain, trade when ahead, K+R mate |
+| 6 | Principles | Keep the tension: skip even trades that give up the bishop pair or develop an enemy piece |
 | 7 | Plans | Silman's imbalances (outpost, open file/7th rank, weak pawns, pawn majority, bishop pair) |
 | 8 | Endgame knowledge | Rule of the square, opposition |
 | 9 | Openings and prevention | Opening book, prophylaxis |
 
-For playing there are thirteen **skill steps** (`STUFEN`, `stufe(nr)`). The lower ones switch single rules off via `waehle(pos, level, { aus })`,
-the upper ones verify the rules with a search via `{ pruefTiefe }`, the top two also weigh the position (`{ nachsicht }`):
+For playing there are thirteen **skill steps** in four sections (`STUFEN`, `stufe(nr)`, `BEREICHE`). The lower ones switch single rules off via
+`waehle(pos, level, { aus })`, the upper ones check the rule's move by points for the position (`{ pruefTiefe, nachsicht }`):
 
 | Step | Level | Name | Differs from the level | ≈ Lichess rapid |
 |---|---|---|---|---|
-| 1 | 1 | First steps | no “What is threatened?”, passed pawns, pawn moves, toward the center, K+Q mate | 950 (rough) |
-| 2 | 1 | The basics | – | 1100 (rough) |
-| 3 | 2 | Piece values | no capture sequences across the board, may hang a piece or leave it undefended | 1200 (rough) |
-| 4 | 2 | Safe moves | no capture sequences across the board, may leave a piece undefended | 1400 |
-| 5–8 | 2–5 | levels 2–5 | – | 1475, 1550, 1575, 1625 |
-| 9 | 7 | Principles and plans | search 2 plies deep | 1725 |
-| 10 | 8 | Endgame knowledge | search 4 plies deep | 1850 |
-| 11 | 9 | Openings and prevention | search 6 plies deep | 1975 (rough) |
-| 12 | 9 | Weighing the position | search 6 plies deep, counts the position, tolerance 0.3 pawns | 2200 (rough) |
-| 13 | 9 | Strictly verified | like 12, tolerance 0.1 pawns | 2300 (rough) |
+| 1 | 1 | First steps | no “What is threatened?”, passed pawns, pawn moves, toward the center, K+Q mate | 775 (rough) |
+| 2 | 1 | The basics | – | 850 (rough) |
+| 3 | 2 | Piece values | no capture sequences across the board, may hang a piece or leave it undefended | 1100 (rough) |
+| 4 | 2 | Safe moves | no capture sequences across the board, may leave a piece undefended | 1250 |
+| 5 | 2 | The full capture rule | – | 1325 |
+| 6 | 4 | Good squares and pawns | – | 1400 |
+| 7 | 5 | A few last tricks | – | 1425 |
+| 8 | 7 | Active pieces and plans | counts the position after its move (4 countable points), tolerance 0.5 pawns | 1500 |
+| 9 | 8 | Safe king and endgames | like 8 with 10 countable points | 1550 |
+| 10 | 9 | Threats and passed pawns | like 8 with all 12 countable points | 1575 |
+| 11 | 9 | One move ahead | search 2 plies deep, finer evaluation, tolerance 0.1 pawns | 1650 |
+| 12 | 9 | Two moves ahead | search 4 plies deep, otherwise like 11 | 1800 |
+| 13 | 9 | Three moves ahead | search 6 plies deep, otherwise like 11 | 2000 (rough) |
 
-Strength was measured on December 25, 2026 in 600 games per step, without a clock, against the three Maia-1 networks (most likely move) that
-play on Lichess as maia1, maia5 and maia9, each game starting from six random human-like plies. Their Lichess ratings that day were
-1554/1666/1753 in rapid and 1291/1398/1573 in blitz; in blitz the steps come out about 230 points lower. The numbers are reliable
-near those ratings (about ±50) and extrapolated elsewhere. Steps 12 and 13 were only measured against Stockfish 19
-with limited strength (UCI_Elo 2300, 60,000 nodes): 54 % and 68 % of the points in 80 games each; step 11 scored 70 % against UCI_Elo 1700 and 33 % against 2000.
+The ratings are estimates from 1,840 games of all steps against eleven copied Lichess bots (rated 1087 to 1841) and from duels between
+neighbouring steps, played on December 26, 2026. Numbers below and above that range are extrapolated.
 
 ## How it decides
 
 - **Rule order.** `waehle()` walks the list for the given level. The first rule that yields moves wins.
-- **Ties.** If a rule yields several moves, the one closest to the center wins; with `zufall: true`
-  a random one among the equally good moves is played instead, otherwise the first.
+- **Ties.** If a rule yields several moves, the one that brings a piece furthest from the edge toward the center wins (from step 8 the one with the most
+  points for the position). If there is still a tie, `zufall: true` picks at random, otherwise the first one is played. Among captures the biggest gain comes first, then the more valuable piece.
 - **Depth.** It calculates selectively, without a full search tree. Quiet moves: its move plus the opponent's reply. From level 2,
   captures are calculated until the position is quiet (captures only, at most 6 plies, as in Turing's
-  Turochamp). Tactics (forks, pins …) are found with a 3-ply look: my move, every reply, my best capture.
+  Turochamp). Tactics (forks, pins …) are found with a 3-ply look: my move, every reply, my best capture; the captures are then played out, so recaptures count.
   Mating with K+Q and K+R uses a small 4-ply search that shrinks the enemy king's box.
 - **From level 5** it also checks, before each move, whether the opponent would then have a combination (4 plies).
 - **Plans** (level 7): derived from the position every move (Silman's imbalances), so the bot keeps following a plan over several moves without any memory – this also works through UCI.
-- **Spot the danger** (steps 10 and 11, `src/gefahr.ts`): moves after which any reply, quiet ones included, wins at least 2 points or mates against every defense are dropped while others remain.
+- **Spot the danger** (steps 10 and 11, `src/gefahr.ts`): moves after which any reply, quiet ones included, wins at least 2 points or mates against every defense are dropped while others remain. Steps 8 to 10 never pick a move that allows mate in one if there is another.
 - **Countable points** (steps 8 to 10, `src/zaehlen.ts`): twelve features that can be counted on the board, each worth a round number (step 8 uses 4, step 9 uses 10). A rule's move may be at most 0.5 pawns worse than the best one, and the reason shows the whole sum.
 - **Verification** (from step 11, `src/suche.ts`): the rules suggest a move, then an alpha-beta search looks at all moves 2 to 6 plies deep (depending on the step)
   plus captures until quiet, counting only piece values and mate. If the move loses material or misses a gain, the rules run again
@@ -94,7 +94,7 @@ Lower-level functions (work on a chessops `Chess` position):
 - `pruefe(pos, uci, level)` → checks a player's move: does it follow the rule, what does it lose, and what changed (`aenderungen`: newly undefended pieces, weaker king cover, doubled/isolated pawns, outpost, open file, mobility …; text via `aenderungText(a, lang)`)
 - `erklaere(e, lang)`, `regelName(e, lang)`, `levelName(level, lang)`, `blattText(id, step, lang)` → texts
 - `BLATT` (the rule sheet as rows with level and section, in the order the bot goes through them), `blattFuerStufe(step)` (the rows of one step), `blattTeil(section, lang)` (section heading), `blattZeile(e, step)` (which row a decision belongs to)
-- `see()`, `material()`, `prinzipien()`, `WERT`, `GEWICHT`
+- `see()`, `material()`, `prinzipien()`, `WERT`
 
 Identifiers are German (the project's language); all texts exist in English and German.
 
@@ -111,7 +111,7 @@ or in [lichess-bot](https://github.com/lichess-bot-devs/lichess-bot). Options:
 
 | Option | Type | Default | |
 |---|---|---|---|
-| `Skill` | spin 1–11 | 6 | skill step (overrides `Level` when set later) |
+| `Skill` | spin 1–13 | 6 | skill step (overrides `Level` when set later) |
 | `Level` | spin 1–9 | 3 | rule level |
 | `Random` | check | true | random choice among equally good moves |
 | `Language` | combo en/de/both | en | language of the reason; `both` adds `info string de \| …` and short versions `info string short en\|de \| …` |

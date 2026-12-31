@@ -307,8 +307,9 @@ export class Pruefsuche {
   best = -MATT_WERT;
   knoten = 0;
 
-  /** frueher: bisherige Stellungen der Partie (FEN ohne Zugzähler); kommt eine wieder vor, zählt die Suche das als Remis */
-  constructor(pos: Chess, tiefe: number, readonly stellung: Bewertung | null = null, frueher: readonly string[] = []) {
+  /** frueher: bisherige Stellungen der Partie (FEN ohne Zugzähler); kommt eine wieder vor, zählt die Suche das als Remis.
+   *  ohne: Züge (UCI), die nicht zur Wahl stehen */
+  constructor(pos: Chess, tiefe: number, readonly stellung: Bewertung | null = null, frueher: readonly string[] = [], ohne?: ReadonlySet<string>) {
     this.br = new Brett(pos);
     this.pfad = [this.br.h1, this.br.h2];
     const figuren = pos.board.occupied.size();
@@ -322,7 +323,7 @@ export class Pruefsuche {
     tab ??= { h: new Int32Array(TAB), w: new Int16Array(TAB), t: new Int8Array(TAB), a: new Uint8Array(TAB), m: new Int32Array(TAB), g: new Int32Array(TAB) };
     generation++;
     // Der Bot wandelt nur in eine Dame um (zuege() in engine.ts); ein Springer als bester Zug ließe sonst keinen Regelzug bestehen
-    this.wurzel = this.br.legale().filter((m) => umw(m) !== N);
+    this.wurzel = this.br.legale().filter((m) => umw(m) !== N && !ohne?.has(this.br.uci(m)));
     for (let d = 1; d <= tiefe && (d === 1 || this.knoten < KNOTEN_GENUG); d++) {
       let alpha = -MATT_WERT;
       let erster = 0;

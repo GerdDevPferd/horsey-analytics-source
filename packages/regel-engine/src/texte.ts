@@ -23,6 +23,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "t.abzug": "Abzug",
     "t.ueberlastung": "Überlastung",
     "t.hinlenkung": "Hinlenkung",
+    "t.kombi": "Kombination",
     "l1": "Die Grundlagen",
     "l2": "Ausführliche Schlagregel",
     "l3": "Gute Orte für die Figuren",
@@ -51,6 +52,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "e.matt": "Regel „{regel}“ wollte {zug}, aber nach {linie} ist es matt. Deshalb {neu}:",
     "e.patt": "Regel „{regel}“ wollte {zug}, aber nach {linie} ist es patt. Deshalb {neu}:",
     "e.wiederholung": "Regel „{regel}“ wollte {zug}, aber diese Stellung gab es schon, und er steht zu gut für ein Remis. Deshalb {neu}:",
+    "e.pendeln": "Regel „{regel}“ wollte {zug}, aber so standen seine Figuren vor Kurzem schon, und vorn im Material wartet er nicht ab. Deshalb {neu}:",
     "e.dauerschach": "Regel „{regel}“ wollte {zug}, aber nach {linie} wiederholt sich die Stellung, und er steht zu gut für ein Remis. Deshalb {neu}:",
     "e.rettet": "Regel „{regel}“ wollte {zug}, aber {linie} hält durch Wiederholung remis. Deshalb {neu}:",
     "e.verpasst": "Regel „{regel}“ wollte {zug}, aber {linie} bringt {punkte}. Deshalb {neu}:",
@@ -61,6 +63,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "k.matt": "Nicht {zug} (Regel „{regel}“): matt nach {linie}",
     "k.patt": "Nicht {zug} (Regel „{regel}“): patt nach {linie}",
     "k.wiederholung": "Nicht {zug} (Regel „{regel}“): Das wiederholt die Stellung, er steht aber zu gut für ein Remis.",
+    "k.pendeln": "Nicht {zug} (Regel „{regel}“): So standen seine Figuren vor Kurzem schon, vorn im Material wartet er nicht ab.",
     "k.dauerschach": "Nicht {zug} (Regel „{regel}“): Der Gegner erzwingt Remis durch Wiederholung: {linie}",
     "k.rettet": "Nicht {zug} (Regel „{regel}“): Dieser Zug hält durch Wiederholung remis: {linie}",
     "k.verpasst": "Nicht {zug} (Regel „{regel}“): Dieser Zug bringt {punkte}: {linie}",
@@ -87,7 +90,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.pzKoenigsnaehe": "Nähe zum gegnerischen König: {p} für jede Figur, die höchstens 3 Felder entfernt ist{d}.",
     "b.pzSicheresSchach": "Sicheres Schach: {p}, wenn man Schach geben könnte, ohne dass die Figur geschlagen werden kann.",
     "b.pzFreibauer": "Freibauer: {p} für jede Reihe über der 4., dazu {p}, wenn er ab der 4. Reihe ein freies Feld vor sich hat, das nicht angegriffen ist.",
-    "b.pzAbtausch": "Abtausch: Wer mindestens einen Bauern vorn liegt, bekommt {p} für jedes getauschte Figurenpaar.",
+    "b.pzAbtausch": "Abtausch: Wer mindestens einen Bauern vorn liegt, bekommt {p} für jede Figur, die nicht mehr auf dem Brett ist (beide Farben, ohne Bauern).",
     "g.felder": "freie Felder",
     "g.turmlinie": "Turm auf freier Linie",
     "g.mittelbauer": "Mittelbauer",
@@ -139,16 +142,16 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.matt": "Matt in einem Zug spielen.",
     "b.mattDame": "Der Gegner hat nur noch den König: Matt mit König und Dame (Kasten verkleinern, König heranführen, nie patt).",
     "b.mattTurm": "Genauso das Matt mit König und Turm.",
-    "b.drohtUngedeckt": "Was droht der Gegner? Eine ungedeckt angegriffene Figur wegziehen, decken oder den Angreifer schlagen. Matt verhindern.",
-    "b.droht": "Was droht der Gegner? Droht Matt oder verliert man nach Figurenwerten Material: wegziehen, decken oder den Angreifer schlagen, je nachdem, was am wenigsten kostet.",
+    "b.drohtUngedeckt": "Was droht der Gegner? Eine ungedeckt angegriffene Figur decken, wegziehen, den Angriff verstellen oder den Angreifer schlagen. Matt verhindern.",
+    "b.droht": "Was droht der Gegner? Droht Matt oder verliert man nach Figurenwerten Material: der Zug, der am wenigsten kostet. Gleich gut: mit der billigsten Figur, und Decken oder Verstellen vor Wegziehen und Schlagen.",
     "b.drohtAbzug": "Auch ein Abzugsschach, nach dem der Gegner etwas gewinnt, ist eine Drohung.",
-    "b.schachSchlag": "Kombinationen: alle Schachs und Schlagzüge prüfen, ob einer gegen jede Antwort mindestens 2 Punkte gewinnt und mehr als einfaches Schlagen.",
+    "b.schachSchlag": "Kombinationen: alle Schachs und Schlagzüge prüfen, ob einer gegen jede Antwort mindestens 2 Punkte gewinnt (Schlagfolgen zu Ende spielen) und mehr als einfaches Schlagen. Von mehreren die mit dem größten Gewinn.",
     "b.gabel": "Ebenso Gabeln.",
     "b.spiessFesselungAbzug": "Ebenso Spieß, Fesselung und Abzug.",
-    "b.ueberlastungHinlenkung": "Ebenso Überlastung und Hinlenkung.",
+    "b.ueberlastungHinlenkung": "Ebenso Überlastung, Hinlenkung und jede andere Drohung.",
     "b.bauerKombi": "Kombinationen zählen schon ab 1 Punkt, also einem Bauern (eigene und die des Gegners).",
-    "b.schlagen2a": "Schlagen, aber nur ohne Verlust nach Figurenwerten (Bauer 1, Läufer/Springer 3, Turm 5, Dame 9): Schlagen und Wiederschlagen auf dem Schlagfeld durchzählen.",
-    "b.schlagen2": "Schlagen, aber nur ohne Verlust nach Figurenwerten (Bauer 1, Läufer/Springer 3, Turm 5, Dame 9): Schlagfolgen auch auf anderen Feldern durchrechnen, bis keiner mehr mit Gewinn schlagen kann.",
+    "b.schlagen2a": "Schlagen, aber nur ohne Verlust nach Figurenwerten (Bauer 1, Läufer/Springer 3, Turm 5, Dame 9): Schlagen und Wiederschlagen auf dem Schlagfeld durchzählen. Von mehreren der Schlag mit dem größten Gewinn, dann der mit der wertvollsten Beute.",
+    "b.schlagen2": "Schlagen, aber nur ohne Verlust nach Figurenwerten (Bauer 1, Läufer/Springer 3, Turm 5, Dame 9): Schlagfolgen auch auf anderen Feldern durchrechnen, bis keiner mehr mit Gewinn schlagen kann. Von mehreren der Schlag mit dem größten Gewinn, dann der mit der wertvollsten Beute.",
     "b.schlagenBauern": "Solange Springer oder Läufer zu Hause stehen: Bauern auf a, b, g, h nur schlagen, wenn sie eine Figur angreifen oder Freibauer sind. Ein eigener Bauer von c–f darf sie immer schlagen.",
     "b.umwandeln": "Bauern umwandeln, sobald es ohne Verlust geht.",
     "b.sicher": "Kein Zug, nach dem der Gegner Material gewinnt oder matt setzt. Geht das nicht, der Zug, der am wenigsten verliert.",
@@ -160,15 +163,15 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.quadrat": "Bauernendspiel: kein Zug, nach dem der König einen gegnerischen Freibauern nicht mehr einholt.",
     "b.pendeln": "Mit mehr Material nicht abwarten: keinen Zug zurücknehmen, solange es einen anderen vernünftigen gibt.",
     "b.bauernEndspiel": "Bauernendspiel: Quadratregel (eigenen Freibauern laufen lassen, gegnerischen einholen), dann Opposition.",
-    "b.eroeffnung": "Eröffnung: rochieren, die Mitte mit einem Bauern besetzen, Springer vor Läufer, jede Figur einmal, zweiter Mittelbauer. Danach Türme auf der freiesten Mittellinie doppeln.",
-    "b.freibauerVor": "Freibauer (keine gegnerischen Bauern davor, auch nicht daneben): vorziehen.",
+    "b.eroeffnung": "Eröffnung: rochieren (kurz vor lang), die Mitte mit einem Bauern besetzen, Springer vor Läufer, jede Figur einmal, zweiter Mittelbauer. Danach Türme auf der freiesten Mittellinie doppeln.",
+    "b.freibauerVor": "Freibauer (keine gegnerischen Bauern davor, auch nicht daneben): vorziehen, den vordersten zuerst.",
     "b.freibauerBlockade": "Gegnerischen Freibauern mit einem Springer blockieren.",
     "b.freibauerAbwehr": "Gegen Freibauern: Turm davor.",
     "b.bauernHolen": "Alle Figuren entwickelt: Bauern holen.",
     "b.l6plaene": "Pläne nach Silman: Springer auf einen Vorposten, Turm auf die offene Linie, dann auf die 7. Reihe.",
     "b.schwacherBauer": "Isolierten Bauern angreifen.",
     "b.mehrheit": "Ohne Damen die Bauernmehrheit vorziehen, danach mit dem Läuferpaar die Stellung öffnen.",
-    "b.figurVerbessern": "Der Figur mit den wenigsten Feldern mindestens 3 Felder mehr geben.",
+    "b.figurVerbessern": "Der Figur mit den wenigsten Feldern mindestens 3 Felder mehr geben. Türme auf d und e und Figuren ohne guten Zug zählen nicht mit.",
     "b.koenigMitte": "Sind die Damen weg: König zur Mitte.",
     "b.bauerKoenig": "Für die nächsten Bauernzüge gilt: Solange Damen da sind, bleiben die Bauern vor dem König stehen.",
     "b.bauerMitte": "Bauernzug in der Mitte (c–f).",
@@ -190,6 +193,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "n.angreiferSchlagen": "Was droht? Angreifer schlagen",
     "n.wegziehen": "Was droht? Wegziehen",
     "n.decken": "Was droht? Decken",
+    "n.abwehren": "Was droht? Abwehren",
     "n.mattDame": "Matt mit König und Dame",
     "n.mattTurm": "Matt mit König und Turm",
     "n.koenigHeran": "König heranführen",
@@ -222,23 +226,36 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.angreiferSchlagen": "{bedroht} auf {feld} war bedroht. Der Angreifer wird geschlagen.",
     "r.wegziehen": "{bedroht} auf {feld} war bedroht und zieht weg nach {nach}.",
     "r.angreiferSchlagenAbzug": "Der Gegner drohte ein Abzugsschach nach {feld} mit Materialgewinn. Der Angreifer wird geschlagen.",
-    "r.deckenAbzug": "Der Gegner drohte ein Abzugsschach nach {feld} mit Materialgewinn. {figur} {von}–{nach} verhindert es.",
+    "r.abwehren.abzug": "Der Gegner drohte ein Abzugsschach nach {feld} mit Materialgewinn. {figur} {von}–{nach} verhindert es.",
+    "r.abwehren.abzugWenigstens": "Der Gegner drohte ein Abzugsschach nach {feld} mit Materialgewinn. {figur} {von}–{nach} verliert dagegen am wenigsten.",
     "r.decken": "{bedroht} auf {feld} war bedroht. {figur} {von}–{nach} deckt.",
+    "r.abwehren.verstellen": "{bedroht} auf {feld} war bedroht. {figur} {von}–{nach} verstellt den Angriff.",
+    "r.abwehren.schach": "{bedroht} auf {feld} war bedroht. {figur} {von}–{nach} gibt Schach, und danach kann der Gegner nichts mehr gewinnen.",
+    "r.abwehren.andere": "{bedroht} auf {feld} war bedroht. {figur} {von}–{nach} macht den Weg frei, und eine andere Figur deckt jetzt.",
+    "r.abwehren.rochade": "{bedroht} auf {feld} war bedroht und verlässt mit der Rochade das Feld.",
+    "r.abwehren.sonst": "{bedroht} auf {feld} war bedroht. Nach {figur} {von}–{nach} kann der Gegner nichts mehr gewinnen.",
+    "r.abwehren.wenigstens": "{bedroht} auf {feld} war bedroht. {figur} {von}–{nach} verliert von allen Zügen am wenigsten.",
     "r.mattDame": "Nur noch der König: Die Dame macht seinen Kasten kleiner ({vorher} → {nachher} Felder), ohne Patt.",
+    "r.mattDame.gleich": "Nur noch der König: Die Dame hält seinen Kasten klein ({nachher} Felder), ohne Patt.",
+    "r.mattDame.groesser": "Nur noch der König: Sein Kasten wächst kurz ({vorher} → {nachher} Felder). Zwei Züge vorausgerechnet wird er so am engsten.",
     "r.mattTurm": "Nur noch der König: Der Turm macht seinen Kasten kleiner ({vorher} → {nachher} Felder), ohne Patt.",
-    "r.koenigHeran": "Der Kasten lässt sich gerade nicht verkleinern, also kommt der eigene König näher ({nach}).",
+    "r.mattTurm.gleich": "Nur noch der König: Der Turm hält seinen Kasten klein ({nachher} Felder), ohne Patt.",
+    "r.mattTurm.groesser": "Nur noch der König: Sein Kasten wächst kurz ({vorher} → {nachher} Felder). Zwei Züge vorausgerechnet wird er so am engsten.",
+    "r.koenigHeran": "Der eigene König kommt näher ({nach}) und hilft, den Kasten zu verkleinern.",
     "r.schlagen": "{figur} {von}–{nach} schlägt {opfer}; nach den Figurenwerten ohne Verlust.",
     "r.schlagen1": "Wenn du schlagen kannst, tu es: {figur} {von}–{nach} schlägt {opfer}.",
     "r.abtausch": "Vorn im Material, also tauschen: {figur} schlägt {opfer} auf {nach}.",
     "r.taktik": "{typ}: {figur} {von}–{nach} gewinnt gegen jede Antwort mindestens {punkte}.",
     "r.notfall": "Jeder Zug verliert etwas. Dieser verliert am wenigsten ({verlust}).",
+    "r.notfallMatt": "Kein Zug verhindert das Matt.",
+    "r.notfallGleich": "Nach jedem Zug kann der Gegner etwas gewinnen. Hier gleicht der eigene Gewinn das aus.",
     "r.rochade": "Früh rochieren: Der König kommt in die Ecke, der Turm zur Mitte.",
     "r.mittelbauer": "Die Mitte mit einem Bauern besetzen: {von}–{nach}.",
     "r.springer": "Springer vor Läufer, jede Figur einmal: {von}–{nach}.",
     "r.laeufer": "Läufer entwickeln, jede Figur einmal: {von}–{nach}.",
     "r.tuermeDoppeln": "Eröffnung fertig: Türme auf der freiesten Mittellinie ({linie}) doppeln.",
     "r.koenigMitte": "Die Damen sind weg, also darf der König zur Mitte ({nach}).",
-    "r.figurVerbessern": "Nichts Bestimmtes zu tun: {figur} hatte die wenigsten Felder ({vorher}) und bekommt auf {nach} {nachher}.",
+    "r.figurVerbessern": "Nichts Bestimmtes zu tun: {figur} hatte von allen Figuren mit einem guten Zug die wenigsten Felder ({vorher}) und bekommt auf {nach} {nachher}.",
     "r.umwandeln": "Der Bauer wandelt auf {nach} in eine Dame um.",
     "r.freibauerVor": "Freie Bahn: Der Freibauer zieht vor ({nach}).",
     "r.freibauerTurm": "Der Turm stellt sich hinter den Freibauern auf {bauer}.",
@@ -260,7 +277,8 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.plan.vorposten": "Plan „Vorposten“: Springer nach {ziel}. Dort deckt ihn ein Bauer, und kein gegnerischer Bauer kann ihn je vertreiben.",
     "r.plan.vorpostenWeg": "Plan „Vorposten“: Springer in {zuege} Zügen nach {ziel}, das ist der erste Schritt. Dort deckt ihn ein Bauer, und kein gegnerischer Bauer kann ihn je vertreiben.",
     "r.plan.offeneLinie": "Plan „Offene Linie“: Turm auf die offene {linie}-Linie – dort hat er freie Bahn bis in die gegnerische Stellung.",
-    "r.plan.siebteReihe": "Plan „7. Reihe“: Turm auf die 7. Reihe, dort stehen gegnerische Bauern oder der König.",
+    "r.plan.siebteReihe": "Plan „7. Reihe“: Turm auf die 7. Reihe, dort stehen gegnerische Bauern.",
+    "r.plan.siebteReiheKoenig": "Plan „7. Reihe“: Turm auf die 7. Reihe, er hält den König auf der Grundreihe fest.",
     "r.plan.schwacherBauer": "Plan „Schwacher Bauer“: der isolierte Bauer {bauer} kann nicht von Bauern gedeckt werden – noch eine Figur greift ihn an.",
     "r.plan.mehrheit": "Plan „Bauernmehrheit“: auf dem {fluegel}flügel mehr Bauern als der Gegner – den Kandidaten vorziehen, daraus wird ein Freibauer.",
     "r.plan.laeuferpaar": "Plan „Läuferpaar“: zwei Läufer gegen weniger – die Stellung mit einem Bauernhebel öffnen, offene Diagonalen helfen den Läufern.",
@@ -321,6 +339,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "t.abzug": "Discovered attack",
     "t.ueberlastung": "Overloading",
     "t.hinlenkung": "Deflection",
+    "t.kombi": "Combination",
     "l1": "The basics",
     "l2": "The full capture rule",
     "l3": "Good squares for the pieces",
@@ -349,6 +368,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "e.matt": "Rule “{regel}” wanted {zug}, but after {linie} it is checkmate. Therefore {neu}:",
     "e.patt": "Rule “{regel}” wanted {zug}, but after {linie} it is stalemate. Therefore {neu}:",
     "e.wiederholung": "Rule “{regel}” wanted {zug}, but that repeats a position, and it stands too well for a draw. Therefore {neu}:",
+    "e.pendeln": "Rule “{regel}” wanted {zug}, but its pieces stood like that a short while ago, and ahead in material it does not wait. Therefore {neu}:",
     "e.dauerschach": "Rule “{regel}” wanted {zug}, but after {linie} the position repeats, and it stands too well for a draw. Therefore {neu}:",
     "e.rettet": "Rule “{regel}” wanted {zug}, but {linie} holds a draw by repetition. Therefore {neu}:",
     "e.verpasst": "Rule “{regel}” wanted {zug}, but {linie} gains {punkte}. Therefore {neu}:",
@@ -359,6 +379,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "k.matt": "Not {zug} (rule “{regel}”): checkmate after {linie}",
     "k.patt": "Not {zug} (rule “{regel}”): stalemate after {linie}",
     "k.wiederholung": "Not {zug} (rule “{regel}”): it repeats a position, but it stands too well for a draw.",
+    "k.pendeln": "Not {zug} (rule “{regel}”): its pieces stood like that a short while ago; ahead in material it does not wait.",
     "k.dauerschach": "Not {zug} (rule “{regel}”): the opponent forces a draw by repetition: {linie}",
     "k.rettet": "Not {zug} (rule “{regel}”): this move holds a draw by repetition: {linie}",
     "k.verpasst": "Not {zug} (rule “{regel}”): this move gains {punkte}: {linie}",
@@ -385,7 +406,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.pzKoenigsnaehe": "Close to the enemy king: {p} for every piece at most 3 squares away{d}.",
     "b.pzSicheresSchach": "Safe check: {p} if a check is possible with a piece that cannot be captured.",
     "b.pzFreibauer": "Passed pawn: {p} for every rank beyond the 4th, plus {p} if from the 4th rank on the square in front is free and not attacked.",
-    "b.pzAbtausch": "Trades: whoever is at least a pawn ahead gets {p} for every pair of pieces traded.",
+    "b.pzAbtausch": "Trades: whoever is at least a pawn ahead gets {p} for every piece no longer on the board (both colours, not counting pawns).",
     "g.felder": "free squares",
     "g.turmlinie": "rook on a free file",
     "g.mittelbauer": "centre pawn",
@@ -437,16 +458,16 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.matt": "Play mate in one.",
     "b.mattDame": "The opponent has only the king left: mate with king and queen (shrink the box, bring the king, never stalemate).",
     "b.mattTurm": "Likewise the mate with king and rook.",
-    "b.drohtUngedeckt": "What is the opponent threatening? Move an attacked, undefended piece away, defend it or take the attacker. Stop mates.",
-    "b.droht": "What is the opponent threatening? If mate is threatened or you would lose material by piece values: move away, defend or take the attacker, whichever costs least.",
+    "b.drohtUngedeckt": "What does the opponent threaten? Defend an undefended attacked piece, move it away, block the attack or capture the attacker. Prevent mate.",
+    "b.droht": "What does the opponent threaten? If mate or a loss of material by piece values: the move that costs the least. Equally good: with the cheapest piece, and defending or blocking before moving away or capturing.",
     "b.drohtAbzug": "A discovered check that lets the opponent win something counts as a threat too.",
-    "b.schachSchlag": "Combinations: check every check and capture to see if one wins at least 2 points against every reply, and more than a plain capture.",
+    "b.schachSchlag": "Combinations: check every check and capture to see if one wins at least 2 points against every reply (play capture sequences to the end), and more than a plain capture. If there are several, the one with the biggest gain.",
     "b.gabel": "Likewise forks.",
     "b.spiessFesselungAbzug": "Likewise skewers, pins and discovered attacks.",
-    "b.ueberlastungHinlenkung": "Likewise overloading and deflection.",
+    "b.ueberlastungHinlenkung": "Likewise overloading, deflection and any other threat.",
     "b.bauerKombi": "Combinations already count from 1 point, i.e. one pawn (yours and the opponent’s).",
-    "b.schlagen2a": "Capture, but only without losing material by piece values (pawn 1, bishop/knight 3, rook 5, queen 9): count captures and recaptures on the capture square.",
-    "b.schlagen2": "Capture, but only without losing material by piece values (pawn 1, bishop/knight 3, rook 5, queen 9): calculate capture sequences, also on other squares, until nobody can capture with a gain.",
+    "b.schlagen2a": "Capture, but only without losing material by piece values (pawn 1, bishop/knight 3, rook 5, queen 9): count captures and recaptures on the capture square. If there are several, the biggest gain first, then the most valuable victim.",
+    "b.schlagen2": "Capture, but only without losing material by piece values (pawn 1, bishop/knight 3, rook 5, queen 9): calculate capture sequences, also on other squares, until nobody can capture with a gain. If there are several, the biggest gain first, then the most valuable victim.",
     "b.schlagenBauern": "While knights or bishops are still at home: capture pawns on the a, b, g, h files only if they attack a piece or are passed. Your own pawn from the c–f files may always take them.",
     "b.umwandeln": "Promote a pawn as soon as it costs nothing.",
     "b.sicher": "No move after which the opponent wins material or mates. If that is impossible, the move that loses least.",
@@ -458,15 +479,15 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "b.quadrat": "Pawn endgame: no move after which the king can no longer catch an enemy passed pawn.",
     "b.pendeln": "When ahead in material, do not wait: no move is taken back while there is another reasonable one.",
     "b.bauernEndspiel": "Pawn endgame: rule of the square (run your passed pawn, catch the enemy one), then opposition.",
-    "b.eroeffnung": "Opening: castle, occupy the centre with a pawn, knights before bishops, each piece once, second centre pawn. Then double the rooks on the most open centre file.",
-    "b.freibauerVor": "Passed pawn (no enemy pawns in front of it, not even next to it): push it.",
+    "b.eroeffnung": "Opening: castle (short before long), occupy the centre with a pawn, knights before bishops, each piece once, second centre pawn. Then double the rooks on the most open centre file.",
+    "b.freibauerVor": "Passed pawn (no enemy pawns in front of it, not even next to it): push it, the most advanced one first.",
     "b.freibauerBlockade": "Blockade an enemy passed pawn with a knight.",
     "b.freibauerAbwehr": "Against passed pawns: rook in front.",
     "b.bauernHolen": "All pieces developed: grab pawns.",
     "b.l6plaene": "Silman’s plans: knight to an outpost, rook to the open file, then to the 7th rank.",
     "b.schwacherBauer": "Attack an isolated pawn.",
     "b.mehrheit": "Without queens, push the pawn majority; after that, open the position with the bishop pair.",
-    "b.figurVerbessern": "Give the piece with the fewest squares at least 3 more squares.",
+    "b.figurVerbessern": "Give the piece with the fewest squares at least 3 more. Rooks on d and e and pieces without a good move don’t count.",
     "b.koenigMitte": "Once the queens are gone: king to the centre.",
     "b.bauerKoenig": "For the pawn moves below: while queens are on the board, the pawns in front of the king stay put.",
     "b.bauerMitte": "Pawn move in the centre (c–f).",
@@ -488,6 +509,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "n.angreiferSchlagen": "What is threatened? Take the attacker",
     "n.wegziehen": "What is threatened? Move away",
     "n.decken": "What is threatened? Defend",
+    "n.abwehren": "What is threatened? Parry",
     "n.mattDame": "Mate with king and queen",
     "n.mattTurm": "Mate with king and rook",
     "n.koenigHeran": "Bring the king closer",
@@ -520,23 +542,36 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.angreiferSchlagen": "The {bedroht} on {feld} was attacked. The attacker gets captured.",
     "r.wegziehen": "The {bedroht} on {feld} was attacked and moves away to {nach}.",
     "r.angreiferSchlagenAbzug": "The opponent threatened a discovered check (piece to {feld}) that wins material. The attacker gets captured.",
-    "r.deckenAbzug": "The opponent threatened a discovered check (piece to {feld}) that wins material. {figur} {von}–{nach} prevents it.",
+    "r.abwehren.abzug": "The opponent threatened a discovered check (piece to {feld}) that wins material. {figur} {von}–{nach} prevents it.",
+    "r.abwehren.abzugWenigstens": "The opponent threatened a discovered check (piece to {feld}) that wins material. {figur} {von}–{nach} loses the least against it.",
     "r.decken": "The {bedroht} on {feld} was attacked. {figur} {von}–{nach} defends it.",
+    "r.abwehren.verstellen": "The {bedroht} on {feld} was attacked. {figur} {von}–{nach} blocks the attack.",
+    "r.abwehren.schach": "The {bedroht} on {feld} was attacked. {figur} {von}–{nach} gives check, and after that the opponent can no longer win anything.",
+    "r.abwehren.andere": "The {bedroht} on {feld} was attacked. {figur} {von}–{nach} clears the way, and another piece now defends it.",
+    "r.abwehren.rochade": "The {bedroht} on {feld} was attacked and leaves the square by castling.",
+    "r.abwehren.sonst": "The {bedroht} on {feld} was attacked. After {figur} {von}–{nach} the opponent can no longer win anything.",
+    "r.abwehren.wenigstens": "The {bedroht} on {feld} was attacked. {figur} {von}–{nach} loses the least of all moves.",
     "r.mattDame": "Only the king is left: the queen shrinks its box ({vorher} → {nachher} squares) without stalemate.",
+    "r.mattDame.gleich": "Only the king is left: the queen keeps its box small ({nachher} squares) without stalemate.",
+    "r.mattDame.groesser": "Only the king is left: its box grows for a moment ({vorher} → {nachher} squares). Looking two moves ahead, this shuts it in best.",
     "r.mattTurm": "Only the king is left: the rook shrinks its box ({vorher} → {nachher} squares) without stalemate.",
-    "r.koenigHeran": "The box cannot shrink right now, so the own king comes closer ({nach}).",
+    "r.mattTurm.gleich": "Only the king is left: the rook keeps its box small ({nachher} squares) without stalemate.",
+    "r.mattTurm.groesser": "Only the king is left: its box grows for a moment ({vorher} → {nachher} squares). Looking two moves ahead, this shuts it in best.",
+    "r.koenigHeran": "The own king comes closer ({nach}) and helps to shrink the box.",
     "r.schlagen": "{figur} {von}–{nach} captures a {opfer}; by the piece values without losing material.",
     "r.schlagen1": "If you can capture, do it: {figur} {von}–{nach} takes a {opfer}.",
     "r.abtausch": "Ahead in material, so trade: {figur} takes the {opfer} on {nach}.",
     "r.taktik": "{typ}: {figur} {von}–{nach} wins at least {punkte} against every reply.",
     "r.notfall": "Every move loses something. This one loses the least ({verlust}).",
+    "r.notfallMatt": "No move prevents the mate.",
+    "r.notfallGleich": "After every move the opponent can win something. Here the own gain makes up for it.",
     "r.rochade": "Castle early: the king goes to the corner, the rook towards the centre.",
     "r.mittelbauer": "Occupy the centre with a pawn: {von}–{nach}.",
     "r.springer": "Knights before bishops, each piece once: {von}–{nach}.",
     "r.laeufer": "Develop a bishop, each piece once: {von}–{nach}.",
     "r.tuermeDoppeln": "Opening done: double the rooks on the most open centre file ({linie}).",
     "r.koenigMitte": "The queens are gone, so the king may go to the centre ({nach}).",
-    "r.figurVerbessern": "Nothing specific to do: the {figur} had the fewest squares ({vorher}) and gets {nachher} on {nach}.",
+    "r.figurVerbessern": "Nothing specific to do: among the pieces with a good move, the {figur} had the fewest squares ({vorher}) and gets {nachher} on {nach}.",
     "r.umwandeln": "The pawn promotes to a queen on {nach}.",
     "r.freibauerVor": "Free path: the passed pawn advances ({nach}).",
     "r.freibauerTurm": "The rook goes behind the passed pawn on {bauer}.",
@@ -558,7 +593,8 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
     "r.plan.vorposten": "Plan “outpost”: knight to {ziel}. A pawn defends it there, and no enemy pawn can ever chase it away.",
     "r.plan.vorpostenWeg": "Plan “outpost”: knight to {ziel} in {zuege} moves, this is the first step. A pawn defends it there, and no enemy pawn can ever chase it away.",
     "r.plan.offeneLinie": "Plan “open file”: rook to the open {linie}-file, where it has a free path into the enemy position.",
-    "r.plan.siebteReihe": "Plan “7th rank”: rook to the 7th rank, where enemy pawns or the king stand.",
+    "r.plan.siebteReihe": "Plan “7th rank”: rook to the 7th rank, where enemy pawns stand.",
+    "r.plan.siebteReiheKoenig": "Plan “7th rank”: rook to the 7th rank, where it keeps the king on the back rank.",
     "r.plan.schwacherBauer": "Plan “weak pawn”: the isolated pawn on {bauer} can’t be defended by pawns – one more piece attacks it.",
     "r.plan.mehrheit": "Plan “pawn majority”: more pawns than the opponent on the {fluegel}side – push the candidate, it will become a passed pawn.",
     "r.plan.laeuferpaar": "Plan “bishop pair”: two bishops against fewer – open the position with a pawn break, open diagonals help the bishops.",
@@ -612,7 +648,7 @@ export const TEXTE: Record<Sprache, Record<string, string>> = {
 export function text(key: string, lang: Sprache = 'en', vars: Record<string, string | number> = {}): string {
   let s = TEXTE[lang][key] ?? TEXTE.de[key] ?? key;
   for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
-  return s;
+  return lang === 'en' ? s.replace(/(?<![\d.,])1 pawns\b/g, '1 pawn') : s;
 }
 const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -652,6 +688,25 @@ export const blattText = (id: string, nr: number, lang: Sprache = 'en') => {
 
 const punkteText = (n: number, art: 'weg' | 'punkte', lang: Sprache) => (n === 1 ? text(art === 'weg' ? 'e.weg1' : 'e.punkt1', lang) : text('e.' + art, lang, { n }));
 
+/** Schlüssel des Begründungstexts (ohne „r.“): Manche Regeln haben je nach Lage einen eigenen Satz */
+function begruendung(e: Entscheidung): string {
+  const { p } = e;
+  switch (e.regel) {
+    case 'schlagen': return p.l1 ? 'schlagen1' : 'schlagen';
+    case 'plan':
+      if (p.plan === 'vorposten' && Number(p.zuege) > 1) return 'plan.vorpostenWeg';
+      return 'plan.' + p.plan + (p.plan === 'siebteReihe' && p.grund === 'koenig' ? 'Koenig' : '');
+    case 'freibauerVor': return e.move.promotion ? 'umwandeln' : e.regel;
+    case 'abwehren':
+      // Ohne vollen Erfolg stimmt nur, dass dieser Zug am wenigsten verliert
+      if (p.wie === 'abzug') return p.ganz ? 'abwehren.abzug' : 'abwehren.abzugWenigstens';
+      return 'abwehren.' + (p.ganz || p.wie === 'verstellen' || p.wie === 'rochade' ? p.wie : 'wenigstens');
+    case 'mattDame': case 'mattTurm': return e.regel + (p.nachher < p.vorher ? '' : p.nachher === p.vorher ? '.gleich' : '.groesser');
+    case 'notfall': return Number(p.verlust) >= 500 ? 'notfallMatt' : Number(p.verlust) <= 0 ? 'notfallGleich' : 'notfall';
+    default: return e.regel;
+  }
+}
+
 /** Begründung des Zugs in einem Satz (oder zwei) */
 export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
   const p: Record<string, string | number> = { ...e.p };
@@ -664,9 +719,7 @@ export function erklaere(e: Entscheidung, lang: Sprache = 'en'): string {
     const art = e.pruefung?.art === 'wiederholung' ? 'Wdh' : Number(e.p.zahl) > 1 ? 'Mehrere' : '';
     return einwandText(e, lang) + ' ' + text('r.pruefung' + art, lang, p);
   }
-  // droht ein Abzugsschach, steht auf dem Zielfeld noch nichts, das angegriffen wäre
-  const abzug = e.p.bedroht === '' && (e.regel === 'decken' || e.regel === 'angreiferSchlagen') ? 'Abzug' : '';
-  let s = text('r.' + (e.regel === 'schlagen' && e.p.l1 ? 'schlagen1' : e.regel === 'plan' ? 'plan.' + e.p.plan + (e.p.plan === 'vorposten' && Number(e.p.zuege) > 1 ? 'Weg' : '') : e.regel === 'freibauerVor' && e.move.promotion ? 'umwandeln' : e.regel + abzug), lang, p);
+  let s = text('r.' + begruendung(e), lang, p);
   if (e.regel === 'schlagen' && e.p.tausch) s += ' ' + text('tausch', lang);
   if (e.p.rechnung && e.fen) {
     const l = String(e.p.rechnung).split(' ').map((x) => ({ id: x.split(':')[0] as Posten['id'], n: Number(x.split(':')[1]) }));

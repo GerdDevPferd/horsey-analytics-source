@@ -3840,6 +3840,83 @@ ABLAEUFE['Spielen: Rule-Bot-Partie exportieren'] = async () => {
   return p;
 };
 
+ABLAEUFE['Spielen: Partie übersteht Bereichswechsel und Neuladen, neue Auswahl gilt erst danach'] = async () => {
+  const p = await seite({ ls: { 'sp-stufe': '3', 'sp-zufall': '0' } });
+  await gehe(p, 'trainer/play');
+  await p.getByRole('button', { name: 'Neue Partie' }).click();
+  const feld = async (f) => {
+    const b = await p.locator('.ed-m cg-board').boundingBox();
+    await p.mouse.click(b.x + ((f.charCodeAt(0) - 97 + 0.5) * b.width) / 8, b.y + ((8.5 - +f[1]) * b.height) / 8);
+  };
+  const zuege = () => p.locator('.sp-zuege .z .san').allInnerTexts().then((l) => l.map((x) => flach(x).replace(/[✓?\s]/g, '')));
+  await feld('a2');
+  await feld('a3');
+  await bis(async () => (await zuege()).length === 2, 'kein Gegnerzug');
+  const vorher = (await zuege()).join(' ');
+  // andere Stufe mitten in der Partie: der Gegner bleibt, die App sagt es
+  await p.locator('.am-knopf').click();
+  await p.locator('.am-inhalt select:has(optgroup)').first().selectOption('9');
+  await bis(async () => (await p.locator('.ab-naechster').innerText()).includes('Stufe 3'), 'Hinweis fehlt');
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/spielen-stufe.png` });
+  await p.keyboard.press('Escape');
+  soll((await p.locator('.ed-r').innerText()).includes('Stufe 3'), 'Gegner hat mitten in der Partie gewechselt');
+  // in einen anderen Bereich und zurück
+  await gehe(p, 'trainer/books');
+  await gehe(p, 'trainer/play');
+  await bis(async () => (await zuege()).join(' ') === vorher, 'Partie nach dem Bereichswechsel weg');
+  await p.reload();
+  await bis(async () => (await zuege()).join(' ') === vorher, 'Partie nach dem Neuladen weg');
+  soll((await p.locator('.ed-r').innerText()).includes('Stufe 3'), 'Gegner nach dem Neuladen anders');
+  await feld('h2');
+  await feld('h3');
+  await bis(async () => (await zuege()).length === 4, 'Partie geht nach dem Neuladen nicht weiter');
+  return p;
+};
+
+// eine leere Seite mit dem Passwort „geheim“
+const PDF_PASSWORT = 'JVBERi0xLjMKJeLjz9MKMSAwIG9iago8PAovUHJvZHVjZXIgPGQyZGRjYWZkZTI+Cj4+CmVuZG9iagoyIDAgb2JqCjw8Ci9UeXBlIC9QYWdlcwovQ291bnQgMQovS2lkcyBbIDQgMCBSIF0KPj4KZW5kb2JqCjMgMCBvYmoKPDwKL1R5cGUgL0NhdGFsb2cKL1BhZ2VzIDIgMCBSCj4+CmVuZG9iago0IDAgb2JqCjw8Ci9UeXBlIC9QYWdlCi9SZXNvdXJjZXMgPDwKPj4KL01lZGlhQm94IFsgMC4wIDAuMCAyMDAgMjAwIF0KL1BhcmVudCAyIDAgUgo+PgplbmRvYmoKNSAwIG9iago8PAovViAyCi9SIDMKL0xlbmd0aCAxMjgKL1AgNDI5NDk2NzI5MgovRmlsdGVyIC9TdGFuZGFyZAovTyA8YTkzZWVmMDlhMDM4YWVmMWY5ZjJlNGM4OTAxMGUxYjBmYTZiMjU3YTZmMThkN2Y5ZDQ0MTRjZDFiMmNhYmYzND4KL1UgPDFiOGJjOGU1NTFkYWM1ODllOGFkODk2MWQwZDA4YzNhMjhiZjRlNWU0ZTc1OGE0MTY0MDA0ZTU2ZmZmYTAxMDg+Cj4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTUgMDAwMDAgbiAKMDAwMDAwMDA1OSAwMDAwMCBuIAowMDAwMDAwMTE4IDAwMDAwIG4gCjAwMDAwMDAxNjcgMDAwMDAgbiAKMDAwMDAwMDI2MSAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDYKL1Jvb3QgMyAwIFIKL0luZm8gMSAwIFIKL0lEIFsgPDM1Mzk2MzMyMzA2MjYyNjE2NTYzMzgzMjY1MzE2MjM1NjMzNjMzNjM2MTYyNjU2NjM1NjE2NjYxNjU2NjMxMzE+IDwzNTM5NjMzMjMwNjI2MjYxNjU2MzM4MzI2NTMxNjIzNTYzMzYzMzYzNjE2MjY1NjYzNTYxNjY2MTY1NjYzMTMxPiBdCi9FbmNyeXB0IDUgMCBSCj4+CnN0YXJ0eHJlZgo0NzYKJSVFT0YK';
+ABLAEUFE['Buch: Passwort, beschädigte Datei, Seite ohne Text, falsche Seitenzahl'] = async () => {
+  const p = await seite();
+  await gehe(p, 'trainer/books');
+  const datei = p.locator('.liste input[type=file]');
+  const zeilen = () => p.locator('.liste .zeile').count();
+  // beschädigt: verständliche Meldung, nichts bleibt in der Liste
+  await datei.setInputFiles({ name: 'Kaputt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('kein PDF') });
+  await bis(async () => (await p.locator('body').innerText()).includes('„Kaputt“ ist keine lesbare PDF-Datei'), 'keine Meldung zur beschädigten Datei');
+  await p.getByRole('button', { name: 'OK', exact: true }).click();
+  await bis(async () => (await zeilen()) === 0, 'beschädigtes Buch bleibt in der Liste');
+  // Passwort: abbrechen, falsch, richtig
+  const buch = { name: 'Geheim.pdf', mimeType: 'application/pdf', buffer: Buffer.from(PDF_PASSWORT, 'base64') };
+  await datei.setInputFiles(buch);
+  await p.getByRole('button', { name: 'Abbrechen' }).click();
+  await bis(async () => (await zeilen()) === 0, 'abgebrochenes Buch bleibt in der Liste');
+  await datei.setInputFiles([]);
+  await datei.setInputFiles(buch);
+  await p.locator('#bu-passwort').fill('falsch');
+  await p.keyboard.press('Enter');
+  await bis(async () => (await p.locator('.passwort').innerText()).includes('stimmt nicht'), 'falsches Passwort ohne Hinweis');
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-passwort.png` });
+  await p.locator('#bu-passwort').fill('geheim');
+  await p.keyboard.press('Enter');
+  await p.locator('.blatt canvas').waitFor();
+  // leere Seite: Die App sagt, dass hier keine Züge antippbar sind
+  await bis(async () => (await p.locator('.seitenhinweis').innerText()).includes('ohne lesbaren Text'), 'kein Hinweis auf fehlenden Text');
+  if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/buch-ohnetext.png` });
+  await p.getByRole('button', { name: 'Zur Bücherliste' }).click();
+  // Seitenzahl außerhalb des Buchs: auf die nächste gültige
+  await datei.setInputFiles(await testbuch());
+  await bis(async () => (await p.locator('.blatt .zug').count()) === 14, 'Züge nicht gefunden');
+  const nr = p.getByLabel('Seitenzahl');
+  for (const [ein, aus] of [['99', '2'], ['0', '2'], ['-3', '1'], ['', '1']]) {
+    await nr.fill(ein);
+    await nr.press('Enter');
+    await nr.blur();
+    await bis(async () => (await nr.inputValue()) === aus, `Seite „${ein}“ wird nicht zu ${aus}`);
+  }
+  await bis(async () => (await p.locator('.blatt .zug').count()) === 14, 'Züge nach falscher Seitenzahl weg');
+  return p;
+};
+
 ABLAEUFE['Neue Fassung: Hinweis während eines Laufs, sofort neu laden, Lauf macht weiter'] = async () => {
   let fassung = '';
   const vor = createServer(async (q, a) => {

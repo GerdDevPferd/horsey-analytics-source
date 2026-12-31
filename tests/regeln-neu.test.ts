@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
-import { STUFEN, stellungsSchluessel, waehle, type Level } from '../packages/regel-engine/src/engine';
+import { pruefe, stufe, STUFEN, stellungsSchluessel, waehle, zuege, type Level } from '../packages/regel-engine/src/engine';
 
 const pos = (fen: string) => Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
 const zug = (fen: string, level: Level, aus: string[] = [], verlauf?: string[]) => waehle(pos(fen), level, { zufall: false, aus, verlauf })!;
@@ -132,4 +132,82 @@ describe('Rule-Bot: neue Regeln', () => {
     expect(r).toMatchObject({ uci: 'd7h3', pruefung: { art: 'rettet' } });
     expect(erklaere(r, 'en')).toContain('holds a draw by repetition');
   });
+});
+
+describe('Rule-Bot: Prüfung vom 31.12.', () => {
+  const auf = (fen: string, nr: number) => { const s = stufe(nr); return waehle(pos(fen), s.level, { zufall: false, aus: s.aus, pruefTiefe: s.pruefTiefe, nachsicht: s.nachsicht })!; };
+  const nach = (fen: string, uci: string) => { const p = pos(fen); p.play(parseUci(uci)!); return p; };
+
+  it('lässt auf den Stufen mit Punkten kein Matt in einem Zug zu, solange es anders geht', () => {
+    for (const [nr, fen] of [
+      [9, '8/3N2kp/2Rb3p/4p3/pP5P/P2bK1P1/1q3P2/8 w - - 0 1'],
+      [8, 'r1b1k1nr/pppqpp1p/7b/6p1/2Pn4/5N2/PP2PPPP/RNB1KB1R w KQkq - 0 1'],
+      [9, '8/p3Q1pk/7p/8/2PbP3/5PpP/3r4/6K1 w - - 0 1'],
+    ] as [number, string][]) {
+      const a = nach(fen, auf(fen, nr).uci);
+      expect(zuege(a).some((m) => { const b = a.clone(); b.play(m); return b.isCheckmate(); }), `${nr} ${fen}`).toBe(false);
+    }
+  });
+  it('nennt einen Zug nur „decken“, wenn er deckt', () => {
+    // f3–g4 verstellt die Linie des Turms zu h4
+    const e = zug('B6r/3nb2p/1p4p1/8/2kpN1NP/5R2/8/R3K3 w Q - 10 30', 2);
+    expect(['decken', 'abwehren', 'wegziehen', 'angreiferSchlagen', 'schlagen', 'taktik']).toContain(e.regel);
+    const t = zug('3qr3/3b1k1p/r6p/2P5/8/1P3P2/3K1P1P/5B1R b - - 2 20', 2);
+    expect(t.regel).toBe('abwehren');
+    expect(erklaere(t, 'de')).not.toMatch(/deckt sie|deckt ihn/);
+  });
+  it('tadelt keinen Zug, den das Buch selbst empfiehlt', () => {
+    const p = Chess.default();
+    for (const u of ['d2d4', 'd7d5']) p.play(parseUci(u)!);
+    const s = stufe(10);
+    const c = pruefe(p, 'c2c4', s.level, s.aus, { pruefTiefe: s.pruefTiefe, nachsicht: s.nachsicht });
+    expect(c.passt).toBe(true);
+    expect(c.schlecht).toBe(false);
+  });
+  it('verspricht nur Gewinne, die nach dem Zurückschlagen bleiben', () => {
+    // Nach jeder Antwort steht die Schlagfolge wirklich um den genannten Gewinn besser
+    let n = 0;
+    let x = 9;
+    const rng = () => (x = (x * 16807) % 2147483647) / 2147483647;
+    const W: Record<string, number> = { pawn: 1, knight: 3, bishop: 3, rook: 5, queen: 9, king: 0 };
+    const mat = (p: Chess) => { let s = 0; for (const q of p.board.occupied) { const y = p.board.get(q)!; s += W[y.role] * (y.color === p.turn ? 1 : -1); } return s; };
+    const ruhe = (p: Chess, a: number, b: number, t: number): number => {
+      const l = zuege(p);
+      if (!l.length) return p.isCheck() ? -99 : 0;
+      const ch = p.isCheck();
+      let best = ch && t > 0 ? -99 : mat(p);
+      if (best >= b || t <= 0) return best;
+      a = Math.max(a, best);
+      for (const m of l) {
+        if (!ch && !m.promotion && p.board.get(m.to)?.color === undefined) continue;
+        if (!ch && p.board.get(m.to)?.color === p.turn) continue;
+        const q = p.clone();
+        q.play(m);
+        best = Math.max(best, -ruhe(q, -b, -a, t - 1));
+        a = Math.max(a, best);
+        if (a >= b) break;
+      }
+      return best;
+    };
+    for (let g = 0; g < 8 && n < 12; g++) {
+      const p = Chess.default();
+      for (let h = 0; h < 70 && !p.isEnd(); h++) {
+        const e = h < 8 ? null : waehle(p, 5, { zufall: true, rng })!;
+        if (e?.regel === 'taktik') {
+          n++;
+          const basis = mat(p);
+          const a = p.clone();
+          a.play(e.move);
+          for (const r of zuege(a)) {
+            const b = a.clone();
+            b.play(r);
+            expect(ruhe(b, -99, 99, 6) - basis, `${e.fen} ${e.uci}`).toBeGreaterThanOrEqual(Number(e.p.gewinn));
+          }
+        }
+        const l = zuege(p);
+        p.play(e?.move ?? l[Math.floor(rng() * l.length)]);
+      }
+    }
+    expect(n).toBeGreaterThan(4);
+  }, 30_000);
 });

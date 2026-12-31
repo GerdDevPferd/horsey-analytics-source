@@ -71,11 +71,20 @@ interface Zugart {
   wandel?: Role;
 }
 const zugListen = new Map<string, Zugart[]>();
+const stellungen = new Map<string, Chess | null>();
+function merke(fen: string, p: Chess | null): Chess | null {
+  if (stellungen.size > 20000) stellungen.clear();
+  stellungen.set(fen, p);
+  return p;
+}
+/** Stellung zur FEN, gemerkt; nicht verändern */
 function stellung(fen: string): Chess | null {
+  const da = stellungen.get(fen);
+  if (da !== undefined) return da;
   const s = parseFen(fen);
-  if (s.isErr) return null;
+  if (s.isErr) return merke(fen, null);
   const p = Chess.fromSetup(s.value);
-  return p.isOk ? p.value : null;
+  return merke(fen, p.isOk ? p.value : null);
 }
 function alleZuege(fen: string): Zugart[] {
   let l = zugListen.get(fen);
@@ -84,6 +93,7 @@ function alleZuege(fen: string): Zugart[] {
   const p = stellung(fen);
   if (p)
     for (const [von, ziele] of p.allDests()) {
+      if (ziele.isEmpty()) continue;
       const rolle = p.board.getRole(von)!;
       for (const nach of ziele) {
         const ziel = p.board.get(nach);
@@ -113,9 +123,10 @@ function nachZug(fen: string, z: Zugart): string {
   const k = fen + z.uci;
   let f = danachListe.get(k);
   if (f) return f;
-  const p = stellung(fen)!;
+  const p = stellung(fen)!.clone();
   p.play(roh(p, z));
   f = makeFen(p.toSetup());
+  if (!stellungen.has(f)) merke(f, p);
   if (danachListe.size > 40000) danachListe.clear();
   danachListe.set(k, f);
   return f;
@@ -133,10 +144,40 @@ const BUCHSTABE: Record<string, Partial<Record<Role, number>>> = {
   K: { king: 0 }, Q: { queen: 0 }, D: { queen: 0 }, R: { rook: 0, king: 1.5 }, T: { rook: 0 }, B: { bishop: 0 }, L: { bishop: 0 }, N: { knight: 0 }, S: { knight: 0 },
   P: { knight: 0.5, pawn: 0 }, C: { knight: 0 }, F: { bishop: 0 }, A: { bishop: 0 }, V: { queen: 1, bishop: 1 }, W: { rook: 1 }, H: { queen: 1, bishop: 1 }, G: { bishop: 1 }, J: { knight: 1 },
 };
-function figurKosten(g: string, rolle: Role, z: Zeichen): number {
+/** Woran die Texterkennung Figurensymbole meist scheitern lässt: ♕ wird „W“ oder „Wi“, ♔ „<it>“ oder „@“, ♘ „lLl“ oder „tlJ“, ♖ „E“, „g“ oder „1'l“, ♗ „i.“ */
+const AEHNLICH: [RegExp, ...Role[]][] = [
+  // ein bloßes „W“ steht für beide
+  [/^[Ww]$/, 'queen', 'king'],
+  [/W|i'|i"|Y/, 'queen'],
+  [/[<>@&]/, 'king'],
+  [/J|L|D|lb|li:|ll?:l/, 'knight'],
+  [/E|^gd?$|[1lIi!J][1l]?['"]|:[tl1i]/, 'rook'],
+  [/^[.,'·]{0,2}[i1Ijt][.,:]?$/, 'bishop'],
+];
+const aehnlich = new Map<string, Role[]>();
+/** Für welche Figuren ein unleserliches Zeichen vermutlich steht, nur nach seinem Aussehen */
+function vermutet(g: string): Role[] {
+  let r = aehnlich.get(g);
+  if (!r) aehnlich.set(g, (r = (AEHNLICH.find(([x]) => x.test(g))?.slice(1) as Role[]) ?? []));
+  return r;
+}
+/** Gewicht der Vermutung gegenüber einer gelesenen Stelle */
+const VERMUTUNG = 1.5;
+/** Wie oft das Zeichen für diese Figur stand, und wie oft überhaupt */
+function belege(g: string, rolle: Role, z: Zeichen): [number, number] {
+  const v = z[g];
+  const r = vermutet(g);
+  const n = v ? Object.values(v).reduce((s, x) => s + x, 0) : 0;
+  return [(v?.[rolle] ?? 0) + (r.includes(rolle) ? VERMUTUNG / r.length : 0), n + (r.length ? VERMUTUNG : 0)];
+}
+function figurKosten(g: string, rolle: Role, z: Zeichen, salat: boolean): number {
   if (!g) return rolle === 'pawn' ? 0 : 6;
   const sym = symbol(g);
   if (sym) return sym === rolle ? 0 : NIE;
+  if (salat && !g.includes('\ufffd')) {
+    const [a, n] = belege(g, rolle, z);
+    if (n) return Math.min(4, -Math.log((a + 0.15) / (n + 0.9)));
+  }
   const v = g.includes('\ufffd') ? undefined : z[g];
   if (v) {
     const n = Object.values(v).reduce((s, x) => s + x, 0);
@@ -146,7 +187,7 @@ function figurKosten(g: string, rolle: Role, z: Zeichen): number {
   if (b) return b[rolle] ?? 5;
   return rolle === 'pawn' ? 2.5 : 1;
 }
-function kosten(m: Zugart, l: Lesart, weiss: boolean, z: Zeichen): number {
+function kosten(m: Zugart, l: Lesart, weiss: boolean, z: Zeichen, salat: boolean): number {
   if (l.art === 'frei') return 4;
   if (l.art === 'rochade') return !m.rochade ? NIE : l.lang === null ? 0 : l.lang === (m.rochade === 'g') ? 0 : NIE;
   let k: number;
@@ -156,7 +197,9 @@ function kosten(m: Zugart, l: Lesart, weiss: boolean, z: Zeichen): number {
     k = t[1];
     const v = (a: Vorn) => {
       if ((a.linie !== undefined && a.linie !== (m.von & 7)) || (a.reihe !== undefined && a.reihe !== m.von >> 3)) return NIE;
-      let c = figurKosten(a.figur, m.rolle, z);
+      let c = figurKosten(a.figur, m.rolle, z, salat);
+      // „lLlbd7“: eher Sbd7 als ein Zeichen „lLlb“
+      if (salat && a !== l.vorn[0] && l.vorn[0].figur.length > 1) c += 0.5;
       if (a.schlag && !m.schlag) c += 2.5;
       if (!a.schlag && m.schlag) c += 0.9;
       // „exd5“ nennt die Linie immer
@@ -188,6 +231,24 @@ function kosten(m: Zugart, l: Lesart, weiss: boolean, z: Zeichen): number {
   return k;
 }
 
+/** Zeichensalat: Steht der Zug so da? Nein, wenn das Figurenzeichen nicht klar für diese Figur spricht oder das Zielfeld nur nach
+ *  einer Verwechslung passt. Er kann trotzdem stimmen, gilt aber als unsicher. */
+function belegt(m: Zugart, l: Lesart, z: Zeichen): boolean {
+  if (l.art !== 'feld') return l.art !== 'frei';
+  const t = l.ziele.find((x) => x[0] === m.nach);
+  if (!t || t[1] > 0.6) return false;
+  return l.vorn.some((a) => {
+    if (a !== l.vorn[0] && l.vorn[0].figur.length > 1) return false;
+    if ((a.linie !== undefined && a.linie !== (m.von & 7)) || (a.reihe !== undefined && a.reihe !== m.von >> 3)) return false;
+    if (a.schlag !== !!m.schlag) return false;
+    if (!a.figur) return m.rolle === 'pawn';
+    if (symbol(a.figur)) return true;
+    if (a.figur.includes('\ufffd')) return false;
+    const [n, alle] = belege(a.figur, m.rolle, z);
+    return n >= VERMUTUNG && n >= alle * 0.6;
+  });
+}
+
 // ---------------------------------------------------------------- eine Zugfolge ab einer Stellung
 interface Spur {
   f: string;
@@ -216,7 +277,7 @@ function folgen(f: string, l: Lesart[], z: Zeichen, kern: number, salat: boolean
     for (const s of spuren) {
       const weiss = s.f.includes(' w ');
       for (const m of alleZuege(s.f)) {
-        const c = kosten(m, l[i], weiss, z);
+        const c = kosten(m, l[i], weiss, z, salat);
         if (c > 5.5) continue;
         neu.push({ f: s.f, z: m, zuege: [...s.zuege, m.uci], k: s.k + c, geraten: l[i].art === 'frei' ? [...s.geraten, i] : s.geraten });
       }
@@ -227,7 +288,8 @@ function folgen(f: string, l: Lesart[], z: Zeichen, kern: number, salat: boolean
     neu.sort((a, b) => a.k - b.k);
     // Geratene Züge brauchen mehr Platz, bis sich der richtige zeigt
     const frisch = neu.length ? neu[0].geraten.filter((g) => g >= i - 1).length : 0;
-    spuren = neu.slice(0, [BREITE, 90, 1200][frisch]);
+    // In schlechten Scans wird oft geraten: Dort muss weniger reichen, sonst dauert eine Seite eine halbe Minute
+    spuren = neu.slice(0, [BREITE, 90, salat ? 200 : 1200][frisch]);
     // ein geratener Zug allein beweist nichts
     const fest = spuren.filter((s) => !s.geraten.length || i - s.geraten.at(-1)! >= 2);
     const w = fest.length ? 2 * Math.min(i + 1, kern) + Math.max(0, i + 1 - kern) - fest[0].k : -Infinity;
@@ -242,6 +304,9 @@ function folgen(f: string, l: Lesart[], z: Zeichen, kern: number, salat: boolean
   for (const g of gut.slice(1)) if (g.k < best.k + 0.7) unsicher = Math.min(unsicher, best.zuege.findIndex((u, i) => u !== g.zuege[i]));
   return { zuege: best.zuege, k: best.k, unsicher };
 }
+
+/** Schon gespielte Folgen. Beim Lesen einer Seite kommen dieselben Seiten davor mehrmals dran, mit jedem neuen Diagramm wieder */
+const schon = new Map<string, Lauf>();
 
 // ---------------------------------------------------------------- ganze Seiten
 interface Innen extends BuchKnoten {
@@ -500,11 +565,14 @@ function durchgang(seiten: BuchSeite[], z: Zeichen): Gelesen {
       if (bezug && m.nr <= 2 && !nachNummer.has(bezug)) fehlt.add(bezug);
     }
     let best: { w: Wahl; l: Lauf; wert: number; n: number } | null = null;
-    const schon = new Map<string, Lauf>();
+    // Alles, wovon das Ergebnis außer der Stellung abhängt: die Lesarten und was das Buch über ihre Zeichen weiß
+    const zeichen = new Set(les.flatMap((x) => (x.art === 'feld' ? x.vorn.map((v) => v.figur) : [])));
+    const fall = JSON.stringify([les, [...zeichen].map((x) => z[x]), folge.length, salat]);
     const pruefen = (w: Wahl) => {
       const g = w.luecke ?? 0;
-      const k = w.f + g;
+      const k = `${w.f}|${g}|${fall}`;
       const l = schon.get(k) ?? folgen(w.f, g ? [...Array.from({ length: g }, (): Lesart => ({ art: 'frei' })), ...les] : les, z, g + folge.length, salat);
+      if (schon.size > 20000) schon.clear();
       schon.set(k, l);
       // so viele Züge dieser Folge stehen damit fest; was danach kommt, stützt die Wahl nur
       const n = Math.min(l.zuege.length - g, folge.length);
@@ -551,6 +619,7 @@ function durchgang(seiten: BuchSeite[], z: Zeichen): Gelesen {
       if (i >= l.unsicher) unsicher = true;
       const f = folge[i];
       const vor = N[id].f;
+      if (salat && f.m && !unsicher && !belegt(alleZuege(vor).find((x) => x.uci === u)!, f.les, z)) unsicher = true;
       id = anhaengen(id, u, f.m ?? m, unsicher);
       if (!f.m) return;
       gezaehlt++;

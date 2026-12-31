@@ -98,7 +98,7 @@ describe('Kurzfassung auf den geprüften Stufen', () => {
     expect(erklaereKurz(g, 'de')).toMatch(/^Nicht g4 \(Regel „[^“]+“\): Danach erzwingt …g5\+ matt$/);
     // mit Vorausschau zeigt die Prüfung die ganze Zugfolge
     const e = waehle(pos, 9, { zufall: false, pruefTiefe: 6 })!;
-    expect(erklaereKurz(e, 'en')).toBe('Not g4 (rule “What is threatened? Defend”): checkmate after …g5+ Ke4 Re8#');
+    expect(erklaereKurz(e, 'en')).toBe('Not g4 (rule “What is threatened? Parry”): checkmate after …g5+ Ke4 Re8#');
     expect(erklaereKurz(e, 'de')).toMatch(/^Nicht g4 \(Regel „[^“]+“\): matt nach …g5\+ Ke4 Te8#$/);
   });
   it('nennt ein drohendes Abzugsschach statt einer leeren Figur', () => {

@@ -12,7 +12,7 @@ import { tIn, type Lang } from './i18n.svelte';
 
 /** Fertige Texte in beiden Sprachen: So bleiben gespeicherte Erklärungen lesbar, auch wenn sich die Regeln ändern. */
 export interface RegelNotiz {
-  /** bot: Zug des Rule-Bots · gut: passt zur Regel · schlecht: verliert Material oder lässt Matt zu · neutral: anderer Zug als die Regel */
+  /** bot: Zug des Rule-Bots · gut: passt zur Regel · schlecht: verliert Material oder lässt Matt zu, was die Regel vermieden hätte · neutral: anderer Zug als die Regel */
   art: 'bot' | 'gut' | 'schlecht' | 'neutral';
   de: string;
   en: string;
@@ -46,20 +46,24 @@ const mitRegel = (e: RG.Entscheidung, l: Lang) => {
 /** Der Rule-Bot hat selbst gezogen: seine Regel mit Begründung */
 export const notizBot = (e: RG.Entscheidung): RegelNotiz => ({ art: 'bot', ...beide((l) => mitRegel(e, l)) });
 
+/** Was der Gegner nach dem Zug gewinnen kann, als Satz; leer, wenn nichts */
+export const pruefFolge = (p: RG.Pruefung, l: Lang): string =>
+  p.matt ? tIn(l, 'rg.ck.matt') : p.verlust > 0 ? tIn(l, p.verlust === 1 ? 'rr.verlust1' : 'rr.verlust', { n: p.verlust, feld: p.feld ?? '' }) : '';
+
 /** Regel-Check zu einem Zug; aenderungen: auch, was sich an der Stellung geändert hat (spricht den Spieler mit „du“ an) */
 export function notizCheck(p: RG.Pruefung, fen: string, uci: string, aenderungen = false): RegelNotiz | null {
   const b = p.blatt;
   if (!b) return null;
-  const schlecht = p.matt || p.verlust > 0;
   return {
-    art: schlecht ? 'schlecht' : p.passt ? 'gut' : 'neutral',
+    art: p.schlecht ? 'schlecht' : p.passt ? 'gut' : 'neutral',
     ...beide((l) => {
       const teile: string[] = [];
-      if (p.matt) teile.push(tIn(l, 'rg.ck.matt'));
-      else if (p.verlust > 0) teile.push(tIn(l, p.verlust === 1 ? 'rr.verlust1' : 'rr.verlust', { n: p.verlust, feld: p.feld ?? '' }));
+      const folge = pruefFolge(p, l);
+      if (folge && p.schlecht) teile.push(folge);
       if (b.uci === uci) teile.push(mitRegel(b, l));
       else if (p.passt) teile.push(tIn(l, 'rr.passt', { regel: RG.regelName(b, l) }));
       else teile.push(tIn(l, 'rr.anders', { zug: sanText(fen, b.uci, l), regel: mitRegel(b, l) }));
+      if (folge && !p.schlecht) teile.push(tIn(l, 'rr.trotzdem', { folge }));
       if (aenderungen) teile.push(...p.aenderungen.map((a) => `${a.gut ? '+' : '−'} ${RG.aenderungText(a, l)}`));
       return teile.join(' ');
     }),
