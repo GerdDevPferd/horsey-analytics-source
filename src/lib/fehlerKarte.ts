@@ -6,6 +6,8 @@ import { makeSquare } from 'chessops/util';
 import type { Role } from 'chessops/types';
 import type { GameEntry } from './games';
 import { wp } from './blunder';
+import { wegDer } from './weg';
+import { atmen } from './atmen';
 import { phasenfolge, type Phase } from './phase';
 
 export interface ZugInfo {
@@ -46,6 +48,23 @@ export function jePartieMerken<T>(f: (g: GameEntry) => T): (g: GameEntry) => T {
     da.set(g, { aus, w });
     return w;
   };
+}
+
+/** Alle Partien vorab in Stücken nachspielen, damit die Seite beim ersten Öffnen eines Berichts bedienbar bleibt. Danach ist
+ *  alles gemerkt und die Berichte rechnen sofort. weiter() = false bricht ab; liefert, ob alles fertig ist. */
+export async function vorrechnen(partien: GameEntry[], stand: (n: number) => void, weiter: () => boolean): Promise<boolean> {
+  const atme = atmen();
+  for (const [i, g] of partien.entries()) {
+    const p = atme();
+    if (p) {
+      stand(i);
+      await p;
+      if (!weiter()) return false;
+    }
+    wegDer(g, 41);
+    zuegeDerPartie(g);
+  }
+  return true;
 }
 
 const zuegeDerPartie = jePartieMerken((g): ZugInfo[] => {

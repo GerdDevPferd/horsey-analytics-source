@@ -50,6 +50,19 @@ function zuegeMit(partien: GameEntry[], passt: (vor: number, nach: number) => bo
   for (const g of partien) {
     if (!g.id || (!g.evals?.length && !g.evals_lokal)) continue;
     const sans = g.moves.split(' ').filter(Boolean);
+    // erst die Bewertungen: Die meisten Partien haben keinen passenden Zug und müssen nicht nachgespielt werden
+    const vz = g.farbe === 'white' ? 1 : -1;
+    const erste = g.farbe === 'white' ? 0 : 1;
+    const treffer: { ply: number; vor: number; nach: number }[] = [];
+    for (let ply = 6 + erste; ply < sans.length; ply += 2) {
+      const a = cpNach(g, ply);
+      const b = cpNach(g, ply + 1);
+      if (a === null || b === null) continue;
+      const vor = wp(vz * a);
+      const nach = wp(vz * b);
+      if (passt(vor, nach)) treffer.push({ ply, vor, nach });
+    }
+    if (!treffer.length) continue;
     const pos = Chess.default();
     const uci: string[] = [];
     const san: string[] = [];
@@ -62,17 +75,7 @@ function zuegeMit(partien: GameEntry[], passt: (vor: number, nach: number) => bo
       san.push(s);
       pos.play(m);
     }
-    const vz = g.farbe === 'white' ? 1 : -1;
-    const erste = g.farbe === 'white' ? 0 : 1;
-    for (let ply = Math.max(erste, 6 + erste); ply < uci.length; ply += 2) {
-      const a = cpNach(g, ply);
-      const b = cpNach(g, ply + 1);
-      if (a === null || b === null) continue;
-      const vor = wp(vz * a);
-      const nach = wp(vz * b);
-      if (!passt(vor, nach)) continue;
-      out.push({ id: `${g.id}:${ply}`, partie: g, ply, uci, san, fens, vor, nach });
-    }
+    for (const x of treffer) if (x.ply < uci.length) out.push({ id: `${g.id}:${x.ply}`, partie: g, ply: x.ply, uci, san, fens, vor: x.vor, nach: x.nach });
   }
   return out;
 }

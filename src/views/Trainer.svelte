@@ -63,7 +63,8 @@
   import { rbEinst, loadBuilder } from '../lib/builder.svelte';
   import { eigeneZuege } from '../lib/eigene';
   import { rareCuts, type RareResult } from '../lib/rare';
-  import { buildIndex, loadGames, checkGame, type RepIndex } from '../lib/games';
+  import { buildIndex, checkGame, type RepIndex } from '../lib/games';
+  import { run, ensureLoaded } from '../lib/gamesRun.svelte';
   import { wunschAbholen, wunschOffen } from '../lib/startHeld';
   import { trSettings, saveTrSettings, istHandy } from '../lib/trainerSettings.svelte';
   import { wiederText } from '../lib/wiederText';
@@ -270,14 +271,25 @@
     } catch { /* gemeldet von db.ts; der Stand bleibt im Speicher und geht mit der nächsten Antwort mit */ }
   }
 
-  // tr_partien_einarbeiten: vor jeder Karte im Modus Eröffnungen
+  /** wofür zuletzt eingearbeitet wurde: Partien, Karten, Lernstand */
+  let eingearbeitet: unknown[] = [];
+  // tr_partien_einarbeiten: vor jeder Karte im Modus Eröffnungen, gerechnet nur, wenn sich etwas geändert hat
   async function partienEinarbeiten() {
     if (!data || !trSettings.fromGames) return;
-    const g = await loadGames();
+    const g = await ensureLoaded().catch(() => null);
+    if (!g || !data) return;
+    const jetzt = () => [run.version, cards, data];
+    if (jetzt().every((x, i) => x === eingearbeitet[i])) return;
     // ergebnis_check: gespeicherten Abgleich nehmen, sonst jetzt gegen alle Repertoires prüfen
     idxAlle ??= buildIndex(reps);
     const list = Object.values(g.partien).map((e) => (e.check ? e : { ...e, check: checkGame(e, idxAlle!) }));
-    if (TR.applyGames(data, cards, list as never) > 0) await save();
+    // am einfachen Objekt rechnen: über den $state-Proxy dauert es bei vielen Karten ein Vielfaches
+    const roh = $state.snapshot(data) as TR.TrainerData;
+    if (TR.applyGames(roh, cards, list as never) > 0) {
+      data = roh;
+      eingearbeitet = jetzt();
+      await save();
+    } else eingearbeitet = jetzt();
   }
 
   const ivText = (n: number) => `${n} ${n === 1 ? t('tr.tag') : t('tr.tage')}`;

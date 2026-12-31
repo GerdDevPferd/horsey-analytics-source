@@ -22,7 +22,7 @@
   const grundlage = $derived(data?.filterKey ? B.keyText(data.filterKey, en) : '');
 
   const games = $derived.by(() => {
-    void run.version;
+    void run.bericht;
     // nur Partien im Zeitraum der Kopfleiste (wie im alten Programm)
     return run.data ? Object.values(run.data.partien).filter((g) => LC.imZeitraum(g, run.lc.von, run.lc.bis)) : [];
   });

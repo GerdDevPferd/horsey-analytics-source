@@ -87,7 +87,9 @@
 
   let file = $state<RepFile | null>(null);
   let games = $state.raw<T.PgnGame[]>([]);
-  let inhaltStand = 0;
+  /** Stand jeder Datei beim letzten Lesen oder Schreiben. Je Datei: Ein Speichern kann noch laufen, wenn schon die nächste offen ist */
+  const inhaltStand = new Map<string, number>();
+  let ladeNr = 0;
   let version = $state(0);
   let selKey = $state('0:');
   let dreh = $state(false);
@@ -259,14 +261,17 @@
   }
 
   // ---------------- Dateien
-  async function laden(f: RepFile, ziel?: { epd?: string; key?: string }) {
+  async function laden(f: RepFile, ziel?: { epd?: string; key?: string }, ausKette = false) {
     meldung = '';
+    const nr = ++ladeNr;
+    if (!ausKette) await saveChain; // sonst käme beim schnellen Zurückwechseln der Text von vor dem Speichern
     const { text, stand: lm } = await readFile(f);
+    if (nr !== ladeNr) return; // inzwischen ist eine andere Datei gewählt
     const parsed = T.parseFile(text);
     komKey = null;
     file = f;
     games = parsed.length ? parsed : T.parseFile('[Event "?"]\n\n*');
-    inhaltStand = lm;
+    inhaltStand.set(f.path, lm);
     colors[f.path] = rbEinst.farbe[f.path] ?? T.colorOf(games, f.name);
     dreh = colors[f.path] === 'black';
     version++;
@@ -306,12 +311,11 @@
     const text = T.writeFile(games);
     saveChain = saveChain.then(async () => {
       try {
-        inhaltStand = await writeFile(f, text, inhaltStand);
+        inhaltStand.set(f.path, await writeFile(f, text, inhaltStand.get(f.path) ?? 0));
         nachher?.();
       } catch (e) {
         if (e instanceof ChangedOutside) {
-          const k = selKey;
-          await laden(f, { key: k });
+          if (file?.path === f.path) await laden(f, { key: selKey }, true);
           meldung = t('ed.changedOutside', { file: f.name });
         } else meldung = fehlerText(e);
       }

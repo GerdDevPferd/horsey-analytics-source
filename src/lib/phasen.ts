@@ -45,7 +45,8 @@ const werteDerPartie = jePartieMerken((g): Werte | null => {
   if (!erg || !ganzBewertet(g)) return null;
   const vz = g.farbe === 'white' ? 1 : -1;
   const chancen: number[] = [];
-  for (let ply = 0; ply <= plyCount(g); ply++) {
+  const ende = plyCount(g);
+  for (let ply = 0; ply <= ende; ply++) {
     const cp = cpNach(g, ply);
     if (cp !== null) chancen.push(gewinnchance(vz * cp));
   }

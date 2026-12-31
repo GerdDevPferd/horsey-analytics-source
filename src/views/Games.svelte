@@ -12,7 +12,9 @@
   // Zeitraum ▾, Abbrechen und Zugfolgen-Suche; darunter der Bericht mit seinen Reitern.
   import { partieAdresse } from '../lib/partieDb';
   import { partieOeffnen } from '../lib/partieLink';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
+  import { vorrechnen } from '../lib/fehlerKarte';
+  import { beimErreichen } from '../lib/nachladen';
   import { Chess } from 'chessops/chess';
   import { parseSan } from 'chessops/san';
   import { makeSquare } from 'chessops/util';
@@ -121,6 +123,8 @@
   // Ohne die Berichte über das Repertoire selbst: Für sie gelten die Partienfilter nicht.
   const breit = new MediaQuery('min-width: 1200px');
   const aktiv = istAktiv();
+  run.sichtbar = aktiv;
+  onDestroy(() => (run.sichtbar = null));
   const filterbar = $derived(!['prog', 'stats', 'check'].includes(tab));
   // einklappbar: Der Bericht bekommt die ganze Breite, vom Prüfen bleibt der Haken in der Reiterzeile
   let filterZu = $state(localStorage.getItem('lc-filter-zu') === '1');
@@ -172,10 +176,25 @@
   }
   let limit = $state(60);
 
+  // Diese Berichte brauchen jeden Zug jeder Partie. Beim ersten Mal dauert das: in Stücken rechnen und solange den Stand zeigen
+  const NACHSPIELEN: Tab[] = ['fehler', 'phasen', 'ueber'];
+  let nachgespielt = $state(false);
+  let nachStand = $state(0);
+  let nachZahl = $state(0);
+  const wartet = $derived.by(() => !nachgespielt && NACHSPIELEN.includes(tab) && berichtPartien().length > 200);
+  $effect(() => {
+    if (!wartet || !aktiv()) return;
+    let weg = false;
+    const partien = untrack(berichtPartien);
+    nachZahl = partien.length;
+    vorrechnen(partien, (n) => (nachStand = n), () => !weg).then((ok) => ok && (nachgespielt = true));
+    return () => (weg = true);
+  });
+
   const list = $derived(berichtPartien().sort((a, b) => b.zeit_ms - a.zeit_ms));
   /** alle geladenen Partien; ohne Datum stehen sie nur in der Datenbank */
   const geladen = $derived.by(() => {
-    void run.version;
+    void run.bericht;
     return Object.values(run.data?.partien ?? {}).filter((g) => g.zeit_ms || g.plattform !== 'eigen');
   });
   /** von der Startseite angesprungene Partie: steht auch dann in der Liste, wenn die Filter sie weglassen */
@@ -186,7 +205,7 @@
     return n;
   });
   const lauf = $derived.by(() => {
-    void run.version;
+    void run.bericht;
     return run.data?.lauf;
   });
   const counters = $derived(run.index ? R.counters(list, run.index) : new Map<string, R.Counter>());
@@ -225,8 +244,10 @@
   const zusatz = $derived(sprung && !imFilter.some((g) => g.id === sprung) ? geladen.find((g) => g.id === sprung) : undefined);
   const filtered = $derived(zusatz ? [...imFilter, zusatz].sort((a, b) => b.zeit_ms - a.zeit_ms) : imFilter);
   const zfCount = $derived(run.zfZuege.length ? list.length : null);
+  /** nur ein anderer Filter beginnt die Liste von vorn; neue Bewertungen aus dem Hintergrund lassen sie, wo sie ist */
+  const filterStand = $derived(JSON.stringify([run.lc.von, run.lc.bis, run.lc.konten, run.lc.ratingVon, run.lc.ratingBis, run.zf, show, voll, fColor, fOpening]));
   $effect(() => {
-    void filtered;
+    void filterStand;
     limit = 60;
   });
 
@@ -449,7 +470,7 @@
     return makeSquare(m.to) as Key;
   }
 
-  /** Momentaufnahme einer Karte: die Partien sind „roh“ (ohne Proxy), deshalb hängt die Anzeige an run.version */
+  /** Momentaufnahme einer Karte: die Partien sind „roh“ (ohne Proxy), deshalb hängt die Anzeige an run.bericht */
   function card(g: G.GameEntry, _v: number) {
     return { c: g.check ? { ...g.check } : undefined, neu: g.neu, vorher: g.vorher, bew: g.check && g.check.status !== 'nicht_im_rep' ? bewText(g) : [] };
   }
@@ -507,13 +528,6 @@
       },
       { rootMargin: '600px 0px' },
     );
-    io.observe(node);
-    return { destroy: () => io.disconnect() };
-  }
-  function more(node: HTMLElement) {
-    const io = new IntersectionObserver((es) => {
-      if (es.some((e) => e.isIntersecting)) limit += 60;
-    }, { rootMargin: '800px 0px' });
     io.observe(node);
     return { destroy: () => io.disconnect() };
   }
@@ -686,7 +700,9 @@
         {#if filterbar}{@render filterKnopf()}{/if}
       </div>
     {/if}
-    {#if tab === 'prog'}
+    {#if wartet}
+      <p class="muted" role="status">{t('gm.nachspielen', { i: nachStand, n: nachZahl })}</p>
+    {:else if tab === 'prog'}
       <div class="lc-pane"><Prognose /></div>
     {:else if tab === 'neu'}
       <div class="lc-pane"><LcRanks /></div>
@@ -757,7 +773,7 @@
         <p class="muted">{t('gm.keineAbw')}</p>
       {/if}
       {#each filtered.slice(0, limit) as g (g.id)}
-        {@const vm = card(g, run.version)}
+        {@const vm = card(g, run.bericht)}
         {@const c = vm.c}
         {@const st = c?.status ?? 'nicht_im_rep'}
         {@const cnt = counters.get(g.id)}
@@ -826,7 +842,7 @@
           </div>
         </div>
       {/each}
-      {#if filtered.length > limit}<div class="sentinel" use:more></div>{/if}
+      {#if filtered.length > limit}<div class="sentinel" use:beimErreichen={() => (limit += 60)}></div>{/if}
     {/if}
     </div>
     {#if seitlich}{@render filterLeiste()}{/if}

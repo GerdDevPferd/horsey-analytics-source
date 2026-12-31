@@ -134,7 +134,7 @@
     <p class="hinweis"><i>{t('lb.none')}</i></p>
   {:else}
     {@render messpunktWahl('oben')}
-    {#key [ein, mass, run.version, run.lc.von, run.lc.bis, run.zf].join('|')}
+    {#key [ein, mass, run.bericht, run.lc.von, run.lc.bis, run.zf].join('|')}
       {#each tabellen as tab, ti}
         {#if ti === 1 && serien.length}
           <h4 class="tab-titel">{t('lb.linesTitle')}<Help text={t('lb.linesHint')} /></h4>

@@ -113,7 +113,7 @@
   {#if !gruppen.size}
     <p class="hinweis"><i>{t('le.none')}</i></p>
   {:else}
-    {#key [farbe, ein, mass, run.version, run.lc.von, run.lc.bis, run.zf].join('|')}
+    {#key [farbe, ein, mass, run.bericht, run.lc.von, run.lc.bis, run.zf].join('|')}
       {#if tabelle.max}
         <Scatter
           punkte={tabelle.streu}

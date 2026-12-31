@@ -35,7 +35,7 @@
   $effect(() => localStorage.setItem('fz-nach', nach));
 
   const alle = $derived.by(() => {
-    void run.version;
+    void run.bericht;
     // Filter aus dem Zahnrad gelten auch hier; Sätze ohne geladene Partie bleiben immer stehen
     return FS.zeilen(FZ.fazit.d.saetze, run.data?.partien ?? {}).filter((z) => !z.g || imBericht(z.g));
   });

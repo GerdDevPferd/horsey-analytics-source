@@ -29,7 +29,7 @@
   let offen = $state<Record<string, boolean>>({});
 
   const reps = $derived.by(() => {
-    void run.version;
+    void run.bericht;
     return haeufigsteFehler(partien, selectedReps(run.reps), STUFEN[stufe]);
   });
   const passend = (r: RepFehler) => r.fehler.filter((f) => art === 'alle' || (art === 'rep') === !!f.erwartet.length);

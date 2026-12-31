@@ -5,6 +5,7 @@ import { einreihen } from './prozesse.svelte';
 import { fehlerText, holen } from './netz';
 import { eroeffnungenErgaenzen } from './eroeffnungsTabelle';
 import { get, set } from './db';
+import { atmen } from './atmen';
 import { istBeispiel } from './beispiel';
 import { lichess } from './lichess.svelte';
 import { folder } from './files.svelte';
@@ -24,6 +25,12 @@ import { opt as optionen } from './options.svelte';
 class Run {
   data = $state.raw<G.GamesData | null>(null);
   version = $state(0);
+  /** Ist die Auswertung gerade zu sehen? Setzt Games.svelte, solange es sie gibt. */
+  sichtbar = $state.raw<(() => boolean) | null>(null);
+  #zuletzt = 0;
+  /** wie version, steht aber still, solange die Auswertung verdeckt ist: Sonst rechnete sie bei jeder neuen Bewertung aus
+   *  dem Hintergrund alles neu, während du woanders bist. Alles in der Auswertung hängt an diesem Zähler. */
+  bericht = $derived.by(() => (!this.sichtbar || this.sichtbar() ? (this.#zuletzt = this.version) : this.#zuletzt));
   busy = $state(false);
   progress = $state('');
   error = $state('');
@@ -53,7 +60,7 @@ async function ensureLc() {
 export const imBericht = (g: G.GameEntry) => LC.imZeitraum(g, run.lc.von, run.lc.bis) && (!run.zfZuege.length || LC.zfMatch(LC.zugKette(g), run.zfZuege));
 /** die Partien der Auswertung nach den Filtern; meldet sich bei neuen Partien und geänderten Filtern */
 export function berichtPartien(): G.GameEntry[] {
-  void run.version;
+  void run.bericht;
   return Object.values(run.data?.partien ?? {}).filter(imBericht);
 }
 
@@ -97,23 +104,57 @@ export function selectedReps(reps = run.reps): LoadedRep[] {
   return s.length ? s : reps;
 }
 
-/** Alle Partien neu gegen das Repertoire prüfen. Ändert sich ein Ergebnis, steht bei der Partie „geändert“. */
-export async function recheck() {
+const gleicheListe = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** die Repertoires, aus denen run.index gebaut ist (loadAll liefert für unveränderte Dateien dieselben Objekte) */
+let indexAus: LoadedRep[] = [];
+/** Partien, deren Ergebnis zu run.index gehört */
+let geprueft = new WeakSet<G.GameEntry>();
+let pruefung: Promise<unknown> = Promise.resolve();
+
+/** Alle Partien gegen das Repertoire prüfen, soweit sie nicht schon gegen genau dieses geprüft sind. Ändert sich ein
+ *  Ergebnis, steht bei der Partie „geändert“. */
+export function recheck(): Promise<number> {
+  const p = pruefung.then(alleGegenRepertoire);
+  pruefung = p.catch(() => {});
+  return p;
+}
+async function alleGegenRepertoire(): Promise<number> {
   if (!run.data) return 0;
   await ensureLc();
-  run.reps = await loadAll();
-  run.index = G.buildIndex(selectedReps());
+  const reps = await loadAll();
+  if (!gleicheListe(reps, run.reps)) run.reps = reps;
+  const gewaehlt = selectedReps();
+  let index = run.index;
+  if (!index || !gleicheListe(gewaehlt, indexAus)) {
+    index = G.buildIndex(gewaehlt);
+    indexAus = [...gewaehlt];
+    geprueft = new WeakSet();
+  }
+  const offen = Object.values(run.data.partien).filter((g) => !g.check || !geprueft.has(g));
+  if (index === run.index && !offen.length) return 0;
   let changed = 0;
-  for (const g of Object.values(run.data.partien)) {
+  const atme = atmen();
+  for (const g of offen) {
+    const p = atme();
+    if (p) await p;
     const before = g.check?.status;
-    g.check = G.checkGame(g, run.index);
+    g.check = G.checkGame(g, index);
+    geprueft.add(g);
     if (before && before !== g.check.status) {
       g.vorher = before;
       changed++;
     }
   }
+  run.index = index;
   run.version++;
   return changed;
+}
+
+/** Partien, die an run vorbei gespeichert wurden (Übernahme aus dem alten Programm), auch hier führen */
+export function partienNachtragen(d: G.GamesData) {
+  if (!run.data) return;
+  for (const [id, g] of Object.entries(d.partien)) run.data.partien[id] ??= g;
+  run.version++;
 }
 
 const teilen = (s: string) => s.split(/[,;]/).map((x) => x.trim()).filter(Boolean);

@@ -617,6 +617,67 @@ const ABLAEUFE = {
     soll((await datei(p, 'Weiß.pgn')) === PGN, 'Original verändert');
     return p;
   },
+  async 'Editor: Kommentar tippen, sofort die Datei wechseln, dort weiterschreiben'() {
+    const p = await seite({ ls: { 'ed-unten': 'kom' }, dateien: { 'Schwarz.pgn': '[Event "Schwarz"]\n[Orientation "black"]\n\n1. e4 c5 *\n' } });
+    await gehe(p, 'editor');
+    const feld = p.locator('main textarea:visible').first();
+    const wahl = p.locator('main select:visible').first();
+    await bis(async () => (await wahl.locator('option').count()) >= 2 && (await feld.count()), 'Editor nicht bereit');
+    for (const [i, [von, nach]] of [['Weiß.pgn', 'Schwarz.pgn'], ['Schwarz.pgn', 'Weiß.pgn']].entries()) {
+      await wahl.selectOption(von);
+      await p.waitForTimeout(400);
+      await feld.fill('davor' + i);
+      await wahl.selectOption(nach);
+      await p.waitForTimeout(400);
+      await feld.fill('danach' + i);
+      await feld.blur();
+      await bis(async () => (await datei(p, von)).includes('davor' + i), 'Kommentar der ersten Datei fehlt');
+      await bis(async () => (await datei(p, nach)).includes('danach' + i), 'erste Änderung nach dem Wechsel verloren');
+    }
+    // hin und sofort zurück: der eben getippte Text steht noch da
+    await feld.fill('zurück');
+    await wahl.selectOption('Schwarz.pgn');
+    await wahl.selectOption('Weiß.pgn');
+    await p.waitForTimeout(400);
+    soll((await feld.inputValue()) === 'zurück', 'nach dem Zurückwechseln alter Text: ' + (await feld.inputValue()));
+    soll(!/außerhalb geändert/.test(await p.locator('main').innerText()), 'falsche Meldung');
+    return p;
+  },
+  async 'Partienliste bleibt beim Eintragen neuer Bewertungen stehen, verdeckte Auswertung rechnet erst beim Öffnen'() {
+    const partien = Object.fromEntries(Array.from({ length: 260 }, (_, i) => ['p' + i, { id: 'p' + i, link: '', zeit_ms: Date.UTC(2026, 10, 5) - i * 36e5, farbe: 'white', gegner: 'G' + i, ergebnis: '1-0', tempo: 'Blitz', plattform: 'lichess', moves: 'e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#', evals: i < 40 ? null : [20, 20, 20, 20, 20, 20] }]));
+    const p = await seite({ kv: { games: { partien }, 'lichess-name': 'x', 'lc-autostart': false }, ls: { nachrechnen: '1' } });
+    await gehe(p, 'games/tab-list');
+    await bis(async () => (await p.locator('.partie').count()) >= 60, 'Liste fehlt');
+    await bis(async () => {
+      await p.evaluate(() => scrollBy(0, 4000));
+      return (await p.locator('.partie').count()) > 180;
+    }, 'Liste lädt nicht nach', 30000);
+    const stand = () => p.evaluate(() => [document.querySelectorAll('.partie').length, Math.round(scrollY)]);
+    await p.waitForTimeout(500);
+    const vor = await stand();
+    const eintragen = () => p.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.visibilityState;
+    });
+    const werte = () => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('horsey-analytics'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get('games'); q.onsuccess = () => ok(Object.values(q.result.partien).filter((g) => g.evals_lokal).length); }; }));
+    await bis(async () => (await eintragen(), (await werte()) > 0), 'Nachrechnen trägt nichts ein', 60000);
+    await p.waitForTimeout(500);
+    const nach = await stand();
+    soll(nach[0] >= vor[0] && Math.abs(nach[1] - vor[1]) < 50, `Liste springt: ${vor} → ${nach}`);
+    // Phasen: erst nachspielen, dann der Bericht; nach einem Besuch woanders stehen die neuen Werte da
+    await gehe(p, 'games/tab-phases');
+    const n = async () => +(/(\d+) von 260 ausgewählten|Fehler je Partie 260/.exec(flach(await p.locator('.inhalt').innerText()))?.[1] ?? -1);
+    await bis(async () => (await n()) >= 220, 'Phasen fehlt');
+    const a = await n();
+    await gehe(p, 'analysis');
+    const w = await werte();
+    await bis(async () => (await eintragen(), (await werte()) > w), 'keine weiteren Werte', 60000);
+    await gehe(p, 'games/tab-phases');
+    await bis(async () => (await n()) > a || (await n()) === -1, 'neue Werte fehlen nach der Rückkehr');
+    soll(!p.fehler.length, p.fehler.join());
+    return p;
+  },
   async 'Editor: Variante als eigene Datei herauslösen und hier entfernen'() {
     const p = await seite();
     await gehe(p, 'editor');

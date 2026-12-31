@@ -1,9 +1,10 @@
 // Häufigste Fehler je Repertoire (Leon 22.12.): dieselbe Stellung, derselbe eigene Zug, mehrfach falsch.
 // Ein Fehler ist ein eigener Zug gegen das Repertoire oder einer, der im Schnitt zu viel Gewinnchance kostet.
-import { Chess, normalizeMove, type Position } from 'chessops/chess';
+import { Chess, type Position } from 'chessops/chess';
 import { parseSan, makeSan } from 'chessops/san';
-import { makeUci, parseUci } from 'chessops/util';
-import { epd } from './trainer';
+import { parseUci } from 'chessops/util';
+import { epd } from './stellung';
+import { wegDer } from './weg';
 import { wp } from './blunder';
 import { cpNach } from './fehlerKarte';
 import { buildIndex, type Color, type GameEntry } from './games';
@@ -48,13 +49,9 @@ function schritte(g: GameEntry): Schritt[] {
   let l = gespielt.get(g);
   if (l) return l;
   l = [];
-  const pos = Chess.default();
-  for (const san of g.moves.split(' ').filter(Boolean).slice(0, MAX_ZUG * 2 + 1)) {
-    const m = parseSan(pos, san);
-    if (!m) break;
-    l.push({ epd: epd(pos), uci: makeUci(normalizeMove(pos, m)), san });
-    pos.play(m);
-  }
+  const n = MAX_ZUG * 2 + 1;
+  const w = wegDer(g, n);
+  for (let i = 0; i < Math.min(w.ucis.length, n); i++) l.push({ epd: w.epds[i], uci: w.ucis[i], san: w.sans[i] });
   gespielt.set(g, l);
   return l;
 }

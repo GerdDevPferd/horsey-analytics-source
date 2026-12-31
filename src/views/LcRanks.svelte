@@ -12,6 +12,7 @@
   import { partieLink } from '../lib/partieLink';
   import { openInEditor } from '../lib/nav';
   import * as R from '../lib/report';
+  import { beimErreichen } from '../lib/nachladen';
 
   const games = $derived(berichtPartien());
   const nov = $derived(run.index ? R.novelties(games, run.index) : []);
@@ -37,6 +38,15 @@
       }
     }, 500);
   }
+
+  // Lange Listen (Schwelle 2) kommen beim Scrollen nach: jedes Diagramm ist ein eigenes Brett
+  const PORTION = 30;
+  let gezeigt = $state<Record<string, number>>({ neu: PORTION, ende: PORTION });
+  const nachStand = $derived([schwelle, run.zf, run.lc.von, run.lc.bis].join('|'));
+  $effect(() => {
+    void nachStand;
+    gezeigt = { neu: PORTION, ende: PORTION };
+  });
 
   const sansOf = (path: string) => path.split(' ').map((x) => x.replace(/^\d+\.(\.\.)?/, '')).filter(Boolean);
   function lastMove(path: string): [string, string] | undefined {
@@ -73,7 +83,7 @@
     {#if !list.length}
       <p class="hinweis"><i>{empty}</i></p>
     {/if}
-    {#each list as gr, i (gr.key)}
+    {#each druck.an ? list : list.slice(0, gezeigt[k as string]) as gr, i (gr.key)}
       <div class="rang">
         <div class="rangnr" class:ende={k === 'ende'}>{i + 1}.</div>
         <button class="rangbild" title={t('rp.editor')} onclick={() => openInEditor(gr.farbe, sansOf(gr.path))}>
@@ -93,10 +103,14 @@
         </div>
       </div>
     {/each}
+    {#if !druck.an && list.length > gezeigt[k as string]}<div class="mehr" use:beimErreichen={() => (gezeigt[k as string] += PORTION)}></div>{/if}
   {/if}
 {/each}
 
 <style>
+  .mehr {
+    height: 1px;
+  }
   .lc-schwelle {
     font-size: 0.85rem;
     color: var(--muted);

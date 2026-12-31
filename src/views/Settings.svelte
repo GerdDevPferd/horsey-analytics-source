@@ -33,6 +33,7 @@
   import { inst, installieren } from '../lib/installieren.svelte';
   import { STAERKEN, staerkeLesen, staerkeMerken } from '../lib/staerke';
   import { loadGames, saveGames, importOld } from '../lib/games';
+  import { partienNachtragen } from '../lib/gamesRun.svelte';
   import { nach, nachrechnenSetzen } from '../lib/nachrechnen.svelte';
 
 
@@ -53,6 +54,7 @@
       const d = await loadGames();
       const n = importOld(d, old);
       await saveGames(d);
+      partienNachtragen(d);
       gamesMsg = t('set.importGamesDone', { n });
     } catch (e) {
       gamesErr = importFehler(e);

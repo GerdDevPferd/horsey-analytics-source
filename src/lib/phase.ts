@@ -27,12 +27,18 @@ function wert(y: number, w: number, s: number): number {
     default: return 0;
   }
 }
-const FELDER = Array.from({ length: 49 }, (_, i) => {
-  const [x, y] = [i % 7, Math.floor(i / 7)];
-  const sq = 8 * y + x;
-  return { y: y + 1, set: SquareSet.empty().with(sq).with(sq + 1).with(sq + 8).with(sq + 9) };
-});
-const verzahnt = (b: Board) => FELDER.reduce((a, { y, set }) => a + wert(y, b.white.intersect(set).size(), b.black.intersect(set).size()), 0) > 150;
+const ZWEI = [0, 1, 1, 2];
+/** Summe über alle 2×2-Felder. Rechnet auf den Bits der Reihen, weil es für jede Stellung jeder Partie läuft */
+function verzahnt(b: Board): boolean {
+  const reihe = (s: SquareSet, y: number) => ((y < 4 ? s.lo : s.hi) >>> (8 * (y & 3))) & 255;
+  let summe = 0;
+  for (let y = 0; y < 7; y++) {
+    const [w0, w1, s0, s1] = [reihe(b.white, y), reihe(b.white, y + 1), reihe(b.black, y), reihe(b.black, y + 1)];
+    if (!(w0 | w1 | s0 | s1)) continue;
+    for (let x = 0; x < 7; x++) summe += wert(y + 1, ZWEI[(w0 >> x) & 3] + ZWEI[(w1 >> x) & 3], ZWEI[(s0 >> x) & 3] + ZWEI[(s1 >> x) & 3]);
+  }
+  return summe > 150;
+}
 
 /** Phase einer einzelnen Stellung; in einer Partie geht es nie zurück (phasenfolge) */
 export function phaseVon(b: Board): Phase {

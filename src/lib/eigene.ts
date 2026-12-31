@@ -1,57 +1,58 @@
 // „Meine Partien“ als Quelle der Zugstatistik (Leon, 2026-12-09, wie ed_eigene im alten Programm):
 // je Stellung (nur die ersten 40 Halbzüge) die gespielten Züge mit Ergebnissen, getrennt nach eigener Farbe.
 // Quelle: die Partien des Partien-Checks (Lichess + Chess.com).
-import { Chess } from 'chessops/chess';
 import { epd } from './stellung';
-import { parseSan, makeSan } from 'chessops/san';
-import { makeUci } from 'chessops/util';
-import { makeFen } from 'chessops/fen';
+import { wegDer } from './weg';
+import { atmen } from './atmen';
+import { makeSan } from 'chessops/san';
+import { parseUci } from 'chessops/util';
 import type { Position } from 'chessops/chess';
 import type { ExplorerResult } from './explorer.svelte';
 import { run, ensureLoaded } from './gamesRun.svelte';
-import type { Color } from './games';
+import type { Color, GameEntry } from './games';
 import { imRating, kontoFilter } from './lc';
 
 export const EIGENE_MAX_PLY = 40;
-// n, 1-0, remis, 0-1, san, Summe Gegner-Rating, Partien mit Rating, eigene Punkte (mit Rating), zuletzt (ms)
-type Zeile = [number, number, number, number, string, number, number, number, number];
-let idx: Record<Color, Map<string, Map<string, Zeile>>> | null = null;
+// n, 1-0, remis, 0-1, Summe Gegner-Rating, Partien mit Rating, eigene Punkte (mit Rating), zuletzt (ms)
+type Zeile = [number, number, number, number, number, number, number, number];
+type Index = Record<Color, Map<string, Map<string, Zeile>>>;
+let idx: Promise<Index> | null = null;
 let stand = '';
 
-
-function bauen() {
+/** in Stücken: Bei vielen Partien stünde die Seite sonst sekundenlang */
+function bauen(): Promise<Index> {
   const d = run.data;
   const s = `${run.version}:${d ? Object.keys(d.partien).length : 0}:${kontoFilter.ratingVon}-${kontoFilter.ratingBis}`;
   if (idx && s === stand) return idx;
   stand = s;
-  idx = { white: new Map(), black: new Map() };
-  for (const e of Object.values(d?.partien ?? {})) {
+  return (idx = rechnen(Object.values(d?.partien ?? {}).filter(imRating)));
+}
+async function rechnen(partien: GameEntry[]): Promise<Index> {
+  const idx: Index = { white: new Map(), black: new Map() };
+  const atme = atmen();
+  for (const e of partien) {
+    const p = atme();
+    if (p) await p;
     const sp = e.ergebnis === '1-0' ? 1 : e.ergebnis === '0-1' ? 3 : e.ergebnis.startsWith('1/2') ? 2 : 0;
-    if (!sp || !imRating(e)) continue;
+    if (!sp) continue;
     const punkte = sp === 2 ? 0.5 : (sp === 1) === (e.farbe === 'white') ? 1 : 0;
     const ziel = idx[e.farbe];
-    const pos = Chess.default();
-    let ply = 0;
-    for (const tok of e.moves.split(' ')) {
-      if (!tok || ply >= EIGENE_MAX_PLY) break;
-      const m = parseSan(pos, tok);
-      if (!m) break;
-      const k = epd(pos);
+    const w = wegDer(e, EIGENE_MAX_PLY);
+    for (let ply = 0; ply < Math.min(w.roh.length, EIGENE_MAX_PLY); ply++) {
+      const k = w.epds[ply];
       let z = ziel.get(k);
       if (!z) ziel.set(k, (z = new Map()));
-      const u = makeUci(m);
+      const u = w.roh[ply];
       let r = z.get(u);
-      if (!r) z.set(u, (r = [0, 0, 0, 0, makeSan(pos, m), 0, 0, 0, 0]));
+      if (!r) z.set(u, (r = [0, 0, 0, 0, 0, 0, 0, 0]));
       r[0]++;
       r[sp]++;
       if (e.gegnerElo) {
-        r[5] += e.gegnerElo;
-        r[6]++;
-        r[7] += punkte;
+        r[4] += e.gegnerElo;
+        r[5]++;
+        r[6] += punkte;
       }
-      r[8] = Math.max(r[8], e.zeit_ms || 0);
-      pos.play(m);
-      ply++;
+      r[7] = Math.max(r[7], e.zeit_ms || 0);
     }
   }
   return idx;
@@ -61,10 +62,10 @@ function bauen() {
 export async function eigeneZuege(pos: Position, farbe: Color): Promise<ExplorerResult | null> {
   await ensureLoaded();
   if (!run.data || !Object.keys(run.data.partien).length) return null;
-  const z = bauen()[farbe].get(epd(pos));
+  const z = (await bauen())[farbe].get(epd(pos));
   const moves = [...(z?.entries() ?? [])]
     .sort((a, b) => b[1][0] - a[1][0])
-    .map(([uci, [, w, d, b, san, elo, ne, pk, zuletzt]]) => ({ uci, san, white: w, draws: d, black: b, perf: ne ? leistung(elo / ne, pk / ne) : undefined, gegnerSchnitt: ne ? Math.round(elo / ne) : undefined, zuletzt: zuletzt || undefined }));
+    .map(([uci, [, w, d, b, elo, ne, pk, zuletzt]]) => ({ uci, san: makeSan(pos, parseUci(uci)!), white: w, draws: d, black: b, perf: ne ? leistung(elo / ne, pk / ne) : undefined, gegnerSchnitt: ne ? Math.round(elo / ne) : undefined, zuletzt: zuletzt || undefined }));
   const sum = (k: 'white' | 'draws' | 'black') => moves.reduce((a, m) => a + m[k], 0);
   return { white: sum('white'), draws: sum('draws'), black: sum('black'), moves } as ExplorerResult;
 }

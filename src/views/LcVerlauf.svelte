@@ -248,7 +248,7 @@
       {#snippet kopf()}{mass === 'median' ? t('lv.depthTitleMed') : t('lv.depthTitle')}<Help text={t('lv.depthHint')} />{/snippet}
       {#snippet grafik()}<Bars werte={tiefeMonat.balken} max={tiefeMonat.max} farben="#607d8b" fmt={fz} yTitel={t('lv.moves')} />{/snippet}
       {#snippet tabelle()}
-      {#key run.version}
+      {#key run.bericht}
         <table use:sortable={t('lb.sortTip')}>
           <thead><tr><th>{t('lv.month')}</th><th>{t('ed.white')}</th><th>{t('ed.black')}</th><th>{t('lv.total')}</th></tr></thead>
           <tbody>
@@ -273,7 +273,7 @@
         <Stacked zeilen={verlaufMonat} farben={ST.map(([, , f]) => f)} />
       {/snippet}
       {#snippet tabelle()}
-      {#key run.version}
+      {#key run.bericht}
         <table use:sortable={t('lb.sortTip')}>
           <thead><tr><th>{t('lv.month')}</th><th>{t('lv.games')}</th><th>{t('lv.stDev')}</th><th>{t('lv.stNov')}</th><th>{t('lv.stEndShort')}</th></tr></thead>
           <tbody>
@@ -294,7 +294,7 @@
       {#snippet kopf()}{t('lv.scoreTitle')}<Help text={t('lv.scoreHint')} />{/snippet}
       {#snippet grafik()}<Bars werte={nachVerlauf.balken} max={100} farben={nachVerlauf.farben} fmt={(v) => f0(v) + ' %'} />{/snippet}
       {#snippet tabelle()}
-    {#key run.version}
+    {#key run.bericht}
       <table use:sortable={t('lb.sortTip')}>
         <thead>
           <tr><th></th><th>{t('lv.games')}</th><th>{t('lv.wins')}</th><th>{t('lv.draws')}</th><th>{t('lv.losses')}</th><th>{t('lv.points')}</th><th>{depthHead}</th></tr>
@@ -322,7 +322,7 @@
       {#snippet kopf()}{t('lv.depthScoreTitle')}<Help text={t('lv.depthScoreHint')} />{/snippet}
       {#snippet grafik()}<Bars werte={nachTiefe.balken} max={100} farben="#607d8b" fmt={(v) => f0(v) + ' %'} yTitel={t('lv.points')} />{/snippet}
       {#snippet tabelle()}
-    {#key run.version}
+    {#key run.bericht}
       <table use:sortable={t('lb.sortTip')}>
         <thead>
           <tr><th></th><th>{t('lv.games')}</th><th>{t('lv.share')}</th><th>{t('lv.wins')}</th><th>{t('lv.draws')}</th><th>{t('lv.losses')}</th><th>{t('lv.points')}</th></tr>
@@ -347,7 +347,7 @@
         <Stacked zeilen={nachFormat.map((z) => ({ ...z, name: `${z.name} (${z.anz})` }))} farben={ST.map(([, , f]) => f)} />
       {/snippet}
       {#snippet tabelle()}
-    {#key run.version}
+    {#key run.bericht}
       <table use:sortable={t('lb.sortTip')}>
         <thead>
           <tr><th>{t('lv.tf')}</th><th>{t('lv.games')}</th><th>{t('lv.stDev')}</th><th>{t('lv.stNov')}</th><th>{t('lv.stEndShort')}</th><th>{depthHead}</th><th>{t('lv.points')}</th></tr>

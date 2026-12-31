@@ -12,7 +12,8 @@ import { makeFen } from 'chessops/fen';
 import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import { ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
-import { epd } from './trainer';
+import { epd } from './stellung';
+import { wegDer } from './weg';
 import type { Color, GameEntry, RepIndex } from './games';
 import { loadAll } from './repertoires';
 import { readFile, writeFile } from './files.svelte';
@@ -61,15 +62,12 @@ export function countGames(games: GameEntry[], idx: RepIndex, ignored: Set<strin
   for (const g of games) {
     if (!g.check || g.check.status === 'nicht_im_rep') continue;
     if (!tempoErlaubt(g, opt.rb_tempo)) continue; // Optionen › Eigene Partien: Zeitformate
-    const pos = Chess.default();
-    const ucis: string[] = [];
-    const sans = g.moves.split(' ').filter(Boolean).slice(0, MAX_PLIES);
-    for (let i = 0; i < sans.length; i++) {
-      const m = parseSan(pos, sans[i]);
-      if (!m) break;
-      const u = makeUci(m);
-      if (myTurn(pos, g.farbe)) {
-        const e = epd(pos);
+    for (let i = 0; i < MAX_PLIES; i++) {
+      const w = wegDer(g, i + 1);
+      if (w.roh.length <= i) break;
+      const u = w.roh[i];
+      if ((i % 2 ? 'black' : 'white') === g.farbe) {
+        const e = w.epds[i];
         const rep = own(idx, g.farbe, e);
         if (rep) {
           if (!rep.has(u)) break; // du bist abgewichen
@@ -77,15 +75,13 @@ export function countGames(games: GameEntry[], idx: RepIndex, ignored: Set<strin
           const k = keyOf(g.farbe, e);
           if (ignored.has(k)) break;
           let c = out.get(k);
-          if (!c) out.set(k, (c = { farbe: g.farbe, epd: e, anzahl: 0, zuege: new Map(), partien: [], pfad: [...ucis] }));
+          if (!c) out.set(k, (c = { farbe: g.farbe, epd: e, anzahl: 0, zuege: new Map(), partien: [], pfad: w.roh.slice(0, i) }));
           c.anzahl++;
           c.zuege.set(u, (c.zuege.get(u) ?? 0) + 1);
           c.partien.push({ zeit: g.zeit_ms, link: g.link, ply: i });
           break;
         }
       }
-      ucis.push(u);
-      pos.play(m);
     }
   }
   return out;

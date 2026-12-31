@@ -15,7 +15,8 @@ import { parseSan, makeSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import { aendern, get } from './db';
 import { bestandZusammen } from './zusammen';
-import { epd } from './trainer';
+import { epd, fromFen } from './stellung';
+import { wegDer } from './weg';
 import { t } from './i18n.svelte';
 import type { LoadedRep } from './repertoires';
 
@@ -541,33 +542,35 @@ export function buildIndex(reps: LoadedRep[]): RepIndex {
 
 export function checkGame(g: GameEntry, idx: RepIndex): CheckResult {
   const rep = idx[g.farbe];
-  const pos = Chess.default();
-  if (!rep.has(epd(pos))) return { status: 'nicht_im_rep', halbzuege: 0 };
-  const sans = g.moves.split(' ').filter(Boolean);
-  const played: string[] = [];
-  for (const san of sans) {
-    const key = epd(pos);
+  let w = wegDer(g, 0);
+  if (!rep.has(w.epds[0])) return { status: 'nicht_im_rep', halbzuege: 0 };
+  for (let ply = 0; ; ply++) {
+    const key = w.epds[ply];
+    const linie = () => w.sans.slice(0, ply).join(' ');
     const allowed = rep.get(key);
-    if (!allowed || allowed.size === 0) return { status: 'ende', halbzuege: played.length, epd: key, linie: played.join(' ') };
-    const m = parseSan(pos, san);
-    if (!m) break;
-    const u = makeUci(normalizeMove(pos, m));
-    if (allowed.has(u)) {
-      played.push(san);
-      pos.play(m);
-      continue;
-    }
-    const erwartet = [...allowed].map((x) => makeSan(pos, parseUci(x)!));
+    if (!allowed?.size) return { status: 'ende', halbzuege: ply, epd: key, linie: linie() };
+    w = wegDer(g, ply + 1);
+    if (w.ucis.length <= ply) return { status: 'ende', halbzuege: ply, epd: key, linie: linie() };
+    if (allowed.has(w.ucis[ply])) continue;
     return {
-      status: pos.turn === g.farbe ? 'abweichung' : 'neuerung',
-      halbzuege: played.length,
-      gespielt: san,
-      erwartet: erwartet.sort(),
+      status: (ply % 2 ? 'black' : 'white') === g.farbe ? 'abweichung' : 'neuerung',
+      halbzuege: ply,
+      gespielt: w.sans[ply],
+      erwartet: [...erwartetSan(key, allowed)],
       epd: key,
-      linie: played.join(' '),
+      linie: linie(),
     };
   }
-  return { status: 'ende', halbzuege: played.length, epd: epd(pos), linie: played.join(' ') };
+}
+// Viele Partien verlassen das Repertoire an derselben Stelle: die Züge dort nur einmal ausschreiben
+const sanMerker = new WeakMap<Set<string>, string[]>();
+function erwartetSan(key: string, allowed: Set<string>): string[] {
+  let l = sanMerker.get(allowed);
+  if (!l || l.length !== allowed.size) {
+    const pos = fromFen(key);
+    sanMerker.set(allowed, (l = [...allowed].map((x) => makeSan(pos, parseUci(x)!)).sort()));
+  }
+  return l;
 }
 
 /** Link zur Stelle in der Partie (Lichess: #Halbzug). */

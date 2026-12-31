@@ -312,13 +312,17 @@ export function counts(d: TrainerData, cards: Map<string, Card>, newPerDay: numb
 }
 
 /** tr_log: eine Wiederholung im Verlauf zählen (Tag der Wiederholung), dazu Stand von heute. */
-function log(d: TrainerData, art: string, ok: boolean, t?: number) {
+function log(d: TrainerData, art: string, ok: boolean, t?: number, stand = true) {
   const dt = t ? new Date(t * 1000) : new Date();
   const day = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
   const v = ((d.verlauf ??= {})[day] ??= {});
   v[art] = (v[art] ?? 0) + 1;
   if (!ok) v[`${art}_f`] = (v[`${art}_f`] ?? 0) + 1;
   d.verlauf_seit ??= today();
+  if (stand) standMerken(d);
+}
+/** Lernstand von heute; zählt alle Karten, bei vielen Antworten auf einmal deshalb nur zum Schluss */
+function standMerken(d: TrainerData) {
   const z = { e: 0, es: 0, t: 0, ts: 0 };
   for (const [k, x] of Object.entries(d.karten)) {
     const tk = k.startsWith('taktik|');
@@ -492,7 +496,7 @@ export function applyGames(
               x.richtig = (x.richtig ?? 0) + 1;
               x.zuletzt = t;
               x.partie = { t, link: g.link, ok: true, halbzug: i };
-              log(d, 'partie', true, t);
+              log(d, 'partie', true, t, false);
               n++;
             }
           } else if (i === r && g.check!.status === 'abweichung' && !card.loesung.includes(u)) {
@@ -507,7 +511,7 @@ export function applyGames(
             x.falsch = (x.falsch ?? 0) + 1;
             x.zuletzt = t;
             x.partie = { t, link: g.link, ok: false, halbzug: i, zug: sans[i] };
-            log(d, 'partie', false, t);
+            log(d, 'partie', false, t, false);
             n++;
           }
         }
@@ -515,5 +519,6 @@ export function applyGames(
       pos.play(m);
     }
   }
+  if (n) standMerken(d);
   return n;
 }

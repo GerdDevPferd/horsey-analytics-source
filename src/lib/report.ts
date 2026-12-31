@@ -2,7 +2,8 @@
 import { Chess, type Position } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { parseUci } from 'chessops/util';
-import { epd } from './trainer';
+import { epd } from './stellung';
+import { wegDer } from './weg';
 import { clampCp, ownResult, type Color, type GameEntry, type RepIndex } from './games';
 
 export interface Group {
@@ -18,15 +19,17 @@ export interface Group {
   last: number;
 }
 
-function replay(g: GameEntry, n: number): { pos: Position; sans: string[] } | null {
-  const sans = g.moves.split(' ').filter(Boolean);
+/** Stellung nach n Halbzügen (oder am Ende der Partie); null = ein Zug davor ist unlesbar */
+function nach(g: GameEntry, n: number): { epd: string; sans: string[] } | null {
+  const w = wegDer(g, n);
+  const bis = Math.min(n, w.sans.length);
+  return w.ucis.length < bis ? null : { epd: w.epds[bis], sans: w.sans };
+}
+/** dieselbe Stellung zum Zeigen, mit Zugnummer: nur einmal je Gruppe nötig */
+function replay(sans: string[], n: number): Position {
   const pos = Chess.default();
-  for (let i = 0; i < n && i < sans.length; i++) {
-    const m = parseSan(pos, sans[i]);
-    if (!m) return null;
-    pos.play(m);
-  }
-  return { pos, sans };
+  for (const san of sans.slice(0, n)) pos.play(parseSan(pos, san)!);
+  return pos;
 }
 
 export function pathText(sans: string[], n: number): string {
@@ -53,12 +56,12 @@ export function novelties(games: GameEntry[], idx: RepIndex): Group[] {
   for (const g of games) {
     const c = g.check;
     if (c?.status !== 'neuerung') continue;
-    const r = replay(g, c.halbzuege + 1);
+    const r = nach(g, c.halbzuege + 1);
     if (!r) continue;
-    const key = `${g.farbe}|${epd(r.pos)}`;
-    if (idx[g.farbe].has(epd(r.pos))) continue;
+    const key = `${g.farbe}|${r.epd}`;
+    if (idx[g.farbe].has(r.epd)) continue;
     let gr = groups.get(key);
-    if (!gr) groups.set(key, (gr = { key, farbe: g.farbe, fen: r.pos, lastMove: r.sans[c.halbzuege], path: pathText(r.sans, c.halbzuege + 1), games: [], answers: new Map(), points: null, last: 0 }));
+    if (!gr) groups.set(key, (gr = { key, farbe: g.farbe, fen: replay(r.sans, c.halbzuege + 1), lastMove: r.sans[c.halbzuege], path: pathText(r.sans, c.halbzuege + 1), games: [], answers: new Map(), points: null, last: 0 }));
     gr.games.push({ g, ply: c.halbzuege + 1 });
     const mine = r.sans[c.halbzuege + 1];
     if (mine) gr.answers.set(mine, (gr.answers.get(mine) ?? 0) + 1);
@@ -72,20 +75,20 @@ export function ends(games: GameEntry[], idx: RepIndex): Group[] {
   for (const g of games) {
     const c = g.check;
     if (c?.status !== 'ende' || !c.halbzuege) continue;
-    let r = replay(g, c.halbzuege);
+    let r = nach(g, c.halbzuege);
     if (!r) continue;
     let ply = c.halbzuege;
-    if (r.pos.turn !== g.farbe) {
+    if ((ply % 2 ? 'black' : 'white') !== g.farbe) {
       // Linie endet nach deinem Zug: der folgende Gegnerzug zählt
       if (ply >= r.sans.length) continue;
-      r = replay(g, ply + 1);
+      r = nach(g, ply + 1);
       if (!r) continue;
       ply++;
     }
-    const key = `${g.farbe}|${epd(r.pos)}`;
-    if (idx[g.farbe].get(epd(r.pos))?.size) continue;
+    const key = `${g.farbe}|${r.epd}`;
+    if (idx[g.farbe].get(r.epd)?.size) continue;
     let gr = groups.get(key);
-    if (!gr) groups.set(key, (gr = { key, farbe: g.farbe, fen: r.pos, lastMove: r.sans[ply - 1], path: pathText(r.sans, ply), games: [], answers: new Map(), points: null, last: 0 }));
+    if (!gr) groups.set(key, (gr = { key, farbe: g.farbe, fen: replay(r.sans, ply), lastMove: r.sans[ply - 1], path: pathText(r.sans, ply), games: [], answers: new Map(), points: null, last: 0 }));
     gr.games.push({ g, ply });
     const mine = r.sans[ply];
     if (mine) gr.answers.set(mine, (gr.answers.get(mine) ?? 0) + 1);
@@ -99,11 +102,11 @@ export function deviations(games: GameEntry[]): Group[] {
   for (const g of games) {
     const c = g.check;
     if (c?.status !== 'abweichung') continue;
-    const r = replay(g, c.halbzuege);
+    const r = nach(g, c.halbzuege);
     if (!r) continue;
     const key = `${g.farbe}|${c.epd}`;
     let gr = groups.get(key);
-    if (!gr) groups.set(key, (gr = { key, farbe: g.farbe, fen: r.pos, lastMove: (c.erwartet ?? []).join(', '), path: pathText(r.sans, c.halbzuege), games: [], answers: new Map(), points: null, last: 0 }));
+    if (!gr) groups.set(key, (gr = { key, farbe: g.farbe, fen: replay(r.sans, c.halbzuege), lastMove: (c.erwartet ?? []).join(', '), path: pathText(r.sans, c.halbzuege), games: [], answers: new Map(), points: null, last: 0 }));
     gr.games.push({ g, ply: c.halbzuege });
     gr.answers.set(c.gespielt!, (gr.answers.get(c.gespielt!) ?? 0) + 1);
   }
@@ -252,6 +255,13 @@ export interface StellFarbe {
   tiefe: { key: string; n: number; ein: number; fuenf: number }[];
 }
 
+/** Zahl der Steine in einer EPD: Buchstaben bis zum ersten Leerzeichen */
+function steine(e: string): number {
+  let n = 0;
+  for (let i = 0; e.charCodeAt(i) > 32; i++) if (e.charCodeAt(i) > 64) n++;
+  return n;
+}
+
 /** Wie oft jede Stellung deines Repertoires in deinen Partien erreicht wurde (je Partie einmal, Zugumstellungen
  *  eingeschlossen, die ersten 40 Züge) – wie stellungs_haeufigkeit im alten Programm. */
 export function stellungsHaeufigkeit(games: GameEntry[], idx: RepIndex): StellFarbe[] {
@@ -261,18 +271,18 @@ export function stellungsHaeufigkeit(games: GameEntry[], idx: RepIndex): StellFa
     if (!rep.size || !rep.get(epd(Chess.default()))?.size) continue;
     const zaehler = new Map<string, number>();
     let partien = 0;
+    // Steine kommen nie dazu: Sind es weniger als in jeder Stellung des Repertoires, ist die Partie endgültig draußen
+    let wenigste = 32;
+    for (const k of rep.keys()) wenigste = Math.min(wenigste, steine(k));
     for (const g of games) {
       if (g.farbe !== farbe) continue;
       partien++;
-      const pos = Chess.default();
       const seen = new Set<string>();
-      const sans = g.moves.split(' ').filter(Boolean);
-      for (let i = 0; i < sans.length && i < 80; i++) {
-        const m = parseSan(pos, sans[i]);
-        if (!m) break;
-        pos.play(m);
-        const k = epd(pos);
+      for (let i = 1; i <= 80; i++) {
+        const k = wegDer(g, i).epds[i];
+        if (k === undefined) break;
         if (rep.has(k)) seen.add(k);
+        else if (steine(k) < wenigste) break;
       }
       for (const k of seen) zaehler.set(k, (zaehler.get(k) ?? 0) + 1);
     }
