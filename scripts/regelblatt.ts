@@ -61,9 +61,9 @@ export const FETT: Record<Sprache, Record<string, string>> = {
     zentrumFrei: 'no piece right in front of your own d- or e-pawn', dame: 'The queen moves only once',
     freibauerVor: 'Passed pawn', freibauerSchutz: 'Protect your passed pawn', freibauerBlockade: 'Blockade an enemy passed pawn', bauernAngreifen: 'attack pawns',
     bauernHolen: 'grab pawns', tauschAnbieten: 'offer trades', mehrheit: 'push the pawn majority',
-    figurVerbessern: 'Give the piece with the fewest squares', koenigMitte: 'king to the center', bauerMitte: 'Pawn move in the center', bauer: 'Any other pawn move.',
-    zufall: 'any move', mitte: 'furthest from the edge toward the center',
-    punkteTie: 'leaves it with the best position', mitteTie: 'furthest from the edge toward the center',
+    figurVerbessern: 'Give the piece with the fewest squares', koenigMitte: 'king to the centre', bauerMitte: 'Pawn move in the centre', bauer: 'Any other pawn move.',
+    zufall: 'any move', mitte: 'furthest from the edge towards the centre',
+    punkteTie: 'leaves it with the best position', mitteTie: 'furthest from the edge towards the centre',
   },
 };
 
@@ -88,7 +88,7 @@ const T = {
     stufe: 'Level', stufen: 'Levels',
     soEinfach: ['Pick a level. Only the lines with a dot in its column apply.', 'Before every move, go through them from top to bottom.', 'Play the first move a line gives you.'],
     soVoll: ['Pick a level. Skip every line with a higher number; outlined ones apply only on the levels named.', 'Before every move, go through the others from top to bottom.', 'Play the first move a line gives you.'],
-    werte: 'What the pieces are worth', brett: 'Toward the center: which move is better?',
+    werte: 'What the pieces are worth', brett: 'Towards the centre: which move is better?',
     brettText: 'Number of the target square minus number of the starting square: the biggest gain wins. If tied, the target square with the higher number wins, then choose freely. Example: knight from b1 to c3 gains 2, to a3 gains 0.',
     zufall1: 'On level 1, always choose freely between equal moves.',
     hand: 'By hand:', handText: 'No human calculates that many lines. Ask yourself instead: does my move lose something, or am I missing a win? Then take the next move the rules give.',

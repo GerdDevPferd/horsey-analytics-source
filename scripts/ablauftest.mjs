@@ -4241,11 +4241,11 @@ ABLAEUFE['Prognose: Titelleiste deckt den Inhalt ab, Grundlage in der Sprache de
     const h = document.documentElement;
     h.classList.add('wco');
     for (const [k, v] of Object.entries({ '--tb-w': '1140px', '--tb-h': '33px' })) h.style.setProperty(k, v);
-    const u = [...document.querySelectorAll('main h2, main h3')].find((e) => /win chance after/.test(e.textContent));
+    const u = [...document.querySelectorAll('main h2, main h3')].find((e) => /winning chance after/.test(e.textContent));
     scrollBy(0, u.getBoundingClientRect().top - 6);
   });
   const oben = await p.evaluate(() => {
-    const u = [...document.querySelectorAll('main h2, main h3')].find((e) => /win chance after/.test(e.textContent)).getBoundingClientRect();
+    const u = [...document.querySelectorAll('main h2, main h3')].find((e) => /winning chance after/.test(e.textContent)).getBoundingClientRect();
     const y = u.top + 10;
     const streifen = document.querySelector('.shell > .kopf');
     // von oben nach unten: Der deckende Streifen muss vor der Überschrift kommen

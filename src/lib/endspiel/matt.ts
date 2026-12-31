@@ -65,7 +65,7 @@ export const MATT: Kapitel = {
         '<p>Drei Schritte:</p><ul><li><b>Einsperren:</b> Stell die Dame einen Springerzug vom König entfernt auf und folge ihm, bis er am Rand steht.</li><li><b>Aufhören:</b> Sobald er dort nur noch zwei Felder hat, bleibt die Dame stehen, sonst droht Patt.</li><li><b>König holen:</b> Dein König läuft heran und deckt die Dame beim Matt.</li></ul>',
         '<p>Three steps:</p><ul><li><b>Lock him in:</b> place the queen a knight’s move away from the king and follow him until he stands on the edge.</li><li><b>Stop:</b> as soon as he has only two squares left there, the queen stays put, otherwise stalemate looms.</li><li><b>Bring the king:</b> your king walks over and protects the queen when she mates.</li></ul>',
       ),
-      bild: { fen: '8/8/4k3/8/5Q2/8/8/4K3 b - - 0 1', pfeile: ['f4e6'], rot: ['d6', 'e5', 'd4', 'f7', 'f5'] },
+      bild: { fen: '8/8/4k3/8/5Q2/8/8/4K3 b - - 0 1', pfeile: ['f4e6'], rot: ['d6', 'e5', 'f7', 'f6', 'f5'] },
       uebungen: [
         { id: 'matt1', stufe: 1, fen: '3k4/8/3K4/8/8/8/8/6Q1 w - - 0 1', ziel: 'gewinn', matt: 1, text: t('<p>So sieht das Ziel aus: Der König steht am Rand, deiner steht ihm gegenüber und nimmt ihm drei Felder.</p>', '<p>This is what you are aiming for: the king is on the edge, and yours faces him and takes away three squares.</p>'), auftrag: t('Setz in einem Zug matt.', 'Give mate in one.') },
         { id: 'matt2', stufe: 1, fen: '8/8/8/8/K1Q5/8/8/1k6 w - - 0 1', ziel: 'gewinn', matt: 2, text: t('<p>Die Dame sperrt den König schon ein. Es fehlt nur dein König.</p>', '<p>The queen already locks the king in. Only your king is missing.</p>'), auftrag: t('Welche Figur muss näher heran?', 'Which piece has to come closer?') },
@@ -148,8 +148,8 @@ export const MATT: Kapitel = {
       titel: t('Zwei Läufer', 'Two bishops'),
       bis: 'matt',
       prinzip: t(
-        '<p>Zwei Läufer <b>nebeneinander</b> bilden eine Wand aus zwei Diagonalen, über die der König nicht kommt. Schieb die Wand Schritt für Schritt vor, dein König geht mit und deckt die Lücken.</p><p>Matt geht nur in einer <b>Ecke</b>, aber in jeder der vier. Dort nimmt ein Läufer die Fluchtfelder, der andere gibt Schach.</p>',
-        '<p>Two bishops <b>side by side</b> form a wall of two diagonals that the king cannot cross. Push the wall forward step by step while your king comes along and covers the gaps.</p><p>Mate only works in a <b>corner</b>, but in any of the four. There one bishop takes the escape squares and the other gives check.</p>',
+        '<p>Zwei Läufer <b>nebeneinander</b> bilden eine Wand aus zwei Diagonalen, über die der König nicht kommt. Schieb die Wand Schritt für Schritt vor, dein König geht mit und deckt die Lücken.</p><p>Erzwingen lässt sich das Matt nur in einer <b>Ecke</b>, aber in jeder der vier. Dort nimmt ein Läufer die Fluchtfelder, der andere gibt Schach.</p>',
+        '<p>Two bishops <b>side by side</b> form a wall of two diagonals that the king cannot cross. Push the wall forward step by step while your king comes along and covers the gaps.</p><p>You can force mate only in a <b>corner</b>, but in any of the four. There one bishop takes the escape squares and the other gives check.</p>',
       ),
       bild: { fen: '8/8/4k3/8/3BB3/3K4/8/8 w - - 0 1', rot: ['c5', 'e5', 'f5', 'd5', 'f6', 'c6', 'b6', 'g6'] },
       uebungen: [
@@ -166,8 +166,8 @@ export const MATT: Kapitel = {
       titel: t('Läufer und Springer', 'Bishop and knight'),
       bis: 'matt',
       prinzip: t(
-        '<p>Das schwerste Grundmatt. Zerleg es in drei Teile und lern sie <b>von hinten</b>:</p><ul><li><b>Das Matt</b> geht nur in einer Ecke, die <b>dieselbe Farbe wie dein Läufer</b> hat.</li><li><b>Die Wanderung:</b> In der falschen Ecke wartet der Verteidiger. Von dort treibst du ihn am Rand entlang in die richtige. Der Springer springt dabei ein W: f7, e5, d7, c5, b7.</li><li><b>An den Rand drängen:</b> Dein König und die beiden Figuren arbeiten eng zusammen.</li></ul><p>Du hast 50 Züge. Mit Plan brauchst du höchstens 33.</p>',
-        '<p>The hardest basic mate. Break it into three parts and learn them <b>from the end</b>:</p><ul><li><b>The mate</b> only works in a corner of <b>the same colour as your bishop</b>.</li><li><b>The march:</b> the defender waits in the wrong corner. From there you drive him along the edge into the right one. The knight jumps a W: f7, e5, d7, c5, b7.</li><li><b>Pushing him to the edge:</b> your king and both pieces work closely together.</li></ul><p>You have 50 moves. With a plan you need 33 at most.</p>',
+        '<p>Das schwerste Grundmatt. Zerleg es in drei Teile und lern sie <b>von hinten</b>:</p><ul><li><b>Das Matt</b> lässt sich nur in einer Ecke erzwingen, die <b>dieselbe Farbe wie dein Läufer</b> hat.</li><li><b>Die Wanderung:</b> In der falschen Ecke wartet der Verteidiger. Von dort treibst du ihn am Rand entlang in die richtige. Der Springer springt dabei ein W: f7, e5, d7, c5, b7.</li><li><b>An den Rand drängen:</b> Dein König und die beiden Figuren arbeiten eng zusammen.</li></ul><p>Du hast 50 Züge. Mit Plan brauchst du höchstens 33.</p>',
+        '<p>The hardest basic mate. Break it into three parts and learn them <b>from the end</b>:</p><ul><li><b>The mate</b> can be forced only in a corner of <b>the same colour as your bishop</b>.</li><li><b>The march:</b> the defender waits in the wrong corner. From there you drive him along the edge into the right one. The knight jumps a W: f7, e5, d7, c5, b7.</li><li><b>Pushing him to the edge:</b> your king and both pieces work closely together.</li></ul><p>You have 50 moves. With a plan you need 33 at most.</p>',
       ),
       bild: { fen: '7k/5N2/5K2/8/4B3/8/8/8 b - - 0 1', pfeile: ['f7e5', 'e5d7', 'd7c5', 'c5b7'], felder: ['a8'], rot: ['h8'] },
       uebungen: [
@@ -177,7 +177,7 @@ export const MATT: Kapitel = {
           stufe: 1,
           fen: '8/8/4k3/8/2K1B3/3N4/8/8 w - - 0 1',
           ziel: 'gewinn',
-          auftrag: t('Klick die beiden Ecken an, in denen dieser Läufer mattsetzen kann.', 'Click the two corners where this bishop can give mate.'),
+          auftrag: t('Klick die beiden Ecken an, in denen du mit diesem Läufer das Matt erzwingen kannst.', 'Click the two corners where you can force mate with this bishop.'),
           richtig: ['a8', 'h1'],
           schluss: t('Der Läufer steht auf Weiß, also gehen nur die weißen Ecken a8 und h1.', 'The bishop is on a light square, so only the light corners a8 and h1 work.'),
         },
@@ -224,7 +224,7 @@ export const MATT: Kapitel = {
         },
         { id: '0', stufe: 2, fen: '7k/8/5K2/5N2/8/8/8/2B5 w - - 0 1', ziel: 'gewinn', auftrag: t('Der Läufer steht auf Schwarz, h8 ist jetzt die richtige Ecke. Setz matt.', 'The bishop is on a dark square, so h8 is now the right corner. Give mate.') },
         { id: 'w-allein', stufe: 2, fen: '7k/8/5K2/4N3/4B3/8/8/8 w - - 0 1', ziel: 'gewinn', auftrag: t('Die ganze Wanderung ohne Vorgabe: von h8 nach a8 und matt.', 'The whole march without guidance: from h8 to a8 and mate.') },
-        { id: 'an-den-rand', stufe: 2, fen: '8/8/4k3/8/2K1B3/3N4/8/8 w - - 0 1', ziel: 'gewinn', koenigAuf: RAND, text: t('<p>Der dritte Teil. Der Springer steht am besten <b>neben dem Läufer oder zwei Felder daneben</b>, dann decken sie verschiedene Farben. Dein König drängt in der Mitte.</p>', '<p>The third part. The knight works best <b>next to the bishop or two squares beside it</b>, so that they cover different colours. Your king does the pushing in the centre.</p>'), auftrag: t('Dräng den König an den Rand, egal an welchen.', 'Push the king to the edge, no matter which one.') },
+        { id: 'an-den-rand', stufe: 2, fen: '8/8/4k3/8/2K1B3/3N4/8/8 w - - 0 1', ziel: 'gewinn', koenigAuf: RAND, text: t('<p>Der dritte Teil. Der Springer steht am besten <b>schräg neben dem Läufer oder zwei Felder daneben</b>, dann decken sie verschiedene Farben. Dein König drängt in der Mitte.</p>', '<p>The third part. The knight works best <b>diagonally next to the bishop or two squares beside it</b>, so that they cover different colours. Your king does the pushing in the centre.</p>'), auftrag: t('Dräng den König an den Rand, egal an welchen.', 'Push the king to the edge, no matter which one.') },
         { id: '1', stufe: 3, fen: 'k7/8/2K5/8/8/8/8/2B1N3 w - - 0 1', ziel: 'gewinn', auftrag: t('Falsche Ecke, die Figuren stehen noch weit weg. Treib ihn hinüber.', 'Wrong corner, and the pieces are still far away. Drive him across.') },
         { id: '2', stufe: 3, fen: '8/8/3k4/8/8/8/8/2B1KN2 w - - 0 1', ziel: 'gewinn', auftrag: t('Alles zusammen aus der Mitte.', 'All of it together, from the centre.') },
       ],

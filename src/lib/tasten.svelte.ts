@@ -13,10 +13,10 @@ export interface Aktion {
 }
 
 export const AKTIONEN: Aktion[] = [
-  { id: 'nav0', b: 'global', std: 'Ctrl+0', de: 'Startseite', en: 'Home page' },
+  { id: 'nav0', b: 'global', std: 'Ctrl+0', de: 'Startseite', en: 'Start page' },
   { id: 'nav1', b: 'global', std: 'Ctrl+1', de: 'Reiter Trainer', en: 'Trainer tab' },
   { id: 'nav2', b: 'global', std: 'Ctrl+2', de: 'Reiter Repertoire', en: 'Repertoire tab' },
-  { id: 'nav3', b: 'global', std: 'Ctrl+3', de: 'Reiter Partien', en: 'Games tab' },
+  { id: 'nav3', b: 'global', std: 'Ctrl+3', de: 'Reiter Auswertung', en: 'Insights tab' },
   { id: 'nav4', b: 'global', std: 'Ctrl+4', de: 'Reiter Analyse', en: 'Analysis tab' },
   { id: 'nav5', b: 'global', std: 'Ctrl+5', de: 'Reiter Export', en: 'Export tab' },
   { id: 'hilfe', b: 'global', std: 'F1', de: 'Hilfe öffnen', en: 'Open help' },
@@ -30,8 +30,8 @@ export const AKTIONEN: Aktion[] = [
   { id: 'verlaufVor', b: 'global', std: 'Alt+ArrowRight', de: 'Vor zur nächsten Ansicht', en: 'Forward to the next view' },
 
   // Startseite (Leon 20.12.)
-  { id: 'stAnalyse', b: 'start', std: 'a', de: 'Startseite: letzte Partie analysieren (1–9: n-te Partie)', en: 'Home: analyse the latest game (1–9: n-th game)' },
-  { id: 'stAkt', b: 'start', std: 'u', de: 'Startseite: alles aktualisieren', en: 'Home: update everything' },
+  { id: 'stAnalyse', b: 'start', std: 'a', de: 'Startseite: letzte Partie analysieren (1–9: n-te Partie)', en: 'Start page: analyse the latest game (1–9: n-th game)' },
+  { id: 'stAkt', b: 'start', std: 'u', de: 'Startseite: alles aktualisieren', en: 'Start page: update everything' },
 
   { id: 'zurueck', b: 'brett', std: 'ArrowLeft', de: 'Zug zurück', en: 'Move back' },
   { id: 'vor', b: 'brett', std: 'ArrowRight', de: 'Zug vor', en: 'Move forward' },

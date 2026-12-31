@@ -101,7 +101,7 @@ export const BAUERN: Kapitel = {
           text: t('<p>Direkt holst du den a-Bauern nicht mehr ein. Lauf so, dass du ihm näher kommst <b>und</b> deinem eigenen Bauern. Schwarz kann nur eins von beidem verhindern.</p>', '<p>You can no longer catch the a-pawn directly. Walk so that you get closer to it <b>and</b> to your own pawn. Black can only stop one of the two.</p>'),
           auftrag: t('Verfolge beide Ziele auf der Diagonale.', 'Pursue both goals along the diagonal.'),
         },
-        { id: '2', stufe: 3, fen: '7K/8/k1P5/7p/8/8/8/8 w - - 0 1', ziel: 'remis', auftrag: t('Die berühmte Studie von Richard Réti: derselbe Gedanke, zwei Schritte weiter weg.', 'Richard Réti’s famous study: the same idea, starting further away.') },
+        { id: '2', stufe: 3, fen: '7K/8/k1P5/7p/8/8/8/8 w - - 0 1', ziel: 'remis', auftrag: t('Die berühmte Studie von Richard Réti: derselbe Gedanke, nur scheint alles noch weiter weg.', 'Richard Réti’s famous study: the same idea, only everything seems even further away.') },
       ],
     },
     {
@@ -109,8 +109,8 @@ export const BAUERN: Kapitel = {
       titel: t('Opposition', 'Opposition'),
       bis: 'umwandlung',
       prinzip: t(
-        '<p>Stehen sich die Könige mit <b>einem Feld Abstand</b> gegenüber, darf keiner nach vorn. Wer jetzt <b>ziehen muss</b>, weicht zur Seite aus und lässt den anderen vorbei. Der andere „hat die Opposition“.</p><ul><li><b>Angreifer:</b> Er nimmt die Opposition, um am König vorbeizukommen.</li><li><b>Verteidiger:</b> Er geht nach einem Bauernzug gerade zurück und stellt sich nach einem Königszug wieder gegenüber.</li></ul>',
-        '<p>When the kings face each other with <b>one square between them</b>, neither may go forward. Whoever <b>has to move</b> now steps aside and lets the other one past. The other side “has the opposition”.</p><ul><li><b>Attacker:</b> takes the opposition to get past the king.</li><li><b>Defender:</b> steps straight back after a pawn move, and faces the king again after a king move.</li></ul>',
+        '<p>Stehen sich die Könige mit <b>einem Feld Abstand</b> gegenüber, darf keiner nach vorn. Wer jetzt <b>ziehen muss</b>, weicht zur Seite aus und lässt den anderen vorbei. Der andere „hat die Opposition“.</p><ul><li><b>Angreifer:</b> Er nimmt die Opposition, um am König vorbeizukommen.</li><li><b>Verteidiger:</b> Er stellt sich direkt vor den Bauern. Muss er weichen, geht er <b>gerade zurück</b>. Kommt der König neben den Bauern vor, stellt er sich ihm gegenüber.</li></ul>',
+        '<p>When the kings face each other with <b>one square between them</b>, neither may go forward. Whoever <b>has to move</b> now steps aside and lets the other one past. The other side “has the opposition”.</p><ul><li><b>Attacker:</b> takes the opposition to get past the king.</li><li><b>Defender:</b> stands directly in front of the pawn. If he has to give way, he goes <b>straight back</b>. When the king comes up beside the pawn, he faces him.</li></ul>',
       ),
       bild: { fen: '8/8/4k3/8/4K3/4P3/8/8 b - - 0 1', felder: ['e6', 'e4'], pfeile: ['e6d6'], rot: ['d5', 'e5', 'f5'] },
       uebungen: [

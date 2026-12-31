@@ -71,7 +71,7 @@ export const FIGUREN: Kapitel = {
           stufe: 1,
           fen: '8/8/P7/Kn6/8/8/k7/8 b - - 0 1',
           ziel: 'remis',
-          text: t('<p>Du spielst Schwarz. Der Springer dreht sich im Kreis: a7, c8, a7, b5, d6. Er deckt immer a7 oder gibt Schach.</p>', '<p>You play Black. The knight goes round in circles: a7, c8, a7, b5, d6. It always covers a7 or gives check.</p>'),
+          text: t('<p>Du spielst Schwarz. Der Springer dreht sich im Kreis: a7, c8, a7, b5, d6. Er steht vor dem Bauern, deckt a7 oder beantwortet a7 mit einem Schach.</p>', '<p>You play Black. The knight goes round in circles: a7, c8, a7, b5, d6. It stands in front of the pawn, covers a7 or answers a7 with a check.</p>'),
           folge: [
             { t: t('Stell dich vor den Bauern.', 'Step in front of the pawn.'), z: 'Na7', a: 'Kb6' },
             { t: t('Du wirst angegriffen. Zieh mit Schach weg.', 'You are attacked. Leave with check.'), z: 'Nc8+', a: 'Kc7' },
@@ -110,7 +110,7 @@ export const FIGUREN: Kapitel = {
           auftrag: t('Der schwarze König kommt nicht mehr vor den Bauern. Ist die Stellung für Schwarz verloren?', 'The black king cannot get in front of the pawn any more. Is the position lost for Black?'),
           antworten: [JA, NEIN],
           loesung: 1,
-          schluss: t('Der Läufer deckt e7 und schlägt den Bauern dort. Danach hat Weiß nur noch einen Läufer.', 'The bishop covers e7 and takes the pawn there. After that White has only a bishop left.'),
+          schluss: t('Der Läufer geht nach d6 und deckt e7. Zieht der Bauer dorthin, schlägt er ihn. Danach hat Weiß nur noch einen Läufer.', 'The bishop goes to d6 and covers e7. If the pawn moves there, it is taken. After that White has only a bishop left.'),
         },
         { id: 'opfer', stufe: 2, fen: '7k/8/4P3/5B1K/8/6b1/8/8 b - - 0 1', ziel: 'remis', auftrag: t('Führ es vor.', 'Show how it is done.') },
         { id: 'rand', stufe: 2, fen: '2K5/8/P7/3B4/k6b/8/8/8 b - - 0 1', ziel: 'remis', auftrag: t('Der Randbauer braucht noch zwei Züge. Wohin mit dem Läufer?', 'The rook pawn needs two more moves. Where does the bishop go?') },

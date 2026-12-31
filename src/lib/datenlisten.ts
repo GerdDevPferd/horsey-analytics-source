@@ -38,21 +38,21 @@ interface Eintrag {
 
 const EINTRAEGE: Eintrag[] = [
   { key: 'lc', de: 'Partien und Bewertungen', en: 'Games and evaluations', qDe: 'Partien-Check (Start oder Knopf „Partien prüfen“)', qEn: 'Games Check (start or button “Check games”)', idb: ['games'], zs: true, laeuft: () => run.busy || job.kind === 'rate' },
-  { key: 'prognose', de: 'Prognose', en: 'Forecast', qDe: 'Partien › Prognose „Berechnen“', qEn: 'Games › Forecast “Calculate”', idb: ['prognose'], zs: true, laeuft: () => job.kind === 'prog' },
+  { key: 'prognose', de: 'Prognose', en: 'Forecast', qDe: 'Auswertung › Prognose „Berechnen“', qEn: 'Insights › Forecast “Calculate”', idb: ['prognose'], zs: true, laeuft: () => job.kind === 'prog' },
   { key: 'kritisch', de: 'Kritische Stellungen', en: 'Critical positions', qDe: 'Trainer › Kritisch „Suchen“', qEn: 'Trainer › Critical “Search”', idb: ['critical'], zs: true, laeuft: () => job.kind === 'critical' },
   { key: 'taktik', de: 'Taktik', en: 'Tactics', qDe: 'Trainer › Taktik „Suchen“', qEn: 'Trainer › Tactics “Search”', idb: ['tactics'], zs: true, laeuft: () => job.kind === 'tactics' },
   { key: 'endspiele', de: 'Endspiele', en: 'Endgames', qDe: 'Trainer › Endspiele „Suchen“', qEn: 'Trainer › Endgames “Search”', idb: ['endgames'], zs: true, laeuft: () => job.kind === 'endgames' },
   { key: 'vorteil', de: 'Vorteil verwerten', en: 'Conversion', qDe: 'Trainer › Vorteil verwerten (beim Öffnen und „Partien durchsuchen“)', qEn: 'Trainer › Conversion (on opening and “Search games”)', idb: ['vorteil'], zs: true, laeuft: () => job.kind === 'vorteil' },
   { key: 'explorer', de: 'Lichess-Datenbank-Zahlen', en: 'Lichess database figures', qDe: 'Lichess-Datenbank, bei jeder Abfrage', qEn: 'Lichess database, with every query', idb: ['ex|*'], zs: true, laeuft: () => job.busy || run.busy },
   { key: 'cloud', de: 'Fertige Bewertungen und Fehlerquoten', en: 'Ready-made evaluations and error rates', qDe: 'Lichess-Datenbank, Stockfish-Kasten und Berechnungen', qEn: 'Lichess database, Stockfish panel and calculations', idb: ['ce|*', 'fq|*'], zs: true, laeuft: () => job.busy || run.busy },
-  { key: 'schlecht', de: 'Schwache Stellungen', en: 'Weak positions', qDe: 'Repertoire › Stellungen › Schwache „Prüfen“', qEn: 'Repertoire › Positions › Weak “Check”', idb: ['weak'], zs: true, laeuft: () => job.kind === 'weak' },
-  { key: 'fallen', de: 'Fallen', en: 'Traps', qDe: 'Repertoire › Stellungen › Fallen „Suchen“', qEn: 'Repertoire › Positions › Traps “Search”', idb: ['traps'], zs: true, laeuft: () => job.kind === 'traps' },
-  { key: 'selten', de: 'Seltene Stellungen', en: 'Rare positions', qDe: 'Repertoire › Stellungen › Seltene „Berechnen“', qEn: 'Repertoire › Positions › Rare “Calculate”', idb: ['rare'], zs: false },
-  { key: 'ableiten', de: 'Abgeleitete Repertoires', en: 'Derived repertoires', qDe: 'Repertoire › Ableiten „Partien laden“', qEn: 'Repertoire › Derive “Load games”', idb: ['derive'], zs: false },
-  { key: 'gegner', de: 'Gegner-Auswertungen', en: 'Opponent analyses', qDe: 'Repertoire › Gegner', qEn: 'Repertoire › Opponents', idb: ['opponents'], zs: false },
-  { key: 'vorbereitung', de: 'Vorbereitung auf Gegner', en: 'Opponent preparation', qDe: 'Repertoire › Gegner › Vorbereitung', qEn: 'Repertoire › Opponents › Preparation', idb: ['vorbereitung'], zs: false },
+  { key: 'schlecht', de: 'Schwache Stellungen', en: 'Weak positions', qDe: 'Repertoire › Werkzeuge › Stellungen › Schwache „Prüfen“', qEn: 'Repertoire › Tools › Positions › Weak “Check”', idb: ['weak'], zs: true, laeuft: () => job.kind === 'weak' },
+  { key: 'fallen', de: 'Fallen', en: 'Traps', qDe: 'Repertoire › Werkzeuge › Stellungen › Fallen „Suchen“', qEn: 'Repertoire › Tools › Positions › Traps “Search”', idb: ['traps'], zs: true, laeuft: () => job.kind === 'traps' },
+  { key: 'selten', de: 'Seltene Stellungen', en: 'Rare positions', qDe: 'Repertoire › Werkzeuge › Stellungen › Seltene „Berechnen“', qEn: 'Repertoire › Tools › Positions › Rare “Calculate”', idb: ['rare'], zs: false },
+  { key: 'ableiten', de: 'Abgeleitete Repertoires', en: 'Derived repertoires', qDe: 'Repertoire › Werkzeuge › Ableiten „Partien laden“', qEn: 'Repertoire › Tools › Derive “Load games”', idb: ['derive'], zs: false },
+  { key: 'gegner', de: 'Gegner-Auswertungen', en: 'Opponent analyses', qDe: 'Repertoire › Gegner', qEn: 'Repertoire › Opponent', idb: ['opponents'], zs: false },
+  { key: 'vorbereitung', de: 'Vorbereitung auf Gegner', en: 'Opponent preparation', qDe: 'Repertoire › Gegner › Vorbereitung', qEn: 'Repertoire › Opponent › Preparation', idb: ['vorbereitung'], zs: false },
   { key: 'trainer', de: 'Lernstand im Trainer', en: 'Trainer progress', qDe: 'Trainer (jede Übung, Partien als Wiederholung)', qEn: 'Trainer (every exercise, games as repetition)', idb: ['trainer'], zs: false },
-  { key: 'rc', de: 'Bericht „Repertoire prüfen“', en: 'Report “Check repertoire”', qDe: 'Repertoire › Prüfen', qEn: 'Repertoire › Check', idb: ['rc-verlauf', 'rc-zeit'], zs: false },
+  { key: 'rc', de: 'Bericht „Repertoire prüfen“', en: 'Report “Check repertoire”', qDe: 'Auswertung › Rep.-Check', qEn: 'Insights › Rep. check', idb: ['rc-verlauf', 'rc-zeit'], zs: false },
 ];
 
 const datum = (ms: number) => {
