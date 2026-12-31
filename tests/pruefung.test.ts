@@ -22,7 +22,8 @@ describe('Abstände mit Faktor', () => {
   const folge = (f: number, n = 6, x: object = {}) => {
     trEinst.faktor = f;
     const d = { karten: { k: { intervall: 0, ease: 2.5, ...x } }, tag: { datum: '', neu: 0, richtig: 0, falsch: 0 } } as TrainerData;
-    return Array.from({ length: n }, () => rate(d, { key: 'k' } as Card, 3));
+    // jedes Mal am fälligen Tag, vorher bliebe der Abstand
+    return Array.from({ length: n }, () => ((d.karten.k.faellig = 0), rate(d, { key: 'k' } as Card, 3)));
   };
   it('kürzer und länger beziehen sich auf den normalen Abstand', () => {
     expect(folge(1)).toEqual([1, 3, 8, 20, 50, 125]);

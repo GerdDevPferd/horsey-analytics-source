@@ -6,6 +6,7 @@
   import type { LoadedRep } from '../lib/repertoires';
   import * as TR from '../lib/trainer';
   import * as KR from '../lib/critical';
+  import { loadTactics } from '../lib/tactics';
   import { get } from '../lib/db';
   import { Chess } from 'chessops/chess';
   import { parseSan } from 'chessops/san';
@@ -27,6 +28,10 @@
   ];
 
   const karten = $derived(TR.buildCards(reps.map((r) => ({ name: r.name, color: r.color, games: r.games }))));
+  // gelöschte Taktik-Aufgaben haben noch einen Lernstand, sind aber nie mehr dran
+  let tkDa = $state.raw<Record<string, unknown> | null>(null);
+  loadTactics().then((d) => (tkDa = d.aufgaben));
+  const dabei = (k: string) => !k.startsWith('taktik|') || !tkDa || k.slice(7) in tkDa;
   let crit = $state.raw<KR.CriticalData>({ geprueft: {} });
   let stufe = $state<KR.Stufe>('mittel');
   let partien = $state.raw<GameEntry[]>([]);
@@ -79,11 +84,12 @@
     const jetzt = Date.now() / 1000;
     for (const k of schluessel) {
       const x = data?.karten[k];
-      anz[TR.stage(x)]++;
+      const kt = karten.get(k);
+      anz[TR.stage(x, kt)]++;
       if (x) {
         wdh += (x.richtig ?? 0) + (x.falsch ?? 0);
         falsch += x.falsch ?? 0;
-        if ((x.faellig ?? 0) <= jetzt) faellig++;
+        if (dabei(k) && TR.istFaellig(x, kt, jetzt)) faellig++;
       }
       const v = vorkommen ? vork.get(k) : undefined;
       if (v) {
@@ -208,8 +214,8 @@
       const heute0 = new Date(h.getFullYear(), h.getMonth(), h.getDate()).getTime() / 1000;
       const erlaubtT = new Set(tk);
       for (const [k, x] of Object.entries(data.karten)) {
-        if (!karten.has(k) && !erlaubtT.has(k)) continue;
-        const i = Math.max(0, Math.floor(((x.faellig ?? 0) - heute0) / 86400));
+        if (!karten.has(k) && !(erlaubtT.has(k) && dabei(k))) continue;
+        const i = TR.geaendert(x, karten.get(k)) ? 0 : Math.max(0, Math.floor((TR.faelligAm(x) - heute0) / 86400));
         if (i <= 30) (k.startsWith('taktik|') ? fT : fE)[i]++;
       }
     }

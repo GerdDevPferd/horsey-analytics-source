@@ -5,7 +5,8 @@ import { fromFen } from './stellung';
 import { makeFen, parseFen } from 'chessops/fen';
 import { makeSan, parseSan } from 'chessops/san';
 import { makeSquare, makeUci, parseUci } from 'chessops/util';
-import { get, set } from './db';
+import { aendern, get } from './db';
+import { inTagen, tageBis } from './faelligkeit';
 import * as ES from './endgames';
 import { KAPITEL, type Kapitel, type Lektion, type Uebung } from './endspielLektionen';
 import type { Marken } from './endspiel/typen';
@@ -26,7 +27,6 @@ export interface Fortschritt {
   faellig?: number;
 }
 
-const TAG = 86400000;
 /** Abstände nach fehlerfreiem Lösen, je Stufe (Tage) */
 const ABSTAND = [1, 3, 7, 21, 60];
 export type FortschrittDaten = Record<string, Fortschritt>;
@@ -35,7 +35,12 @@ export const uebungId = (l: Lektion, i: number) => l.id + '#' + (l.uebungen[i].i
 /** Schritte ohne Spiel gegen die Tablebase */
 export const artVon = (u: Uebung) => u.art ?? 'spiel';
 export const ladeFortschritt = async () => ((await get<FortschrittDaten>('es-schule')) ?? {}) as FortschrittDaten;
-export const speichereFortschritt = (d: FortschrittDaten) => set('es-schule', d);
+/** Änderung am gespeicherten Stand eintragen: Zweites Fenster, Praxis und Abgleich schreiben denselben Eintrag */
+export async function aendereFortschritt(f: (d: FortschrittDaten) => FortschrittDaten): Promise<FortschrittDaten> {
+  let neu: FortschrittDaten = {};
+  await aendern<FortschrittDaten>('es-schule', (alt) => (neu = f(alt ?? {})));
+  return neu;
+}
 
 /** Sterne einer Lektion (Summe) und Höchstwert */
 export function lektionSterne(d: FortschrittDaten, l: Lektion): { sterne: number; max: number; fertig: number } {
@@ -63,18 +68,23 @@ export function vermerkeSchritt(d: FortschrittDaten, id: string, u: Uebung, gesc
   return z;
 }
 
+const zuFrueh = (alt: Fortschritt | undefined, jetzt: number) => !!alt?.box && alt.faellig !== undefined && tageBis(jetzt, alt.faellig) >= 1;
+
 export function vermerke(d: FortschrittDaten, id: string, geschafft: boolean, sterne: number): FortschrittDaten {
   const alt = d[id] ?? { sterne: 0, versuche: 0, geschafft: 0, zuletzt: 0 };
   const jetzt = Date.now();
   // fehlerfrei (3 Sterne): eine Stufe höher, längerer Abstand; mit Hilfe: morgen wieder; nicht geschafft: in 10 Minuten
   let box = alt.box ?? 0;
   let faellig: number;
-  if (geschafft && sterne >= 3) {
+  if (geschafft && sterne >= 3 && zuFrueh(alt, jetzt)) {
+    // vor dem fälligen Tag: Stufe und Termin bleiben, sonst reichte viermal hintereinander für 21 Tage
+    faellig = alt.faellig!;
+  } else if (geschafft && sterne >= 3) {
     box = Math.min(box + 1, ABSTAND.length);
-    faellig = jetzt + ABSTAND[box - 1] * TAG;
+    faellig = inTagen(jetzt, ABSTAND[box - 1]);
   } else if (geschafft) {
     box = 1;
-    faellig = jetzt + TAG;
+    faellig = inTagen(jetzt, 1);
   } else {
     box = 0;
     faellig = jetzt + 10 * 60000;
@@ -102,10 +112,10 @@ export function vermerkeNeu(d: FortschrittDaten, l: Lektion, u: Uebung, geschaff
   delete z[neuId(l)].faellig;
   const id = fehlId(l, u);
   if (!geschafft || d[id]) {
-    const box = d[id]?.box ?? 0;
+    const fertig = (d[id]?.box ?? 0) >= 1 && !zuFrueh(d[id], Date.now());
     z[id] = vermerke(d, id, geschafft, sterne)[id];
     // beim ersten Mal nach dem Fehler: morgen noch einmal; klappt es dann ohne Hilfe, ist sie erledigt
-    if (box >= 1 && geschafft && sterne >= 3) delete z[id].faellig;
+    if (fertig && geschafft && sterne >= 3) delete z[id].faellig;
   }
   return z;
 }

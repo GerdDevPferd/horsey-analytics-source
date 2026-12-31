@@ -49,6 +49,7 @@
   import { openInEditor } from '../lib/nav';
   import * as TR from '../lib/trainer';
   import { trainerZusammen } from '../lib/zusammen';
+  import { solangeLeer } from '../lib/wiederkehr.svelte';
   import EroeffnungsName from '../lib/EroeffnungsName.svelte';
   import { eroeffnungsTabelle } from '../lib/eroeffnungsTabelle';
   import { kommentarSetzen } from '../lib/trainerKommentar';
@@ -139,15 +140,23 @@
 
   const askPos = $derived(card ? TR.positionOf(card) : null);
   const orientation = $derived<'white' | 'black'>(((card?.farbe ?? 'white') === 'black') !== umg ? 'black' : 'white');
-  const z = $derived(data ? TR.counts(data, zKarten, trSettings.newPerDay) : null);
+  /** zählt hoch, solange nichts zu üben ist: Zahlen hängen auch an der Uhr */
+  let takt = $state(0);
+  const z = $derived(takt >= 0 && data ? TR.counts(data, zKarten, trSettings.newPerDay) : null);
+  /** falsch Gespieltes, das in der nächsten Stunde wiederkommt */
+  function gleichWieder(karten: Map<string, TR.Card>): number {
+    const bald = Date.now() / 1000 + 3600;
+    let n = 0;
+    for (const k of karten.keys()) {
+      const x = data?.karten[k];
+      if (x && !TR.interval(x) && TR.faelligAm(x) <= bald) n++;
+    }
+    return n;
+  }
+  const gleich = $derived(z && !(z.due + z.newToday) ? gleichWieder(zKarten) : 0);
   /** Leon 25.12.: heute ist nichts mehr fällig oder neu. Nicht, wenn die Auswahl leer ist oder eine falsch gespielte
    *  Stellung gleich wiederkommt */
-  const allesGelernt = $derived.by(() => {
-    if (modus !== 'wiederholen' || !data || !z || !cards.size || z.due + z.newToday) return false;
-    const bald = Date.now() / 1000 + 3600;
-    for (const k of zKarten.keys()) if ((data.karten[k]?.faellig ?? Infinity) <= bald) return false;
-    return true;
-  });
+  const allesGelernt = $derived(modus === 'wiederholen' && !!z && !!cards.size && !(z.due + z.newToday) && !gleich);
   const selected = $derived(reps.filter((r) => !trSettings.files.length || trSettings.files.includes(r.file.path)));
   const kurz = $derived(selected.length === reps.length ? t('tr.alle') : t('tr.nVon', { n: selected.length, m: reps.length }));
 
@@ -168,6 +177,7 @@
   // Reiter bleibt im Speicher: nach Änderungen am Repertoire (Editor, Merger …) beim Zurückkommen neu aufbauen
   let gebautBei = -1;
   beiWechsel(() => {
+    takt++;
     if (folder.status !== 'ready') return;
     if (gebautBei === dateiStand.n) {
       // von der Startseite kommt eine bestimmte Stellung; beim Neuaufbau holt naechste() sie von selbst
@@ -181,6 +191,16 @@
     if (ARTEN.includes(modus)) rebuild();
     else loadAll().then(async (r) => ((reps = r), (data = await TR.loadData()), (gebautBei = dateiStand.n)));
   });
+
+  const reihe = () => (modus === 'wiederholen' ? TR.queue(data!, cards, trSettings.newPerDay) : TR.queueAll(data!, cards));
+  solangeLeer(
+    () => leer && geladen && ARTEN.includes(modus),
+    () => {
+      if (!data || laeuft) return;
+      if (reihe().length) naechste();
+      else takt++;
+    },
+  );
 
   // „Partie durcharbeiten“ (Analyse) hat Karten beantwortet: sonst schriebe der nächste Zug hier den alten Stand zurück
   beiLernstandWechsel(async () => {
@@ -216,6 +236,7 @@
       allCards = zKarten = cards;
     }
     data = await TR.loadData();
+    if (TR.zuegeErgaenzen(data, zKarten)) await save();
     geladen = true;
     gezeigt = null;
     naechste();
@@ -363,8 +384,10 @@
 
   async function naechste(skip = '') {
     if (laeuft || !data) return;
+    TR.tagPruefen(data);
+    takt++;
     if (modus === 'wiederholen') await partienEinarbeiten();
-    const alle = modus === 'wiederholen' ? TR.queue(data, cards, trSettings.newPerDay) : TR.queueAll(data, cards);
+    const alle = reihe();
     const liste = alle.filter((k) => k !== skip);
     // Startseite: mit der Stellung anfangen, die dort auf dem Brett stand (auch wenn sie nicht fällig ist)
     const wunsch = modus === 'wiederholen' ? wunschAbholen() : '';
@@ -381,7 +404,7 @@
       card = null;
       leer = true;
       shown = null;
-      aufgabe = esc(t(allesGelernt ? 'tr.allesGelernt' : 'tr.leer'));
+      aufgabe = esc(t(allesGelernt ? 'tr.allesGelernt' : gleichWieder(cards) ? 'tr.gleichWieder' : 'tr.leer'));
       info = '';
       knoepfe = '';
       return;
@@ -834,7 +857,7 @@
         {#if !card && cards.size}<div class="leit"><b>{z.due}</b><span>{t(z.due === 1 ? 'gz.trainer1' : 'gz.trainer')}</span></div>{/if}
         <div class="heute-balken" title={t('tr.heuteT', { a: erledigt, b: erledigt + offenHeute })}>
           <div class="hb-spur"><div class="hb-voll" style:width="{erledigt + offenHeute ? (erledigt / (erledigt + offenHeute)) * 100 : 100}%"></div></div>
-          <span class="klein">{offenHeute ? t('tr.nochHeute', { n: offenHeute }) : t('tr.heuteFertig')}</span>
+          <span class="klein">{offenHeute ? t('tr.nochHeute', { n: offenHeute }) : gleich ? t('tr.gleichN', { n: gleich }) : t('tr.heuteFertig')}</span>
         </div>
       {/if}
         <div class="kasten">

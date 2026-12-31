@@ -342,7 +342,7 @@ export const sterne = (l: Lauf) => (l.ende === 'gewonnen' ? Math.max(1, 3 - l.hi
 export function abschluss(d: VorteilDaten, l: Lauf): VorteilDaten {
   const a = d.aufgaben[l.aufgabe];
   if (!a || !l.ende) return d;
-  const alt = { sterne: a.sterne ?? 0, versuche: a.versuche ?? 0, geschafft: a.geschafft ?? 0, zuletzt: a.zuletzt ?? 0, box: a.box };
+  const alt = { sterne: a.sterne ?? 0, versuche: a.versuche ?? 0, geschafft: a.geschafft ?? 0, zuletzt: a.zuletzt ?? 0, box: a.box, faellig: a.faellig };
   const neu = vermerke({ [a.id]: alt }, a.id, l.ende === 'gewonnen', sterne(l))[a.id];
   return { ...d, aufgaben: { ...d.aufgaben, [a.id]: { ...a, ...neu } } };
 }

@@ -9,6 +9,7 @@ import { makeUci, parseUci, opposite, squareFile, squareRank } from 'chessops/ut
 import { attacks } from 'chessops/attacks';
 import type { Color, NormalMove, Role } from 'chessops/types';
 import type { GameEntry } from './games';
+import { faelligAm, type CardState } from './trainer';
 import { aendern, get, set } from './db';
 import { gewinnchance } from './lc';
 
@@ -580,7 +581,7 @@ export async function loadTkSettings(): Promise<TkSettings> {
 }
 export const saveTkSettings = (s: TkSettings) => set('tk-settings', { stufe: s.stufe, arten: [...s.arten], blunder: s.blunder });
 
-type Karten = Record<string, { faellig?: number }>;
+type Karten = Record<string, CardState>;
 
 /** tk_liste: fällige zuerst (nach Fälligkeit), dann neue (neueste Partie zuerst). */
 export function liste(d: TacticsData, s: TkSettings, karten: Karten): Aufgabe[] {
@@ -591,7 +592,7 @@ export function liste(d: TacticsData, s: TkSettings, karten: Karten): Aufgabe[] 
     if (!s.arten.includes(a.art)) continue;
     const x = karten['taktik|' + a.id];
     if (!x) neu.push(a);
-    else if ((x.faellig ?? 0) <= jetzt) faellig.push([x.faellig ?? 0, a]);
+    else if (faelligAm(x) <= jetzt) faellig.push([faelligAm(x), a]);
   }
   return [...faellig.sort((p, q) => p[0] - q[0]).map(([, a]) => a), ...neu.sort((p, q) => q.zeit - p.zeit || p.halbzug - q.halbzug)];
 }
@@ -601,7 +602,7 @@ export function zahlen(d: TacticsData, s: TkSettings, karten: Karten) {
   const jetzt = Date.now() / 1000;
   const alle = visible(d, s).filter((a) => s.arten.includes(a.art));
   const gel = alle.filter((a) => 'taktik|' + a.id in karten);
-  const faellig = gel.filter((a) => (karten['taktik|' + a.id].faellig ?? 0) <= jetzt).length;
+  const faellig = gel.filter((a) => faelligAm(karten['taktik|' + a.id]) <= jetzt).length;
   return { aufgaben: alle.length, neu: alle.length - gel.length, faellig, gelernt: gel.length };
 }
 

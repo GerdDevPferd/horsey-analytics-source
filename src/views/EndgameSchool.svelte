@@ -23,6 +23,7 @@
   import * as ES from '../lib/endgames';
   import { schmal } from '../lib/handy.svelte';
   import * as S from '../lib/endspielSchule';
+  import { tageBis } from '../lib/faelligkeit';
   import * as VR from '../lib/endspielVorrat';
   import * as EE from '../lib/endspielEigene';
   import { funde, sucheFunde } from '../lib/eigeneFunde.svelte';
@@ -72,6 +73,12 @@
   onDestroy(() => clearInterval(tick));
   const faellig = $derived(S.faellige(fort, jetzt));
   const naechste = $derived(faellig.length ? null : S.naechsteFaellig(fort, jetzt));
+  /** heute mit Uhrzeit, in den nächsten Tagen mit Wochentag, sonst mit Datum: „Fr“ allein hieß auch in drei Wochen */
+  function wannText(z: number): string {
+    const tage = tageBis(jetzt, z);
+    const o: Intl.DateTimeFormatOptions = tage < 1 ? { hour: '2-digit', minute: '2-digit' } : tage < 7 ? { weekday: 'long' } : { day: 'numeric', month: 'long' };
+    return new Date(z).toLocaleString(en ? 'en-GB' : 'de-DE', o);
+  }
   function wiederholen() {
     if (!faellig.length) return;
     wdh = [...faellig];
@@ -211,8 +218,8 @@
     if (!lauf || !uebung || lauf.ende) return;
     endeZeit = Date.now();
     lauf = { ...lauf, ende: 'geschafft', grund: '' };
-    fort = S.vermerkeSchritt(fort, merkId, uebung, true, S.sterne(lauf));
-    await S.speichereFortschritt(fort);
+    const [id, u, st] = [merkId, uebung, S.sterne(lauf)];
+    fort = await S.aendereFortschritt((d) => S.vermerkeSchritt(d, id, u, true, st));
   }
   function feld(f: string) {
     if (!uebung?.richtig || !lauf || lauf.ende || gewaehlt.includes(f) || daneben.includes(f)) return;
@@ -266,9 +273,9 @@
     if (s.ende) {
       endeZeit = Date.now();
       const ok = s.ende === 'geschafft';
-      if (merkId && !merkId.includes('#f:')) fort = S.vermerke(fort, merkId, ok, S.sterne(s));
-      else if (uebung) fort = S.vermerkeNeu(fort, akt.l, uebung, ok, S.sterne(s));
-      await S.speichereFortschritt(fort);
+      const [id, u, l] = [merkId, uebung, akt.l];
+      if (id && !id.includes('#f:')) fort = await S.aendereFortschritt((d) => S.vermerke(d, id, ok, S.sterne(s)));
+      else if (u) fort = await S.aendereFortschritt((d) => S.vermerkeNeu(d, l, u, ok, S.sterne(s)));
       return;
     }
     const { b } = S.brett(s);
@@ -521,7 +528,7 @@
       {:else if faellig.length}
         <button class="primary" title={t('esk.wdhT')} onclick={wiederholen}>{t('esk.wdhN', { n: faellig.length })}</button>
       {:else}
-        <span class="klein" title={t('esk.wdhT')}>{naechste ? t('esk.wdhNaechste', { z: new Date(naechste).toLocaleString(en ? 'en-GB' : 'de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) }) : t('esk.wdhLeer')}</span>
+        <span class="klein" title={t('esk.wdhT')}>{naechste ? t('esk.wdhNaechste', { z: wannText(naechste) }) : t('esk.wdhLeer')}</span>
       {/if}
     </div>
     {#if zuerst.length}

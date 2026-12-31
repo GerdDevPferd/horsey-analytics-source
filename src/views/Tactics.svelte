@@ -30,6 +30,7 @@
   import { loadGames } from '../lib/games';
   import * as TR from '../lib/trainer';
   import { trainerZusammen } from '../lib/zusammen';
+  import { solangeLeer } from '../lib/wiederkehr.svelte';
   import * as TK from '../lib/tactics';
   import { taktikPruefer } from '../lib/taktikPruefer';
   import * as FP from '../lib/fremdePartien';
@@ -71,7 +72,9 @@
   const fromFen = (f: string) => Chess.fromSetup(parseFen(f).unwrap()).unwrap();
   const sichtbar = $derived(TK.visible(d, s));
   const anz = $derived(Object.fromEntries(TK.ARTEN.map((k) => [k, sichtbar.filter((a) => a.art === k).length])) as Record<TK.Art, number>);
-  const zahlen = $derived(tr ? TK.zahlen(d, s, tr.karten) : null);
+  /** zählt hoch, solange nichts zu üben ist: Zahlen hängen auch an der Uhr */
+  let takt = $state(0);
+  const zahlen = $derived(takt >= 0 && tr ? TK.zahlen(d, s, tr.karten) : null);
   const kurz = $derived(s.arten.length === TK.ARTEN.length ? t('tr.alle') : `${s.arten.length}/${TK.ARTEN.length}`);
   const ichName = $derived(ich || (en ? 'You' : 'Du'));
 
@@ -98,6 +101,13 @@
     naechste();
   }
   laden();
+  solangeLeer(
+    () => geladen && !A,
+    () => {
+      if (tr && !laeuft && TK.liste(d, s, tr.karten).length) naechste();
+      else takt++;
+    },
+  );
 
   beiLernstandWechsel(async () => {
     if (!tr) return;
@@ -146,6 +156,8 @@
 
   function naechste(skip = '') {
     if (laeuft || !tr) return;
+    TR.tagPruefen(tr);
+    takt++;
     geloescht = null;
     const liste = TK.liste(d, s, tr.karten);
     const rest = liste.filter((a) => a.id !== skip);

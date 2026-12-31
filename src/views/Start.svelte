@@ -79,12 +79,15 @@
   // Zeitpunkte der Liste „Daten und Sicherungen“
   let z = $state({ rc: 0, abd: 0, kritisch: 0, taktik: 0, ordner: 0 });
 
+  let tkDaten = $state.raw<{ d: TK.TacticsData; s: TK.TkSettings } | null>(null);
+
   async function zeitenLesen() {
     z.rc = (await get<number>('rc-zeit')) ?? 0;
     abd = (await get<typeof abd>('start-abdeckung')) ?? null;
     z.abd = abd?.zeit ?? 0;
     z.kritisch = (await KR.loadCritical()).zeit ?? 0;
-    const tz = (await TK.loadTactics()).zeit;
+    tkDaten = { d: await TK.loadTactics(), s: await TK.loadTkSettings() };
+    const tz = tkDaten.d.zeit;
     z.taktik = typeof tz === 'number' ? tz : tz ? Date.parse(tz) || 0 : 0;
     z.ordner = await newestBackup();
     jetzt = Date.now();
@@ -204,12 +207,17 @@
   };
   // dieselbe Auswahl wie im Trainer („Repertoires ▾“)
   const karten = $derived(TR.buildCards(reps.filter((r) => !trSettings.files.length || trSettings.files.includes(r.file.path)).map((r) => ({ name: r.name, color: r.color, games: r.games }))));
+  let nachgetragen = false;
+  $effect(() => {
+    if (!bereit || !repsDa || !trDaten || !karten.size || nachgetragen) return;
+    nachgetragen = true;
+    void TR.zuegeNachtragen(trDaten, karten);
+  });
   const training = $derived.by(() => {
     if (!trDaten || !reps.length) return null;
     const c = TR.counts(trDaten, karten, trSettings.newPerDay);
-    const jetztS = Date.now() / 1000;
-    let taktik = 0;
-    for (const [k, x] of Object.entries(trDaten.karten)) if (k.startsWith('taktik|') && (x.faellig ?? 0) <= jetztS) taktik++;
+    // wie im Trainer: ohne gelöschte Aufgaben und nur die dort gewählten Arten
+    const taktik = tkDaten ? TK.zahlen(tkDaten.d, tkDaten.s, trDaten.karten).faellig : 0;
     const tag = trDaten.verlauf?.[heuteKey()] ?? {};
     const heute = Object.entries(tag).reduce((a, [k, n]) => a + (k.endsWith('_f') ? 0 : n), 0);
     return { faellig: c.due, neu: c.newToday, gelernt: c.learned, ausPartien: c.ausPartien, gesamt: c.total, taktik, heute, geuebt: tag.rep ?? 0 };

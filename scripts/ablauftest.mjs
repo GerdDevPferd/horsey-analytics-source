@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { preview } from 'vite';
 import { Chess } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
-import { makeSan } from 'chessops/san';
+import { makeSan, parseSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import { LADEN, DriveAttrappe, profilDaten } from './testhelfer.mjs';
 
@@ -3142,9 +3142,16 @@ const ABLAEUFE = {
     await gehe(p, 'games');
     await knopf.click();
     await p.locator('.schwebend').waitFor();
-    const [a, b] = [await p.locator('.sync-meldung').boundingBox(), await p.locator('.schwebend').boundingBox()];
+    // Das Prozess-Fenster wächst mit jeder Zeile, die Meldung rückt einen Moment später nach: Es zählt der ruhige Stand.
+    // Beide in einem Zug messen, sonst liegt zwischen den Messungen schon die nächste Zeile
+    let maße;
+    const frei = async () => {
+      maße = await p.evaluate(() => ['.sync-meldung', '.schwebend'].map((x) => document.querySelector(x)?.getBoundingClientRect().toJSON()));
+      const [a, b] = maße;
+      return !!a && !!b && a.bottom <= b.top && b.bottom <= 690;
+    };
+    await bis(frei, 'Meldung verdeckt das Prozess-Fenster', 5000).catch((e) => soll(false, e.message + ': ' + JSON.stringify(maße)));
     if (process.env.BILDER) await p.screenshot({ path: process.env.BILDER + '/ecke.png' });
-    soll(a.y + a.height <= b.y && b.y + b.height <= 690, 'Meldung verdeckt das Prozess-Fenster: ' + JSON.stringify([a, b]));
     return p;
   },
   async 'Neue Fassung lädt erst neu, wenn der Generator fertig ist'() {
@@ -4651,6 +4658,93 @@ ABLAEUFE['Startseite: Erinnerung an die Komplett-Sicherung, „Später“ und �
   const [d] = await Promise.all([p.waitForEvent('download'), meldungen(p).getByRole('button', { name: 'Jetzt sichern' }).click()]);
   soll(/Sicherung/.test(d.suggestedFilename()), 'keine Datei');
   await bis(async () => !(await meldungen(p).count()), 'Erinnerung bleibt nach dem Sichern');
+  return p;
+};
+
+// ---------- Wiederholungszeiten (Prüfung vom 31.12.)
+const eintrag = (p, k) => p.evaluate((k) => new Promise((ok) => { const r = indexedDB.open('horsey-analytics'); r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').get(k); g.onsuccess = () => (r.result.close(), ok(g.result)); }; }), k);
+const eintragSetzen = (p, k, v) => p.evaluate(([k, v]) => new Promise((ok) => { const r = indexedDB.open('horsey-analytics'); r.onsuccess = () => { const t = r.result.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => (r.result.close(), ok()); }; }), [k, v]);
+const epdNach = (sans) => {
+  const q = Chess.default();
+  for (const s of sans) q.play(parseSan(q, s));
+  return makeFen(q.toSetup()).split(' ').slice(0, 4).join(' ');
+};
+const OHNE_TAG = { datum: '2020-01-01', neu: 0, richtig: 0, falsch: 0 };
+ABLAEUFE['Eröffnungen: Falsches kommt nach einer Minute wieder, am nächsten Tag geht es ohne Neuladen weiter'] = async () => {
+  const p = await seite({ kv: { 'trainer-settings': { rating: false, newPerDay: 1, vorspielen: 'aus', haeufigZuerst: false } } });
+  await p.clock.install();
+  await p.reload();
+  await gehe(p, 'trainer/openings');
+  const kasten = p.locator('.kasten:visible').filter({ has: p.locator('.gross') }).first();
+  const zeigen = p.getByRole('button', { name: 'Lösung zeigen' });
+  await zeigen.click();
+  await p.waitForTimeout(400);
+  await p.keyboard.press('Space');
+  await kasten.getByText('Falsch Gespieltes kommt gleich').waitFor();
+  soll(!(await p.getByText('für heute geschafft').count()), '„geschafft“, obwohl gleich eine wiederkommt');
+  await p.clock.fastForward(70e3);
+  await zeigen.waitFor();
+  // richtig beantworten: für heute fertig, morgen fällig samt einer neuen
+  const r = await p.locator('cg-board:visible').first().boundingBox();
+  for (const [x, y] of [[4.5, 6.5], [4.5, 4.5]]) await p.mouse.click(r.x + (r.width * x) / 8, r.y + (r.height * y) / 8);
+  await p.waitForTimeout(400);
+  await p.keyboard.press('Space');
+  await p.getByText('für heute geschafft').waitFor();
+  await p.clock.fastForward(24 * 3600e3);
+  await zeigen.waitFor();
+  await p.getByText('noch 2 heute').waitFor();
+  return p;
+};
+ABLAEUFE['Eröffnungen: geänderter Repertoirezug kommt wieder dran, der alte Lernstand bleibt bis zur Antwort'] = async () => {
+  const s = Date.now() / 1000;
+  const K = { intervall: 50, ease: 2.5, richtig: 5, falsch: 0, faellig: s + 50 * 86400, zuletzt: s };
+  const k = 'white|' + epdNach(['e4', 'e5']);
+  const p = await seite({ kv: { trainer: { karten: { ['white|' + epdNach([])]: K, [k]: { ...K } }, tag: OHNE_TAG }, 'trainer-settings': { newPerDay: 0, haeufigZuerst: false, vorspielen: 'aus' } } });
+  // Die Startseite trägt die Züge zu alten Karten nach
+  await gehe(p, 'start');
+  await bis(async () => (await eintrag(p, 'trainer')).karten[k].zuege?.includes('g1f3'), 'Zug nicht nachgetragen');
+  await p.evaluate(async () => {
+    const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Repertoires');
+    const w = await (await d.getFileHandle('Weiß.pgn')).createWritable();
+    await w.write('[Event "W"]\n[Orientation "white"]\n\n1. e4 e5 2. d4 *\n');
+    await w.close();
+  });
+  await p.reload();
+  await gehe(p, 'trainer/openings');
+  await p.getByText('noch 1 heute').waitFor();
+  soll((await eintrag(p, 'trainer')).karten[k].intervall === 50, 'Lernstand schon vor der Antwort geändert');
+  return p;
+};
+ABLAEUFE['Startseite zählt gelöschte Taktik nicht als fällig'] = async () => {
+  const K = { intervall: 1, ease: 2.5, richtig: 1, falsch: 0, faellig: 100, zuletzt: Date.now() / 1000 - 9e4 };
+  const p = await seite({ kv: { trainer: { karten: { ['white|' + epdNach([])]: K, 'taktik|weg': K }, tag: OHNE_TAG }, tactics: { partien: {}, aufgaben: {}, geloescht: { weg: {} } }, optionen: { start_ansicht: 'spalten' } } });
+  await gehe(p, 'start');
+  const z = p.locator('a[href="#trainer/tactics"] b');
+  await z.first().waitFor();
+  await bis(async () => (await z.allInnerTexts()).every((x) => x === '0'), 'gelöschte Taktik zählt noch');
+  return p;
+};
+ABLAEUFE['Lektionen: Speichern behält, was ein anderes Fenster eingetragen hat'] = async () => {
+  const p = await seite();
+  await gehe(p, 'trainer/endgames');
+  const beginnen = p.getByRole('button', { name: 'Lektion beginnen' }).first();
+  await beginnen.waitFor();
+  await eintragSetzen(p, 'es-schule', { fremd: { sterne: 3, versuche: 1, geschafft: 1, zuletzt: 1 } });
+  await beginnen.click();
+  await p.locator('button.u').first().waitFor();
+  const schritte = await p.locator('button.u').count();
+  for (let i = 0; i < schritte; i++) {
+    await p.locator('button.u').nth(i).click();
+    await p.waitForTimeout(400);
+    if (await p.getByText('3. Reihe ist gesperrt').count()) break;
+  }
+  for (const zug of ['b1b4', 'a3a5', 'b4b6', 'a5a7', 'b6b8']) {
+    const r = await p.locator('cg-board:visible').first().boundingBox();
+    for (const q of [zug.slice(0, 2), zug.slice(2)]) await p.mouse.click(r.x + (r.width * (q.charCodeAt(0) - 96.5)) / 8, r.y + (r.height * (8.5 - +q[1])) / 8);
+    await p.waitForTimeout(1100);
+  }
+  await bis(async () => Object.keys((await eintrag(p, 'es-schule')) ?? {}).length === 2, 'Schritt nicht gespeichert oder fremder Eintrag weg');
+  soll((await eintrag(p, 'es-schule')).fremd, 'fremder Eintrag überschrieben');
   return p;
 };
 

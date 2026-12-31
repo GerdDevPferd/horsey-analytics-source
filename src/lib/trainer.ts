@@ -9,6 +9,7 @@ import { makeUci, parseUci } from 'chessops/util';
 import type { ChildNode, Node, PgnNodeData } from 'chessops/pgn';
 import { aendern, get, set } from './db';
 import { trainerZusammen } from './zusammen';
+import { inSekunden, inTagen, MAX_TAGE, tageBis } from './faelligkeit';
 import { ausSchnell } from './varianten.svelte';
 import { type PgnGame, startPos, visibleComment } from './pgntree';
 
@@ -19,8 +20,9 @@ import { type PgnGame, startPos, visibleComment } from './pgntree';
  * verkürzten: Sonst blieben kurze Abstände bei 2 Tagen stehen.
  */
 export const trEinst = { fehlerSek: 60, faktor: 1 };
-/** Neue Stellungen pro Tag; negativ = ohne Begrenzung */
-const neuRest = (d: TrainerData, newPerDay: number) => (newPerDay < 0 ? Infinity : Math.max(0, newPerDay - d.tag.neu));
+/** Neue Stellungen pro Tag; negativ = ohne Begrenzung. Der Zähler von gestern gilt nicht mehr, auch wenn die App über
+ *  Nacht offen blieb. */
+const neuRest = (d: TrainerData, newPerDay: number) => (newPerDay < 0 ? Infinity : Math.max(0, newPerDay - (d.tag.datum === today() ? d.tag.neu : 0)));
 
 export interface CardState {
   intervall?: number;
@@ -32,6 +34,10 @@ export interface CardState {
   faellig?: number;
   zuletzt?: number;
   kasten?: number;
+  /** eigene Züge (UCI), auf die sich der Lernstand bezieht; fehlt bei Karten von vor dem 31.12. (zuegeErgaenzen) */
+  zuege?: string[];
+  /** richtige Antworten in Folge */
+  serie?: number;
   partie?: Record<string, unknown>;
   [k: string]: unknown;
 }
@@ -73,8 +79,12 @@ export { epd };
 export async function loadData(): Promise<TrainerData> {
   const d = (await get<TrainerData>('trainer')) ?? ({ karten: {} } as TrainerData);
   d.karten ??= {};
-  if (d.tag?.datum !== today()) d.tag = { datum: today(), neu: 0, richtig: 0, falsch: 0 };
+  tagPruefen(d);
   return d;
+}
+/** Tageszähler am neuen Tag auf null; die App bleibt oft über Nacht offen */
+export function tagPruefen(d: TrainerData) {
+  if (d.tag?.datum !== today()) d.tag = { datum: today(), neu: 0, richtig: 0, falsch: 0 };
 }
 
 /** Speichert und nimmt dabei auf, was ein anderes Fenster, ein anderer Reiter oder der Abgleich inzwischen eingetragen hat
@@ -173,6 +183,40 @@ export function interval(x: CardState | undefined): number {
   return x.kasten ? TR_TAGE[Math.min(x.kasten, TR_TAGE.length - 1)] : 0;
 }
 
+/** Der gelernte Zug steht nicht mehr im Repertoire: Der Lernstand gilt für einen anderen Zug (Prüfung vom 31.12.).
+ *  Wird nur berechnet; steht der alte Zug wieder da, gilt der alte Abstand weiter. */
+export const geaendert = (x: CardState | undefined, card?: Card): boolean =>
+  !!x?.zuege?.length && !!card?.loesung && interval(x) > 0 && !x.zuege.some((u) => card.loesung.includes(u));
+
+/** Karten ohne Züge bekommen die heutigen aus dem Repertoire; gibt zurück, wie viele es waren */
+export function zuegeErgaenzen(d: TrainerData, cards: Map<string, Card>): number {
+  let n = 0;
+  for (const [k, c] of cards) {
+    const x = d.karten[k];
+    if (!x || x.zuege || !interval(x)) continue;
+    x.zuege = [...c.loesung];
+    n++;
+  }
+  return n;
+}
+
+/** dasselbe am gespeicherten Stand (Startseite): bevor im Editor der erste Zug geändert wird */
+export async function zuegeNachtragen(d: TrainerData, cards: Map<string, Card>): Promise<void> {
+  if (!zuegeErgaenzen(structuredClone(d), cards)) return;
+  await aendern<TrainerData>('trainer', (alt) => {
+    if (!alt?.karten) return undefined;
+    zuegeErgaenzen(alt, cards);
+    return alt;
+  });
+}
+
+/** Ab wann eine Karte fällig ist (Unix-Sekunden), höchstens gut ein Jahr nach der letzten Übung */
+export const faelligAm = (x: CardState): number => Math.min(x.faellig ?? 0, x.zuletzt ? x.zuletzt + (MAX_TAGE + 1) * 86400 : Infinity);
+/** Kommt die Karte jetzt dran? Überall dieselbe Regel, sonst zeigen Startseite und Trainer verschiedene Zahlen */
+export const istFaellig = (x: CardState | undefined, card?: Card, t = now()): boolean => !!x && (faelligAm(x) <= t || geaendert(x, card));
+/** Vor dem fälligen Tag noch einmal geübt: Das beweist nichts über den Abstand, also bleibt er (Prüfung vom 31.12.) */
+const restTage = (x: CardState | undefined): number => (x && interval(x) > 0 ? tageBis(Date.now(), faelligAm(x) * 1000) : 0);
+
 type Note = 1 | 2 | 3 | 4;
 /** Nächster normaler Abstand in Tagen je Bewertung, ohne den eingestellten Faktor */
 function normal(x: CardState | undefined): Record<Note, number> {
@@ -184,19 +228,42 @@ function normal(x: CardState | undefined): Record<Note, number> {
   const leicht = iv === 0 ? 3 : Math.max(gut + 1, Math.round(iv * ease * 1.3));
   return { 1: 0, 2: schwer, 3: gut, 4: leicht };
 }
-const mitFaktor = (n: number) => (n ? Math.max(1, Math.round(n * (trEinst.faktor || 1))) : 0);
+const mitFaktor = (n: number) => (n ? Math.min(MAX_TAGE, Math.max(1, Math.round(n * (trEinst.faktor || 1)))) : 0);
 /** Nächster Abstand in Tagen je Bewertung 1 (nochmal) … 4 (leicht). */
 export function preview(x: CardState | undefined): Record<Note, number> {
+  const rest = restTage(x);
+  if (rest) return { 1: 0, 2: rest, 3: rest, 4: rest };
   const n = normal(x);
   return { 1: 0, 2: mitFaktor(n[2]), 3: mitFaktor(n[3]), 4: mitFaktor(n[4]) };
 }
 /** Abstand nach einer Bewertung in die Karte eintragen; gibt die Tage zurück */
 function weiter(x: CardState, note: Note): number {
-  const n = normal(x)[note];
+  const n = Math.min(MAX_TAGE, normal(x)[note]);
   x.intervall = mitFaktor(n);
   if (x.intervall === n) delete x.basis;
   else x.basis = n;
   return x.intervall;
+}
+
+/** Gelernte Züge der Karte nach einer richtigen Antwort. Neuer Zug statt des gelernten: Der Abstand beginnt von vorn. */
+function zugGelernt(x: CardState, card: Card, uci: string) {
+  if (geaendert(x, card)) neuBeginnen(x);
+  x.zuege = [...new Set([...(x.zuege ?? []), uci])];
+}
+function neuBeginnen(x: CardState) {
+  x.intervall = 0;
+  x.ease = 2.5;
+  delete x.basis;
+  delete x.kasten;
+  // sonst läge die Karte bis zum alten Termin brach, wenn die Bewertung ausbleibt
+  x.faellig = Math.min(x.faellig ?? 0, now());
+}
+const leichter = (x: CardState, um: number) => (x.ease = Math.max(1.3, (x.ease ?? 2.5) - um));
+/** Dreimal in Folge richtig: Der Faktor erholt sich bis zum üblichen Wert, sonst bliebe eine früher schwierige Karte für
+ *  immer in kurzen Abständen (nur „Leicht“ hob ihn wieder an). */
+function erholen(x: CardState) {
+  x.serie = (x.serie ?? 0) + 1;
+  if (x.serie >= 3 && (x.ease ?? 2.5) < 2.5) x.ease = Math.min(2.5, x.ease! + 0.15);
 }
 
 /** Reihenfolge neuer Stellungen: häufigste zuerst (rang), sonst wie im Repertoire */
@@ -204,7 +271,7 @@ const neuZuerst = (a: Card, b: Card) => (a.rang ?? a.ordnung) - (b.rang ?? b.ord
 
 export function queue(d: TrainerData, cards: Map<string, Card>, newPerDay: number): string[] {
   const t = now();
-  const due = [...cards.keys()].filter((k) => d.karten[k] && (d.karten[k].faellig ?? 0) <= t);
+  const due = [...cards.keys()].filter((k) => istFaellig(d.karten[k], cards.get(k), t));
   const restNew = neuRest(d, newPerDay);
   const fresh = [...cards.values()].filter((c) => !d.karten[c.key]).sort(neuZuerst).slice(0, restNew === Infinity ? undefined : restNew).map((c) => c.key);
   // häufigste zuerst (Leon 22.12.): erst alles Fällige, dann die neuen nach Rang
@@ -216,7 +283,7 @@ export function queue(d: TrainerData, cards: Map<string, Card>, newPerDay: numbe
 export function queueAll(d: TrainerData, cards: Map<string, Card>): string[] {
   const t = now();
   return [...cards.values()]
-    .filter((c) => (d.karten[c.key]?.faellig ?? 0) <= t)
+    .filter((c) => !d.karten[c.key] || istFaellig(d.karten[c.key], c, t))
     .sort((a, b) => Number(a.key in d.karten) - Number(b.key in d.karten) || (a.key in d.karten ? a.ordnung - b.ordnung : neuZuerst(a, b)))
     .map((c) => c.key);
 }
@@ -231,13 +298,14 @@ export function counts(d: TrainerData, cards: Map<string, Card>, newPerDay: numb
   let learned = 0;
   let ausPartien = 0;
   let fresh = 0;
-  for (const k of cards.keys()) {
+  for (const [k, c] of cards) {
     const x = d.karten[k];
     if (!x) fresh++;
     else {
-      if (interval(x) > 0) learned++;
-      if (ausPartie(x)) ausPartien++;
-      if ((x.faellig ?? 0) <= t) due++;
+      const anders = geaendert(x, c);
+      if (interval(x) > 0 && !anders) learned++;
+      if (ausPartie(x) && !anders) ausPartien++;
+      if (istFaellig(x, c, t)) due++;
     }
   }
   return { total: cards.size, due, learned, ausPartien, newToday: Math.min(fresh, neuRest(d, newPerDay)) };
@@ -260,8 +328,11 @@ function log(d: TrainerData, art: string, ok: boolean, t?: number) {
   (d.stand_tage ??= {})[today()] = z;
 }
 
+const nachFehler = () => inSekunden(Date.now(), trEinst.fehlerSek) / 1000;
+
 /** Antwort prüfen. Falsch: Karte zurück auf Anfang, kommt nach der eingestellten Zeit wieder. */
 export function answer(d: TrainerData, card: Card, uci: string): boolean {
+  tagPruefen(d);
   const ok = card.loesung.includes(uci);
   let x = d.karten[card.key];
   if (!x) {
@@ -269,12 +340,16 @@ export function answer(d: TrainerData, card: Card, uci: string): boolean {
     d.tag.neu++;
   }
   if (ok) {
+    zugGelernt(x, card, uci);
     x.richtig = (x.richtig ?? 0) + 1;
     d.tag.richtig++;
   } else {
+    if (geaendert(x, card)) neuBeginnen(x);
+    else leichter(x, 0.2);
     x.intervall = 0;
-    x.ease = Math.max(1.3, (x.ease ?? 2.5) - 0.2);
-    x.faellig = now() + trEinst.fehlerSek;
+    x.serie = 0;
+    x.zuege = [...card.loesung];
+    x.faellig = nachFehler();
     x.falsch = (x.falsch ?? 0) + 1;
     d.tag.falsch++;
   }
@@ -285,10 +360,12 @@ export function answer(d: TrainerData, card: Card, uci: string): boolean {
 
 /** _tk_falsch: Taktik-Aufgabe falsch – zurück auf Anfang, kommt nach der eingestellten Zeit wieder. */
 export function tkFalsch(d: TrainerData, key: string) {
+  tagPruefen(d);
   const x = (d.karten[key] ??= { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 });
   x.intervall = 0;
-  x.ease = Math.max(1.3, (x.ease ?? 2.5) - 0.2);
-  x.faellig = now() + trEinst.fehlerSek;
+  leichter(x, 0.2);
+  x.serie = 0;
+  x.faellig = nachFehler();
   x.falsch = (x.falsch ?? 0) + 1;
   x.zuletzt = now();
   d.tag.falsch++;
@@ -296,6 +373,7 @@ export function tkFalsch(d: TrainerData, key: string) {
 }
 /** tk_zug am Ende ohne Fehler: richtig zählen (Bewertung folgt mit rateKey). */
 export function tkRichtig(d: TrainerData, key: string): CardState {
+  tagPruefen(d);
   const x = (d.karten[key] ??= { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 });
   x.richtig = (x.richtig ?? 0) + 1;
   x.zuletzt = now();
@@ -311,17 +389,31 @@ export function rateKey(d: TrainerData, key: string, note: 1 | 2 | 3 | 4): numbe
 /** Bewertung nach richtiger Antwort: 1 nochmal, 2 schwer, 3 gut, 4 leicht. */
 export function rate(d: TrainerData, card: Card, note: 1 | 2 | 3 | 4): number {
   const x = d.karten[card.key];
+  const rest = note > 1 ? restTage(x) : 0;
+  if (rest) {
+    // vor dem fälligen Tag geübt: Abstand und Fälligkeit bleiben. faellig neu eintragen, falls es über dem Jahr lag
+    x.faellig = faelligAm(x);
+    x.zuletzt = now();
+    return rest;
+  }
   const days = weiter(x, note);
-  x.ease = Math.min(3, Math.max(1.3, (x.ease ?? 2.5) + { 1: -0.2, 2: -0.15, 3: 0, 4: 0.15 }[note]));
+  if (note < 3) {
+    leichter(x, note === 1 ? 0.2 : 0.15);
+    x.serie = 0;
+  } else {
+    if (note === 4) x.ease = Math.min(3, (x.ease ?? 2.5) + 0.15);
+    erholen(x);
+  }
   delete x.kasten;
   x.zuletzt = now(); // sonst gälte die Fassung ohne Bewertung beim Zusammenführen als gleich alt
-  x.faellig = now() + (note === 1 ? trEinst.fehlerSek : days * 86400);
+  x.faellig = note === 1 ? nachFehler() : inTagen(Date.now(), days) / 1000;
   return days;
 }
 
 export type Stage = 'neu' | 'lern' | 'kurz' | 'mittel' | 'sicher';
-export function stage(x: CardState | undefined): Stage {
+export function stage(x: CardState | undefined, card?: Card): Stage {
   if (!x) return 'neu';
+  if (geaendert(x, card)) return 'lern';
   const iv = interval(x);
   return iv < 1 ? 'lern' : iv < 7 ? 'kurz' : iv < 21 ? 'mittel' : 'sicher';
 }
@@ -392,9 +484,11 @@ export function applyGames(
             // im Trainer schon später geübt
           } else if (i < r && card.loesung.includes(u)) {
             x ??= d.karten[key] = { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 };
-            if ((x.faellig ?? 0) <= t) {
+            if (istFaellig(x, card, t)) {
+              zugGelernt(x, card, u);
               const days = weiter(x, 3);
-              x.faellig = t + days * 86400;
+              erholen(x);
+              x.faellig = inTagen(t * 1000, days) / 1000;
               x.richtig = (x.richtig ?? 0) + 1;
               x.zuletzt = t;
               x.partie = { t, link: g.link, ok: true, halbzug: i };
@@ -403,8 +497,12 @@ export function applyGames(
             }
           } else if (i === r && g.check!.status === 'abweichung' && !card.loesung.includes(u)) {
             x ??= d.karten[key] = { intervall: 0, ease: 2.5, richtig: 0, falsch: 0 };
+            // Leichter wird sie nur, wenn sie im Trainer schon saß. Sonst stammt die Abweichung aus der Zeit vor dem
+            // Repertoire oder davor: Zehn alte Partien drückten den Faktor sonst auf den kleinsten Wert.
+            if (interval(x) > 0 && !ausPartie(x) && !geaendert(x, card)) leichter(x, 0.2);
             x.intervall = 0;
-            x.ease = Math.max(1.3, (x.ease ?? 2.5) - 0.2);
+            x.serie = 0;
+            x.zuege = [...card.loesung];
             x.faellig = t;
             x.falsch = (x.falsch ?? 0) + 1;
             x.zuletzt = t;

@@ -26,7 +26,7 @@ export function trainerZusammen(d: TrainerData, x: TrainerData): number {
     if (!m || (c.zuletzt ?? 0) > (m.zuletzt ?? 0)) {
       d.karten[k] = c as CardState;
       n++;
-    }
+    } else if (!m.zuege && c.zuege && c.zuletzt === m.zuletzt) m.zuege = c.zuege; // nachgetragen (trainer.zuegeErgaenzen)
   }
   if (x.tag && d.tag?.datum === x.tag.datum) {
     for (const f of ['neu', 'richtig', 'falsch'] as const) d.tag[f] = Math.max(d.tag[f] ?? 0, x.tag[f] ?? 0);

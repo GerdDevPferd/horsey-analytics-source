@@ -7,7 +7,9 @@ import { parseSan } from 'chessops/san';
 import { makeUci, parseUci } from 'chessops/util';
 import type { Key } from '@lichess-org/chessground/types';
 import type { GameEntry } from './games';
-import { get, set } from './db';
+import { aendern, get, set } from './db';
+import { inSekunden, inTagen, tageBis } from './faelligkeit';
+import { trEinst } from './trainer';
 
 /** Gewinnchance in % aus cp (Sicht der Seite), Lichess-Formel */
 export const wp = (cp: number) => gewinnchance(cp, 1000);
@@ -85,6 +87,8 @@ export interface Ergebnis {
   ok: boolean;
   /** richtige Antworten in Folge (für die Abstände) */
   serie?: number;
+  /** Beginn des laufenden Abstands, wenn danach vor dem fälligen Tag noch einmal geübt wurde */
+  seit?: number;
   /** Stockfish hält den Partiezug doch für gut: nicht mehr zeigen */
   weg?: boolean;
 }
@@ -92,36 +96,42 @@ export type Staende = Record<string, Ergebnis>;
 export type Art = 'finden' | 'besser';
 export type Reihe = 'sr' | 'neueste' | 'zufall';
 const KEY = 'blunder-stand';
-const TAG = 86400000;
 
 export async function staendeLaden(): Promise<Staende> {
   return ((await get<Staende>(KEY)) ?? {}) as Staende;
 }
-export async function ergebnisMerken(st: Staende, modus: Art, id: string, ok: boolean) {
-  const k = `${modus}|${id}`;
-  const e = st[k] ?? { n: 0, richtig: 0, zuletzt: 0, ok: false };
-  st[k] = { n: e.n + 1, richtig: e.richtig + (ok ? 1 : 0), zuletzt: Date.now(), ok, serie: ok ? (e.serie ?? 0) + 1 : 0 };
-  await set(KEY, JSON.parse(JSON.stringify(st)));
+/** einen Eintrag am gespeicherten Stand ändern; st bekommt dabei auch, was ein anderes Fenster eingetragen hat */
+async function eintragen(st: Staende, k: string, f: (e: Ergebnis | undefined) => Ergebnis) {
+  await aendern<Staende>(KEY, (alt) => {
+    const neu = { ...(alt ?? {}) };
+    neu[k] = f(neu[k]);
+    Object.assign(st, neu);
+    return neu;
+  });
+}
+export const ergebnisMerken = (st: Staende, modus: Art, id: string, ok: boolean) => eintragen(st, `${modus}|${id}`, (e) => nachAntwort(e, ok));
+export function nachAntwort(e: Ergebnis | undefined, ok: boolean, jetzt = Date.now()): Ergebnis {
+  const neu: Ergebnis = { n: (e?.n ?? 0) + 1, richtig: (e?.richtig ?? 0) + (ok ? 1 : 0), zuletzt: jetzt, ok };
+  // vor dem fälligen Tag richtig gelöst: Stufe und Termin bleiben, sonst reichte dreimal hintereinander für eine Woche
+  if (ok && e?.ok && tageBis(jetzt, faelligAb(e)) >= 1) return { ...neu, serie: e.serie ?? 1, seit: e.seit ?? e.zuletzt };
+  return { ...neu, serie: ok ? (e?.serie ?? 0) + 1 : 0 };
 }
 
-export async function weglegen(st: Staende, modus: Art, id: string) {
-  st[`${modus}|${id}`] = { n: 0, richtig: 0, zuletzt: Date.now(), ok: true, weg: true };
-  await set(KEY, JSON.parse(JSON.stringify(st)));
-}
+export const weglegen = (st: Staende, modus: Art, id: string) => eintragen(st, `${modus}|${id}`, () => ({ n: 0, richtig: 0, zuletzt: Date.now(), ok: true, weg: true }));
 
-/** fällig ab: falsch → sofort, richtig → 1, 3, 7, 15, 30 … Tage nach dem letzten Mal */
+/** fällig ab: falsch → nach der eingestellten Zeit (Optionen › Trainer), richtig → 1, 3, 7, 15, 31 … Tage */
 export function faelligAb(e: Ergebnis | undefined): number {
   if (!e) return 0;
-  if (!e.ok) return e.zuletzt;
-  const serie = e.serie ?? 1;
-  return e.zuletzt + Math.min(120, 2 ** serie - 1) * TAG;
+  if (!e.ok) return inSekunden(e.zuletzt, trEinst.fehlerSek);
+  return inTagen(e.seit ?? e.zuletzt, Math.min(120, 2 ** (e.serie ?? 1) - 1));
 }
 
 export const offeneFaelle = (faelle: Fall[], st: Staende, modus: Art) => faelle.filter((f) => !st[`${modus}|${f.id}`]?.weg);
 
 /**
  * Nächste Übung.
- * sr: nie gesehene (neueste zuerst), dann fällige (falsch beantwortete zuerst), sonst die als nächste fällige.
+ * sr: fällige (falsch beantwortete zuerst), dann nie gesehene (neueste zuerst), sonst die als nächste fällige.
+ *   Mit neuen zuerst kam bei 100 Aufgaben die erste Wiederholung nach zehn Tagen statt nach einem (Prüfung vom 31.12.).
  * neueste: die neueste Partie zuerst, gesehene erst, wenn alle gesehen sind.
  * zufall: irgendeine.
  */
@@ -140,9 +150,9 @@ export function naechster(faelle: Fall[], st: Staende, modus: Art, ausser?: stri
   const jetzt = Date.now();
   const rang = (f: Fall): [number, number] => {
     const x = e(f);
-    if (!x) return [0, -f.partie.zeit_ms];
+    if (!x) return [2, -f.partie.zeit_ms];
     const ab = faelligAb(x);
-    if (ab <= jetzt) return [x.ok ? 2 : 1, ab];
+    if (ab <= jetzt) return [x.ok ? 1 : 0, ab];
     return [3, ab];
   };
   return kand.map((f) => [f, rang(f)] as const).sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1])[0][0];

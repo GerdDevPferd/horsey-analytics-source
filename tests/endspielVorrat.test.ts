@@ -83,7 +83,9 @@ describe('Lernstand neuer Stellungen', () => {
     d = S.vermerkeNeu(d, l, u, true, 3); // gleich noch einmal: morgen wieder
     expect(S.faellige(d, Date.now() + 3600e3)).toEqual([]);
     expect(S.faellige(d, Date.now() + 2 * 86400e3)).toEqual([id]);
-    d = S.vermerkeNeu(d, l, u, true, 3);
+    // vor dem Termin noch einmal: bleibt morgen dran
+    expect(S.faellige(S.vermerkeNeu(d, l, u, true, 3), Date.now() + 2 * 86400e3)).toEqual([id]);
+    d = S.vermerkeNeu({ ...d, [id]: { ...d[id], faellig: Date.now() - 1 } }, l, u, true, 3);
     expect(S.faellige(d, Date.now() + 1e12)).toEqual([]);
     expect(S.naechsteFaellig(d)).toBeNull();
     expect(d['turm-siebte#neu']).toMatchObject({ versuche: 4, geschafft: 3 });

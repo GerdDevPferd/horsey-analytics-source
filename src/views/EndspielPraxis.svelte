@@ -24,7 +24,7 @@
   import * as P from '../lib/endspielPraxis';
   import { rangliste } from '../lib/endspielEigene';
   import { funde, sucheFunde } from '../lib/eigeneFunde.svelte';
-  import { ladeFortschritt, speichereFortschritt, type FortschrittDaten } from '../lib/endspielSchule';
+  import { ladeFortschritt, aendereFortschritt, type FortschrittDaten } from '../lib/endspielSchule';
   import { staerkeLesen } from '../lib/staerke';
   import { esGrund } from '../lib/esText';
 
@@ -142,9 +142,9 @@
     denkt = false;
     endeZeit = Date.now();
     lauf = { ...lauf, ...e };
-    // frisch lesen: Lektionen teilen sich den Lernstand
-    fort = P.abschluss(await ladeFortschritt(), lauf);
-    await speichereFortschritt(fort);
+    // am gespeicherten Stand ändern: Lektionen teilen sich den Lernstand
+    const l = lauf;
+    fort = await aendereFortschritt((d) => P.abschluss(d, l));
   }
 
   async function ziehen(orig: string, dest: string, promotion?: Role) {

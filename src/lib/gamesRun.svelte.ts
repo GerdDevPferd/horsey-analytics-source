@@ -142,6 +142,7 @@ async function countInTrainer() {
   const sel = reps.filter((r) => !trSettings.files.length || trSettings.files.includes(r.file.path));
   const cards = TR.buildCards(sel.map((r) => ({ name: r.name, color: r.color, games: r.games })));
   const d = await TR.loadData();
+  TR.zuegeErgaenzen(d, cards);
   const n = TR.applyGames(d, cards, Object.values(run.data.partien));
   await TR.saveData(d);
   return n;

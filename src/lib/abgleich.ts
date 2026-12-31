@@ -3,7 +3,7 @@
 //
 // Regeln:
 // - Trainer-Karten: je Stellung gewinnt die zuletzt geübte; Tageszähler und Verlauf je Tag das Maximum.
-// - Endspiel-Lektionen: je Übung der neuere Stand. Taktik/Endspiele aus Partien, Partien, Analysen: Vereinigung.
+// - Endspiel-Lektionen, „Blunder finden“ und „Besserer Zug“: je Übung der neuere Stand. Taktik/Endspiele aus Partien, Partien, Analysen: Vereinigung.
 // - Repertoire-Dateien: Drei-Wege-Vergleich mit dem Stand des letzten Abgleichs (Prüfsumme je Datei).
 //   Nur auf einem Gerät geändert → diese Fassung; auf beiden → das Paket gewinnt, die eigene Fassung landet in den Sicherungen.
 //   „Letzter Abgleich“ zählt erst, wenn das Paket angekommen ist (paketAngekommen), und nur, wenn das andere Gerät es
@@ -84,7 +84,7 @@ export const berichteZusammen = (a: Bericht, b: Bericht): Bericht => ({
 });
 
 const LISTEN: Record<string, Key> = {
-  tactics: 'ab.taktik', endgames: 'ab.endspiele', vorteil: 'ab.vorteil', 'es-schule': 'ab.lektionen', 'es-blitz': 'ab.lektionen', analyses: 'ab.analysen', trainingsplan: 'ab.plan', 'plan-log': 'ab.plan',
+  tactics: 'ab.taktik', 'blunder-stand': 'ab.taktik', endgames: 'ab.endspiele', vorteil: 'ab.vorteil', 'es-schule': 'ab.lektionen', 'es-blitz': 'ab.lektionen', analyses: 'ab.analysen', trainingsplan: 'ab.plan', 'plan-log': 'ab.plan',
   'stellungs-labels': 'ab.labels', critical: 'ab.stellungen', traps: 'ab.stellungen', weak: 'ab.stellungen', positions: 'ab.stellungen', rare: 'ab.stellungen',
   fazits: 'ab.fazits', prognose: 'ab.prognose', opponents: 'ab.gegner',
 };
@@ -228,7 +228,7 @@ export { AN_WEG };
  *  Partien, zu denen nur eigene Stockfish-Werte kamen. Die rechnet das andere Gerät laufend nach, das ist keine Meldung wert. */
 export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unknown, number, number?] {
   if (lokal === undefined) return [fremd, k === AN_WEG ? 0 : 1, 1];
-  if ((k === 'es-schule' || k === 'es-blitz') && istObj(lokal) && istObj(fremd)) return mapZusammen(lokal, fremd);
+  if ((k === 'es-schule' || k === 'es-blitz' || k === 'blunder-stand') && istObj(lokal) && istObj(fremd)) return mapZusammen(lokal, fremd);
   if ((k === 'tactics' || k === 'endgames' || k === 'vorteil') && istObj(lokal) && istObj(fremd)) {
     const out: Obj = { ...lokal };
     let n = 0;
