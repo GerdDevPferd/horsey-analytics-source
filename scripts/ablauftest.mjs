@@ -4907,6 +4907,56 @@ ABLAEUFE['Lektionen: Speichern behält, was ein anderes Fenster eingetragen hat'
   return p;
 };
 
+ABLAEUFE['Eröffnungen: Hinweis senkt die Bewertung, gezeigter Zug kommt gleich wieder'] = async () => {
+  const p = await seite({ kv: { 'trainer-settings': { rating: true, vorspielen: 'aus', haeufigZuerst: false } } });
+  await gehe(p, 'trainer/openings');
+  const hinweis = p.getByRole('button', { name: 'Hinweis', exact: true });
+  const ziehen = async (a, b) => {
+    const r = await p.locator('cg-board:visible').first().boundingBox();
+    for (const q of [a, b]) await p.mouse.click(r.x + (r.width * (q.charCodeAt(0) - 96.5)) / 8, r.y + (r.height * (8.5 - +q[1])) / 8);
+  };
+  await hinweis.click();
+  await p.waitForTimeout(300);
+  await ziehen('e2', 'e4');
+  await p.getByText('zählt höchstens als „Schwer“').waitFor();
+  soll((await p.locator('.noten button').count()) === 2, 'mehr als Nochmal und Schwer wählbar');
+  await p.keyboard.press('Space');
+  const start = 'white|' + epdNach([]);
+  await bis(async () => (await eintrag(p, 'trainer')).karten[start]?.ease === 2.35, 'zählt nicht als Schwer');
+  // nächste Stellung: Zug zeigen lassen und wieder ausblenden, das zählt trotzdem
+  await hinweis.waitFor();
+  await p.waitForTimeout(600);
+  for (let i = 0; i < 3; i++) await hinweis.click();
+  await p.waitForTimeout(300);
+  await ziehen('g1', 'f3');
+  await p.getByText('zählt als „Nochmal“').waitFor();
+  soll(!(await p.locator('.noten button').count()), 'Bewertung trotz gezeigtem Zug');
+  const k = (await eintrag(p, 'trainer')).karten['white|' + epdNach(['e4', 'e5'])];
+  soll(k.intervall === 0 && k.faellig < Date.now() / 1000 + 100, 'kommt nicht gleich wieder: ' + JSON.stringify(k));
+  return p;
+};
+
+ABLAEUFE['Taktik: gezeigter Zug zählt als „Nochmal“, nur die Figur als „Schwer“'] = async () => {
+  const a = { id: 'a:41', partie: 'a', link: '', gegner: 'Gegner', zeit: 1, tempo: 'Rapid', farbe: 'black', art: 'verpasst', gegner_fand: null, gespielt: 'Kf6', gespielt_uci: 'g5f6', fen0: '8/1p6/p1p1r3/2Pp1pkp/1P1P4/P2R1PP1/5K2/8 w - - 0 41', letzter: 'd3e3', fen: '8/1p6/p1p1r3/2Pp1pkp/1P1P4/P3RPP1/5K2/8 b - - 1 41', loesung: ['e6e3'], loesung_san: ['Rxe3'], endeGeprueft: true, matt: false, wert: 500, wert0: 500, halbzug: 81, motive: ['kurz'] };
+  for (const [klicks, text, knoepfe] of [[1, 'zählt höchstens als „Schwer“', 2], [2, 'zählt als „Nochmal“', 0]]) {
+    const p = await seite({ kv: { 'trainer-settings': { rating: true }, 'tk-settings': { stufe: 'locker' }, tactics: { partien: { a: 1 }, aufgaben: { 'a:41': a }, geloescht: {} } } });
+    await gehe(p, 'trainer/tactics');
+    const hinweis = p.getByRole('button', { name: 'Hinweis', exact: true });
+    await hinweis.waitFor();
+    await p.waitForTimeout(900);
+    for (let i = 0; i < klicks; i++) await hinweis.click();
+    await p.waitForTimeout(200);
+    const b = await p.locator('.tr cg-board').boundingBox();
+    for (const q of ['e6', 'e3']) await p.mouse.click(b.x + (b.width * (104.5 - q.charCodeAt(0))) / 8, b.y + (b.height * (+q[1] - 0.5)) / 8);
+    await p.getByText(text).waitFor();
+    soll((await p.locator('.noten button').count()) === knoepfe, `falsche Zahl an Bewertungen nach ${klicks} Hinweisen`);
+    if (klicks === 1) await p.keyboard.press('Space');
+    await bis(async () => (await eintrag(p, 'trainer')).karten['taktik|a:41']?.ease === (klicks === 1 ? 2.35 : 2.3), 'Bewertung nicht gespeichert');
+    if (klicks === 2) return p;
+    await p.context().close();
+  }
+};
+
 const nur = process.argv.slice(2).join(' ').toLowerCase();
 const fehler = [];
 let gut = 0;

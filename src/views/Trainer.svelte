@@ -124,6 +124,12 @@
   let rahmen = $state('');
   /** Auswahl „sofort“ bei „Automatisch weiter“ */
   const SOFORT = 0.01;
+  /** stärkster Hinweis bei dieser Aufgabe (0 keiner, 1 Figur, 2 Zug), auch wenn er wieder ausgeblendet ist */
+  let geholfen = $state(0);
+  const hoechste = $derived(TR.hoechstNote(geholfen));
+  /** ohne eigene Bewertung zählt richtig als „Gut“, mit Hinweis weniger */
+  const note = $derived(Math.min(3, hoechste) as 1 | 2 | 3);
+  const hilfeText = () => (geholfen ? `<br><span class=klein>${esc(t(geholfen > 1 ? 'tr.hilfeZug' : 'tr.hilfeFigur'))}</span>` : '');
   let zeich = $state<{ h: number; shapes: DrawShape[] }>({ h: 0, shapes: [] });
   let umg = $state(false); // F: Brett gedreht
   let fertig = $state(false);
@@ -410,6 +416,7 @@
     zweiter = false;
     komEdit = null;
     komMeldung = '';
+    geholfen = 0;
     rahmen = '';
     zeich = { h: 0, shapes: [] };
     knoepfe = 'frage';
@@ -538,7 +545,7 @@
     if (richtig && !trSettings.rating && trSettings.autoWeiter > 0 && trSettings.autoWeiter <= SOFORT) {
       // Leon 22.12.: bei „sofort“ geht es ohne grünen Rahmen und ohne „Richtig“ weiter, beides blitzte nur kurz auf
       zugZeigen(c, uci, '');
-      TR.rate(data, c, 3);
+      TR.rate(data, c, note);
       await save();
       if (card === c && fertig) await naechste();
       return;
@@ -550,14 +557,15 @@
       (nameNachher(c, richtig) ? `<br>${nameHtml(c, true)}` : '') +
       (c.kom && trSettings.commentMode !== 'nie' ? `<br><i>${esc(c.kom)}</i>` : '');
     if (richtig) vorschau = TR.preview(data.karten[c.key]);
-    if (richtig && trSettings.rating) {
+    if (richtig) h += hilfeText();
+    if (richtig && trSettings.rating && hoechste > 1) {
       offen = true;
-      h += `<br><span class=klein>${esc(t('tr.bewerten'))}</span>`;
+      if (!geholfen) h += `<br><span class=klein>${esc(t('tr.bewerten'))}</span>`;
       knoepfe = 'noten';
     } else if (richtig) {
-      TR.rate(data, c, 3);
+      TR.rate(data, c, note);
       await save();
-      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(tageText(vorschau[3]))}</span>`;
+      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(tageText(vorschau[note]))}</span>`;
       knoepfe = 'weiter';
       // Leon 21.12.: auf Wunsch ohne Leertaste weiter
       if (trSettings.autoWeiter > 0) {
@@ -576,7 +584,7 @@
   async function bewerten(n: 1 | 2 | 3 | 4) {
     if (!offen || !card || !data) return;
     offen = false;
-    TR.rate(data, card, n);
+    TR.rate(data, card, Math.min(n, hoechste) as typeof n);
     await save();
     naechste();
   }
@@ -623,6 +631,7 @@
   // Hinweis in drei Stufen: Startfeld(er) → Zug → wieder weg
   function hinweis() {
     if (!card || fertig || laeuft) return;
+    geholfen = Math.max(geholfen, (zeich.h + 1) % 3);
     const BLAU = 'hover';
     if (zeich.h === 2) {
       zeich = { h: 0, shapes: [] };
@@ -888,8 +897,8 @@
                 <button class="primary weiter" title={t('tr.weiterT')} onclick={() => naechste()}>{istHandy ? t('tr.weiterL').replace(/\s*\([^()]*\)$/, '') : t('tr.weiterL')}</button>
               {:else if knoepfe === 'noten'}
                 <span class="noten">
-                  {#each [1, 2, 3, 4] as const as n}
-                    <button class="note{n}" class:primary={n === 3} title={t(`tr.n${n}T` as never)} onclick={() => bewerten(n)}><span><b>{n}</b> {t(`tr.r${n}` as never)}</span><span class="klein">{tageText(vorschau[n] ?? 0)}</span></button>
+                  {#each ([1, 2, 3, 4] as const).filter((n) => n <= hoechste) as n}
+                    <button class="note{n}" class:primary={n === note} title={t(`tr.n${n}T` as never)} onclick={() => bewerten(n)}><span><b>{n}</b> {t(`tr.r${n}` as never)}</span><span class="klein">{tageText(vorschau[n] ?? 0)}</span></button>
                   {/each}
                 </span>
               {/if}

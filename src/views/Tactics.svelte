@@ -57,6 +57,12 @@
   let H = $state.raw<{ f: string; m: string }[]>([]);
   let hi = $state(0);
   let rahmen = $state('');
+  /** stärkster Hinweis bei dieser Aufgabe (0 keiner, 1 Figur, 2 Zug), auch wenn er wieder ausgeblendet ist */
+  let geholfen = $state(0);
+  const hoechste = $derived(TR.hoechstNote(geholfen));
+  /** ohne eigene Bewertung zählt richtig als „Gut“, mit Hinweis weniger */
+  const note = $derived(Math.min(3, hoechste) as 1 | 2 | 3);
+  const hilfeText = () => (geholfen ? `<br><span class=klein>${esc(t(geholfen > 1 ? 'tr.hilfeZug' : 'tr.hilfeFigur'))}</span>` : '');
   let zeich = $state<{ h: number; shapes: DrawShape[] }>({ h: 0, shapes: [] });
   let knoepfe = $state<'frage' | 'weiter' | 'noten' | ''>('');
   let aufgabe = $state('');
@@ -166,6 +172,7 @@
     offen = false;
     fehler = false;
     schritt = 0;
+    geholfen = 0;
     rahmen = '';
     zeich = { h: 0, shapes: [] };
     motive = '';
@@ -312,14 +319,15 @@
     const mot = (A.motive ?? []).map((m) => t(`tk.m.${m}` as never)).filter(Boolean);
     motive = mot.length ? t('tk.motive') + mot.join(', ') : '';
     if (ok && x) vorschau = TR.preview(x);
-    if (ok && trSettings.rating) {
+    if (ok) h += hilfeText();
+    if (ok && trSettings.rating && hoechste > 1) {
       offen = true;
-      h += `<br><span class=klein>${esc(t('tr.bewerten'))}</span>`;
+      if (!geholfen) h += `<br><span class=klein>${esc(t('tr.bewerten'))}</span>`;
       knoepfe = 'noten';
     } else if (ok) {
-      TR.rateKey(tr, 'taktik|' + A.id, 3);
+      TR.rateKey(tr, 'taktik|' + A.id, note);
       await saveTr();
-      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(tageText(vorschau[3]))}</span>`;
+      h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(tageText(vorschau[note]))}</span>`;
       knoepfe = 'weiter';
     } else {
       h += `<br><span class=klein>${esc(t('tr.wieder'))}${esc(wiederText())}</span>`;
@@ -362,7 +370,7 @@
   async function bewerten(n: 1 | 2 | 3 | 4) {
     if (!offen || !A || !tr) return;
     offen = false;
-    TR.rateKey(tr, 'taktik|' + A.id, n);
+    TR.rateKey(tr, 'taktik|' + A.id, Math.min(n, hoechste) as typeof n);
     await saveTr();
     naechste();
   }
@@ -394,6 +402,7 @@
   function hinweis() {
     if (!A || fertig || laeuft) return;
     hi = H.length - 1;
+    geholfen = Math.max(geholfen, (zeich.h + 1) % 3);
     if (zeich.h === 2) {
       zeich = { h: 0, shapes: [] };
       return;
@@ -572,8 +581,8 @@
             <button class="primary" title={t('tr.weiterT')} onclick={() => naechste()}>{t('tr.weiterL')}</button>
           {:else if knoepfe === 'noten'}
             <span class="noten">
-              {#each [1, 2, 3, 4] as const as n}
-                <button class="note{n}" class:primary={n === 3} title={t(`tr.n${n}T` as never)} onclick={() => bewerten(n)}><span><b>{n}</b> {t(`tr.r${n}` as never)}</span><span class="klein">{tageText(vorschau[n] ?? 0)}</span></button>
+              {#each ([1, 2, 3, 4] as const).filter((n) => n <= hoechste) as n}
+                <button class="note{n}" class:primary={n === note} title={t(`tr.n${n}T` as never)} onclick={() => bewerten(n)}><span><b>{n}</b> {t(`tr.r${n}` as never)}</span><span class="klein">{tageText(vorschau[n] ?? 0)}</span></button>
               {/each}
             </span>
           {/if}

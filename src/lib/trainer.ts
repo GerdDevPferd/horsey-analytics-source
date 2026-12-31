@@ -266,26 +266,43 @@ function erholen(x: CardState) {
   if (x.serie >= 3 && (x.ease ?? 2.5) < 2.5) x.ease = Math.min(2.5, x.ease! + 0.15);
 }
 
+/** Ab so vielen fälligen Stellungen kommt das am längsten Überfällige zuerst (Leon 31.12.) */
+export const RUECKSTAND = 50;
+/** Fällige Stellungen in Repertoire-Reihenfolge, weil sie so aufeinander aufbauen. Bei großem Rückstand kämen die hinteren
+ *  damit nie dran (400 fällig, 10 am Tag: 190 nach 60 Tagen ungesehen), dann zählt das Alter. */
+function faelligeOrdnen(due: string[], d: TrainerData, cards: Map<string, Card>, t: number): string[] {
+  const ordnung = (k: string) => cards.get(k)!.ordnung;
+  if (due.length <= RUECKSTAND) return due.sort((a, b) => ordnung(a) - ordnung(b));
+  const alter = new Map(
+    due.map((k) => {
+      const x = d.karten[k];
+      // gerade falsch gespielt oder Zug geändert: nicht hinter dem ganzen Rückstand anstellen
+      const gleich = (!interval(x) && (x.zuletzt ?? 0) > t - 86400) || geaendert(x, cards.get(k));
+      return [k, gleich ? 0 : faelligAm(x)] as const;
+    }),
+  );
+  return due.sort((a, b) => alter.get(a)! - alter.get(b)! || ordnung(a) - ordnung(b));
+}
+
 /** Reihenfolge neuer Stellungen: häufigste zuerst (rang), sonst wie im Repertoire */
 const neuZuerst = (a: Card, b: Card) => (a.rang ?? a.ordnung) - (b.rang ?? b.ordnung);
 
 export function queue(d: TrainerData, cards: Map<string, Card>, newPerDay: number): string[] {
   const t = now();
-  const due = [...cards.keys()].filter((k) => istFaellig(d.karten[k], cards.get(k), t));
+  const due = faelligeOrdnen([...cards.keys()].filter((k) => istFaellig(d.karten[k], cards.get(k), t)), d, cards, t);
   const restNew = neuRest(d, newPerDay);
   const fresh = [...cards.values()].filter((c) => !d.karten[c.key]).sort(neuZuerst).slice(0, restNew === Infinity ? undefined : restNew).map((c) => c.key);
   // häufigste zuerst (Leon 22.12.): erst alles Fällige, dann die neuen nach Rang
-  if (fresh.length && cards.get(fresh[0])!.rang !== undefined) return [...due.sort((a, b) => cards.get(a)!.ordnung - cards.get(b)!.ordnung), ...fresh];
+  if (due.length > RUECKSTAND || (fresh.length && cards.get(fresh[0])!.rang !== undefined)) return [...due, ...fresh];
   return [...due, ...fresh].sort((a, b) => cards.get(a)!.ordnung - cards.get(b)!.ordnung);
 }
 
-/** tr_modus_liste für Kritisch/Fallen: neue und fällige Stellungen, neue zuerst, sonst in Repertoire-Reihenfolge. */
+/** tr_modus_liste für Kritisch/Fallen: neue und fällige Stellungen, neue zuerst, dann die fälligen. */
 export function queueAll(d: TrainerData, cards: Map<string, Card>): string[] {
   const t = now();
-  return [...cards.values()]
-    .filter((c) => !d.karten[c.key] || istFaellig(d.karten[c.key], c, t))
-    .sort((a, b) => Number(a.key in d.karten) - Number(b.key in d.karten) || (a.key in d.karten ? a.ordnung - b.ordnung : neuZuerst(a, b)))
-    .map((c) => c.key);
+  const neu = [...cards.values()].filter((c) => !d.karten[c.key]).sort(neuZuerst);
+  const due = [...cards].filter(([k, c]) => istFaellig(d.karten[k], c, t)).map(([k]) => k);
+  return [...neu.map((c) => c.key), ...faelligeOrdnen(due, d, cards, t)];
 }
 
 /** Die letzte Antwort kam aus einer eigenen Partie (applyGames) und war richtig, nicht aus dem Trainer */
@@ -389,6 +406,9 @@ export function tkRichtig(d: TrainerData, key: string): CardState {
 export function rateKey(d: TrainerData, key: string, note: 1 | 2 | 3 | 4): number {
   return rate(d, { key } as Card, note);
 }
+
+/** Beste Bewertung nach Hinweisen (Leon 31.12.): 0 keiner, 1 die Figur → höchstens „Schwer“, 2 der Zug → „Nochmal“ */
+export const hoechstNote = (hinweis: number): Note => (hinweis >= 2 ? 1 : hinweis === 1 ? 2 : 4);
 
 /** Bewertung nach richtiger Antwort: 1 nochmal, 2 schwer, 3 gut, 4 leicht. */
 export function rate(d: TrainerData, card: Card, note: 1 | 2 | 3 | 4): number {

@@ -207,3 +207,55 @@ describe('Lektionen und Vorteil verwerten', () => {
     expect(d.aufgaben.a).toMatchObject({ box: 1, faellig: inTagen(Date.now(), 1), geschafft: 3 });
   });
 });
+
+describe('Hinweis und Rückstand (Leon 31.12.)', () => {
+  it('Figur gezeigt: höchstens Schwer, Zug gezeigt: Nochmal', () => {
+    expect([0, 1, 2].map(TR.hoechstNote)).toEqual([4, 2, 1]);
+    const d = leer();
+    const c = karte();
+    d.karten[c.key] = { intervall: 20, ease: 2.5, faellig: 0 };
+    TR.answer(d, c, 'e2e4');
+    expect(TR.rate(d, c, TR.hoechstNote(2) as 1)).toBe(0);
+    expect(d.karten[c.key]).toMatchObject({ intervall: 0, ease: 2.3 });
+    expect(TR.queue(d, karten(c), 0)).toEqual([]);
+    vi.setSystemTime(Date.now() + 61e3);
+    expect(TR.queue(d, karten(c), 0)).toHaveLength(1);
+  });
+  const viele = (n: number) => {
+    const cards = new Map(Array.from({ length: n }, (_, i) => [`white|${i}`, { ...karte(['e2e4'], `white|${i}`), ordnung: i }]));
+    const d = leer();
+    // hinten im Repertoire am längsten überfällig
+    for (const [k, c] of cards) d.karten[k] = { intervall: 5, ease: 2.5, faellig: jetztS() - 100 - c.ordnung * 86400, zuletzt: jetztS() - 200 * 86400 };
+    return { d, cards };
+  };
+  it('bis 50 fällige in Repertoire-Reihenfolge, darüber das Älteste zuerst und vor neuen', () => {
+    const a = viele(50);
+    expect(TR.queue(a.d, a.cards, 20)[0]).toBe('white|0');
+    const b = viele(60);
+    b.cards.set('neu', { ...karte(['e2e4'], 'neu'), ordnung: -1 });
+    const q = TR.queue(b.d, b.cards, 20);
+    expect([q[0], q[1], q[60]]).toEqual(['white|59', 'white|58', 'neu']);
+    expect(TR.queueAll(b.d, b.cards).slice(0, 2)).toEqual(['neu', 'white|59']);
+  });
+  it('gerade Falsches und geänderte Züge warten nicht hinter dem Rückstand', () => {
+    const { d, cards } = viele(60);
+    TR.answer(d, cards.get('white|3')!, 'a2a3');
+    d.karten['white|7'] = { intervall: 50, zuege: ['d2d4'], zuletzt: jetztS() - 9e5, faellig: jetztS() + 9e6 };
+    expect(TR.queue(d, cards, 0)[0]).toBe('white|7');
+    vi.setSystemTime(Date.now() + 61e3);
+    expect(TR.queue(d, cards, 0).slice(0, 3)).toEqual(['white|3', 'white|7', 'white|59']);
+  });
+  it('mit 400 fälligen und 10 am Tag kommt jede dran', () => {
+    const { d, cards } = viele(400);
+    const gesehen = new Set<string>();
+    for (let tag = 0; tag < 60; tag++) {
+      for (let i = 0; i < 10; i++) {
+        const k = TR.queue(d, cards, 0)[0];
+        gesehen.add(k);
+        ueben(d, cards.get(k)!);
+      }
+      vi.setSystemTime(Date.now() + TAG);
+    }
+    expect(gesehen.size).toBe(400);
+  });
+});
