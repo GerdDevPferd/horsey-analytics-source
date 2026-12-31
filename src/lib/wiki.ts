@@ -68,8 +68,9 @@ export async function wikiLaden(sans: string[]): Promise<string | null> {
   for (let n = sans.length - 1; n > 0; n--) if (mem.get(wikiPfad(sans.slice(0, n))) === '') return '';
   const gespeichert = await get<{ t: number; html: string }>(`wiki|${pfad}`);
   if (gespeichert && Date.now() - gespeichert.t < TAGE * 864e5) {
-    mem.set(pfad, gespeichert.html);
-    return gespeichert.html;
+    const html = sicher(String(gespeichert.html)); // kann aus einer fremden Sicherung stammen
+    mem.set(pfad, html);
+    return html;
   }
   const titel = `Chess_Opening_Theory/${pfad}`;
   try {
@@ -113,7 +114,7 @@ export async function uebersetzerStatus(): Promise<'bereit' | 'laden' | 'nein'> 
 /** schon gespeicherte Übersetzung (braucht keinen Übersetzer, also auch in Browsern ohne Translator-API) */
 export async function wikiDeutschGespeichert(html: string, sans: string[]): Promise<string | null> {
   const g = await get<{ t: number; html: string; quelle: string }>(`wiki-de|${wikiPfad(sans)}`);
-  return g && g.quelle === html ? g.html : null;
+  return g && g.quelle === html ? sicher(String(g.html)) : null;
 }
 
 export async function wikiDeutsch(html: string, sans: string[]): Promise<string | null> {

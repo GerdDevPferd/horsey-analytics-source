@@ -146,3 +146,11 @@ export function analysenZusammen<T extends Analyse>(lokal: T[], fremd: T[]): [T[
   }
   return [[...m.values()], n];
 }
+
+/** Eintrag aus einem Paket oder einer Sicherung: Unbrauchbares aussortieren, sonst scheitert die Ansicht bei jedem Öffnen.
+ *  undefined = gar nicht übernehmen */
+export function brauchbar(k: string, v: unknown): unknown {
+  if (k === 'analyses') return Array.isArray(v) ? v.filter((a) => istObj(a) && typeof a.id === 'string' && Array.isArray(a.knoten) && istObj(a.knoten[0]) && typeof a.knoten[0].f === 'string' && a.knoten.every((n) => !n || Array.isArray((n as Obj).k))) : undefined;
+  const feld = { trainer: 'karten', games: 'partien', tactics: 'aufgaben', endgames: 'aufgaben', vorteil: 'aufgaben' }[k];
+  return feld && !(istObj(v) && (v[feld] === undefined ? k !== 'trainer' : istObj(v[feld]))) ? undefined : v;
+}

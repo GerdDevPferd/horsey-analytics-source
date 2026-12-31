@@ -4,9 +4,9 @@
   import { t, i18n } from './i18n.svelte';
   import { speicher } from './speicher.svelte';
   import { cachesLeeren } from './db';
-  import { extraZugriff, folder, sicherung, sichernAlle } from './files.svelte';
+  import { extraZugriff, folder, regrant, sicherung, sichernAlle } from './files.svelte';
   import { opt } from './options.svelte';
-  import { drive } from './drive.svelte';
+  import { drive, abgleichen, neuHochladen } from './drive.svelte';
   import { istBeispiel } from './beispiel';
   import { willkommen } from './modus.svelte';
   import * as KS from './komplettSicherung';
@@ -34,6 +34,16 @@
   // ---- unlesbare Repertoires: bis zum nächsten Laden ausblendbar
   let gesehen = $state('');
   const unlesbar = $derived(folder.unlesbar.join(', '));
+
+  // ---- Ordner nach dem Neustart noch gesperrt; ist er offen, gleich die Repertoires abgleichen
+  let warZu = false;
+  $effect(() => {
+    if (folder.status === 'needs-permission') warZu = true;
+    else if (warZu && folder.status === 'ready') {
+      warZu = false;
+      if (drive.an && drive.auto && !drive.aus) void abgleichen();
+    }
+  });
 
   // ---- Sicherungskopien: weggeklickt ist drei Tage Ruhe
   const RUHE = 'sich-fehler-ruhe';
@@ -93,6 +103,19 @@
     </span>
     {#if f.voll && geleert < 0}<button class="primary" disabled={leert} onclick={platz} title={t('dm.platzT')}>{t('dm.platz')}</button>{/if}
     <button onclick={dbZu} aria-label={t('dm.zu')} title={t('dm.zu')}>✕</button>
+  </div>
+{/if}
+{#if start && folder.status === 'needs-permission'}
+  <div class="dm panel warn" role="status">
+    <span>{t('dm.gesperrt', { name: folder.name })}</span>
+    <button class="primary" onclick={() => regrant()}>{t('op.zugriff')}</button>
+  </div>
+{/if}
+{#if drive.fehler === 'beschaedigt'}
+  <div class="dm panel warn" role="alert">
+    <span>{t('gd.beschaedigt')}</span>
+    <button class="primary" disabled={drive.laeuft} onclick={() => neuHochladen()}>{t('gd.neuHochladen')}</button>
+    <button onclick={() => (drive.fehler = '')} aria-label={t('dm.zu')} title={t('dm.zu')}>✕</button>
   </div>
 {/if}
 {#if unlesbar && unlesbar !== gesehen}

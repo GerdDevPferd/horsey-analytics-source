@@ -124,13 +124,40 @@ describe('Repertoire-Dateien', () => {
     }
     expect(alle(rep)['Weiß.pgn']).toBe('v2');
   });
+  it('gesperrter Ordner: die Dateien in Drive gehen unverändert weiter und kommen an, sobald er offen ist', async () => {
+    const p = await gemeinsam('v1');
+    const handy = fremd(p, { dateien: [{ ...p.dateien[0], text: 'vom Handy', hash: 'anders' }] });
+    F.folder.status = 'needs-permission'; // wie nach einem Neustart vor der Freigabe
+    await A.paketAnwenden(handy);
+    const eigenes = await A.paketBauen(handy);
+    await A.paketAngekommen(eigenes);
+    expect(eigenes).toMatchObject({ durchgereicht: true, dateien: handy.dateien });
+    expect(alle(rep)).toEqual({ 'Weiß.pgn': 'v1' });
+    expect(F.folder.intern).toBe(false);
+    F.folder.status = 'ready';
+    const b = await A.paketAnwenden(eigenes, true);
+    expect(b).toMatchObject({ dateienAktualisiert: 1, konflikte: [] });
+    expect(alle(rep)['Weiß.pgn']).toBe('vom Handy');
+  });
+  it('weist Pakete mit Pfaden außerhalb des Ordners ab und lässt kaputte Analysen weg', async () => {
+    const p = await gemeinsam('v1');
+    const lesen = (x: object) => A.paketLesen(new File([JSON.stringify({ ...p, ...x })], 'p.json'));
+    for (const pfad of ['../raus.pgn', 'a/../../b.pgn', '/x.pgn', 'a\\b.pgn', 'x.exe', 5]) await expect(lesen({ dateien: [{ pfad, text: 'x', hash: 'x' }] })).rejects.toThrow('format');
+    expect((await lesen({})).dateien).toHaveLength(1);
+    kv.delete('analyses');
+    await A.paketAnwenden(fremd(p, { db: [['analyses', [{ kaputt: 1 }, { id: 'a', zeit: 1, knoten: [{ f: 'x', k: [] }] }]], ['trainer', { karten: 5 }]] }));
+    expect((kv.get('analyses') as { id: string }[]).map((x) => x.id)).toEqual(['a']);
+    expect(kv.get('trainer')).toBeUndefined();
+  });
   it('eine Änderung überlebt, wenn das andere Gerät zugleich hochlädt', async () => {
+    const jetzt = vi.spyOn(Date, 'now').mockReturnValue(1e12); // beide Pakete in derselben Millisekunde
     const vorher = await gemeinsam('v1');
     const erst = fremd(vorher);
     await A.paketAnwenden(erst);
     await bearbeiten('Weiß.pgn', 'v2');
     await A.paketAngekommen(await A.paketBauen());
     await A.paketAnwenden(fremd(vorher)); // ohne Kenntnis unseres letzten Pakets
+    jetzt.mockRestore();
     expect(alle(rep)['Weiß.pgn']).toBe('v2');
   });
   it('übernimmt, was nur drüben geändert wurde, und sichert vorher', async () => {
@@ -198,7 +225,8 @@ describe('Gelöschtes bleibt gelöscht', () => {
     const p = await A.paketBauen();
     kv.set('analyses', [{ id: 'b', zeit: 10 }, { id: 'c', zeit: 10 }]);
     kv.set(A.AN_WEG, { a: 20 });
-    const db = [['analyses', [{ id: 'a', zeit: 10 }, { id: 'c', zeit: 40 }]], [A.AN_WEG, { b: 30, c: 30 }]];
+    const knoten = [{ f: 'x', k: [] }];
+    const db = [['analyses', [{ id: 'a', zeit: 10, knoten }, { id: 'c', zeit: 40, knoten }]], [A.AN_WEG, { b: 30, c: 30 }]];
     const b = await A.paketAnwenden(fremd(p, { db }));
     expect((kv.get('analyses') as { id: string }[]).map((x) => x.id)).toEqual(['c']);
     expect(b.schluessel).toContain('analyses');

@@ -39,7 +39,7 @@ function datenbank(fen) {
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: process.env.RAUCHTEST_BROWSER || undefined });
 
-async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, dateien, vorher, drive, netz, sw, basis = url } = {}) {
+async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, dateien, vorher, drive, netz, sw, basis = url, leer } = {}) {
   const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: sw ? 'allow' : 'block' });
   await ctx.addInitScript(([p, x]) => {
     if (localStorage.getItem('init')) return;
@@ -65,6 +65,7 @@ async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, datei
   page.on('pageerror', (e) => page.fehler.push(e.message));
   if (process.env.LAUT) page.on('console', (m) => console.log(m.text()));
   await page.goto(basis);
+  if (leer) return page;
   await page.evaluate(LADEN, { pgn: PGN, kv: { lang: 'de', 'lichess-token': 'test', ...kv }, dateien });
   await page.reload();
   return page;
@@ -256,6 +257,23 @@ async function wechseln(p, id) {
   const name = await p.evaluate((i) => JSON.parse(localStorage.getItem('profile')).liste.find((x) => x.id === i).name, id);
   await p.locator('main .profil .sum').first().click();
   await Promise.all([p.waitForEvent('load'), p.locator('.pf .name', { hasText: name }).click()]);
+}
+/** Optionen › Komplett-Sicherung: sichern (gibt den Pfad der Datei) und einspielen */
+async function sicherungZeile(p) {
+  await gehe(p, 'start');
+  await p.evaluate(() => localStorage.setItem('op-gruppe', 'web'));
+  await gehe(p, 'settings');
+  return p.locator('.zeile', { hasText: /Komplett-Sicherung|Full backup/ }).first();
+}
+async function sichereAlles(p) {
+  const z = await sicherungZeile(p);
+  const [d] = await Promise.all([p.waitForEvent('download'), z.getByRole('button', { name: 'Alles sichern' }).click()]);
+  return d.path();
+}
+async function spieleEin(p, datei) {
+  await (await sicherungZeile(p)).locator('input[type=file]').setInputFiles(datei);
+  await Promise.all([p.waitForEvent('load'), p.locator('.dlg button', { hasText: /Ersetzen|Replace/ }).click()]);
+  await p.waitForTimeout(800);
 }
 /** wartet auf den Abgleich beim Start */
 async function gleicheAb(p, drive) {
@@ -1866,6 +1884,113 @@ const ABLAEUFE = {
     await p.getByRole('button', { name: 'Sichtbaren Ordner in Drive anlegen' }).waitFor();
     return p;
   },
+  async 'Sicherung: alle Profile und Repertoires kommen auf ein neues Gerät, und der Abgleich danach löscht nichts'() {
+    const drive = new DriveAttrappe();
+    const pc = await zweiProfile(drive);
+    const handy = await seite({ geraet: IPHONE, drive, ls: DRIVE_LS, kv: { 'lc-autostart': false } });
+    await bis(async () => (await profilDaten(handy, 'standard')).partien.includes('pa'), 'Handy übernimmt nichts');
+    await wechseln(pc, 'b');
+    await gleicheAb(pc, drive);
+    const f = await sichereAlles(pc);
+    const s = JSON.parse(gunzipSync(readFileSync(f)));
+    soll(!JSON.stringify(s).includes('sync-basis') && !/lichess-token|drive-token/.test(JSON.stringify(s)), 'Abgleich-Stand oder Zugangsdaten in der Sicherung');
+    // neues Gerät: schon mit eigenem Drive-Zugang, aber erst nach dem Einspielen verbunden
+    const neu = await seite({ drive, ls: { 'drive-token': DRIVE_LS['drive-token'] }, leer: true });
+    await spieleEin(neu, f);
+    const [a, b] = [await profilDaten(neu, 'standard'), await profilDaten(neu, 'b')];
+    soll(a.karten.join() === 'white|a' && a.dateien.includes('Weiß.pgn'), 'Standard: ' + JSON.stringify(a));
+    soll(b.karten.join() === 'white|b' && b.dateien.join() === 'B.pgn', 'Verein: ' + JSON.stringify(b));
+    soll((await neu.evaluate(() => JSON.parse(localStorage.getItem('profile')).aktiv)) === 'b', 'falsches Profil offen');
+    await wechseln(neu, 'standard');
+    await gleicheAb(neu, drive);
+    await gleicheAb(handy, drive);
+    soll((await profilDaten(handy, 'standard')).dateien.includes('Weiß.pgn'), 'Repertoire auf dem Handy gelöscht');
+    await handy.context().close();
+    await pc.context().close();
+    return neu;
+  },
+  async 'Sicherung: alte Fassung (nur ein Profil) landet in ihrem Profil, fremde Anmeldung und kaputte Analysen bleiben draußen'() {
+    const p = await seite({ kv: { ...lernDaten('hier'), 'lichess-token': 'meins' } });
+    const alt = {
+      format: 'horsey-analytics-sicherung', version: 1, zeit: 1,
+      db: [...Object.entries(lernDaten('alt')), ['lang', 'de'], ['lichess-token', 'boese'], ['sync-basis', { 'Weiß.pgn': 'x' }], ['repertoire-intern', 'Repertoires v'], ['analyses', [{ kaputt: 1 }]], ['wiki|1._e4', { t: 9e15, html: '<b id="boese">x</b><img src=x>' }]],
+      ls: [['profile', JSON.stringify({ aktiv: 'v', liste: [{ id: 'standard', name: 'Leon' }, { id: 'v', name: 'Verein' }] })], ['drive-refresh', 'boese'], ['willkommen', '1'], ['ansicht-profile', '["alles"]'], ['init', '1']],
+      dateien: [{ pfad: 'V.pgn', text: PGN }],
+    };
+    await spieleEin(p, { name: 'alt.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(alt)) });
+    const [a, v] = [await profilDaten(p, 'standard'), await profilDaten(p, 'v')];
+    soll(a.karten.join() === 'white|hier', 'Standardprofil überschrieben: ' + JSON.stringify(a));
+    soll(v.karten.join() === 'white|alt' && v.dateien.join() === 'V.pgn', 'Verein: ' + JSON.stringify(v));
+    const roh = await p.evaluate(() => new Promise((ok) => {
+      const r = indexedDB.open('horsey-analytics-p-v');
+      r.onsuccess = () => {
+        const g = r.result.transaction('kv').objectStore('kv').getAllKeys();
+        g.onsuccess = () => (r.result.close(), ok(g.result));
+      };
+    }));
+    soll(!roh.includes('lichess-token') && !roh.includes('sync-basis') && !(await p.evaluate(() => localStorage.getItem('drive-refresh'))), 'Fremdes übernommen: ' + roh);
+    await gehe(p, 'analysis');
+    soll(!p.fehler.length, p.fehler.join());
+    return p;
+  },
+  async 'Drive: gesperrter Repertoire-Ordner'() {
+    const drive = new DriveAttrappe();
+    const p = await seite({ drive, ls: DRIVE_LS, kv: lernDaten('a'), vorher: () => (FileSystemHandle.prototype.queryPermission = async () => localStorage.getItem('erlaubnis') ?? 'granted', FileSystemHandle.prototype.requestPermission = async () => (localStorage.setItem('erlaubnis', 'granted'), 'granted')) });
+    const inDrive = () => JSON.parse(gunzipSync(drive.dateien[0].inhalt)).dateien.map((d) => d.pfad).sort().join();
+    await bis(() => drive.dateien.some((d) => d.inhalt), 'kein erster Abgleich');
+    await p.evaluate(async () => {
+      const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Repertoires');
+      await new Promise((ok) => {
+        const r = indexedDB.open('horsey-analytics');
+        r.onsuccess = () => {
+          const tx = r.result.transaction('kv', 'readwrite');
+          tx.objectStore('kv').put(d, 'repertoire-dir');
+          tx.objectStore('kv').delete('repertoire-intern');
+          tx.oncomplete = () => (r.result.close(), ok());
+        };
+      });
+    });
+    await gleicheAb(p, drive);
+    await p.evaluate(() => localStorage.setItem('erlaubnis', 'prompt'));
+    await gleicheAb(p, drive);
+    soll(inDrive() === 'Weiß.pgn', 'Repertoires fehlen in Drive: ' + inDrive());
+    // ein neues Repertoire vom Handy kommt erst nach der Freigabe, aber von selbst
+    const h = await seite({ geraet: IPHONE, drive, ls: DRIVE_LS, kv: { 'lc-autostart': false }, dateien: { 'Neu.pgn': PGN } });
+    await bis(() => inDrive() === 'Neu.pgn,Weiß.pgn', 'Handy lädt nicht hoch: ' + inDrive());
+    await h.context().close();
+    await gleicheAb(p, drive);
+    soll(inDrive() === 'Neu.pgn,Weiß.pgn' && (await datei(p, 'Neu.pgn')) === null, 'gesperrt: ' + inDrive());
+    if (process.env.BILDER) await p.screenshot({ path: process.env.BILDER + '/gesperrt.png' });
+    await p.locator('.dm', { hasText: 'Repertoire-Ordner' }).getByRole('button').click();
+    await bis(async () => (await datei(p, 'Neu.pgn')) !== null, 'nach der Freigabe kommt nichts an');
+    return p;
+  },
+  async 'Drive: beschädigter Stand und weitere Profile'() {
+    const drive = new DriveAttrappe();
+    const p = await zweiProfile(drive);
+    await wechseln(p, 'b');
+    await gleicheAb(p, drive);
+    const h = await seite({ geraet: IPHONE, drive, ls: DRIVE_LS, kv: { 'lc-autostart': false } });
+    await bis(async () => (await profilDaten(h, 'standard')).partien.includes('pa'), 'Handy übernimmt nichts');
+    await h.reload();
+    const hinweis = h.locator('.sync-meldung', { hasText: 'Daten aus weiteren Profilen: Verein' });
+    await hinweis.getByRole('button', { name: 'OK' }).click();
+    await h.reload();
+    await h.waitForTimeout(800);
+    soll(!(await hinweis.count()), 'Hinweis kommt wieder');
+    const d = drive.dateien.find((x) => x.name === HAUPTSTAND);
+    Object.assign(d, { inhalt: d.inhalt.subarray(0, d.inhalt.length >> 1), modifiedTime: new Date((drive.uhr += 1000)).toISOString() });
+    const n = drive.hochgeladen;
+    await h.reload();
+    const m = h.locator('.dm', { hasText: 'beschädigt' });
+    await m.waitFor();
+    soll(drive.hochgeladen === n, 'ungefragt überschrieben');
+    await m.getByRole('button', { name: 'neu hochladen' }).click();
+    await bis(() => drive.hochgeladen > n && JSON.parse(gunzipSync(d.inhalt)).dateien.length > 0, 'nicht neu hochgeladen');
+    await bis(async () => !(await m.count()), 'Meldung bleibt');
+    await h.context().close();
+    return p;
+  },
   async 'Drive: Stand ändern, Profil samt Stand löschen, alles trennen'() {
     const drive = new DriveAttrappe();
     const p = await zweiProfile(drive);
@@ -1895,7 +2020,7 @@ const ABLAEUFE = {
     await bis(() => p.evaluate(async () => !(await indexedDB.databases()).some((d) => d.name.endsWith('-p-b')) && !JSON.parse(localStorage.getItem('drive-profile')).b), 'Profil bleibt');
     await gehe(p, 'settings');
     await p.locator('#google-drive').getByRole('button', { name: 'Trennen …' }).click();
-    await dialogOk(p, 'alles in Drive löschen');
+    await dialogOk(p, 'Abgleich-Dateien löschen');
     await bis(() => !drive.dateien.length, 'Datei bleibt in Drive');
     return p;
   },
@@ -4422,6 +4547,46 @@ ABLAEUFE['Wiederherstellen: ganz oder gar nicht'] = async () => {
   await Promise.all([p.waitForEvent('load'), laden()]);
   soll((await stand()) === 'taktik|neu|neu|true', 'nicht wiederhergestellt: ' + (await stand()));
   soll((await ausDb(p)).includes('ex|alt') && (await ausDb(p, 'lichess-token')) === 'test', 'Zwischenspeicher oder Anmeldung weg');
+  return p;
+};
+ABLAEUFE['Wiederherstellen: scheitert das zweite Profil, bekommt auch das erste seinen Stand zurück; eigener Ordner → ZIP'] = async () => {
+  const p = await seite({ kv: lernDaten('a') });
+  await profilDazu(p, 'b', 'Verein');
+  const db = (n) => Object.entries(lernDaten(n));
+  const inhalt = { format: 'horsey-analytics-sicherung', version: 2, zeit: 1, aktiv: 'b', global: [['lang', 'de']], ls: [['willkommen', '1'], ['init', '1'], ['ansicht-profile', '["alles"]']], profile: [{ id: 'standard', name: 'A', db: db('neuA'), dateien: [{ pfad: 'Weiß.pgn', text: 'anders' }, { pfad: 'Neu.pgn', text: PGN }], ordner: 'Repertoires' }, { id: 'b', name: 'B', db: [...db('neuB'), ['stoer', 1]], dateien: [], ordner: 'Repertoires b' }] };
+  const f = { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(inhalt)) };
+  // eigener Ordner im Standardprofil
+  await p.evaluate(async () => {
+    const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Repertoires');
+    await new Promise((ok) => {
+      const r = indexedDB.open('horsey-analytics');
+      r.onsuccess = () => {
+        const tx = r.result.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(d, 'repertoire-dir');
+        tx.oncomplete = () => (r.result.close(), ok());
+      };
+    });
+  });
+  const z = await sicherungZeile(p);
+  await p.evaluate(() => {
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = function (v, k) {
+      if (k === 'stoer') throw new DOMException('voll', 'QuotaExceededError');
+      return put.call(this, v, k);
+    };
+  });
+  await z.locator('input[type=file]').setInputFiles(f);
+  await p.locator('.dlg button', { hasText: 'Ersetzen' }).click();
+  await p.getByText('Es wurde nichts geändert').waitFor();
+  const [a, b] = [await profilDaten(p, 'standard'), await profilDaten(p, 'b')];
+  soll(a.karten.join() === 'white|a' && b.karten.join() === 'white|b', 'halber Stand: ' + JSON.stringify([a, b]));
+  await p.reload();
+  await (await sicherungZeile(p)).locator('input[type=file]').setInputFiles(f);
+  const [zip] = await Promise.all([p.waitForEvent('download'), p.locator('.dlg button', { hasText: 'Ersetzen' }).click()]);
+  await Promise.all([p.waitForEvent('load'), p.locator('.dlg', { hasText: 'ZIP' }).getByRole('button', { name: 'OK' }).click()]);
+  await p.waitForTimeout(500);
+  soll(/\.zip$/.test(zip.suggestedFilename()) && readFileSync(await zip.path()).includes('Neu.pgn'), 'kein ZIP: ' + zip.suggestedFilename());
+  soll((await datei(p, 'Weiß.pgn')) !== 'anders' && (await profilDaten(p, 'standard')).karten.join() === 'white|neuA', 'eigener Ordner überschrieben');
   return p;
 };
 ABLAEUFE['Sicherungskopie scheitert: Optionen und Meldung sagen es, keine leere Datei bleibt'] = async () => {

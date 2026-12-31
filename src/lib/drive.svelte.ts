@@ -10,7 +10,7 @@
 // Ablauf eines Abgleichs: Paket aus Drive holen → hier zusammenführen → neues Paket bauen → hochladen.
 import { istBeispiel, BEISPIEL_ID } from './beispiel';
 import { GOOGLE_CLIENT_ID } from './googleConfig';
-import { istEigenesPaket, eigenesPaketMerken, paketAngekommen, berichteZusammen, paketBauen, berichtLeer, paketAlsDatei, paketLesen, paketAnwenden, nurPlan, berichtText, abgleichVergessen, warAbgeglichen, type Bericht } from './abgleich';
+import { istEigenesPaket, eigenesPaketMerken, paketAngekommen, berichteZusammen, paketBauen, berichtLeer, paketAlsDatei, paketLesen, paketAnwenden, nurPlan, berichtText, abgleichVergessen, warAbgeglichen, type Bericht, type Paket } from './abgleich';
 import { planAuffrischen } from './plan.svelte';
 import { bewertungenAuffrischen } from './gamesRun.svelte';
 import { aktivesProfil, profile, STANDARD_ID } from './profile';
@@ -20,7 +20,7 @@ import { alsGesichertMerken, bauen } from './komplettSicherung';
 import { geraetName } from './weitergeben';
 import { t as txt } from './i18n.svelte';
 import {
-  freieStaende, istStand, neuerName, uebernehmen, zielDatei, zuordnungAendern, zuordnungLoeschen, zuordnungen, zuordnungenSetzen, type Stand,
+  freieStaende, HAUPT, istStand, neuerName, uebernehmen, zielDatei, zuordnungAendern, zuordnungLoeschen, zuordnungen, zuordnungenSetzen, type Stand,
 } from './driveProfile';
 
 const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -81,6 +81,8 @@ export const drive = $state({
   aus: !!hier()?.aus,
   /** dieses Profil teilte sich früher die Datei mit anderen Profilen */
   gemischt: !!hier()?.gemischt,
+  /** in Drive liegen Stände weiterer Profile, die es auf diesem Gerät nicht gibt: ihre Namen */
+  weitere: hier()?.weitere ?? [],
   /** in Drive liegen Stände, die hier keinem Profil gehören: Nutzer muss wählen */
   wahl: null as Stand[] | null,
   laeuft: false,
@@ -290,6 +292,11 @@ export function gemischtGelesen() {
   zuordnungAendern(PROFIL, { gemischt: undefined });
 }
 
+export function weitereGelesen() {
+  drive.weitere = [];
+  zuordnungAendern(PROFIL, { weitere: undefined });
+}
+
 /** Stände zur Auswahl für dieses Profil (Optionen › Abgleich); null = nicht angemeldet */
 export async function auswahl(): Promise<Stand[] | null> {
   if (!(await frischesToken())) return null;
@@ -343,7 +350,21 @@ export function abgleichen(): Promise<Bericht | null> {
   laufend ??= abgleichenInnen().finally(() => (laufend = null));
   return laufend;
 }
-async function abgleichenInnen(versuch = 0): Promise<Bericht | null> {
+/** Der Stand in Drive lässt sich nicht lesen: mit dem dieses Geräts überschreiben (nur auf Knopfdruck) */
+export async function neuHochladen(): Promise<void> {
+  await laufend;
+  laufend = abgleichenInnen(0, true).finally(() => (laufend = null));
+  await laufend;
+}
+async function standLesen(b: Blob, datei: string): Promise<Paket> {
+  try {
+    return await paketLesen(new File([b], datei));
+  } catch (e) {
+    console.warn('Drive-Abgleich: Stand nicht lesbar:', e);
+    throw new Error('beschaedigt');
+  }
+}
+async function abgleichenInnen(versuch = 0, ueberschreiben = false): Promise<Bericht | null> {
   if (!driveMoeglich || !drive.an || drive.aus || !(await frischesToken())) return null;
   drive.laeuft = true;
   drive.fehler = '';
@@ -359,18 +380,23 @@ async function abgleichenInnen(versuch = 0): Promise<Bericht | null> {
     drive.wahl = null;
     if (!z[PROFIL]?.datei) {
       if (z[PROFIL]?.gemischt) await abgleichVergessen(); // bisher galt der Stand der gemeinsamen Datei
-      zuordnungAendern(PROFIL, { datei });
+      const weitere = freieStaende(zuordnungen()!, staende, PROFIL).filter((s) => s.name !== datei).map((s) => s.description || txt(s.name === HAUPT ? 'pf.standard' : 'gd.ohneName'));
+      zuordnungAendern(PROFIL, { datei, ...(weitere.length ? { weitere } : {}) });
+      drive.weitere = weitere;
     }
     const stand = staende.find((s) => s.name === datei);
     let id = stand?.id;
     let bericht: Bericht | null = null;
-    if (id) {
+    let paket: Paket | null = null;
+    if (id && !ueberschreiben) {
       // leer = das allererste Hochladen wurde unterbrochen; dann gibt es noch nichts zu übernehmen
       const blob = stand?.size === '0' ? null : await (await api(`${API}/${id}?alt=media`)).blob();
-      const paket = blob?.size ? await paketLesen(new File([blob], datei)) : null;
+      paket = blob?.size ? await standLesen(blob, datei) : null;
       // seit dem letzten Hochladen war kein anderes Gerät dran: nichts zu übernehmen
-      if (paket && !(await istEigenesPaket(paket))) {
-        bericht = await paketAnwenden(paket);
+      const eigenes = !!paket && (await istEigenesPaket(paket));
+      // … außer die Repertoires, wenn der Ordner beim Hochladen nicht erreichbar war und jetzt offen ist
+      if (paket && (!eigenes || (paket.durchgereicht && folder.status === 'ready'))) {
+        bericht = await paketAnwenden(paket, eigenes);
         const was = berichtText(bericht);
         if (was) console.info(`Drive-Abgleich: vom Gerät „${paket.geraet}“, Stand ${new Date(paket.zeit).toLocaleString()}: ${was}`);
         await planAuffrischen();
@@ -384,7 +410,7 @@ async function abgleichenInnen(versuch = 0): Promise<Bericht | null> {
         drive.letzterBericht = bericht;
       }
     }
-    const neu = await paketBauen();
+    const neu = await paketBauen(paket);
     const f = await paketAlsDatei(neu);
     await eigenesPaketMerken(neu);
     // der Profilname steht dabei, damit man den Stand auf einem anderen Gerät wiedererkennt
@@ -392,7 +418,7 @@ async function abgleichenInnen(versuch = 0): Promise<Bericht | null> {
     // Hat ein anderes Gerät inzwischen hochgeladen, dessen Stand erst holen statt ihn zu überschreiben
     const inzwischen = (await staendeHolen()).find((s) => s.name === datei);
     if (versuch < 3 && (inzwischen?.id !== stand?.id || inzwischen?.modifiedTime !== stand?.modifiedTime)) {
-      const danach = await abgleichenInnen(versuch + 1);
+      const danach = await abgleichenInnen(versuch + 1, ueberschreiben);
       return danach && bericht ? berichteZusammen(bericht, danach) : danach;
     }
     const json = { 'Content-Type': 'application/json' };
@@ -440,10 +466,12 @@ async function ordnerAuffrischen(stand: string) {
     const zeiten = ordnerLesen().sicherung ?? {};
     const faellig = Date.now() - (zeiten[PROFIL] ?? 0) > 86_400_000;
     const g = geraetName();
-    if (faellig) kopien.push({ kennung: 'sicherung-' + g.toLowerCase(), name: `${txt('gd.sicherungName', { g })}.json.gz`, typ: 'application/gzip', inhalt: (await bauen(false)).datei });
+    // ohne die Repertoires des gesperrten Ordners bliebe die bisherige, vollständige Kopie nicht erhalten
+    const neu = faellig ? await bauen(false) : null;
+    if (neu && !neu.ohne.includes(PROFIL)) kopien.push({ kennung: 'sicherung-' + g.toLowerCase(), name: `${txt('gd.sicherungName', { g })}.json.gz`, typ: 'application/gzip', inhalt: neu.datei });
     const link = await ordnerFuellen(api, stand, aktivesProfil().name || txt('gd.ordnerRep'), kopien);
-    ordnerMerken({ link, ...(faellig ? { sicherung: { ...zeiten, [PROFIL]: Date.now() } } : {}) });
-    if (faellig) alsGesichertMerken();
+    ordnerMerken({ link, ...(neu && !neu.ohne.includes(PROFIL) ? { sicherung: { ...zeiten, [PROFIL]: Date.now() } } : {}) });
+    if (neu && !neu.ohne.includes(PROFIL)) alsGesichertMerken();
   } catch (e) {
     const m = (e as Error).message;
     // Häkchen bei Google nicht gesetzt: ausschalten, damit nicht jeder Abgleich daran scheitert

@@ -15,6 +15,8 @@ export interface Zuordnung {
   zuletzt?: number;
   /** hat früher dieselbe Datei wie andere Profile benutzt: Hinweis zeigen */
   gemischt?: boolean;
+  /** Namen weiterer Stände in Drive beim ersten Abgleich: Hinweis zeigen */
+  weitere?: string[];
 }
 export type Zuordnungen = Record<string, Zuordnung>;
 

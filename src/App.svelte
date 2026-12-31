@@ -293,6 +293,11 @@
       <span>{t('gd.gemischt')}</span>
       <button class="primary" onclick={() => GDJ.gemischtGelesen()}>OK</button>
     </div>
+  {:else if drive.weitere.length && !drive.abgelaufen && !drive.neuLaden && !druck}
+    <div class="sync-meldung panel" role="status">
+      <span>{t('gd.weitere', { l: drive.weitere.join(', ') })}</span>
+      <button class="primary" onclick={() => GDJ.weitereGelesen()}>OK</button>
+    </div>
   {/if}
   {#if meldung && klein}
     <button class="sync-klein" onclick={() => (klein = false)} title={t('gd.gross')}><Icon name="refresh" size={14} stroke={2} /> {t(meldung === 'daten' ? 'gd.kurz' : 'nf.kurz')}</button>

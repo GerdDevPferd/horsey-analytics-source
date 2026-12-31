@@ -7,7 +7,7 @@
   import * as AB from '../lib/abgleich';
   import * as GD from '../lib/drive.svelte';
   import DriveWahl from '../lib/DriveWahl.svelte';
-  import { aktivesProfil } from '../lib/profile';
+  import { aktivesProfil, profile } from '../lib/profile';
   import type { Stand } from '../lib/driveProfile';
   import { ask } from '../lib/dialog.svelte';
   import { lernstandZuruecksetzen } from '../lib/trainer';
@@ -25,7 +25,7 @@
   import { lichess, login, logout } from '../lib/lichess.svelte';
   import { get, set, storageInfo, requestPersistence, type StorageInfo } from '../lib/db';
   import { theme, setTheme, type Theme } from '../lib/theme.svelte';
-  import { folder, chooseFolder, regrant, forgetFolder, importieren, zipHerunterladen, inOrdnerVerschieben } from '../lib/files.svelte';
+  import { folder, chooseFolder, regrant, ordnerGesperrt, forgetFolder, importieren, zipHerunterladen, inOrdnerVerschieben } from '../lib/files.svelte';
   import { trSettings, saveTrSettings } from '../lib/trainerSettings.svelte';
   import { loadData, saveData, mergeImport, type TrainerData } from '../lib/trainer';
 
@@ -89,6 +89,11 @@
     allesLoeschen();
   }
   // Handy-Paket (lib/abgleich.ts, Leon 15.12.): Lernstände und Repertoires zwischen PC und Handy zusammenführen
+  /** Ordner gesperrt? Dann erst nach der Erlaubnis fragen, sonst fehlten die Repertoires */
+  async function gesperrt(): Promise<boolean> {
+    if (ordnerGesperrt()) await regrant().catch(() => {});
+    return ordnerGesperrt();
+  }
   let hpMsg = $state('');
   let hpErr = $state('');
   let hpLaeuft = $state(false);
@@ -96,6 +101,7 @@
     hpMsg = hpErr = '';
     hpLaeuft = true;
     try {
+      if (await gesperrt()) return void (hpErr = t('hp.gesperrt', { name: folder.name }));
       const p = await AB.paketBauen();
       const f = await AB.paketAlsDatei(p);
       const r = await AB.weitergeben(f);
@@ -118,6 +124,7 @@
       const p = await AB.paketLesen(f);
       const wann = new Date(p.zeit).toLocaleString(i18n.lang === 'en' ? 'en-GB' : 'de-DE');
       if ((await ask(t('hp.frage', { d: wann, g: p.geraet === 'Handy' ? t('hp.handy') : t('hp.pc') }), t('hp.ja'), t('dlg.cancel'))) !== true) return;
+      if (await gesperrt()) return void (hpErr = t('hp.gesperrt', { name: folder.name }));
       hpLaeuft = true;
       const b = await AB.paketAnwenden(p);
       let text = t('hp.bericht', { k: b.karten, e: b.eintraege, n: b.dateienNeu, a: b.dateienAktualisiert });
@@ -154,7 +161,7 @@
     }
   }
   async function gdTrennen() {
-    const r = await ask(t('gd.trennenFrage'), t('gd.trennenBehalten'), t('dlg.cancel'), t('gd.trennenLoeschen'));
+    const r = await ask(t('gd.trennenFrage') + (GD.drive.ordnerLink ? ' ' + t('gd.trennenOrdner') : ''), t('gd.trennenBehalten'), t('dlg.cancel'), t('gd.trennenLoeschen'));
     if (r === true) await GD.trennen(false);
     else if (r === 2) await GD.trennen(true);
   }
@@ -168,8 +175,10 @@
     ksMsg = ksErr = '';
     ksLaeuft = true;
     try {
+      await gesperrt();
       const r = await KS.sichern(ksCache);
       if (r) ksMsg = t(r.geteilt ? 'ks.geteilt' : 'ks.gesichert', { n: r.eintraege, mb: (r.bytes / 1e6).toFixed(1) });
+      if (r?.ohne.length) ksErr = t('ks.ohne', { p: profile().filter((p) => r.ohne.includes(p.id)).map((p) => p.name || t('pf.standard')).join(', ') });
       ksZuletzt = KS.zuletztGesichert();
     } catch (e) {
       ksErr = String(e);
@@ -188,7 +197,7 @@
       const wann = new Date(s.zeit).toLocaleString(i18n.lang === 'en' ? 'en-GB' : 'de-DE');
       if ((await ask(t('ks.frage', { d: wann }), t('ks.ja'), t('ks.nein'), undefined, true)) !== true) return;
       ksLaeuft = true;
-      await KS.wiederherstellen(s);
+      if ((await KS.wiederherstellen(s)).zip) await ask(t('ks.zip'), 'OK');
       location.reload();
     } catch (err) {
       ksErr = err instanceof KS.NichtsGeaendert ? t('ks.unveraendert', { e: String(err.grund) }) : err instanceof SyntaxError || (err as Error).message === 'format' ? t('ks.falsch') : String(err);
@@ -918,7 +927,8 @@
           </span>
           {#if GD.drive.ordnerFehler}<span class="error">{GD.drive.ordnerFehler === 'erlaubnis' ? t('gd.ordnerErlaubnis') : GD.drive.ordnerFehler}</span>{/if}
         {/if}
-        {#if GD.drive.fehler}<span class="error">{GD.drive.fehler === 'abgelehnt' ? t('gd.abgelehnt') : GD.drive.fehler}</span>{/if}
+        {#if GD.drive.fehler}<span class="error">{GD.drive.fehler === 'abgelehnt' ? t('gd.abgelehnt') : GD.drive.fehler === 'beschaedigt' ? t('gd.beschaedigt') : GD.drive.fehler}</span>{/if}
+        {#if GD.drive.fehler === 'beschaedigt'}<span class="reihe"><button type="button" disabled={GD.drive.laeuft} onclick={() => GD.neuHochladen()}>{t('gd.neuHochladen')}</button></span>{/if}
       </span>
     </div>
     {/if}

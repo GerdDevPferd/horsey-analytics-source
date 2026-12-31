@@ -9,15 +9,17 @@
 //   „Letzter Abgleich“ zählt erst, wenn das Paket angekommen ist (paketAngekommen), und nur, wenn das andere Gerät es
 //   kannte (Paket.kennt). Sonst gälte eine nie übertragene Änderung als gemeinsamer Stand und würde überschrieben.
 //   Gelöschte Dateien werden als Liste weitergegeben.
+//   Ohne erreichbaren Ordner gehen die Dateien des Stands in Drive unverändert weiter (Paket.durchgereicht); sobald der
+//   Ordner offen ist, liest dasselbe Gerät sie nach.
 // - Geräte-Einstellungen (Ordner, Brettgröße, Tasten, Design, Lichess-Anmeldung) und Zwischenspeicher nie;
 //   übrige Einträge nur, wenn sie hier fehlen oder (mit Zeitstempel) neuer sind.
 import { entries, get, set, del, profilWert } from './db';
 import { geraetName } from './weitergeben';
 export { geraetName, weitergeben } from './weitergeben';
-import { folder, aktuellerOrdner, alleDateien, dateiAbgleichen, andereFassungSichern, repertoireLoeschen } from './files.svelte';
+import { folder, aktuellerOrdner, ordnerGesperrt, pfadErlaubt, alleDateien, dateiAbgleichen, andereFassungSichern, repertoireLoeschen } from './files.svelte';
 import { ersetzer, wiederbeleber, speicherbar, packen, lesen } from './komplettSicherung';
 import type { TrainerData } from './trainer';
-import { AN_WEG, ohneGeloeschte, analysenZusammen, type AnWeg, type Analyse, bestandZusammen, istObj, mapZusammen, trainerZusammen, zeitVon, type Obj } from './zusammen';
+import { AN_WEG, brauchbar, ohneGeloeschte, analysenZusammen, type AnWeg, type Analyse, bestandZusammen, istObj, mapZusammen, trainerZusammen, zeitVon, type Obj } from './zusammen';
 export { trainerZusammen } from './zusammen';
 import { logZusammen, type Log } from './plan.svelte';
 import { t, type Key } from './i18n.svelte';
@@ -58,6 +60,8 @@ export interface Paket {
   db: [string, unknown][];
   dateien: { pfad: string; text: string; hash: string }[];
   geloescht?: { pfad: string; hash: string }[];
+  /** Der Ordner war nicht erreichbar: dateien und geloescht stammen aus dem vorigen Stand */
+  durchgereicht?: boolean;
 }
 
 export interface Bericht {
@@ -155,9 +159,17 @@ async function kenntUnseres(p: Paket): Promise<boolean> {
 /** Hat dieses Profil schon einmal abgeglichen? */
 export const warAbgeglichen = async (profil: string) => !!Object.keys((await profilWert<object>(profil, BASIS)) ?? {}).length;
 
-export async function paketBauen(): Promise<Paket> {
+/** vorher = Stand in Drive, dessen Dateien weitergehen, solange der eigene Ordner nicht erreichbar ist */
+export async function paketBauen(vorher?: Paket | null): Promise<Paket> {
   const db: [string, unknown][] = [];
   for (const [k, v] of await entries()) if (mitnehmen(k, v)) db.push([k, v]);
+  const g = await geraetKennung();
+  const bisher = await get<Record<string, number>>(KENNT);
+  // immer später als das vorige Paket, auch in derselben Millisekunde oder nach zurückgestellter Uhr: sonst gälte es als bekannt
+  const zeit = Math.max(Date.now(), (bisher?.[g] ?? 0) + 1);
+  const kopf = { format: FORMAT, version: 1, id: crypto.randomUUID(), zeit, geraet: geraetName(), db } as const;
+  const kennt = { ...bisher, [g]: zeit };
+  if (folder.status !== 'ready') return { ...kopf, kennt, dateien: vorher?.dateien ?? [], geloescht: vorher?.geloescht ?? [], durchgereicht: true };
   await ordnerPruefen();
   const lokal = await lokaleDateien();
   const dateien = [...lokal].map(([pfad, x]) => ({ pfad, ...x }));
@@ -167,15 +179,15 @@ export async function paketBauen(): Promise<Paket> {
   await set(BASIS, basis);
   await set(GRAB, grab);
   const geloescht = Object.entries(grab).map(([pfad, g]) => ({ pfad, hash: g.h }));
-  const zeit = Date.now();
-  const kennt = { ...(await get<Record<string, number>>(KENNT)), [await geraetKennung()]: zeit };
-  return { format: FORMAT, version: 1, id: crypto.randomUUID(), kennt, zeit, geraet: geraetName(), db, dateien, geloescht };
+  return { ...kopf, kennt, dateien, geloescht };
 }
 /** Nach dem Hochladen oder Weitergeben aufrufen: Erst jetzt sind die Dateien des Pakets der gemeinsame Stand. */
 export async function paketAngekommen(p: Paket): Promise<void> {
-  const basis = (await get<Pruefsummen>(BASIS)) ?? {};
-  for (const d of p.dateien) basis[d.pfad] = d.hash;
-  await set(BASIS, basis);
+  if (!p.durchgereicht) {
+    const basis = (await get<Pruefsummen>(BASIS)) ?? {};
+    for (const d of p.dateien) basis[d.pfad] = d.hash;
+    await set(BASIS, basis);
+  }
   if (p.kennt) await set(KENNT, p.kennt);
 }
 
@@ -204,6 +216,7 @@ export async function paketAlsDatei(p: Paket): Promise<File> {
 export async function paketLesen(f: File): Promise<Paket> {
   const o = JSON.parse(await lesen(f), wiederbeleber);
   if (o?.format !== FORMAT || !Array.isArray(o.db) || !Array.isArray(o.dateien)) throw new Error('format');
+  if (!o.dateien.every((d: Obj) => pfadErlaubt(d?.pfad) && typeof d.text === 'string')) throw new Error('format');
   return o as Paket;
 }
 
@@ -272,13 +285,15 @@ export function eintragZusammen(k: string, lokal: unknown, fremd: unknown): [unk
   return [lokal, 0];
 }
 
-export async function paketAnwenden(p: Paket): Promise<Bericht> {
+/** nurDateien: ein eigenes Paket, dessen Dateien hier noch fehlen, weil der Ordner beim Hochladen nicht erreichbar war */
+export async function paketAnwenden(p: Paket, nurDateien = false): Promise<Bericht> {
   const bericht: Bericht = berichtLeer();
   await ordnerPruefen();
   // Löschvermerke der Analysen zuerst: danach richtet sich, welche Analysen übernommen werden
-  const eintraege = [...p.db].sort((a, b) => Number(b[0] === AN_WEG) - Number(a[0] === AN_WEG));
-  for (const [k, wert] of eintraege) {
-    if (!mitnehmen(k, wert)) continue;
+  const eintraege = (nurDateien ? [] : [...p.db]).sort((a, b) => Number(b[0] === AN_WEG) - Number(a[0] === AN_WEG));
+  for (const [k, roh] of eintraege) {
+    const wert = brauchbar(k, roh);
+    if (wert === undefined || !mitnehmen(k, wert)) continue;
     let fremd = wert;
     if (k === 'analyses' && Array.isArray(wert)) fremd = ohneGeloeschte(wert as Analyse[], await get<AnWeg>(AN_WEG));
     const lokal = await get<unknown>(k);
@@ -306,7 +321,19 @@ export async function paketAnwenden(p: Paket): Promise<Bericht> {
       bericht.schluessel.push('analyses');
     }
   }
-  // Dateien: Drei-Wege-Vergleich mit dem Stand des letzten Abgleichs
+  // Der eigene Ordner ist gerade gesperrt: Dateien erst übernehmen, wenn er offen ist
+  if (!ordnerGesperrt()) await dateienAnwenden(p, bericht);
+  if (p.kennt) {
+    const alle = (await get<Record<string, number>>(KENNT)) ?? {};
+    for (const [g, z] of Object.entries(p.kennt)) alle[g] = Math.max(alle[g] ?? 0, z);
+    await set(KENNT, alle);
+  }
+  await set('sync-zuletzt', Date.now());
+  return bericht;
+}
+
+/** Drei-Wege-Vergleich mit dem Stand des letzten Abgleichs */
+async function dateienAnwenden(p: Paket, bericht: Bericht) {
   let basis = (await get<Pruefsummen>(BASIS)) ?? {};
   const grab = ((await get<Grab>(GRAB)) ?? {}) as Grab;
   const lokal = await lokaleDateien();
@@ -360,11 +387,4 @@ export async function paketAnwenden(p: Paket): Promise<Bericht> {
   await set(BASIS, basis);
   await set(GEMEINSAM, basis);
   await set(GRAB, grab);
-  if (p.kennt) {
-    const alle = (await get<Record<string, number>>(KENNT)) ?? {};
-    for (const [g, z] of Object.entries(p.kennt)) alle[g] = Math.max(alle[g] ?? 0, z);
-    await set(KENNT, alle);
-  }
-  await set('sync-zuletzt', Date.now());
-  return bericht;
 }

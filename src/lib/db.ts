@@ -19,6 +19,12 @@ export function profilDb(id = aktivesProfil().id): Promise<IDBPDatabase> {
         if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
       },
       terminated: () => void offen.delete(name),
+      // die Datenbank eines anderen Profils nicht festhalten, sonst ließe es sich nicht löschen
+      blocking: (_alt, _neu, ev) => {
+        if (id === aktivesProfil().id || id === STANDARD_ID) return;
+        offen.delete(name);
+        (ev.target as IDBDatabase).close();
+      },
     });
     offen.set(name, p);
   }
@@ -106,25 +112,35 @@ export async function aendern<T>(key: string, f: (alt: T | undefined) => T | und
   );
 }
 
-/** Alle Einträge ersetzen (Komplett-Sicherung), außer denen, die behalten werden. Je Datenbank ganz oder gar nicht. */
-export async function ersetzen(behalten: (k: string, v: unknown) => boolean, neu: [string, unknown][]): Promise<void> {
-  const teil = async (d: IDBPDatabase, gehoert: (k: string) => boolean) => {
-    const tx = d.transaction('kv', 'readwrite');
+/** Einträge mehrerer Profile ersetzen (Komplett-Sicherung), außer denen, die behalten werden. Je Datenbank in einem Zug
+ *  (im Standardprofil liegen auch die Einstellungen für alle, nur = eine der beiden Hälften); scheitert eine, bekommen die schon ersetzten ihren alten Stand zurück. */
+export async function ersetzen(behalten: (k: string, v: unknown) => boolean, neu: { id: string; nur?: 'global' | 'eigene'; db: [string, unknown][] }[]): Promise<void> {
+  const teil = async ({ id, nur, db: eintraege }: (typeof neu)[number], bleibtHier: typeof behalten) => {
+    const gehoert = (k: string) => id !== STANDARD_ID || !nur || GLOBAL.has(k) === (nur === 'global');
+    const alt: [string, unknown][] = [];
+    const tx = (await profilDb(id)).transaction('kv', 'readwrite');
     await inEinemZug(tx, async () => {
       const bleibt = new Set<string>();
       for (let c = await tx.store.openCursor(); c; c = await c.continue()) {
         const k = String(c.key);
         if (!gehoert(k)) continue;
-        if (behalten(k, c.value)) bleibt.add(k);
-        else await c.delete();
+        if (bleibtHier(k, c.value)) bleibt.add(k);
+        else {
+          alt.push([k, c.value]);
+          await c.delete();
+        }
       }
-      for (const [k, v] of neu) if (gehoert(k) && !bleibt.has(k)) await tx.store.put(v, k);
+      for (const [k, v] of eintraege) if (gehoert(k) && !bleibt.has(k)) await tx.store.put(v, k);
     });
+    return alt;
   };
-  if (mitGlobal()) {
-    await teil(await profilDb(), (k) => !GLOBAL.has(k));
-    await teil(await profilDb(STANDARD_ID), (k) => GLOBAL.has(k));
-  } else await teil(await profilDb(), () => true);
+  const fertig: typeof neu = [];
+  try {
+    for (const t of neu) fertig.push({ ...t, db: await teil(t, behalten) });
+  } catch (e) {
+    for (const t of fertig) await teil(t, behalten).catch((x) => console.warn('Sicherung zurücknehmen:', x));
+    throw e;
+  }
 }
 
 /** Platz schaffen: Zwischenspeicher löschen; gibt die Zahl der Einträge zurück */

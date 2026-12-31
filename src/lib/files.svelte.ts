@@ -50,6 +50,9 @@ export const dateiStand = $state({ n: 0 });
 let dir: FileSystemDirectoryHandle | null = null;
 /** Kennzeichen des Ordners für den Abgleich: ein anderer Ordner heißt nicht, dass der Inhalt des alten gelöscht wurde */
 export const aktuellerOrdner = (): FileSystemDirectoryHandle | string | null => (folder.intern ? 'intern:' + (dir?.name ?? '') : dir);
+/** Es gibt einen eigenen Ordner, aber die App kommt (noch) nicht heran, etwa vor der Freigabe nach einem Neustart. Dann
+ *  darf nichts so aussehen, als wären die Repertoires gelöscht, und nichts in den Browser-Speicher ausweichen. */
+export const ordnerGesperrt = () => !folder.intern && !!dir && folder.status !== 'ready';
 const BACKUP_DIR = 'Web-Backups';
 
 export async function initFolder() {
@@ -87,7 +90,7 @@ async function internAn(scannen = true) {
   // je Profil ein eigener Ordner im Browser-Speicher; true = alter Stand (Standardprofil)
   const alt = await get<boolean | string>('repertoire-intern');
   const pid = aktivesProfil().id;
-  const name = typeof alt === 'string' ? alt : pid === STANDARD_ID || alt === true ? 'Repertoires' : 'Repertoires ' + pid;
+  const name = typeof alt === 'string' ? alt : alt === true ? 'Repertoires' : speicherName(pid);
   dir = await root.getDirectoryHandle(name, { create: true });
   await set('repertoire-intern', name);
   folder.intern = true;
@@ -159,37 +162,67 @@ export async function importieren(dateien: File[]): Promise<number> {
 }
 
 /** Alle Dateien des Repertoire-Ordners (ohne Web-Backups) mit Pfad */
-export async function alleDateien(): Promise<{ pfad: string; daten: Uint8Array; zeit: number }[]> {
+export async function alleDateien(von = dir, nur?: RegExp): Promise<{ pfad: string; daten: Uint8Array; zeit: number }[]> {
   const out: { pfad: string; daten: Uint8Array; zeit: number }[] = [];
-  if (!dir) return out;
+  if (!von) return out;
   async function walk(d: FileSystemDirectoryHandle, prefix: string) {
     for await (const [n, h] of d as unknown as AsyncIterable<[string, FileSystemHandle]>) {
       if (h.kind === 'directory') {
         if (n !== BACKUP_DIR) await walk(h as FileSystemDirectoryHandle, `${prefix}${n}/`);
-      } else {
+      } else if (!nur || nur.test(n)) {
         const { wert, file: f } = await frischLesen(h as FileSystemFileHandle, (x) => x.arrayBuffer());
         out.push({ pfad: prefix + n, daten: new Uint8Array(wert), zeit: f.lastModified });
       }
     }
   }
-  await walk(dir, '');
+  await walk(von, '');
   return out;
 }
 
-/** Dateien in den Browser-Speicher schreiben (Wiederherstellen einer Komplett-Sicherung) */
-export async function dateienSchreiben(dateien: { pfad: string; text: string }[], inAktuellen = false) {
-  // inAktuellen: in den gerade benutzten Ordner schreiben (Einstieg), sonst in den Browser-Speicher
-  if (!folder.intern && !(inAktuellen && dir && folder.status === 'ready')) await internAn(false);
-  if (!dir) return;
+const REP_DATEI = /\.(pgn|info)$/i;
+const speicherName = (profil: string) => (profil === STANDARD_ID ? 'Repertoires' : 'Repertoires ' + profil);
+/** Repertoires eines Profils für die Komplett-Sicherung; null = sein Ordner ist gerade nicht erreichbar */
+export async function profilDateien(kv: Map<string, unknown>, profil: string): Promise<{ pfad: string; text: string }[] | null> {
+  const eigener = PICKER ? (kv.get('repertoire-dir') as FileSystemDirectoryHandle | undefined) : undefined;
+  const intern = kv.get('repertoire-intern');
+  if (!eigener && !intern) return [];
+  try {
+    if (eigener && !(await erlaubt(eigener, false))) return null;
+    const d = eigener ?? (await (await navigator.storage.getDirectory()).getDirectoryHandle(typeof intern === 'string' ? intern : 'Repertoires'));
+    const dec = new TextDecoder();
+    return (await alleDateien(d, REP_DATEI)).map((f) => ({ pfad: f.pfad, text: dec.decode(f.daten) }));
+  } catch (e) {
+    if (!eigener && (e as Error)?.name === 'NotFoundError') return []; // Browser-Speicher nie benutzt
+    return null;
+  }
+}
+/** Pfad aus einer fremden Datei: nur Dateien, die in einen Repertoire-Ordner gehören */
+export const pfadErlaubt = (p: unknown): p is string => typeof p === 'string' && REP_DATEI.test(p) && p.split('/').every((x) => x.trim() && x !== '.' && x !== '..' && !x.includes('\\'));
+
+/** Repertoires in den Browser-Speicher eines Profils zurückspielen; gibt den Namen des Ordners zurück */
+export async function profilDateienSchreiben(profil: string, dateien: { pfad: string; text: string }[], ordner?: string): Promise<string> {
+  const name = ordner && /^Repertoires( [\w-]+)?$/.test(ordner) ? ordner : speicherName(profil);
+  await schreibeIn(await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true }), dateien);
+  return name;
+}
+async function schreibeIn(ziel: FileSystemDirectoryHandle, dateien: { pfad: string; text: string }[]) {
   for (const f of dateien) {
     const teile = f.pfad.split('/');
     const name = teile.pop()!;
-    let d = dir;
+    let d = ziel;
     for (const t of teile) d = await d.getDirectoryHandle(t, { create: true });
     const w = await (await d.getFileHandle(name, { create: true })).createWritable();
     await w.write(f.text);
     await w.close();
   }
+}
+
+/** Dateien in den Browser-Speicher schreiben */
+export async function dateienSchreiben(dateien: { pfad: string; text: string }[], inAktuellen = false) {
+  // inAktuellen: in den gerade benutzten Ordner schreiben (Einstieg), sonst in den Browser-Speicher
+  if (!folder.intern && !(inAktuellen && dir && folder.status === 'ready')) await internAn(false);
+  if (!dir) return;
+  await schreibeIn(dir, dateien);
   await scan();
 }
 
