@@ -34,7 +34,7 @@
       {#each TEMPI as x}<label><input type="checkbox" checked={f.speeds.includes(x)} onchange={() => (f.speeds = um(f.speeds, x))} /> {t(`st.tempo.${x}` as never)}</label> {/each}</div>
     <div><b>Elo</b>
       {#each ELOS as x}<label><input type="checkbox" checked={f.ratings.includes(x)} onchange={() => (f.ratings = um(f.ratings, x))} /> {x === 0 ? '<1000' : x}</label> {/each}</div>
-    <div><b>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" bind:value={f.von} /> {t('st.bis')} <input type="month" bind:value={f.bis} /></div>
+    <div><b>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" aria-label={t('st.von')} bind:value={f.von} /> {t('st.bis')} <input type="month" aria-label={t('st.bis')} bind:value={f.bis} /></div>
     {#if gegner}
       <div title={t('fm.gegnerT')}><b>{t('fm.gegner')}</b> <label><input type="radio" bind:group={g.quelle} value="db" /> {t('fm.gegnerDb')}</label> <label><input type="radio" bind:group={g.quelle} value="maia" /> Maia</label>
         <select bind:value={g.elo} disabled={g.quelle !== 'maia'} aria-label={t('mx.elo')}>{#each MAIA_ELOS as x (x)}<option value={x}>{x}</option>{/each}</select></div>

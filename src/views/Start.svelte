@@ -7,7 +7,7 @@
   import { untrack } from 'svelte';
   import * as TB from '../lib/tasten.svelte';
   import { tippt } from '../lib/tippen';
-  import { hat, willkommen } from '../lib/modus.svelte';
+  import { hat, modus, willkommen } from '../lib/modus.svelte';
   import * as KS from '../lib/komplettSicherung';
   import * as GD from '../lib/drive.svelte';
   import Paarung from '../lib/Paarung.svelte';
@@ -44,10 +44,11 @@
   import { parseUci } from 'chessops/util';
   import { trSettings, loadTrSettings } from '../lib/trainerSettings.svelte';
   import { partieOeffnen } from '../lib/partieLink';
-  import { handyHinweisOffen } from '../lib/HandyHinweis.svelte';
+  import ProfilWahl from '../lib/ProfilWahl.svelte';
+  import { lesen as nutzung, MINDEST } from '../lib/feedbackBitte';
   import { istBeispiel, beispielEntfernen } from '../lib/beispiel';
   import { rundgangStarten } from '../lib/rundgang.svelte';
-  import { inst, installieren, installHinweis, hinweisGezeigt, hinweisWeg, getrennt } from '../lib/installieren.svelte';
+  import { erfolgDa, inst, installieren, installHinweis, hinweisGezeigt, hinweisWeg, getrennt } from '../lib/installieren.svelte';
   import * as FIDE from '../lib/fideSchaetzung';
 
   const en = $derived(i18n.lang === 'en');
@@ -152,11 +153,24 @@
       newestBackup().then((x) => (z.ordner = x));
     }
   });
-  // Hinweis zur Installation: erst nach dem Willkommen und nach „Für den PC gebaut“, nie zwei zugleich
-  const hinweisAn = $derived(!istBeispiel && !willkommen.offen && installHinweis() && !handyHinweisOffen());
+  // Hinweis zur Installation: erst nach dem Willkommen
+  const hinweisAn = $derived(!istBeispiel && !willkommen.offen && installHinweis());
   $effect(() => {
     if (hinweisAn) hinweisGezeigt();
   });
+  // Leon 30.12.: Die Frage „Wofür willst du die App nutzen?“ steht nicht mehr im Willkommen. Wer die App kennengelernt hat
+  // (erster Erfolg, zweiter Nutzungstag) und nur die Grundlage sieht, bekommt die Auswahl einmal hier angeboten.
+  const LS_MEHR = 'mehr-profil-nein';
+  let mehrWeg = $state(!!localStorage.getItem(LS_MEHR));
+  let mehrWahl = $state(false);
+  const benutzt = nutzung();
+  const mehrAn = $derived(!mehrWeg && !istBeispiel && !willkommen.offen && !hinweisAn && (mehrWahl || (modus.einfach && erfolgDa() && benutzt.tage >= 2)));
+  function mehrFertig() {
+    mehrWeg = true;
+    localStorage.setItem(LS_MEHR, '1');
+  }
+  /** Um Feedback bitten erst, wenn jemand die App ein paar Minuten benutzt hat (Leon 30.12.) */
+  const feedbackAn = benutzt.s >= MINDEST || benutzt.tage >= 2;
   // alle Minute: Alter neu einfärben
   $effect(() => {
     const id = setInterval(() => (jetzt = Date.now()), 60_000);
@@ -198,7 +212,7 @@
     for (const [k, x] of Object.entries(trDaten.karten)) if (k.startsWith('taktik|') && (x.faellig ?? 0) <= jetztS) taktik++;
     const tag = trDaten.verlauf?.[heuteKey()] ?? {};
     const heute = Object.entries(tag).reduce((a, [k, n]) => a + (k.endsWith('_f') ? 0 : n), 0);
-    return { faellig: c.due, neu: c.newToday, gelernt: c.learned, gesamt: c.total, taktik, heute, geuebt: tag.rep ?? 0 };
+    return { faellig: c.due, neu: c.newToday, gelernt: c.learned, ausPartien: c.ausPartien, gesamt: c.total, taktik, heute, geuebt: tag.rep ?? 0 };
   });
   const zeigtTaktik = $derived(hat('lernen', 'vorbereiten'));
 
@@ -432,7 +446,8 @@
       d < 3600 ? t('sx.minAgo', { n: Math.max(1, Math.floor(d / 60)) }) : d < 86400 ? t('sx.hAgo', { n: Math.floor(d / 3600) }) : d < 2 * 86400 ? t('sx.yesterday') : t('sx.dAgo', { n: Math.floor(d / 86400) });
     return { text, kl: '' };
   }
-  const frisch = Date.now() - (Number(localStorage.getItem('willkommen')) || 0) < 7 * TAG;
+  // solange das Willkommen offen ist, steht dort noch keine Zeit
+  const frisch = $derived(willkommen.offen || Date.now() - (Number(localStorage.getItem('willkommen')) || 0) < 7 * TAG);
   const farbe = (r: Zeile) => {
     if (!r.zeit) return frisch ? 'grau' : 'rot'; // in der ersten Woche ist „nie“ noch kein Versäumnis
     const tage = (jetzt - r.zeit) / TAG;
@@ -624,7 +639,7 @@
     {#if training?.geuebt && held.art !== 'faellig'}<p class="geuebt"><Icon name="check" size={18} stroke={2.5} />{zahl('sh.geuebt', training.geuebt)}</p>{/if}
     <h1>{heldText.titel}</h1>
     {#if held.art === 'abweichung'}
-      <p class="hsatz">{#if held.g.opening}{held.g.opening.split(':')[0]}, {/if}{#each abwTeile as x}{#if x.art}<b class={x.art}>{x.s}</b>{:else}{x.s}{/if}{/each}</p>
+      <p class="hsatz">{#if held.g.opening}{held.g.opening.split(':')[0] + ', '}{/if}{#each abwTeile as x}{#if x.art}<b class={x.art}>{x.s}</b>{:else}{x.s}{/if}{/each}</p>
     {:else if held.art === 'partie'}
       <p class="hsatz"><Paarung farbe={held.g.farbe} gegner={held.g.gegner} ergebnis={held.g.ergebnis} ich={ichVon(held.g)} /> · {held.g.ergebnis}</p>
     {:else}
@@ -645,7 +660,7 @@
       {/if}
       {#if zeigt('trainer', 'fortschritt')}
         <div class="balken"><i style:width="{(100 * training.gelernt) / training.gesamt}%"></i></div>
-        <div class="muted">{t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}</div>
+        <div class="muted">{t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}{#if training.ausPartien}{' '}{t(training.ausPartien === 1 ? 'tr.ausPartien1' : 'tr.vonPartien', { n: LC.tsd(training.ausPartien) })}{/if}</div>
       {/if}
     {:else}
       <p class="muted">{t('sx.trainLeer')}</p>
@@ -720,7 +735,7 @@
         {/if}
         {#if zeigt('trainer', 'fortschritt')}
         <div class="balken" title={t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}><i style:width="{(100 * training.gelernt) / training.gesamt}%"></i></div>
-        <div class="klein">{t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}</div>
+        <div class="klein">{t('st.gelernt', { a: LC.tsd(training.gelernt), b: LC.tsd(training.gesamt) })}{#if training.ausPartien}{' '}{t(training.ausPartien === 1 ? 'tr.ausPartien1' : 'tr.vonPartien', { n: LC.tsd(training.ausPartien) })}{/if}</div>
         {/if}
         {#if zeigt('trainer', 'faellig')}
           {#if planWeiter}
@@ -798,7 +813,7 @@
     </section>
 {/snippet}
 
-<!-- Beispiel verlassen, App installieren -->
+<!-- Beispiel verlassen, App installieren, weitere Funktionen -->
 {#snippet hinweise()}
   {#if istBeispiel}
     <div class="bsp">
@@ -812,6 +827,17 @@
       <button class="primary" onclick={installieren}>{t(inst.event ? 'wk.instKnopf' : 'in.zeigen')}</button>
       <button onclick={hinweisWeg}>{t('st.instNein')}</button>
     </div>
+  {:else if mehrAn}
+    <div class="bsp mehrp">
+      <span>{t('st.mehrProfil')}</span>
+      {#if mehrWahl}
+        <div class="wahl"><ProfilWahl /></div>
+        <button class="primary" onclick={mehrFertig}>{t('st.mehrProfilFertig')}</button>
+      {:else}
+        <button class="primary" onclick={() => (mehrWahl = true)}>{t('st.mehrProfilKnopf')}</button>
+        <button onclick={mehrFertig}>{t('st.instNein')}</button>
+      {/if}
+    </div>
   {/if}
 {/snippet}
 
@@ -822,11 +848,11 @@
     {gruss}{#if anzeigeName},{/if}
     <span class="profil" class:ohne={!anzeigeName}><ProfilMenu schlicht anzeige={anzeigeName || t('st.profil')} stand={profilStand} onumbenannt={(id, n) => id === PF.aktivesProfil().id && (profilName = n)} /></span>
   </svelte:element>
-  {#if !zeilenAnsicht}{@render feedbackAufruf(false)}{/if}
+  {#if !zeilenAnsicht && feedbackAn}{@render feedbackAufruf(false)}{/if}
   </div>
 
   {#if !zeilenAnsicht}{@render hinweise()}{/if}
-  {#if einstiegAn}<p class="satz">{t('wk.satz')}</p><Einstieg pferd onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{@render feedbackAufruf(true)}{/if}
+  {#if einstiegAn}<p class="satz">{t('wk.satz')}</p><Einstieg pferd onstart={() => (einstiegBenutzt = true)} onfertig={() => ((profilName = PF.aktivesProfil().name), profilStand++)} />{#if feedbackAn}{@render feedbackAufruf(true)}{/if}{/if}
 
   {#if zeilenAnsicht}
     {@render aufgeraeumt()}
@@ -876,7 +902,13 @@
     border-left: 3px solid #f0b400;
     border-radius: 8px;
   }
-  .bsp span {
+  .bsp .wahl {
+    flex: 1 1 100%;
+  }
+  .bsp.mehrp {
+    border-left-color: var(--accent);
+  }
+  .bsp > span {
     flex: 1 1 260px;
   }
   .satz {
@@ -1083,7 +1115,7 @@
     color: var(--muted);
   }
   .klein.ok {
-    color: #2e7d32;
+    color: var(--gut);
   }
   .los {
     align-self: flex-start;
@@ -1141,10 +1173,10 @@
     color: #c62828;
   }
   .s.q {
-    color: #2e7d32;
+    color: var(--gut);
   }
   .s.ok {
-    color: #1565c0;
+    color: var(--neu);
   }
   .s.na {
     color: var(--muted);
@@ -1191,7 +1223,7 @@
     color: #c62828;
   }
   .rd.plus {
-    color: #2e7d32;
+    color: var(--gut);
   }
   button.link {
     background: none;
@@ -1238,7 +1270,7 @@
     background: #c62828;
   }
   .alter.gruen {
-    color: #2e7d32;
+    color: var(--gut);
   }
   .alter.orange {
     color: #ef6c00;
@@ -1433,7 +1465,7 @@
   }
   .hsatz b.gut,
   .geuebt {
-    color: #2e7d32;
+    color: var(--gut);
   }
   :global(.dark) .hsatz b.gut,
   :global(.dark) .geuebt {

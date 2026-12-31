@@ -7,6 +7,7 @@ import { makeFen } from 'chessops/fen';
 import { ndjson, chesscomHolen } from './games';
 import { parsePgn, makePgn, ChildNode, type Node, type PgnNodeData } from 'chessops/pgn';
 import { get, set } from './db';
+import { t } from './i18n.svelte';
 
 export const MAX_GAMES = 100000;
 export const TEMPI = ['ultraBullet', 'bullet', 'blitz', 'rapid', 'classical', 'correspondence'];
@@ -74,7 +75,8 @@ export async function fetchAccount(
   q: Account['quelle'],
   token: string,
   signal: AbortSignal,
-  onProgress: (n: number) => void,
+  /** spiele: was bisher da ist (neueste zuerst) */
+  onProgress: (n: number, spiele: DGame[]) => void,
   onSave: (a: Account) => Promise<void>,
   details = false,
 ): Promise<Account> {
@@ -89,7 +91,7 @@ export async function fetchAccount(
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(name)}?${params}`, { headers, signal });
   if (res.status === 404) throw new Error('notfound');
-  if (!res.ok) throw new Error(`Lichess: ${res.status}`);
+  if (!res.ok) throw new Error(t(res.status === 429 ? 'gm.liZuViele' : 'gm.antwortFehler', { p: 'Lichess', n: res.status }));
   const acc: Account = { name, zeit: Date.now(), spiele: [], quelle: q, fertig: false };
   const me = name.toLowerCase();
   let read = 0;
@@ -97,7 +99,7 @@ export async function fetchAccount(
     for await (const raw of ndjson(res)) {
       read++;
       const g = raw as { id: string; speed?: string; variant: string; initialFen?: string; players: Record<'white' | 'black', { user?: { name: string }; rating?: number; aiLevel?: number }>; moves: string; winner?: string; status: string; createdAt: number };
-      if (read % 50 === 0) onProgress(read);
+      if (read % 50 === 0) onProgress(read, acc.spiele);
       if (read % 500 === 0) await onSave(acc);
       if (g.variant !== 'standard' || g.initialFen) continue;
       const w = g.players.white.user?.name.toLowerCase() === me;
@@ -122,7 +124,7 @@ export async function fetchAccount(
     if ((e as Error).name !== 'AbortError') throw e;
   }
   acc.begrenzt = !acc.fertig || read >= Math.min(MAX_GAMES, q.anzahl);
-  onProgress(read);
+  onProgress(read, acc.spiele);
   return acc;
 }
 
@@ -132,7 +134,8 @@ export async function fetchAccountChesscom(
   name: string,
   q: Account['quelle'],
   signal: AbortSignal,
-  onProgress: (n: number) => void,
+  /** spiele: was bisher da ist (neueste zuerst) */
+  onProgress: (n: number, spiele: DGame[]) => void,
   onSave: (a: Account) => Promise<void>,
   details = false,
 ): Promise<Account> {
@@ -140,7 +143,7 @@ export async function fetchAccountChesscom(
   const base = `https://api.chess.com/pub/player/${encodeURIComponent(name.toLowerCase())}`;
   const res = await chesscomHolen(`${base}/games/archives`, signal);
   if (res.status === 404) throw new Error('notfound');
-  if (!res.ok) throw new Error(`Chess.com: ${res.status}`);
+  if (!res.ok) throw new Error(t('gm.antwortFehler', { p: 'Chess.com', n: res.status }));
   const since = monthMs(q.von);
   const until = monthMs(q.bis, true);
   const archive: string[] = ((await res.json()).archives ?? []).filter((u: string) => {
@@ -196,7 +199,7 @@ export async function fetchAccountChesscom(
         const mehr = details ? { g: er?.username ?? '', r: ich?.rating, gr: er?.rating, c: KLASSE[g.time_class], id: /(?:live|daily)\/\d+/.exec(g.url ?? '')?.[0] } : {};
         acc.spiele.push({ w, z, t: Math.round(t / 1000), e, ...mehr });
       }
-      onProgress(acc.spiele.length);
+      onProgress(acc.spiele.length, acc.spiele);
       await onSave(acc);
     }
     acc.fertig = true;

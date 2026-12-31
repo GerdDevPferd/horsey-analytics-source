@@ -29,7 +29,15 @@
 {/if}
 
 <style>
+  @media (pointer: coarse) {
+    .q::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
+    }
+  }
   .q {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;

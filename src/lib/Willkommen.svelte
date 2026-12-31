@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Willkommen beim ersten Start (Leon 14.12., gekürzt 22.12.): Sprache → Wofür → eigene Partien, Beispiel oder PGN.
+  // Willkommen beim ersten Start (Leon 14.12., gekürzt 22.12.): Sprache → eigene Partien, Beispiel oder PGN.
+  // Leon 30.12.: „Wofür willst du die App nutzen?“ entfällt; die Auswahl bietet die Startseite später an (Start.svelte).
   // Name (Startseite › Profil ▾), Design und Spielstärke stehen in den Optionen; die Stärke ergibt sich sonst aus dem
   // Rating der geladenen Partien. Am iPhone/iPad kommt vor den Daten das Installieren (Leon 30.12.): Safari und die App
   // auf dem Home-Bildschirm speichern getrennt. Sonst bietet es die Startseite nach dem ersten Erfolg an.
@@ -10,17 +11,31 @@
   import { istBeispiel } from './beispiel';
   import { browser, inst, hinweisWeg } from './installieren.svelte';
   import InstallSchritte from './InstallSchritte.svelte';
-  import ProfilWahl from './ProfilWahl.svelte';
   import Einstieg from './Einstieg.svelte';
 
   const mitApp = browser === 'ios' && !inst.laeuft;
-  const SCHRITTE = mitApp ? (['sprache', 'app', 'zweck', 'daten'] as const) : (['sprache', 'zweck', 'daten'] as const);
+  const SCHRITTE = mitApp ? (['sprache', 'app', 'daten'] as const) : (['sprache', 'daten'] as const);
   // Rückkehr von der Lichess-Anmeldung: weiter beim letzten Schritt
   let i = $state(einstiegRest?.willkommen ? SCHRITTE.length - 1 : 0);
   const schritt = $derived(SCHRITTE[i]);
   let hochgeladen = $state(0);
   let repLaeuft = $state(false);
   let geladen = $state(false);
+
+  // Der Rest der App ist solange gesperrt (inert in App.svelte); hier Fokus hinein und mit Tab im Kreis
+  let karte = $state<HTMLElement>();
+  $effect(() => {
+    void schritt;
+    if (willkommen.offen) karte?.focus({ preventScroll: true });
+  });
+  function tab(e: KeyboardEvent) {
+    if (e.key !== 'Tab' || !karte) return;
+    const l = [...karte.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select, summary')].filter((x) => x.getClientRects().length);
+    const [ziel, rand] = e.shiftKey ? [l.at(-1), l[0]] : [l[0], l.at(-1)];
+    if (document.activeElement !== rand && !(e.shiftKey && document.activeElement === karte)) return;
+    e.preventDefault();
+    ziel?.focus();
+  }
 
   try {
     // die alte Namensfrage auf der Startseite entfällt
@@ -56,7 +71,8 @@
 
 {#if willkommen.offen}
   <div class="bg">
-    <div class="karte panel" role="dialog" aria-label={t('wk.titel')}>
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div class="karte panel" role="dialog" aria-modal="true" aria-label={t('wk.titel')} tabindex="-1" bind:this={karte} onkeydown={tab}>
       <div class="punkte" aria-hidden="true">
         {#each SCHRITTE as s, j (s)}<span class:an={j <= i}></span>{/each}
       </div>
@@ -75,14 +91,10 @@
         <p class="lead">{t('in.wkText')}</p>
         <InstallSchritte daten={false} />
         <p class="hinweis">{t('in.wkWarum')}</p>
-      {:else if schritt === 'zweck'}
-        <h2>{t('wk.zweckT')}</h2>
-        <p class="lead">{t('wk.zweck')}</p>
-        <ProfilWahl gross />
       {:else}
         {#if !geladen}<h2>{t('wk.datenT')}</h2>{/if}
         {#if !istBeispiel}
-          <div class="block"><Einstieg kompakt willkommen onverlassen={gesehen} onstart={() => (repLaeuft = true)} onfertig={(ok) => { repLaeuft = false; geladen ||= ok; }} /></div>
+          <div class="block"><Einstieg kompakt willkommen onverlassen={gesehen} onweg={fertig} onstart={() => (repLaeuft = true)} onfertig={(ok) => { repLaeuft = false; geladen ||= ok; }} /></div>
         {/if}
         <div class="dateien">
           <span class="lead">{t(geladen ? 'wk.repSchon' : 'ko.oder')}</span>
@@ -129,6 +141,9 @@
     flex-direction: column;
     gap: 16px;
   }
+  .karte:focus {
+    outline: none;
+  }
   .punkte {
     display: flex;
     gap: 4px;
@@ -147,6 +162,9 @@
     width: 56px;
     height: 56px;
     align-self: center;
+  }
+  :global(.dark) .logo {
+    filter: invert(1);
   }
   h2 {
     margin: 4px 0 0;
@@ -181,8 +199,19 @@
     cursor: pointer;
     background: var(--panel);
   }
+  /* unsichtbar, aber mit der Tastatur erreichbar */
   .datei input {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+  .datei {
+    position: relative;
+  }
+  .datei:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .satz {
     font-size: 17px;
@@ -215,7 +244,7 @@
   }
   .ok {
     margin: 0;
-    color: #2e7d32;
+    color: var(--gut);
     text-align: center;
   }
   .unten {
@@ -242,5 +271,10 @@
   .unten .primary {
     padding: 8px 16px;
     font-size: 15px;
+  }
+  @media (max-width: 460px) {
+    .karte {
+      padding: 16px 16px 16px;
+    }
   }
 </style>

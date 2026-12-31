@@ -15,10 +15,15 @@
   import { eroeffnungsTabelle } from './eroeffnungsTabelle';
   import { Engine } from './engine';
   import { url } from './adressen';
+  import { hat, setProfil } from './modus.svelte';
   import * as EE from './erstesErgebnis';
+  import { haengtDaran, imStartRep, startRepBessern, type Aenderung } from './startRep';
+  import type { Ersatz } from './repAendern';
+  import { STUFEN } from './fehlerKarte';
+  import { makeSan } from 'chessops/san';
   import type { EinstiegErgebnis, Quelle } from './einstieg';
 
-  let { erg }: { erg: EinstiegErgebnis } = $props();
+  let { erg, onzahl }: { erg: EinstiegErgebnis; onzahl?: (weiss?: number, schwarz?: number) => void } = $props();
 
   let abw = $state.raw<EE.Abweichung | null>(null);
   /** undefined = wird noch gesucht */
@@ -33,7 +38,8 @@
   let weg = false;
   onDestroy(() => {
     weg = true;
-    engine?.destroy();
+    // ein eben angelegtes Repertoire wird noch zu Ende geprüft, auch wenn man schon weitergeht
+    if (!erg.angelegt.length) engine?.destroy();
   });
 
   // auch nach dem Hochladen weiterer PGN-Dateien neu vergleichen
@@ -44,7 +50,7 @@
       const a = eigene.length ? EE.abweichungen(erg.spiele, buildIndex(eigene)) : null;
       if (weg) return;
       abw = a?.partien ? a : null;
-      if (!abw?.haeufigste) void teurenSuchen();
+      if (!abw?.haeufigste || erg.angelegt.length) void teurenSuchen();
     });
   });
 
@@ -62,17 +68,68 @@
       const e = (engine = new Engine());
       // startet Stockfish nicht (z. B. offline beim ersten Mal), nicht ewig warten
       await Promise.race([e.whenReady(), new Promise((_, nein) => setTimeout(() => nein(new Error('Stockfish')), 60_000))]);
-      const gefunden = await EE.teuersterZug(zuege, (fen, ms) => e.evalOnce(fen, ms), (i, n) => (suche = { i: i + 1, n }));
-      if (!weg) teuer = gefunden;
+      const bewerten: EE.Bewerten = (fen, ms) => e.evalOnce(fen, ms);
+      const ergebnis = await EE.teureZuege(zuege, bewerten, (i, n) => (suche = { i: i + 1, n }));
+      if (!weg) teuer = ergebnis.teuer;
+      if (erg.angelegt.length) await bessern(ergebnis, zuege, bewerten);
     } catch (err) {
       console.warn('Erstes Ergebnis:', err);
-      ausfall = true;
-      teuer = null;
+      if (teuer === undefined) {
+        ausfall = true;
+        teuer = null;
+      }
     } finally {
       engine?.destroy();
       engine = null;
     }
   }
+
+  // Leon 30.12.: Das Start-Repertoire nimmt die eigenen Züge, also auch den, vor dem das Ergebnis warnt.
+  // Erst der teuerste, damit er nicht erst nach einer halben Minute verschwindet, dann die übrigen echten Fehler.
+  let ersetzt: Aenderung[] = [];
+  let genannt = $state.raw<Ersatz[]>([]);
+  let behalten = $state<'' | 'ja' | 'nein'>('');
+  let gestoppt = false;
+  /** der teuerste Zug ist nur ungenau und trägt eine ganze Eröffnung (z. B. ein Gambit): nicht von selbst ersetzen */
+  let geblieben = $state.raw<{ s: EE.Stelle; n: number } | null>(null);
+  const GANZE_EROEFFNUNG = 3;
+  const setzen = async (l: EE.Stelle[]) => {
+    if (gestoppt) return;
+    const a = await startRepBessern(erg, l);
+    if (!a) return;
+    ersetzt = [...ersetzt, a];
+    // ein Ersatz weiter vorn nimmt die Stellungen dahinter mit: nur nennen, was wirklich noch dort steht
+    const drin = await imStartRep(erg);
+    genannt = ersetzt.flatMap((x) => x.ersetzt).filter((x) => drin({ farbe: x.farbe, pos: x.pos, uci: x.neu }));
+    onzahl?.(a.zahl.white, a.zahl.black);
+  };
+  async function bessern(s: EE.Suche, zuege: EE.Stelle[], bewerten: EE.Bewerten) {
+    const drin = await imStartRep(erg);
+    if (s.teuer && drin(s.teuer)) {
+      const n = await haengtDaran(erg, s.teuer);
+      if (s.teuer.verlust! < STUFEN.fehler && n >= GANZE_EROEFFNUNG) geblieben = { s: s.teuer, n };
+      else await setzen([s.teuer]);
+    }
+    const schon = new Set(zuege.map((z) => `${z.farbe}|${EE.schluessel(z)}`));
+    const rest = EE.wiederholteZuege(erg.spiele, 3, 24, Infinity).filter((z) => !schon.has(`${z.farbe}|${EE.schluessel(z)}`) && drin(z));
+    await setzen(await EE.weitereFehler({ ...s, bestaetigt: s.bestaetigt.filter(drin), verdacht: s.verdacht.filter(drin) }, rest.slice(0, 200), bewerten));
+  }
+  function dochErsetzen() {
+    const stelle = geblieben!.s;
+    geblieben = null;
+    void setzen([stelle]);
+  }
+  async function meineBehalten() {
+    gestoppt = true;
+    let ok = true;
+    for (const a of [...ersetzt].reverse()) ok = (await a.zurueck()) && ok;
+    onzahl?.(erg.angelegtZahl.weiss, erg.angelegtZahl.schwarz);
+    behalten = ok ? 'ja' : 'nein';
+  }
+  const paar = (e: Ersatz) => {
+    const san = (u: string) => `${e.pos.fullmoves}.${e.pos.turn === 'black' ? '..' : ''}${zeigeSan(makeSan(e.pos, parseUci(u)!))}`;
+    return { a: san(e.alt), b: san(e.neu) };
+  };
 
   eroeffnungsTabelle().then(
     (tab) => {
@@ -97,6 +154,9 @@
 
   /** Auswertung › Stellungen, dort die Tabelle der Eröffnungen */
   const zurTabelle = (farbe: Color, name: string) => url(`#games/tab-stell/openings-${farbe === 'white' ? 'w' : 's'}-${encodeURIComponent(name)}`);
+
+  /** der Reiter „Stellungen“ gehört nicht zur Grundlage: wie in „Mehr ▾“ das passende Profil dazuschalten */
+  const reiterDazu = () => void (hat('eroeffnungen', 'vorbereiten') || setProfil('vorbereiten', true));
 
   function pfeil(s: EE.Stelle, uci: string, brush: string): DrawShape {
     const m = parseUci(uci) as NormalMove;
@@ -160,9 +220,27 @@
     <p>{t(wenig ? 'ee.wenig' : 'ee.kein')}</p>
   {/if}
 
+  {#if behalten}
+    <p class="ersetzt" role="status">{t(behalten === 'ja' ? 'ei.behaltenOk' : 'ei.behaltenNicht')}</p>
+  {:else if genannt.length}
+    <p class="ersetzt" role="status">
+      {t('ei.ersetzt', paar(genannt[0]))}
+      {#if genannt.length > 1}{t('ei.ersetztAuch', { l: genannt.slice(1).map((e) => t('ei.ersetztTeil', paar(e))).join(', ') })}{/if}
+      <button class="link" onclick={meineBehalten}>{t('ei.behalten')}</button>
+    </p>
+  {/if}
+
+  {#if geblieben && !behalten}
+    {@const g = geblieben}
+    <p class="ersetzt">
+      {t('ei.geblieben', { a: nr(g.s, g.s.san), n: g.n })}
+      <button class="link" onclick={dochErsetzen}>{t('ei.dochErsetzen', { b: nr(g.s, g.s.besser[0].san) })}</button>
+    </p>
+  {/if}
+
   <div class="knoepfe">
     {#if stelle}<button class="primary" onclick={() => ansehen(stelle)}>{t('ee.brett')}</button>{/if}
-    {#if !stelle && !sucht && schwach}<a class="button primary" href={zurTabelle(schwach.farbe, schwach.name)}>{t('ee.eroeffnungen')}</a>{/if}
+    {#if !stelle && !sucht && schwach}<a class="button primary" href={zurTabelle(schwach.farbe, schwach.name)} onclick={reiterDazu}>{t('ee.eroeffnungen')}</a>{/if}
     <a class="button" href={url('#games/tab-partien/deviations')}>{t('ei.abweichungen')}</a>
     <a class="button" href="#trainer">{t('ei.trainieren')}</a>
   </div>
@@ -174,7 +252,7 @@
           <h3>{t(x.titel)}</h3>
           <ul>
             {#each x.l as o (o.name)}
-              <li><a class="name" href={zurTabelle(x.farbe, o.name)} title={t('ee.zurTabelle')}>{o.name}</a><span class="muted">{o.n === 1 ? t('ee.zeile1') : t('ee.zeile', { n: o.n })}{o.punkte === null ? '' : ` · ${t('ee.punkte', { p: o.punkte })}`}</span></li>
+              <li><a class="name" href={zurTabelle(x.farbe, o.name)} onclick={reiterDazu} title={t('ee.zurTabelle')}>{o.name}</a><span class="muted">{o.n === 1 ? t('ee.zeile1') : t('ee.zeile', { n: o.n })}{o.punkte === null ? '' : ` · ${t('ee.punkte', { p: o.punkte })}`}</span></li>
             {/each}
           </ul>
         </div>
@@ -264,6 +342,13 @@
   progress {
     width: 100%;
     accent-color: var(--accent);
+  }
+  .ersetzt {
+    margin-top: 16px;
+    padding: 8px 12px;
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    font-size: 14px;
   }
   .knoepfe {
     display: flex;

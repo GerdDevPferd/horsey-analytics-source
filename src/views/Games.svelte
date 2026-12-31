@@ -559,8 +559,8 @@
         <div class="opt-sp">
           <b class="small" title={t('gm.periodT')}>{t('gm.period') + zrShort}</b>
           <div class="zeile" title={t('gm.emptyNoLimit')}>
-            {t('gm.from')} <input type="month" bind:value={zrVon} />
-            {t('gm.to')} <input type="month" bind:value={zrBis} />
+            {t('gm.from')} <input type="month" aria-label={t('gm.from')} bind:value={zrVon} />
+            {t('gm.to')} <input type="month" aria-label={t('gm.to')} bind:value={zrBis} />
           </div>
           <span class="small">{t('gm.quick')}
             <a href="#games" onclick={(e) => { e.preventDefault(); quick(12); }}>{t('gm.m12')}</a> ·
@@ -570,8 +570,8 @@
           {#if voll}
             <b class="small abst" title={t('gm.ratingT')}>{t('gm.rating') + rtShort}</b>
             <div class="zeile">
-              {t('gm.from')} <input type="number" min="0" max="3500" step="50" style="width:80px" bind:value={rtVon} />
-              {t('gm.to')} <input type="number" min="0" max="3500" step="50" style="width:80px" bind:value={rtBis} />
+              {t('gm.from')} <input type="number" min="0" max="3500" step="50" style="width:80px" aria-label={t('gm.from')} bind:value={rtVon} />
+              {t('gm.to')} <input type="number" min="0" max="3500" step="50" style="width:80px" aria-label={t('gm.to')} bind:value={rtBis} />
             </div>
             {#if eigeneElo}
               <span class="small">{t('gm.quick')}
@@ -1231,13 +1231,13 @@
     border-left-color: #2e7d32;
   }
   .partie.neuerung .sym {
-    color: #2e7d32;
+    color: var(--gut);
   }
   .partie.ende {
     border-left-color: #1565c0;
   }
   .partie.ende .sym {
-    color: #1565c0;
+    color: var(--neu);
   }
   .bild {
     flex: 0 0 340px;
@@ -1265,7 +1265,7 @@
     margin-left: 4px;
   }
   .badge.neu {
-    color: #1565c0;
+    color: var(--neu);
   }
   .badge.geaendert {
     color: #6a1b9a;
@@ -1334,10 +1334,10 @@
     color: var(--muted);
   }
   .bewertungen .plus {
-    color: #00897b;
+    color: var(--plus);
   }
   .bewertungen .minus {
-    color: #e65100;
+    color: var(--minus);
   }
   .bewertungen .leer {
     color: #aaa;

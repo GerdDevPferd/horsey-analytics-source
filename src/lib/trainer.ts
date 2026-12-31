@@ -221,20 +221,26 @@ export function queueAll(d: TrainerData, cards: Map<string, Card>): string[] {
     .map((c) => c.key);
 }
 
+/** Die letzte Antwort kam aus einer eigenen Partie (applyGames) und war richtig, nicht aus dem Trainer */
+export const ausPartie = (x: CardState | undefined): boolean => !!x?.partie?.ok && x.zuletzt === x.partie.t;
+
+/** gelernt: zuletzt richtig (Leon 30.12.: falsch Beantwortetes zählt nicht mehr); ausPartien: davon aus eigenen Partien bekannt */
 export function counts(d: TrainerData, cards: Map<string, Card>, newPerDay: number) {
   const t = now();
   let due = 0;
   let learned = 0;
+  let ausPartien = 0;
   let fresh = 0;
   for (const k of cards.keys()) {
     const x = d.karten[k];
     if (!x) fresh++;
     else {
-      learned++;
+      if (interval(x) > 0) learned++;
+      if (ausPartie(x)) ausPartien++;
       if ((x.faellig ?? 0) <= t) due++;
     }
   }
-  return { total: cards.size, due, learned, newToday: Math.min(fresh, neuRest(d, newPerDay)) };
+  return { total: cards.size, due, learned, ausPartien, newToday: Math.min(fresh, neuRest(d, newPerDay)) };
 }
 
 /** tr_log: eine Wiederholung im Verlauf zählen (Tag der Wiederholung), dazu Stand von heute. */

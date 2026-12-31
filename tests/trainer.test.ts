@@ -69,3 +69,16 @@ describe('Wiederholung', () => {
     expect(counts(leer(), k, 3)).toMatchObject({ total: 5, due: 0, newToday: 3 });
   });
 });
+
+it('gelernt zählt nur zuletzt Richtiges und nennt, was aus Partien kam (Leon 30.12.)', () => {
+  const k = new Map(['a', 'b', 'c', 'd', 'e'].map((x) => [x, { key: x } as Card]));
+  const d = leer();
+  d.karten = {
+    a: { intervall: 3, zuletzt: 5, faellig: 9e9 },
+    b: { intervall: 0, zuletzt: 5, falsch: 1, faellig: 0 },
+    c: { intervall: 1, zuletzt: 7, faellig: 9e9, partie: { t: 7, ok: true } },
+    d: { intervall: 1, zuletzt: 9, faellig: 9e9, partie: { t: 7, ok: true } }, // danach im Trainer geübt
+  };
+  expect(counts(d, k, 20)).toMatchObject({ total: 5, learned: 3, ausPartien: 1, due: 1 });
+});
+

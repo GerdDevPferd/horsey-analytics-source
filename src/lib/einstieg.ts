@@ -13,11 +13,15 @@ export type Plattform = 'lichess' | 'chesscom';
 export interface EinstiegStand {
   schritt: 'laden' | 'bauen';
   partien: number;
+  /** die ersten geladenen Partien, sobald es VORAB sind: daraus gibt es schon vor dem Ende etwas zu sehen (Leon 30.12.) */
+  vorab?: D.DGame[];
 }
 export interface EinstiegErgebnis {
   partien: number;
   weiss: number; // Züge im Repertoire (Stellungen, in denen du am Zug bist)
   schwarz: number;
+  /** dasselbe, bevor teure Züge ersetzt wurden (ErstesErgebnis) */
+  angelegtZahl: { weiss: number; schwarz: number };
   /** die geladenen Partien, neueste zuerst */
   spiele: D.DGame[];
   /** Pfade der hier angelegten Repertoires (alle anderen sind eigene) */
@@ -44,6 +48,7 @@ const START_EINST: D.DSettings = { ...D.DEFAULTS, tiefe: 12 };
 const MAX = 1000;
 const LICHESS_MIN = 300;
 const LICHESS_MS = 20_000;
+const VORAB = 100;
 
 const monat = (vor: number) => {
   const d = new Date();
@@ -73,15 +78,17 @@ export async function schnellstart(konten: Partial<Record<Plattform, string>>, e
   stand({ schritt: 'laden', partien: 0 });
   const zahlen: Partial<Record<Plattform, number>> = {};
   const nix = async () => {};
+  let vorab: D.DGame[] | undefined;
   const accs = await Promise.all(
     liste.map(async ([p, n]) => {
       const beginn = Date.now();
       const genug = new AbortController();
       signal.addEventListener('abort', () => genug.abort());
-      const fort = (z: number) => {
+      const fort = (z: number, spiele: D.DGame[]) => {
         if (p === 'lichess' && z >= LICHESS_MIN && Date.now() - beginn > LICHESS_MS) genug.abort(); // behält das Geladene
         zahlen[p] = z;
-        stand({ schritt: 'laden', partien: (zahlen.lichess ?? 0) + (zahlen.chesscom ?? 0) });
+        if (!vorab && spiele.length >= VORAB) vorab = spiele.slice(0, VORAB);
+        stand({ schritt: 'laden', partien: (zahlen.lichess ?? 0) + (zahlen.chesscom ?? 0), vorab });
       };
       try {
         return await (p === 'chesscom' ? D.fetchAccountChesscom(n, q, signal, fort, nix) : D.fetchAccount(n, q, lichess.token, genug.signal, fort, nix));
@@ -106,7 +113,7 @@ export async function schnellstart(konten: Partial<Record<Plattform, string>>, e
     seit: a.spiele.reduce<number | null>((x, g) => (g.t && (x === null || g.t < x) ? g.t : x), null),
     fehlend: a.fehlend ?? [],
   }));
-  stand({ schritt: 'bauen', partien: acc.spiele.length });
+  stand({ schritt: 'bauen', partien: acc.spiele.length, vorab: vorab ?? acc.spiele });
   if (folder.status !== 'ready') await browserSpeicher();
   // Leon 24.12.: Wer für eine Farbe schon ein Repertoire hat, bekommt dafür kein zweites
   const farben = new Set((await loadAll()).map((r) => r.color));
@@ -129,5 +136,5 @@ export async function schnellstart(konten: Partial<Record<Plattform, string>>, e
   void pruefen('voll')
     .then(() => staerkeAusPartien(Object.values(run.data?.partien ?? {})))
     .catch((e) => console.error(e));
-  return { partien: acc.spiele.length, ...zahl, spiele: acc.spiele, angelegt: dateien.map((d) => d.pfad), quellen };
+  return { partien: acc.spiele.length, ...zahl, angelegtZahl: zahl, spiele: acc.spiele, angelegt: dateien.map((d) => d.pfad), quellen };
 }

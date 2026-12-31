@@ -28,6 +28,9 @@ export interface Stelle {
   verlust?: number;
 }
 
+/** dieselbe Stelle, derselbe Zug */
+export const schluessel = (s: Stelle) => `${epd(s.pos)}|${s.uci}`;
+
 const farbeVon = (g: DGame): Color => (g.w ? 'white' : 'black');
 const zug = (pos: Position, uci: string) => ({ uci, san: makeSan(pos, parseUci(uci)!) });
 /** spielt die Partie nach; f liefert false, wenn es nicht weitergehen soll */
@@ -172,19 +175,44 @@ async function messen(s: Stelle, bewerten: Bewerten, ms: number): Promise<Stelle
   const vz = s.farbe === 'white' ? 1 : -1;
   return { ...s, verlust: Math.max(0, wp(vz * vor.cp) - wp(vz * nach.cp)), besser: [zug(s.pos, vor.best)] };
 }
+const kosten = (s: Stelle) => s.n * s.verlust!;
+export interface Suche {
+  teuer: Stelle | null;
+  /** gründlich nachgerechnet */
+  bestaetigt: Stelle[];
+  /** nach der kurzen Rechnung verdächtig, aber noch nicht nachgerechnet */
+  verdacht: Stelle[];
+}
 /**
  * Der wiederholte Zug, der insgesamt am meisten kostet (Häufigkeit × Verlust); erst Fehler, sonst Ungenauigkeiten.
  * Kurz über alle rechnen, dann die Spitze gründlich nachrechnen, damit kein guter Zug als Fehler dasteht.
  */
-export async function teuersterZug(zuege: Stelle[], bewerten: Bewerten, fortschritt: (i: number, n: number) => void): Promise<Stelle | null> {
+export async function teureZuege(zuege: Stelle[], bewerten: Bewerten, fortschritt: (i: number, n: number) => void): Promise<Suche> {
   const gemessen: Stelle[] = [];
   for (const [i, s] of zuege.entries()) {
     fortschritt(i, zuege.length);
     gemessen.push(await messen(s, bewerten, KURZ_MS));
   }
-  const kosten = (s: Stelle) => s.n * s.verlust!;
+  const auffaellig = gemessen.filter((x) => x.verlust! >= STUFEN.ungenau).sort((a, b) => kosten(b) - kosten(a));
   const spitze: Stelle[] = [];
-  for (const s of gemessen.filter((x) => x.verlust! >= STUFEN.ungenau).sort((a, b) => kosten(b) - kosten(a)).slice(0, 5)) spitze.push(await messen(s, bewerten, LANG_MS));
+  for (const s of auffaellig.slice(0, 5)) spitze.push(await messen(s, bewerten, LANG_MS));
   spitze.sort((a, b) => kosten(b) - kosten(a));
-  return spitze.find((s) => s.verlust! >= STUFEN.fehler) ?? spitze.find((s) => s.verlust! >= STUFEN.ungenau) ?? null;
+  const teuer = spitze.find((s) => s.verlust! >= STUFEN.fehler) ?? spitze.find((s) => s.verlust! >= STUFEN.ungenau) ?? null;
+  return { teuer, bestaetigt: spitze, verdacht: auffaellig.slice(5) };
+}
+export const teuersterZug = async (...a: Parameters<typeof teureZuege>) => (await teureZuege(...a)).teuer;
+
+/**
+ * Was außer dem teuersten Zug aus dem Start-Repertoire heraus soll: nur echte Fehler, gründlich nachgerechnet.
+ * Bloße Ungenauigkeiten bleiben, darunter sind viele gespielte Gambits.
+ */
+export async function weitereFehler(s: Suche, ungeprueft: Stelle[], bewerten: Bewerten): Promise<Stelle[]> {
+  const verdacht = [...s.verdacht];
+  for (const x of ungeprueft) {
+    const m = await messen(x, bewerten, KURZ_MS);
+    if (m.verlust! >= STUFEN.ungenau) verdacht.push(m);
+  }
+  const fehler = s.bestaetigt.filter((x) => x !== s.teuer);
+  for (const x of verdacht.sort((a, b) => kosten(b) - kosten(a)).slice(0, 15)) fehler.push(await messen(x, bewerten, LANG_MS));
+  return fehler.filter((x) => x.verlust! >= STUFEN.fehler);
 }

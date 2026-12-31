@@ -214,7 +214,7 @@
   <span class="klein">{#each D.TEMPI as x}<label><input type="checkbox" checked={ld.tempi.includes(x)} onchange={() => (ld.tempi = ld.tempi.includes(x) ? ld.tempi.filter((y) => y !== x) : [...ld.tempi, x])} /> {x}</label> {/each}</span>
   <Menu label={`${t('ab.zeitraum')}: ${zrKurz}`} title={t('ab.zeitraumT')} bind:open={zrOffen}>
     <div class="menue">
-      <div title={t('ab.leerT')}>{t('ab.from')} <input type="month" bind:value={ld.von} /> {t('ab.to')} <input type="month" bind:value={ld.bis} /></div>
+      <div title={t('ab.leerT')}>{t('ab.from')} <input type="month" aria-label={t('ab.from')} bind:value={ld.von} /> {t('ab.to')} <input type="month" aria-label={t('ab.to')} bind:value={ld.bis} /></div>
       <span class="klein">{t('ab.schnell')}: <a href="#derive" onclick={(e) => { e.preventDefault(); zr(12); }}>12 {t('ab.monate')}</a> ·
         <a href="#derive" onclick={(e) => { e.preventDefault(); zr(6); }}>6 {t('ab.monate')}</a> ·
         <a href="#derive" onclick={(e) => { e.preventDefault(); zr(0); }}>{t('ab.alles')}</a></span>

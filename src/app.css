@@ -24,6 +24,11 @@
   --nav-active: #1f1f1f;
   --nav-hover: rgba(0, 0, 0, 0.06);
   color-scheme: light;
+  /* gut, schlecht und „neu“ als Schrift: auf hellem wie dunklem Grund mindestens 4,5:1 */
+  --plus: #00796b;
+  --minus: #bf4300;
+  --neu: #1565c0;
+  --gut: #2e7d32;
 }
 :root.dark {
   --bg: #161616;
@@ -33,13 +38,17 @@
   --line: #333;
   --accent: #7aa7d6;
   --accent-soft: #2b3b4d;
-  --accent-text: #fff;
+  --accent-text: #161616;
   --error: #f2948d;
   --nav: var(--bg);
   --nav-text: #8f8f8f;
   --nav-active: #f2f2f2;
   --nav-hover: rgba(255, 255, 255, 0.08);
   color-scheme: dark;
+  --plus: #4db6ac;
+  --minus: #ff9d5c;
+  --neu: #64b5f6;
+  --gut: #81c784;
 }
 /* Farbschemata (Optionen › Darstellung), je hell und dunkel; „standard“ = Werte oben */
 /* Leon 24.12.: Rotbraun wie ein Fuchs und Dunkelgrün wie eine Koppel, beide auf warmem Grund */
@@ -508,7 +517,7 @@ th .pfeil {
   text-align: left;
 }
 .bericht-tab .n {
-  color: #999;
+  color: var(--muted);
   font-size: 0.75rem;
 }
 /* Feste Abstände (Leon 24.12.): 4 und 8 px gehört direkt zusammen, 16 px gleiche Gruppe, 32 px neuer Abschnitt.
@@ -536,10 +545,10 @@ th .pfeil {
   margin: 2px 0 8px;
 }
 .bericht-tab .plus {
-  color: #00897b;
+  color: var(--plus);
 }
 .bericht-tab .minus {
-  color: #e65100;
+  color: var(--minus);
 }
 
 /* Optionen › Unsichere Werte: Ausblenden */
@@ -857,6 +866,7 @@ main .kasten.kasten:not(.dlg) { background: transparent; border: none; border-to
 /* Leon 21.12.: Nebenvarianten einklappbar */
 .var > .vk,
 .var .vmehr {
+  position: relative;
   border: none;
   background: none;
   padding: 0 4px;
@@ -867,6 +877,24 @@ main .kasten.kasten:not(.dlg) { background: transparent; border: none; border-to
   color: var(--muted);
   cursor: pointer;
   border-radius: 3px;
+}
+/* Handy und Tablet: Knöpfe mindestens 24 px hoch und breit (WCAG 2.5.8) */
+@media (pointer: coarse) {
+  button:not(.vk, .vmehr, .q, .link, .op) {
+    min-height: 24px;
+    min-width: 24px;
+  }
+  .reiterleiste > .mehr > .punkte {
+    min-height: 32px;
+  }
+}
+/* Tippfläche größer als das Zeichen, ohne die Zeile zu verschieben */
+@media (pointer: coarse) {
+  .var > .vk::after {
+    content: '';
+    position: absolute;
+    inset: -7px -5px;
+  }
 }
 .var > .vk:hover,
 .var .vmehr:hover {

@@ -24,6 +24,16 @@ export const ersterStart = (() => {
  *  die Startseite bietet den Einstieg danach weiter an (Leon 29.12.). */
 export const willkommen = $state({ offen: !!einstiegRest?.willkommen || (ersterStart && !istLinie(globalThis.location?.hash ?? '') && !(() => { try { return localStorage.getItem('willkommen'); } catch { return '1'; } })()) });
 
+/** Am ersten Tag bleibt alles still, was noch niemandem etwas sagt (Leon 30.12.) */
+export const ersterTag = (): boolean => {
+  if (willkommen.offen) return true;
+  try {
+    return Date.now() - (Number(localStorage.getItem('willkommen')) || 0) < 86_400_000;
+  } catch {
+    return false;
+  }
+};
+
 function start(): Profil[] {
   try {
     const v = localStorage.getItem(KEY);

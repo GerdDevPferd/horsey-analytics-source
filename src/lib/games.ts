@@ -15,6 +15,7 @@ import { makeUci, parseUci } from 'chessops/util';
 import { aendern, get } from './db';
 import { bestandZusammen } from './zusammen';
 import { epd } from './trainer';
+import { t } from './i18n.svelte';
 import type { LoadedRep } from './repertoires';
 
 export type Color = 'white' | 'black';
@@ -262,9 +263,9 @@ export async function fetchLichess(
   const headers: Record<string, string> = { Accept: 'application/x-ndjson' };
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?${params}`, { headers, signal });
-  if (res.status === 404) throw new Error(`Lichess-Benutzer „${user}“ nicht gefunden.`);
-  if (res.status === 429) throw new Error('Lichess: zu viele Anfragen. Bitte eine Minute warten.');
-  if (!res.ok) throw new Error(`Lichess: Fehler ${res.status}`);
+  if (res.status === 404) throw new Error(t('ei.nichtGefunden', { name: user, p: 'Lichess' }));
+  if (res.status === 429) throw new Error(t('gm.liZuViele'));
+  if (!res.ok) throw new Error(t('gm.antwortFehler', { p: 'Lichess', n: res.status }));
   let n = 0;
   for await (const raw of ndjson(res)) {
     const g = raw as unknown as LichessGame;
@@ -316,9 +317,11 @@ export async function chesscomHolen(url: string, signal?: AbortSignal, pausen: n
       if ((e as Error).name === 'AbortError') throw e;
       grund = (e as Error).message;
     }
-    if (versuch >= pausen.length) {
+    // ganz ohne Netz hilft kein Warten
+    if (versuch >= pausen.length || (!r && globalThis.navigator?.onLine === false)) {
       if (r) return r;
-      throw new Error(`Chess.com nicht erreichbar (${url}): ${grund}`);
+      console.warn(`Chess.com: ${url}: ${grund}`);
+      throw new Error(t('gm.ccWeg'));
     }
     console.warn(`Chess.com: ${r ? 'Fehler ' + r.status : grund}, neuer Versuch in ${pausen[versuch] / 1000} s`);
     await schlaf(pausen[versuch]);
@@ -377,8 +380,8 @@ export class ChesscomLuecke extends Error {
 export async function fetchChesscom(user: string, sinceMs: number, onGame: (g: GameEntry) => void, signal?: AbortSignal, untilMs = Infinity): Promise<number> {
   const base = `https://api.chess.com/pub/player/${encodeURIComponent(user.toLowerCase())}`;
   const res = await chesscomHolen(`${base}/games/archives`, signal);
-  if (res.status === 404) throw new Error(`Chess.com-Benutzer „${user}“ nicht gefunden.`);
-  if (!res.ok) throw new Error(`Chess.com: Fehler ${res.status}`);
+  if (res.status === 404) throw new Error(t('ei.nichtGefunden', { name: user, p: 'Chess.com' }));
+  if (!res.ok) throw new Error(t('gm.antwortFehler', { p: 'Chess.com', n: res.status }));
   let archives: string[] = (await res.json()).archives ?? [];
   if (sinceMs) {
     const d = new Date(sinceMs - 12 * 3600e3); // die Monate enden bei Chess.com nicht genau nach UTC

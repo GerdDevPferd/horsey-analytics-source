@@ -493,7 +493,7 @@
 {#snippet grund()}
       <div class="zeile">
         <span class="lbl">{t('rg.gegner')}</span>
-        <select bind:value={art}>
+        <select aria-label={t('rg.gegner')} bind:value={art}>
           <option value="regeln">{t('rg.artRegeln')}</option>
           <option value="maia">Maia</option>
           <option value="stockfish">Stockfish</option>
@@ -502,7 +502,7 @@
       {#if art === 'regeln'}
       <div class="zeile">
         <span class="lbl">{t('rg.level')}</span>
-        <select bind:value={stufeNr}>
+        <select aria-label={t('rg.level')} bind:value={stufeNr}>
           <RegelStufen sprache={sp} elo />
         </select>
       </div>
@@ -515,23 +515,23 @@
       {#if art === 'maia'}
         <div class="zeile">
           <span class="lbl">{t('rg.staerke')}</span>
-          <select bind:value={maiaElo}>{#each MAIA_ELO as e}<option value={e}>{e}</option>{/each}</select>
+          <select aria-label={t('rg.staerke')} bind:value={maiaElo}>{#each MAIA_ELO as e}<option value={e}>{e}</option>{/each}</select>
         </div>
         {#if zufall}
         <div class="zeile" title={t('rg.maiaArtT')}>
           <span class="lbl">{t('rg.maiaArt')}</span>
-          <select bind:value={maiaArt}><option value="natuerlich">{t('rg.maiaNatuerlich')}</option><option value="scharf">{t('rg.maiaScharf')}</option></select>
+          <select aria-label={t('rg.maiaArt')} bind:value={maiaArt}><option value="natuerlich">{t('rg.maiaNatuerlich')}</option><option value="scharf">{t('rg.maiaScharf')}</option></select>
         </div>
         {/if}
       {:else if art === 'stockfish'}
         <div class="zeile">
           <span class="lbl">{t('rg.stufe')}</span>
-          <select bind:value={sfStufe}>{#each SF as _, i}<option value={i + 1}>{i + 1}</option>{/each}</select>
+          <select aria-label={t('rg.stufe')} bind:value={sfStufe}>{#each SF as _, i}<option value={i + 1}>{i + 1}</option>{/each}</select>
         </div>
       {/if}
       <div class="zeile">
         <span class="lbl">{t('rg.farbe')}</span>
-        <select bind:value={farbeWahl}>
+        <select aria-label={t('rg.farbe')} bind:value={farbeWahl}>
           <option value="white">{t('ed.white')}</option>
           <option value="black">{t('ed.black')}</option>
           <option value="zufall">{t('rg.zufallFarbe')}</option>
@@ -542,14 +542,14 @@
       {#if art !== 'regeln'}
       <div class="zeile">
         <span class="lbl">{t('rg.levelCheck')}</span>
-        <select bind:value={stufeNr}>
+        <select aria-label={t('rg.levelCheck')} bind:value={stufeNr}>
           <RegelStufen sprache={sp} elo />
         </select>
       </div>
       {/if}
       <div class="zeile">
         <span class="lbl" title={t('rg.repT')}>{t('rg.rep')}</span>
-        <select bind:value={repModus} title={t('rg.repT')}>
+        <select aria-label={t('rg.rep')} bind:value={repModus} title={t('rg.repT')}>
           <option value="aus">{t('rg.repAus')}</option>
           <option value="spielen">{t('rg.repSpielen')}</option>
           <option value="abfragen">{t('rg.repAbfragen')}</option>
@@ -557,7 +557,7 @@
       </div>
       <div class="zeile">
         <span class="lbl">{t('rg.start')}</span>
-        <select bind:value={stellungWahl} onchange={stellungGewaehlt}>
+        <select aria-label={t('rg.start')} bind:value={stellungWahl} onchange={stellungGewaehlt}>
           <option value="">{t('rg.startFen')}</option>
           {#each stellungen as st (st.name)}<option value={st.name}>{st.name}</option>{/each}
         </select>

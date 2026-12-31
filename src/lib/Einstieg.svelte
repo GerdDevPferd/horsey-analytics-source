@@ -10,6 +10,9 @@
   import { schnellstart, NichtGefunden, type EinstiegStand, type EinstiegErgebnis } from './einstieg';
   import BeispielKnopf from './BeispielKnopf.svelte';
   import { istBeispiel } from './beispiel';
+  import { setProfil } from './modus.svelte';
+  import { eroeffnungsTabelle } from './eroeffnungsTabelle';
+  import { eroeffnungen, type Eroeffnung } from './erstesErgebnis';
   import Pferd from './Pferd.svelte';
   import { opt } from './options.svelte';
   import { erfolgMerken } from './installieren.svelte';
@@ -28,8 +31,10 @@
     onfertig?: (ok: boolean) => void;
     /** bevor die Seite endgültig verlassen wird (Beispiel, Anmeldung nach dem Laden) */
     onverlassen?: () => void;
+    /** „Rule-Bot“ oder „Taktik“ gewählt: das Willkommen schließen, bevor die Seite wechselt */
+    onweg?: () => void;
   }
-  let { kompakt = false, pferd = false, willkommen = false, onstart, onfertig, onverlassen }: Props = $props();
+  let { kompakt = false, pferd = false, willkommen = false, onstart, onfertig, onverlassen, onweg }: Props = $props();
 
   let li = $state('');
   let cc = $state(einstiegRest?.chesscom ?? '');
@@ -87,6 +92,31 @@
       onfertig?.(!!(erg as EinstiegErgebnis | null)?.partien);
     }
   }
+  /** aus den ersten Partien, während der Rest noch lädt */
+  let vorab = $state.raw<{ n: number; listen: { titel: 'ee.weiss' | 'ee.schwarz'; l: Eroeffnung[] }[] } | null>(null);
+  const vorabSpiele = $derived(stand?.vorab);
+  $effect(() => {
+    const spiele = vorabSpiele;
+    if (!spiele) return void (vorab = null);
+    eroeffnungsTabelle().then(
+      (tab) => {
+        const listen = [
+          { titel: 'ee.weiss' as const, l: eroeffnungen(spiele, 'white', tab) },
+          { titel: 'ee.schwarz' as const, l: eroeffnungen(spiele, 'black', tab) },
+        ].filter((x) => x.l.length);
+        if (spiele === vorabSpiele && listen.length) vorab = { n: spiele.length, listen };
+      },
+      () => {}, // offline: ohne Namen keine Liste
+    );
+  });
+
+  /** ohne eigene Partien (Leon 30.12.) */
+  function ohnePartien(taktik: boolean) {
+    if (taktik) setProfil('lernen', true); // die Taktik-Sammlungen gehören zu diesem Profil
+    onweg?.();
+    location.hash = taktik ? '#trainer/woodpecker' : '#trainer/play';
+  }
+
   const schrittText = $derived(
     !stand
       ? ''
@@ -101,7 +131,7 @@
 {/if}
 <section class="einstieg" class:kompakt>
   {#if erg && erg.partien}
-    <ErstesErgebnis {erg} />
+    <ErstesErgebnis {erg} onzahl={(w, s) => erg && (erg = { ...erg, weiss: w ?? erg.weiss, schwarz: s ?? erg.schwarz })} />
     {#if erg.angelegt.length}<p class="klein">{t(!erg.schwarz ? 'ei.fertigW' : !erg.weiss ? 'ei.fertigS' : 'ei.fertig', { w: erg.weiss, s: erg.schwarz })} {folder.picker ? t('ei.speicherOrdner') : t('ei.speicher')}</p>{/if}
     {#if !lichess.token}
       <div class="nachher"><p>{t('ei.liNachher')}</p><button type="button" onclick={spaeterAnmelden}><LichessLogo /> {t('ei.anmelden')}</button></div>
@@ -130,13 +160,33 @@
         <button class="primary" type="submit" disabled={!gueltig || gesperrt}>{t('ei.los')}</button>
       {/if}
     </form>
-    {#if !angemeldet}<p class="klein">{t('ei.liWozu')}</p>{/if}
     {#if lichess.error && !lichess.token}<p class="fehler">{t('ei.liFehler', { m: lichess.error })}</p>{/if}
     {#if stand}<p class="stand">{#if !mitPferd}<span class="spin"></span>{/if} {schrittText}</p>{/if}
-    {#if fehler}<p class="fehler">{fehler}</p>{/if}
-    <p class="klein">{t('ei.hinweis')}</p>
-    {#if !stand && !istBeispiel && !gesperrt}
-      <div class="beispiel"><p>{t('bs.text')}</p><BeispielKnopf vorher={onverlassen} /></div>
+    {#if vorab}
+      <div class="vorab">
+        <h3>{t('ei.vorab', { n: vorab.n })}</h3>
+        <div class="vlisten">
+          {#each vorab.listen as x (x.titel)}
+            <div>
+              <h4>{t(x.titel)}</h4>
+              <ul>{#each x.l as o (o.name)}<li>{o.name} <span class="muted">{o.n === 1 ? t('ee.zeile1') : t('ee.zeile', { n: o.n })}{o.punkte === null ? '' : ` · ${t('ee.punkte', { p: o.punkte })}`}</span></li>{/each}</ul>
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+    {#if fehler}<p class="fehler" role="alert">{fehler}</p>{/if}
+    <details class="klein">
+      <summary>{t('ei.genauer')}</summary>
+      <p>{t('ei.hinweis')}</p>
+      {#if !angemeldet}<p>{t('ei.liWozu')}</p>{/if}
+    </details>
+    {#if !stand}
+      <div class="beispiel">
+        <p>{t('ei.ohnePartien')}</p>
+        <div class="ohne"><button type="button" onclick={() => ohnePartien(false)}>{t('ei.ruleBot')}</button><button type="button" onclick={() => ohnePartien(true)}>{t('ei.taktik')}</button></div>
+        {#if !istBeispiel && !gesperrt}<p>{t('bs.text')}</p><BeispielKnopf vorher={onverlassen} />{/if}
+      </div>
     {/if}
   {/if}
 </section>
@@ -157,6 +207,46 @@
     border-top: 1px solid var(--line);
     margin-top: 16px;
     padding-top: 8px;
+  }
+  summary {
+    cursor: pointer;
+    padding: 4px 0;
+  }
+  .ohne {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .vorab {
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+  }
+  .vlisten {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 8px 32px;
+  }
+  h3 {
+    margin: 0 0 8px;
+    font-size: 15px;
+  }
+  h4 {
+    margin: 0 0 4px;
+    font-size: 13px;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+  }
+  li {
+    padding: 2px 0;
+  }
+  li .muted {
+    display: block;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
   }
   .einstieg {
     background: var(--panel);
@@ -197,7 +287,7 @@
     width: 104px;
   }
   .da {
-    color: #2e7d32;
+    color: var(--gut);
   }
   .sperre {
     border-left: 3px solid #ef6c00;
@@ -224,7 +314,7 @@
     opacity: 0.75;
   }
   .fehler {
-    color: #c62828;
+    color: var(--error);
   }
   .stand {
     display: flex;

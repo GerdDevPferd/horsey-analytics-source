@@ -1304,6 +1304,13 @@
     color: var(--muted);
     opacity: 0;
   }
+  @media (pointer: coarse) {
+    .tab .x {
+      min-width: 28px;
+      min-height: 28px;
+      margin: -4px -4px -4px 0;
+    }
+  }
   .tab:hover .x,
   .tab.akt .x {
     opacity: 1;

@@ -148,7 +148,7 @@
             <td>{f1(r.w * 100)} %</td>
             <td>{f1(r.w0 * 100)} %</td>
             <td>{s1(r.pkt)}</td>
-            <td><b style="color:{r.elo >= 0 ? '#00897b' : '#e65100'}">{s0(r.elo)}</b>{@render sp(r.spanne)}</td>
+            <td><b style="color:{r.elo >= 0 ? 'var(--plus)' : 'var(--minus)'}">{s0(r.elo)}</b>{@render sp(r.spanne)}</td>
           </tr>
         {/each}
       </tbody>
@@ -183,7 +183,7 @@
             {#if p1.mitDb}<td>{dbZelle(r.db, r.n)}{#if r.db && r.db.n < r.n} <span class="n">({r.db.n})</span>{/if}</td>{/if}
             <td>{r.elo === null ? '–' : f1(r.elo * 100) + ' %'}</td>
             <td><b>{f1(r.p * 100)} %</b></td>
-            <td><b style="color:{r.d >= 0 ? '#00897b' : '#e65100'}">{s1(r.d)}</b></td>
+            <td><b style="color:{r.d >= 0 ? 'var(--plus)' : 'var(--minus)'}">{s1(r.d)}</b></td>
           </tr>
         {/each}
       </tbody>
@@ -292,8 +292,8 @@
           <span class="klein">{t('pq.eloNote')}</span>
         </div>
         <div class="mt">
-          <b>{t('pq.period')}</b> {t('pq.from')} <input type="month" bind:value={filter.von} /> {t('pq.to')}
-          <input type="month" bind:value={filter.bis} /> <span class="klein">{t('pq.empty')}</span>
+          <b>{t('pq.period')}</b> {t('pq.from')} <input type="month" aria-label={t('pq.from')} bind:value={filter.von} /> {t('pq.to')}
+          <input type="month" aria-label={t('pq.to')} bind:value={filter.bis} /> <span class="klein">{t('pq.empty')}</span>
         </div>
         <div class="mt">
           <button>{t('pq.apply')}</button> <button type="button" onclick={() => applyFilter(true)}>{t('pq.std')}</button>
@@ -349,7 +349,7 @@
             <td>{b.dAbw === null ? '–' : s1(b.dAbw)}</td>
             <td>{f1(b.p * 100)} %</td>
             <td>{f1(b.pNew * 100)} %</td>
-            <td><b style="color:{b.pNew - b.p >= 0 ? '#00897b' : '#e65100'}">{s0(b.elo)}</b>{@render sp(b.spanne)}</td>
+            <td><b style="color:{b.pNew - b.p >= 0 ? 'var(--plus)' : 'var(--minus)'}">{s0(b.elo)}</b>{@render sp(b.spanne)}</td>
           </tr>
         {/each}
       </tbody>

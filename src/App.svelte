@@ -22,7 +22,7 @@
   import { menue } from './lib/ansichtMenue.svelte';
   import Icon from './lib/Icon.svelte';
   import Ansicht from './lib/Ansicht.svelte';
-  import { modus, hat } from './lib/modus.svelte';
+  import { willkommen, modus, hat } from './lib/modus.svelte';
   import ProfilWahl from './lib/ProfilWahl.svelte';
   import Willkommen from './lib/Willkommen.svelte';
   import InstallDialog from './lib/InstallDialog.svelte';
@@ -168,7 +168,7 @@
 {#if druck}
   <Report />
 {:else}
-<div class="shell">
+<div class="shell" inert={willkommen.offen}>
   <!-- installierte App mit eigener Kopfzeile: Streifen zum Verschieben des Fensters -->
   <div class="kopf"></div>
   <div class="ios-kopf" aria-hidden="true"></div>
@@ -376,7 +376,7 @@
   }
   .beta.demo {
     color: #fff;
-    background: #b26a00;
+    background: #a05f00;
     border-radius: 4px;
     padding: 1px 4px;
   }
@@ -391,8 +391,11 @@
     padding: 2px 4px;
   }
   /* Leon 13.12.: „Einfach“ grün hervorheben, damit man merkt, dass es einen Vollmodus gibt */
+  :global(.dark) .nav.modus.einfach {
+    color: #81c784;
+  }
   .nav.modus.einfach {
-    color: #2e7d32;
+    color: #1b5e20;
     background: rgba(46, 125, 50, 0.12);
     border: 1px solid rgba(46, 125, 50, 0.45);
     border-radius: 10px;

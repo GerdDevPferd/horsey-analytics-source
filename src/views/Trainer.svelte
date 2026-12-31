@@ -887,7 +887,7 @@
         {@const erledigt = data.tag.richtig + data.tag.falsch}
         <div class="neben">
           <span><b>{z.newToday}</b> {t('tr.neuHeute')}</span>
-          <span><b>{z.learned} / {z.total}</b> {t('tr.learned')}</span>
+          <span><b>{z.learned} / {z.total}</b> {t('tr.learned')}{#if z.ausPartien}{' '}{t(z.ausPartien === 1 ? 'tr.ausPartien1' : 'tr.vonPartien', { n: z.ausPartien })}{/if}</span>
           {#if erledigt}<span><b>{data.tag.richtig} / {erledigt}</b> {t('tr.richtigHeute')} ({Math.round((100 * data.tag.richtig) / erledigt)} %)</span>{/if}
         </div>
       {/if}

@@ -13,7 +13,7 @@ import { LADEN, DriveAttrappe, profilDaten } from './testhelfer.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
-const PORT = 4178;
+const PORT = +(process.env.PORT || 4178); // PORT=… für mehrere Läufe zugleich
 const url = `http://localhost:${PORT}/`;
 const { defaultBrowserType: _, ...IPHONE } = devices['iPhone 13'];
 const { defaultBrowserType: _a, ...ANDROID } = devices['Pixel 7'];
@@ -96,7 +96,7 @@ const GENERATOR = { v: 2, farbe: 'white', start: '', modus: 'anzahl', anzahl: 6,
 const generator = (e, mehr = {}) => ({ 'generator-einst': { e: { ...GENERATOR, ...e }, filter: { db: 'lichess', speeds: ['blitz'], ratings: [1800] }, vorgabe: 'solide', mitRep: false, ...mehr } });
 
 /** erster Start mit 44 nachgebauten Partien; eigenes: PGN, das vorher hochgeladen wird */
-async function erstesErgebnis(geraet, eigenes, { alles, linien } = {}) {
+async function erstesErgebnis(geraet, eigenes, { linien } = {}) {
   const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: 'block' });
   const kopf = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
   const zeit = Date.now() - 5 * 86400000;
@@ -126,8 +126,6 @@ async function erstesErgebnis(geraet, eigenes, { alles, linien } = {}) {
   await p.getByRole('button', { name: 'Deutsch' }).click();
   await p.locator('.karte .unten .primary').click();
   if (await p.locator('.karte ol').count()) await p.locator('.karte .unten button').last().click(); // iPhone: im Browser weitermachen
-  if (alles) await p.locator('.karte label.alles input').check();
-  await p.locator('.karte .unten .primary').click();
   if (eigenes) {
     await p.locator('.karte .datei input').setInputFiles({ name: 'Weiß.pgn', mimeType: 'application/x-chess-pgn', buffer: Buffer.from(eigenes) });
     await p.locator('.karte .ok').waitFor();
@@ -168,10 +166,8 @@ async function rundgang(geraet, locale) {
     await bild('1b-app');
     await p.locator('.karte .unten button').last().click();
   }
-  await bild('2-zweck');
-  await p.locator('.karte .unten .primary').click();
   await bild('3-daten');
-  soll((await p.locator('.punkte span').count()) === (iphone ? 4 : 3), 'falsche Zahl von Schritten');
+  soll((await p.locator('.punkte span').count()) === (iphone ? 3 : 2), 'falsche Zahl von Schritten');
   await Promise.all([p.waitForEvent('load'), p.locator('.karte').getByRole('button', { name: en ? 'Take the tour' : 'Rundgang mitmachen' }).click()]);
   const karte = p.locator('.rg');
   await karte.waitFor();
@@ -420,7 +416,7 @@ const ABLAEUFE = {
     await steht(/Rivalin spielt|1 Lücke|Züge von Rivalin/i, 'andere Farbe');
     return p;
   }])),
-  async 'Willkommen: drei Schritte, Rundgang mit Beispiel, danach alles wieder weg'() {
+  async 'Willkommen: zwei Schritte, Rundgang mit Beispiel, danach alles wieder weg'() {
     return rundgang(PC, 'de-DE');
   },
   async 'Handy, Englisch: Willkommen und Rundgang'() {
@@ -430,13 +426,63 @@ const ABLAEUFE = {
     let p;
     for (const geraet of [IPHONE, PC]) for (const neu of [true, false]) {
       if (p) await p.context().close();
-      p = await seite({ geraet, kv: neu ? { 'repertoire-intern': 'Leer' } : {} });
+      p = await seite({ geraet, kv: neu ? { 'repertoire-intern': 'Leer' } : {}, ls: { 'feedback-bitte': JSON.stringify({ s: 200, tage: 1 }) } });
       const aufruf = p.locator('.fb-aufruf:visible, .fb-zeile:visible');
       await aufruf.waitFor();
       soll((await aufruf.count()) === 1, 'Aufruf nicht genau einmal sichtbar');
       await aufruf.click();
       await p.locator('form.fb textarea').waitFor();
     }
+    return p;
+  },
+  async 'Erster Besuch: Tastatur bleibt im Willkommen, Start ohne Partien, nichts drängt sich auf'() {
+    let p;
+    for (const [geraet, taktik] of [[PC, true], [IPHONE, false]]) {
+      if (p) await p.context().close();
+      const ctx = await browser.newContext({ ...geraet, locale: 'en-US', colorScheme: 'dark', serviceWorkers: 'block' });
+      await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => r.abort());
+      p = await ctx.newPage();
+      p.setDefaultTimeout(15000);
+      p.fehler = [];
+      p.on('pageerror', (e) => p.fehler.push(e.message));
+      await p.goto(url);
+      await p.locator('.karte').waitFor();
+      soll(/invert/.test(await p.locator('.karte .logo').evaluate((e) => getComputedStyle(e).filter)), 'Logo im dunklen Design nicht umgekehrt');
+      const drin = () => p.evaluate(() => !!document.activeElement?.closest('.karte'));
+      soll(await drin(), 'Fokus nicht im Willkommen');
+      for (let i = 0; i < 14; i++) {
+        await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab');
+        soll(await drin(), `Tab ${i + 1} führt aus dem Willkommen hinaus`);
+      }
+      await p.locator('.karte .unten .primary').click();
+      if (await p.locator('.karte ol').count()) await p.locator('.karte .unten button').last().click();
+      if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/erst-${taktik ? 'pc' : 'handy'}-daten.png` });
+      await p.locator('.karte').getByRole('button', { name: taktik ? 'Solve tactics' : 'Play against the Rule-Bot' }).click();
+      soll(!(await p.locator('.karte').count()), 'Willkommen bleibt offen');
+      await bis(async () => (await p.evaluate(() => location.hash)) === (taktik ? '#trainer/woodpecker' : '#trainer/play'), 'falsches Ziel');
+      if (taktik) await p.locator('main button.primary').filter({ visible: true }).first().click();
+      await p.locator('main cg-board piece').first().waitFor();
+      if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/erst-${taktik ? 'pc' : 'handy'}-los.png` });
+      await gehe(p, 'start');
+      await p.locator('.einstieg form').waitFor();
+      soll(!(await p.locator('.fb-aufruf:visible, .hh, .bsp').count()), 'Hinweise beim ersten Besuch');
+    }
+    return p;
+  },
+  async 'Startseite: Auswahl der Funktionen kommt erst am zweiten Tag, höchstens einmal'() {
+    const ls = { 'ansicht-profile': '[]', 'erster-erfolg': '1', 'install-nein': '1' };
+    let p = await seite({ ls: { ...ls, 'feedback-bitte': JSON.stringify({ s: 60, tage: 1 }) } });
+    await p.locator('.gruss').waitFor();
+    await p.waitForTimeout(500);
+    soll(!(await p.locator('.bsp').count()), 'kommt schon am ersten Tag');
+    await p.context().close();
+    p = await seite({ ls: { ...ls, 'feedback-bitte': JSON.stringify({ s: 60, tage: 2 }) } });
+    await p.locator('.bsp .primary').click();
+    await p.locator('.bsp label').nth(1).locator('input').check();
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/mehr-profil.png` });
+    await p.locator('.bsp > .primary').click();
+    soll(!(await p.locator('.bsp').count()), 'bleibt stehen');
+    soll((await p.evaluate(() => localStorage.getItem('ansicht-profile'))) === '["lernen"]', 'Auswahl nicht gespeichert');
     return p;
   },
   async 'Profil: das gerade offene löschen'() {
@@ -825,11 +871,15 @@ const ABLAEUFE = {
     await p.waitForTimeout(500);
     soll(!(await p.locator('.bsp').count()), 'Hinweis kommt am vierten Tag noch');
     await p.context().close();
-    // iPhone: Anleitung unter „Mehr“; der Hinweis wartet auf „Für den PC gebaut“
+    // iPhone: „Für den PC gebaut“ verdeckt die Startseite nicht, sondern kommt erst bei Funktionen für den PC (Leon 30.12.)
     p = await seite({ geraet: IPHONE, ls: { 'handy-hinweis': '' } });
-    await p.locator('.hh').waitFor();
-    soll(!(await p.locator('.bsp').count()), 'zwei Hinweise zugleich');
+    await p.locator('.bsp').waitFor();
+    soll(!(await p.locator('.hh').count()), 'PC-Hinweis auf der Startseite');
+    await gehe(p, 'trainer/openings');
+    soll(!(await p.locator('.hh').count()), 'PC-Hinweis im Trainer');
+    await gehe(p, 'positions');
     await p.locator('.hh .primary').click();
+    await gehe(p, 'start');
     await p.locator('.bsp').waitFor();
     if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/inst-iphone-hinweis.png` });
     await p.locator('.bsp button').last().click();
@@ -2448,7 +2498,7 @@ const ABLAEUFE = {
     p.on('pageerror', (e) => p.fehler.push(e.message));
     await p.goto(url);
     await p.getByRole('button', { name: 'Deutsch' }).click();
-    for (let i = 0; i < 2; i++) await p.locator('.karte .unten .primary').click();
+    await p.locator('.karte .unten .primary').click();
     const e = p.locator('.karte .einstieg');
     await bis(async () => /privaten Modus/.test(await e.innerText()), 'Hinweis fehlt');
     await e.getByLabel('Benutzername bei Lichess').fill('Test');
@@ -2492,7 +2542,7 @@ const ABLAEUFE = {
     const bild = async (n) => process.env.BILDER && (await p.screenshot({ path: `${process.env.BILDER}/start-${n}.png` }));
     await p.goto(url);
     await p.getByRole('button', { name: 'Deutsch' }).click();
-    for (let i = 0; i < 2; i++) await p.locator('.karte .unten .primary').click();
+    await p.locator('.karte .unten .primary').click();
     const e = p.locator('.karte .einstieg');
     await e.getByLabel('Benutzername bei Chess.com').fill('falsch');
     await bild('1-formular');
@@ -2730,14 +2780,36 @@ const ABLAEUFE = {
     const text = flach(await e.innerText());
     soll(/Du spielst 5\.Sxf7, besser wäre 5\.Lxf7\+/.test(text) && /Das kam 12-mal vor, bei 12 Gelegenheiten/.test(text), 'falsche Stelle: ' + text);
     soll(/Italian Game 20 Partien/.test(text) && /Sicilian Defense 16 Partien/.test(text), 'Eröffnungen fehlen: ' + text);
+    // Leon 30.12.: der teure Zug steht nicht im Start-Repertoire, und die Stellung gilt nicht als gelernt
+    await bis(async () => /In deinem Start-Repertoire steht jetzt (5\.Lxf7\+ statt 5\.Sxf7|4\.\S+ statt 4\.Sxe5)/.test(await e.innerText()), 'Ersatz nicht genannt', 60000);
+    const rep = () => datei(p, 'Mein Repertoire Weiß.pgn');
+    // fällt schon 4.Sxe5 als Fehler auf, geht 5.Sxf7 mit
+    soll(!/Nxf7/.test(await rep()), 'teurer Zug noch im Repertoire: ' + flach(await rep()));
+    // aus den Partien galt sie als bekannt; mit dem neuen Zug ist sie fällig
+    const karte5 = () => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open('horsey-analytics'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get('trainer'); q.onsuccess = () => ok(Object.entries(q.result?.karten ?? {}).find(([k]) => /^white\|r1b1kbnr\/pppp1ppp\/8\/4N1q1/.test(k))?.[1]); }; }));
+    await bis(async () => { const k = await karte5(); return k && !k.intervall && !k.partie; }, 'Stellung gilt noch als gelernt', 30000);
     if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/ergebnis-ohne.png` });
+    await e.getByRole('button', { name: 'Meine Züge behalten' }).click();
+    await e.getByText('Deine Züge stehen wieder').waitFor();
+    soll(/5\. Nxf7/.test(await rep()), 'Rückgängig wirkt nicht');
     await e.locator('.knoepfe .primary').click();
     await bis(async () => !(await p.locator('.karte').count()) && (await p.evaluate(() => location.hash)) === '#analysis', 'öffnet die Analyse nicht');
     await bis(async () => /Sxf7/.test(await p.locator('main').innerText()), 'Zug steht nicht in der Analyse');
     return p;
   },
+  async 'Erstes Ergebnis: ein Gambit wird nicht von selbst ersetzt'() {
+    const { p, e } = await erstesErgebnis(PC, undefined, { linien: [[20, true, 'e4 e5 f4 exf4 Nf3 d5 exd5 Nf6 Bc4 Nxd5 O-O Be7', 'white']] });
+    await bis(async () => /bleibt 2\.f4 vorerst stehen/.test(await e.innerText()), 'Angebot fehlt', 90000);
+    const rep = () => datei(p, 'Mein Repertoire Weiß.pgn');
+    soll(/2\. f4/.test(await rep()), 'Gambit schon ersetzt');
+    if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/ergebnis-gambit.png` });
+    await e.getByRole('button', { name: /^Durch 2\..* ersetzen$/ }).click();
+    await bis(async () => /statt 2\.f4/.test(await e.innerText()), 'nicht ersetzt: ' + flach(await e.innerText()));
+    soll(!/2\. f4/.test(await rep()), 'Zug steht noch im Repertoire');
+    return p;
+  },
   async 'Erstes Ergebnis: schwächste Eröffnung, Klick führt zur Tabelle'() {
-    const { p, e } = await erstesErgebnis(PC, undefined, { alles: true, linien: [
+    const { p, e } = await erstesErgebnis(PC, undefined, { linien: [
       [30, true, 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7', 'white'],
       [20, false, 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6', 'white'],
     ] });

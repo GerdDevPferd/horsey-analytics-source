@@ -994,7 +994,7 @@
               <div><b title={t('st.eloT')}>Elo</b>
                 {#each ELOS as x}<label><input type="checkbox" checked={fEingabe.ratings.includes(x)} onchange={() => (fEingabe.ratings = umschalten(fEingabe.ratings, x))} /> {x === 0 ? '<1000' : x}</label> {/each}
                 <button type="button" onclick={() => (fEingabe.ratings = [...ELOS])}>{t('st.alleK')}</button></div>
-              <div><b title={t('st.zeitraumT')}>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" bind:value={fEingabe.von} /> {t('st.bis')} <input type="month" bind:value={fEingabe.bis} /></div>
+              <div><b title={t('st.zeitraumT')}>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" aria-label={t('st.von')} bind:value={fEingabe.von} /> {t('st.bis')} <input type="month" aria-label={t('st.bis')} bind:value={fEingabe.bis} /></div>
               <div><button class="primary" title={t('st.filterUebnT')}>{t('st.filterUebn')}</button></div>
             </form>
           </Menu>
@@ -1023,7 +1023,7 @@
               <div><b title={t('st.eloT')}>Elo</b>
                 {#each ELOS as x}<label><input type="checkbox" checked={fEingabe.ratings.includes(x)} onchange={() => (fEingabe.ratings = umschalten(fEingabe.ratings, x))} /> {x === 0 ? '<1000' : x}</label> {/each}
                 <button type="button" onclick={() => (fEingabe.ratings = [...ELOS])}>{t('st.alleK')}</button></div>
-              <div><b title={t('st.zeitraumT')}>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" bind:value={fEingabe.von} /> {t('st.bis')} <input type="month" bind:value={fEingabe.bis} /></div>
+              <div><b title={t('st.zeitraumT')}>{t('st.zeitraum')}</b> {t('st.von')} <input type="month" aria-label={t('st.von')} bind:value={fEingabe.von} /> {t('st.bis')} <input type="month" aria-label={t('st.bis')} bind:value={fEingabe.bis} /></div>
               <div><button class="primary" title={t('st.filterUebnT')}>{t('st.filterUebn')}</button></div>
             </form>
           </Menu>

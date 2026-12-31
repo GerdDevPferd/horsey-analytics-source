@@ -7,6 +7,7 @@
   import { t } from './i18n.svelte';
   import { dauerText, nach, nachrechnenSetzen } from './nachrechnen.svelte';
   import { opt } from './options.svelte';
+  import { ersterTag } from './modus.svelte';
   import { untrack } from 'svelte';
   import { bildschirm, bildschirmSetzen, kannBildschirm } from './takt.svelte';
 
@@ -69,7 +70,7 @@
   // Leon 28.12.: Das Nachrechnen im Hintergrund steht als ruhige Zeile dabei. Es klappt nichts auf, zählt nicht als
   // laufender Prozess und lässt sich ausblenden (bis zum nächsten Start).
   let nebenbeiWeg = $state(false);
-  const nebenbei = $derived(nach.an && !nach.akku && nach.rest > 0 && opt.lc_lokale_analyse && !nebenbeiWeg);
+  const nebenbei = $derived(nach.an && !nach.akku && nach.rest > 0 && opt.lc_lokale_analyse && !nebenbeiWeg && !ersterTag());
   const nurNebenbei = $derived(nebenbei && !sichtbar.length && !wartend.length && !alt.length);
   const nebenbeiText = $derived(t('nr.stand', { i: nach.gesamt - nach.rest, n: nach.gesamt }) + ' · ' + (nach.wartet ? t('nr.wartet') : t('nr.noch', { d: dauerText(nach.zuege) })));
   let pre = $state<HTMLPreElement>();

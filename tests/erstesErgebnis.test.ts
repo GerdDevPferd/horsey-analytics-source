@@ -5,7 +5,7 @@ vi.hoisted(() => {
 import { Chess } from 'chessops/chess';
 import { parseSan } from 'chessops/san';
 import { makeUci } from 'chessops/util';
-import { abweichungen, eroeffnungen, schwaechsteEroeffnung, teuersterZug, wiederholteZuege } from '../src/lib/erstesErgebnis';
+import { abweichungen, eroeffnungen, schwaechsteEroeffnung, teuersterZug, weitereFehler, wiederholteZuege } from '../src/lib/erstesErgebnis';
 import { buildIndex } from '../src/lib/games';
 import { epd } from '../src/lib/trainer';
 import { parseFile } from '../src/lib/pgntree';
@@ -73,5 +73,18 @@ describe('Erstes Ergebnis', () => {
     const r = await teuersterZug(weisse, bewerten, () => {});
     expect([r!.san, r!.n, r!.besser[0].san]).toEqual(['Qh5', 3, 'a3']);
     expect(await teuersterZug(weisse, async () => ({ cp: 10, best: 'a2a3' }), () => {})).toBeNull();
+  });
+  it('weitere Fehler fürs Start-Repertoire: nur gründlich bestätigte, keine Ungenauigkeiten, nicht noch einmal den teuersten', async () => {
+    const z = wiederholteZuege([...Array(3)].flatMap(() => [partie('e4 e5 Qh5 Nc6 Bc4 g6 Qf3 Nf6')])).filter((s) => s.farbe === 'white');
+    const von = (san: string) => z.find((s) => s.san === san)!;
+    // nach Bc4 klar schlechter, nach Qf3 leicht schlechter, nach Qh5 nur in der kurzen Rechnung
+    const bewerten = async (fen: string, ms: number) => {
+      const brett = (k: string) => fen.startsWith(k.split(' ').slice(0, 2).join(' '));
+      return { cp: brett(nach('e4 e5 Qh5 Nc6 Bc4')) ? -300 : brett(nach('e4 e5 Qh5 Nc6 Bc4 g6 Qf3')) ? -70 : brett(nach('e4 e5 Qh5')) && ms < 500 ? -900 : 0, best: 'a2a3' };
+    };
+    const leer = { teuer: null, bestaetigt: [], verdacht: [] };
+    expect((await weitereFehler(leer, z, bewerten)).map((s) => s.san)).toEqual(['Bc4']);
+    const teuer = { ...von('Bc4'), verlust: 25 };
+    expect(await weitereFehler({ teuer, bestaetigt: [teuer], verdacht: [] }, [von('Qf3')], bewerten)).toEqual([]);
   });
 });

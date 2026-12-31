@@ -138,10 +138,10 @@
     flex: none;
     font-size: 1.3rem;
     font-weight: 700;
-    color: #2e7d32;
+    color: var(--gut);
   }
   .rangnr.ende {
-    color: #1565c0;
+    color: var(--neu);
   }
   .rangbild {
     flex: none;

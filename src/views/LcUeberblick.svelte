@@ -222,10 +222,10 @@
     color: var(--muted);
   }
   .zeichen.plus {
-    color: #00897b;
+    color: var(--plus);
   }
   .zeichen.minus {
-    color: #e65100;
+    color: var(--minus);
   }
   .text {
     display: flex;
