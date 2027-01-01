@@ -16,6 +16,8 @@ const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 const PORT = +(process.env.PORT || 4178); // PORT=… für mehrere Läufe zugleich
 const url = `http://localhost:${PORT}/`;
+// Der Rechner von GitHub hat zwei schwache Kerne für drei Abläufe zugleich: Wartezeiten dort dreimal so lang
+const LANGSAM = process.env.CI ? 3 : 1;
 const { defaultBrowserType: _, ...IPHONE } = devices['iPhone 13'];
 const { defaultBrowserType: _a, ...ANDROID } = devices['Pixel 7'];
 const { defaultBrowserType: _s, ...IPHONE_SE } = devices['iPhone SE'];
@@ -42,6 +44,13 @@ const browser = await chromium.launch({ channel: process.env.RAUCHTEST_BROWSER |
 
 /** Seiten des laufenden Ablaufs: Bei einem Fehler steht im Protokoll, was dort zu sehen war */
 const seiten = new AsyncLocalStorage();
+const neuerKontext = browser.newContext.bind(browser);
+browser.newContext = async (o) => {
+  const ctx = await neuerKontext(o);
+  const liste = seiten.getStore();
+  ctx.on('page', (p) => liste?.push(p));
+  return ctx;
+};
 const zuSehen = async (p) => {
   const text = await Promise.race([p.locator('body').innerText().catch(() => '(nicht lesbar)'), new Promise((ok) => setTimeout(ok, 3000, '(antwortet nicht)'))]);
   return `Seite ${new URL(p.url()).hash}: ${text.replace(/\s+/g, ' ').slice(0, 900)}`;
@@ -67,8 +76,7 @@ async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, datei
     return r.abort();
   });
   const page = await ctx.newPage();
-  seiten.getStore()?.push(page);
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(15000 * LANGSAM);
   page.fehler = [];
   page.on('pageerror', (e) => page.fehler.push(e.message));
   if (process.env.LAUT) page.on('console', (m) => console.log(m.text()));
@@ -103,7 +111,7 @@ function soll(ok, text) {
 }
 /** wartet, bis die Bedingung gilt */
 async function bis(f, text, ms = 15000) {
-  const ende = Date.now() + ms;
+  const ende = Date.now() + ms * LANGSAM;
   while (Date.now() < ende) {
     if (await f()) return;
     await new Promise((r) => setTimeout(r, 100));
@@ -137,8 +145,17 @@ async function erstesErgebnis(geraet, eigenes, { linien } = {}) {
     if (u.pathname.endsWith('.tsv')) return r.fulfill({ body: tsv, headers: kopf });
     return r.abort();
   });
+  // Auf einem ausgelasteten Rechner kommt Stockfish in 60 ms kaum zum Rechnen und urteilt zufällig.
+  // Darum hier gleich viele Knoten statt gleich viel Zeit (rund 400 je ms, wie auf einem gewöhnlichen PC).
+  await ctx.addInitScript(() => {
+    const senden = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (m, ...rest) {
+      if (typeof m === 'string') m = m.replace(/^go movetime (\d+)$/, (_, ms) => 'go nodes ' + ms * 400).replace(/^(setoption name Threads value) \d+$/, '$1 1');
+      return senden.call(this, m, ...rest);
+    };
+  });
   const p = await ctx.newPage();
-  p.setDefaultTimeout(15000);
+  p.setDefaultTimeout(15000 * LANGSAM);
   p.fehler = [];
   p.on('pageerror', (x) => p.fehler.push(x.message));
   await p.goto(url);
@@ -169,7 +186,7 @@ async function rundgang(geraet, locale) {
   const fremd = [];
   await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => (fremd.push(r.request().url()), r.abort()));
   const p = await ctx.newPage();
-  p.setDefaultTimeout(15000);
+  p.setDefaultTimeout(15000 * LANGSAM);
   p.fehler = [];
   p.on('pageerror', (e) => p.fehler.push(e.message));
   const bild = async (n) => process.env.BILDER && (await p.screenshot({ path: `${process.env.BILDER}/${en ? 'en' : 'de'}-${n}.png` }));
@@ -478,7 +495,7 @@ const ABLAEUFE = {
       const ctx = await browser.newContext({ ...geraet, locale: 'en-US', colorScheme: 'dark', serviceWorkers: 'block' });
       await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => r.abort());
       p = await ctx.newPage();
-      p.setDefaultTimeout(15000);
+      p.setDefaultTimeout(15000 * LANGSAM);
       p.fehler = [];
       p.on('pageerror', (e) => p.fehler.push(e.message));
       await p.goto(url);
@@ -581,7 +598,7 @@ const ABLAEUFE = {
     const p = await seite({ kv: generator({}) });
     await gehe(p, 'generator');
     await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
-    await p.locator('.erg pre').waitFor({ timeout: 60000 });
+    await p.locator('.erg pre').waitFor({ timeout: 60000 * LANGSAM });
     soll(/^6 eigene Züge/.test(await p.locator('.erg b').first().innerText()), 'nicht genau 6 Stellungen: ' + (await p.locator('.erg b').first().innerText()));
     await p.locator('.erg .primary').click();
     await p.locator('.dlg input').fill('Neu');
@@ -609,7 +626,7 @@ const ABLAEUFE = {
     const p = await seite({ kv: generator({ anzahl: 500 }) });
     await gehe(p, 'generator');
     await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
-    await p.getByText(/[3-9]\d* eigene/).first().waitFor({ timeout: 60000 });
+    await p.getByText(/[3-9]\d* eigene/).first().waitFor({ timeout: 60000 * LANGSAM });
     await p.getByRole('button', { name: 'Beenden und verwenden' }).click();
     await p.locator('.erg pre').waitFor();
     soll(/1\. \S+/.test(await p.locator('.erg pre').innerText()), 'kein Repertoire nach „Beenden“');
@@ -1607,7 +1624,7 @@ const ABLAEUFE = {
       // erst wenn die Züge davor abgelaufen sind, nimmt der Knopf den Klick an
       const loesung = p.locator('.tr-r').getByRole('button', { name: 'Lösung zeigen' });
       await loesung.waitFor();
-      await bis(async () => (await p.locator('.tr').innerText()).includes(soll1) || (await loesung.click({ timeout: 500 }).catch(() => {}), false), 'Trainer zeigt eine andere Stellung');
+      await bis(async () => (await p.locator('.tr').innerText()).includes(soll1) || (await loesung.click({ timeout: 500 * LANGSAM }).catch(() => {}), false), 'Trainer zeigt eine andere Stellung');
       soll(await p.evaluate(() => document.documentElement.dataset.bereich === 'trainer'), 'Farbe des Bereichs fehlt');
     }
     const akzent = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
@@ -1708,7 +1725,7 @@ const ABLAEUFE = {
     await regler.fill('2');
     if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/generator.png` });
     await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
-    await p.locator('.erg pre').waitFor({ timeout: 60000 });
+    await p.locator('.erg pre').waitFor({ timeout: 60000 * LANGSAM });
     soll(/gute Antworten: \d/.test(await p.locator('.erg pre').innerText()), 'Zahl der guten Antworten fehlt: ' + (await p.locator('.erg pre').innerText()));
     return p;
   },
@@ -2621,7 +2638,7 @@ const ABLAEUFE = {
     };
     await auf();
     await p.getByRole('button', { name: 'Schritt überspringen' }).click();
-    await p.getByText('In dieser Partie hast du einen Blunder gemacht.').waitFor({ timeout: 30000 });
+    await p.getByText('In dieser Partie hast du einen Blunder gemacht.').waitFor({ timeout: 30000 * LANGSAM });
     await p.waitForTimeout(1500);
     await p.reload();
     await auf();
@@ -2640,7 +2657,7 @@ const ABLAEUFE = {
       r.onsuccess = () => { const g = r.result.transaction('kv').objectStore('kv').get(k); g.onsuccess = () => (r.result.close(), ok(g.result)); };
     }), k);
     for (let i = 0; i < 4 && !(await p.locator('.abschluss').isVisible()); i++) {
-      await p.getByRole('button', { name: 'Schritt überspringen' }).click({ timeout: 2000 }).catch(() => {});
+      await p.getByRole('button', { name: 'Schritt überspringen' }).click({ timeout: 2000 * LANGSAM }).catch(() => {});
       await p.waitForTimeout(200);
     }
     await p.locator('.abschluss').waitFor();
@@ -2698,7 +2715,7 @@ const ABLAEUFE = {
     await ctx.addInitScript(() => (StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException('Security error when calling GetDirectory', 'SecurityError'))));
     await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => r.abort());
     const p = await ctx.newPage();
-    p.setDefaultTimeout(15000);
+    p.setDefaultTimeout(15000 * LANGSAM);
     p.fehler = [];
     p.on('pageerror', (e) => p.fehler.push(e.message));
     await p.goto(url);
@@ -2741,7 +2758,7 @@ const ABLAEUFE = {
       return r.abort();
     });
     const p = await ctx.newPage();
-    p.setDefaultTimeout(15000);
+    p.setDefaultTimeout(15000 * LANGSAM);
     p.fehler = [];
     p.on('pageerror', (e) => p.fehler.push(e.message));
     const bild = async (n) => process.env.BILDER && (await p.screenshot({ path: `${process.env.BILDER}/start-${n}.png` }));
@@ -2825,7 +2842,7 @@ const ABLAEUFE = {
     await gehe(p, 'games/tab-overview');
     const u = p.locator('.ub');
     const oben = u.locator('[data-id="Blitz|eroeffnung|white|Sicilian Defense"]');
-    await oben.waitFor({ timeout: 30000 });
+    await oben.waitFor({ timeout: 30000 * LANGSAM });
     const text = flach(await oben.innerText());
     soll(/Sicilian Defense \(Weiß\) läuft schlecht für dich.*450 Partien.*Das liegt vor allem an Alapin Variation\. Ohne diese Partien: .* unauffällig \(300 Partien\)/.test(text), 'Text: ' + text);
     soll((await u.locator('li:has(> [data-id="Blitz|eroeffnung|white|Sicilian Defense"]) > .unter [data-id="Blitz|eroeffnung|white|Sicilian Defense: Alapin Variation"]').count()) === 1, 'Untervariante steht nicht darunter');
@@ -2920,7 +2937,7 @@ const ABLAEUFE = {
     soll(/Stockfish prüft nebenbei die übrigen 40 Partien/.test(await z.innerText()), 'läuft nicht an: ' + (await z.innerText()));
     // ruhige Zeile im Prozess-Fenster: klappt nicht auf, lässt sich anhalten
     const zeile = p.locator('.schwebend', { hasText: /Partien nebenbei prüfen: \d+ von 40 · noch etwa 1 min/ });
-    await zeile.waitFor({ timeout: 40000 });
+    await zeile.waitFor({ timeout: 40000 * LANGSAM });
     soll((await zeile.getAttribute('open')) === null, 'Fenster ist von selbst aufgegangen');
     await zeile.getByRole('button', { name: 'Anhalten' }).click();
     await zeile.waitFor({ state: 'detached' });
@@ -3022,7 +3039,7 @@ const ABLAEUFE = {
     soll(/Mit Schwarz holst du dort 0 % der Punkte aus 20 Partien. Über alle Partien sind es 60 %/.test(flach(await e.innerText())), 'Zahlen falsch: ' + flach(await e.innerText()));
     if (process.env.BILDER) await p.screenshot({ path: `${process.env.BILDER}/ergebnis-schwach.png` });
     await e.locator('.listen a', { hasText: 'Sicilian' }).click();
-    await p.locator('tr.gesucht').waitFor({ timeout: 30000 });
+    await p.locator('tr.gesucht').waitFor({ timeout: 30000 * LANGSAM });
     soll((await p.locator('.lc-tabs .akt').innerText()) === 'Stellungen', 'falscher Reiter');
     await p.waitForTimeout(500);
     soll(/Sicilian Defense/.test(await p.locator('tr.gesucht').first().innerText()), 'falsche Zeile');
@@ -3252,7 +3269,7 @@ const ABLAEUFE = {
     await p.evaluate(() => (window.marke = 1));
     await gehe(p, 'generator');
     await p.getByRole('button', { name: 'Erzeugen', exact: true }).click();
-    await p.getByText(/[3-9]\d* eigene/).first().waitFor({ timeout: 60000 });
+    await p.getByText(/[3-9]\d* eigene/).first().waitFor({ timeout: 60000 * LANGSAM });
     fassung = '\n// neu';
     await p.evaluate(() => navigator.serviceWorker.ready.then((r) => r.update()).then(() => 1));
     await bis(() => p.evaluate(() => navigator.serviceWorker.ready.then((r) => !!r.waiting)), 'neue Fassung kommt nicht an');
@@ -4128,7 +4145,7 @@ ABLAEUFE['Eigene Partien: suchen, filtern, öffnen, gespielte Züge fest, Varian
     // Review aus den fertigen Werten: ohne Durchlauf
     await p.locator('[data-reiter="engine"]:visible').click();
     await p.locator('.review').getByRole('button', { name: /Review/ }).first().click();
-    await p.locator('.review').getByText(/Genauer rechnen/).first().waitFor({ timeout: 3000 });
+    await p.locator('.review').getByText(/Genauer rechnen/).first().waitFor({ timeout: 3000 * LANGSAM });
     await bild('5-review');
 
     // Links in der App tragen dieselbe Adresse; hier die aus der Endspielliste
@@ -4189,7 +4206,7 @@ ABLAEUFE['Stellung teilen: Link mit Zugfolge, Empfänger sieht sofort die Stellu
     const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: 'block' });
     await ctx.route((u) => u.origin !== new URL(url).origin && u.protocol.startsWith('http'), (r) => r.abort());
     const q = await ctx.newPage();
-    q.setDefaultTimeout(15000);
+    q.setDefaultTimeout(15000 * LANGSAM);
     const f = [];
     q.on('pageerror', (e) => f.push(e.message));
     await q.goto(link.replace('/w', '/b'));
@@ -4334,6 +4351,9 @@ ABLAEUFE['Datenbank: PGN hochladen, von Hand eingeben, ändern, filtern, lösche
     for (const f of ['d2', 'd4', 'd7', 'd5', 'c1', 'f4']) {
       await p.mouse.click(...mitte(f));
       await p.waitForTimeout(150);
+      // erst weiter, wenn der Zug steht: Auf langsamen Rechnern gingen die nächsten Klicks sonst ins Leere
+      const san = { d4: 'd4', d5: 'd5', f4: 'Lf4' }[f];
+      if (san) await bis(async () => flach(await p.locator('main').innerText()).includes(san), 'Zug fehlt: ' + san);
     }
     await bild('4-hand');
     await fertig.click();
@@ -4580,7 +4600,7 @@ ABLAEUFE['Trainingsplan: Meldung auch, wenn das Ziel in der ersten Minute nach d
   };
   await ueben();
   const karte = p.locator('.pm .karte');
-  await karte.first().waitFor({ timeout: 5000 });
+  await karte.first().waitFor({ timeout: 5000 * LANGSAM });
   soll((await karte.count()) === 1 && /Eröffnungen/.test(await karte.innerText()), 'nur die eben geschaffte Aufgabe melden: ' + (await karte.allInnerTexts()).join(' | '));
   // bleibt eine Minute stehen, dann weg (das Speichern nach 3 s ist damit auch durch)
   await p.clock.runFor(45000);
@@ -4903,14 +4923,14 @@ ABLAEUFE['Ausfall: Lichess antwortet nicht, Partien von Chess.com kommen trotzde
   await f.locator('input').nth(0).fill('ich');
   await f.locator('input').nth(1).fill('ich');
   await f.locator('.primary').click();
-  await q.getByText(/Von Lichess kamen keine Partien: Keine Verbindung zu Lichess/).waitFor({ timeout: 30000 });
+  await q.getByText(/Von Lichess kamen keine Partien: Keine Verbindung zu Lichess/).waitFor({ timeout: 30000 * LANGSAM });
   soll(!q.fehler.length, q.fehler.join());
   await q.context().close();
   // Partien-Check
   const p = await seite({ netz, kv: { 'lichess-name': 'ich', 'chesscom-name': 'ich', 'lc-autostart': false } });
   await gehe(p, 'games');
   await p.locator('.pruefen:visible').first().click();
-  await p.getByText('Keine Verbindung zu Lichess').first().waitFor({ timeout: 30000 });
+  await p.getByText('Keine Verbindung zu Lichess').first().waitFor({ timeout: 30000 * LANGSAM });
   await bis(async () => Object.keys((await profilDaten(p, 'standard')).partien).length === 12, 'Chess.com fehlt');
   return p;
 };

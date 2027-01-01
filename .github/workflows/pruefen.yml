@@ -1,16 +1,45 @@
 # Prüft jeden Pull Request und main: Typen, Rechen-Tests, Bau und Rauchtest im Browser.
+# Jeder grüne Teil hinterlässt einen Vermerk mit der Kennung des geprüften Dateistands (git tree). Kommt genau dieser
+# Stand nach main, fällt der Teil dort weg (Leon 1.1.2027, spart Minuten). Ohne Vermerk, bei jeder Abweichung und wenn
+# die Abfrage scheitert, wird voll geprüft. Von Hand gestartet (workflow_dispatch) läuft immer alles.
 name: Prüfen
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+  actions: read # Vermerke lesen
 concurrency:
   group: pruefen-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  vergleich:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      rechnen: ${{ steps.stand.outputs.rechnen }}
+      oberflaeche: ${{ steps.stand.outputs.oberflaeche }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: stand
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          stand=$(git rev-parse 'HEAD^{tree}')
+          for teil in rechnen oberflaeche; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=geprueft-$teil-$stand" --jq '[.artifacts[] | select(.expired | not)] | length') || n=0
+            if [ "$n" -gt 0 ]; then
+              echo "$teil=geprueft" >> "$GITHUB_OUTPUT"
+              echo "$teil: Stand $stand ist schon grün geprüft"
+            else
+              echo "$teil: Stand $stand ist noch nicht geprüft"
+            fi
+          done
   rechnen:
+    needs: vergleich
+    if: ${{ !cancelled() && needs.vergleich.outputs.rechnen != 'geprueft' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +48,14 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      # erst ganz am Ende: nur wenn alles davor grün war
+      - run: echo "STAND=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV" && git rev-parse HEAD > "$RUNNER_TEMP/geprueft.txt"
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true # ohne Vermerk wird nur noch einmal geprüft
+        with: { name: 'geprueft-rechnen-${{ env.STAND }}', path: '${{ runner.temp }}/geprueft.txt', retention-days: 7, overwrite: true }
   oberflaeche:
+    needs: vergleich
+    if: ${{ !cancelled() && needs.vergleich.outputs.oberflaeche != 'geprueft' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20 # die Abläufe allein brauchen rund 10
     steps:
@@ -35,3 +71,8 @@ jobs:
         env: { RAUCHTEST_BROWSER: chrome }
       - run: npm run ablauftest
         env: { RAUCHTEST_BROWSER: chrome }
+      # erst ganz am Ende: nur wenn alles davor grün war
+      - run: echo "STAND=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_ENV" && git rev-parse HEAD > "$RUNNER_TEMP/geprueft.txt"
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true # ohne Vermerk wird nur noch einmal geprüft
+        with: { name: 'geprueft-oberflaeche-${{ env.STAND }}', path: '${{ runner.temp }}/geprueft.txt', retention-days: 7, overwrite: true }
