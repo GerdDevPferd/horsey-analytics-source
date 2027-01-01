@@ -21,7 +21,7 @@ jobs:
       - run: npm test
   oberflaeche:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20 # die Abläufe allein brauchen rund 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

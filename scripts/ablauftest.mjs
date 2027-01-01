@@ -1,5 +1,6 @@
 // Ablauftest der gebauten App (vorher: npm run build): klickt durch, was früher auf der Prüf-Checkliste stand.
 // Die Lichess-Datenbank ist nachgebaut, es wird nichts Fremdes abgefragt. Einzelne Abläufe: npm run ablauftest -- Editor
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -39,6 +40,12 @@ function datenbank(fen) {
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: process.env.RAUCHTEST_BROWSER || undefined });
 
+/** Seiten des laufenden Ablaufs: Bei einem Fehler steht im Protokoll, was dort zu sehen war */
+const seiten = new AsyncLocalStorage();
+const zuSehen = async (p) => {
+  const text = await Promise.race([p.locator('body').innerText().catch(() => '(nicht lesbar)'), new Promise((ok) => setTimeout(ok, 3000, '(antwortet nicht)'))]);
+  return `Seite ${new URL(p.url()).hash}: ${text.replace(/\s+/g, ' ').slice(0, 900)}`;
+};
 async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, dateien, vorher, drive, netz, sw, basis = url, leer } = {}) {
   const ctx = await browser.newContext({ ...geraet, locale: 'de-DE', serviceWorkers: sw ? 'allow' : 'block' });
   await ctx.addInitScript(([p, x]) => {
@@ -60,6 +67,7 @@ async function seite({ geraet = PC, profile = ['alles'], ls = {}, kv = {}, datei
     return r.abort();
   });
   const page = await ctx.newPage();
+  seiten.getStore()?.push(page);
   page.setDefaultTimeout(15000);
   page.fehler = [];
   page.on('pageerror', (e) => page.fehler.push(e.message));
@@ -77,7 +85,17 @@ const gehe = async (p, ziel) => {
 const datei = (p, name) =>
   p.evaluate(async (n) => {
     const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('Repertoires');
-    return d.getFileHandle(n).then(async (h) => (await h.getFile()).text(), () => null);
+    const h = await d.getFileHandle(n).catch(() => null);
+    // schreibt die App gerade, wird die Datei beim Lesen ungültig: wie frischLesen() in der App noch einmal holen
+    for (let i = 0; h; i++) {
+      try {
+        return await (await h.getFile()).text();
+      } catch (e) {
+        if (i === 4) throw e;
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+    }
+    return null;
   }, name);
 const flach = (s) => (s ?? '').replace(/\s+/g, ' ');
 function soll(ok, text) {
@@ -5042,13 +5060,19 @@ await Promise.all(
   [0, 1, 2].map(async () => {
     for (let x = liste.shift(); x; x = liste.shift()) {
       const [name, f] = x;
+      const offen = [];
       try {
-        const p = await f();
+        const p = await seiten.run(offen, f);
         if (p.fehler.length) throw new Error('Seitenfehler: ' + p.fehler.join(' | '));
         await p.context().close();
         gut++;
       } catch (e) {
-        fehler.push(`✗ ${name}\n  ${String(e.message ?? e).split('\n').slice(0, 6).join('\n  ')}`);
+        const gesehen = [];
+        for (const p of offen.filter((x) => !x.isClosed())) {
+          gesehen.push('\n  ' + (await zuSehen(p)));
+          await p.context().close();
+        }
+        fehler.push(`✗ ${name}\n  ${String(e.message ?? e).split('\n').slice(0, 6).join('\n  ')}${gesehen.join('')}`);
       }
     }
   }),
